@@ -217,7 +217,8 @@ with a web search's citations: the search, then one that fills in the schema.
 
 Keys are AES-256-GCM encrypted under `AI_CONFIG_SECRET` (`shared/src/secrets.ts`),
 kept in `workspace_ai_configs`, never sent back, and not in backups
-(`NOT_BACKED_UP`). Without that secret a key can't be saved (409).
+(`NOT_BACKED_UP`). Without that secret a key can't be saved (409); one
+set but shorter than 32 characters stops the backend and worker at startup.
 
 ### Per feature
 

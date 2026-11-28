@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { app } from "../src/app.js";
 import { hashPassword } from "../src/auth/password.js";
-import { decryptSecret, encryptSecret } from "@barista/shared/secrets";
+import { aiConfigSecretFromEnv, decryptSecret, encryptSecret } from "@barista/shared/secrets";
 import { checkBackup } from "../src/backup.js";
 import { newBean, newUser, newWorkspace } from "./helpers.js";
 
@@ -106,5 +106,18 @@ describe("SEC-50 ALLOW_PRIVATE_WEBHOOKS", () => {
     for (const url of ["http://127.0.0.1/", "http://169.254.169.254/", "http://[::ffff:7f00:1]/", "http://redis:6379/"]) {
       expect((await save(me, url)).status, url).toBe(400);
     }
+  });
+});
+
+describe("AI_CONFIG_SECRET at startup", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is optional, but refused when set too short", () => {
+    vi.stubEnv("AI_CONFIG_SECRET", "");
+    expect(aiConfigSecretFromEnv()).toBeNull();
+    vi.stubEnv("AI_CONFIG_SECRET", "short");
+    expect(() => aiConfigSecretFromEnv()).toThrow("at least 32 characters");
+    vi.stubEnv("AI_CONFIG_SECRET", "x".repeat(32));
+    expect(aiConfigSecretFromEnv()).toBe("x".repeat(32));
   });
 });

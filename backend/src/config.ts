@@ -1,4 +1,5 @@
-import { connectionSettings, requireSecret, secretIfSet } from "@barista/shared/env";
+import { connectionSettings, requireSecret } from "@barista/shared/env";
+import { aiConfigSecretFromEnv } from "@barista/shared/secrets";
 import { vapidFromEnv, type VapidSettings } from "@barista/shared/webPush";
 
 // Secrets accept NAME or NAME_FILE (Docker secrets); see shared/src/env.ts.
@@ -21,7 +22,7 @@ export const config = {
   isProduction: process.env.NODE_ENV === "production",
   jwtSecret,
   // Encrypts AI keys saved in Settings; without it, they can't be saved.
-  aiConfigSecret: secretIfSet("AI_CONFIG_SECRET") ?? null,
+  aiConfigSecret: aiConfigSecretFromEnv(),
 } as const;
 
 // Refuse to start with Web Push half set up.
