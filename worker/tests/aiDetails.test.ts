@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { BrewHistory, HistoryBest, HistoryRow } from "@barista/shared/brewHistory";
 import { AI_DETAILS, type AiDetail } from "@barista/shared/aiDetails";
 import type { BrewProfile } from "@barista/shared/brewProfile";
 import type { BrewContext, BrewSummary, DrinkInfo, GrinderInfo, WaterInfo } from "../src/context.js";
@@ -298,6 +299,7 @@ const SUGGEST: Record<keyof SuggestContext, Sees> = {
   recipe: "always",
   brewer: "always", // field by field in BREWER
   grinder: "always", // its name; details in GRINDER
+  history: "always", // the coffee's counts, field by field in HISTORY
   brews: "always", // each like brew; unrated ones: unratedHistory
   options: "always", // only the kinds asked; field by field below
   profile: "brewProfile", // line by line in PROFILE
@@ -331,7 +333,20 @@ const EARLIER: Record<Exclude<keyof SuggestBrew, keyof BrewSummary>, Sees> = {
   sameGrinder: "always",
   bean: "always", // another bean's, field by field in BEAN
   analysis: "always", // field by field in ANALYSIS
+  match: "always", // best match's tier
 };
+// The coffee's history (§9b): counts, not notes. The ids stay in the worker.
+const HISTORY: Record<keyof BrewHistory, Sees> = { brews: "always", firstAt: "always", lastAt: "always", recipes: "always", brewers: "always" };
+const HISTORY_ROW: Record<Exclude<keyof HistoryRow, "id">, Sees> = {
+  name: "always",
+  brewer: "always", // a recipe's
+  brews: "always",
+  lastAt: "always",
+  bestRating: "always",
+  current: "always",
+  best: "always", // field by field in HISTORY_BEST
+};
+const HISTORY_BEST: Record<keyof HistoryBest, Sees> = { grindSetting: "always", grinder: "always", tempC: "temp", rating: "always", at: "always" };
 const ANALYSIS: Record<keyof PastAnalysis, Sees> = {
   reasoning: "always",
   nextStep: "always",
@@ -358,7 +373,27 @@ const suggest: SuggestContext = {
   recipe: full.recipe,
   brewer: { name: "Linea", kind: "espresso", preinfusion: "manual", flowControl: "manual", pressureControl: "manual" },
   grinder,
-  brews: [{ ...brew, sameBag: false, sameBean: false, sameRecipe: true, sameGrinder: true, bean: full.bean, analysis: pastAnalysis } as SuggestBrew],
+  history: {
+    brews: 3,
+    firstAt: "2026-08-01T07:00:00.000Z",
+    lastAt: "2026-10-01T07:00:00.000Z",
+    recipes: [
+      {
+        id: "recipe-1",
+        name: "House",
+        brewer: "V60",
+        brews: 3,
+        lastAt: "2026-10-01T07:00:00.000Z",
+        bestRating: 4.5,
+        current: true,
+        best: { grindSetting: 18, grinder: "C40", tempC: 94, rating: 4.5, at: "2026-09-01T07:00:00.000Z" },
+      },
+    ],
+    brewers: [
+      { id: "brewer-1", name: "V60", brews: 3, lastAt: "2026-10-01T07:00:00.000Z", bestRating: 4.5, current: true, best: { grindSetting: 18, grinder: "C40", tempC: 94, rating: 4.5, at: "2026-09-01T07:00:00.000Z" } },
+    ],
+  },
+  brews: [{ ...brew, sameBag: false, sameBean: false, sameRecipe: true, sameGrinder: true, bean: full.bean, analysis: pastAnalysis, match: "similarBean" } as SuggestBrew],
   options: {
     recipes: [
       {
@@ -389,6 +424,9 @@ const SUGGEST_PLACES: Array<[string, Record<string, Sees>, (input: Obj) => Obj |
   ["analysis", ANALYSIS, (i) => (i.brews as Obj[] | undefined)?.[0]?.analysis as Obj | undefined],
   ["brewer", BREWER, (i) => i.brewer as Obj | undefined],
   ["batch", BATCH, (i) => i.batch as Obj | undefined],
+  ["history", HISTORY, (i) => i.history as Obj | undefined],
+  ["history row", HISTORY_ROW, (i) => ((i.history as Obj | undefined)?.recipes as Obj[] | undefined)?.[0]],
+  ["history best", HISTORY_BEST, (i) => ((i.history as Obj | undefined)?.recipes as Obj[] | undefined)?.[0]?.best as Obj | undefined],
   ["recipe option", RECIPE_OPTION, (i) => ((i.options as Obj | undefined)?.recipes as Obj[] | undefined)?.[0]],
   ["brewer option", BREWER_OPTION, (i) => ((i.options as Obj | undefined)?.brewers as Obj[] | undefined)?.[0]],
   ["bean option", BEAN_OPTION, (i) => ((i.options as Obj | undefined)?.beans as Obj[] | undefined)?.[0]],

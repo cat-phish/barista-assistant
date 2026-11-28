@@ -41,6 +41,10 @@
       "types": "./dist/brew.d.ts",
       "default": "./dist/brew.js"
     },
+    "./brewHistory": {
+      "types": "./dist/brewHistory.d.ts",
+      "default": "./dist/brewHistory.js"
+    },
     "./recapPeriods": {
       "types": "./dist/recapPeriods.d.ts",
       "default": "./dist/recapPeriods.js"

@@ -490,7 +490,10 @@ deleted with its bean) is skipped.
    `stepTimeScaling`), the brewer (`name`, `kind`, and for an espresso
    machine its controls) and the grinder (its details); then up to
    `maxBrews` earlier brews from the `source`, newest first, without ones
-   still steeping (and unrated ones when `unratedHistory` is hidden). Each
+   still steeping (and unrated ones when `unratedHistory` is hidden); for
+   `auto` (best match) filled tier by tier (`analysis.md` §8b), only the
+   asker's own brews when `onlyMine` (here and in `history`), each brew
+   with its `match` tier (`null` for an explicit source). Each
    is a brew as in step 1, with its own bean's roast age, plus `sameBag`
    (this exact bean), `sameBean` (this coffee, any bag: roaster and name),
    `sameRecipe`, `sameGrinder`, `bean` (another bag's or bean's details,
@@ -503,9 +506,16 @@ deleted with its bean) is skipped.
    recipe, not this one: name, kind) and `beans` (other active beans with
    weight left: the bean as in step 1, its roast age today, `gramsLeft`).
    Each has a short `ref` (`r1`, `b1`, `n1`) the AI answers with; its id
-   stays in the worker.
+   stays in the worker. Then `history`, whatever the source: the coffee's
+   brew counts (`summarizeHistory`, `@barista/shared/brewHistory`, as the
+   history panel shows them, `analysis.md` §8b): total, first and last
+   dates, and per recipe and per brewer the count, last date, best rating
+   and the best (else latest) brew's grind, grinder and temperature, the
+   current recipe and brewer marked. Unrated brews count when
+   `unratedHistory` is hidden too (counts only, no notes); the brews behind
+   them are sent only as `brews`.
 2. **Input** (`toSuggestInput`, compacted as in step 2): `{ ratingScale,
-   source, batch, bean, roastAgeDays, daysFrozen, recipe, brewer, grinder, brews,
+   source, batch, bean, roastAgeDays, daysFrozen, recipe, brewer, grinder, history, brews,
    equipment, options }` (`options` only when there are some); the grinder and each brew's grinder and water by name,
    described once in `equipment`. What the workspace keeps from the AI
    (`aiHidden`) is left out the same way, other beans' details too.
@@ -519,12 +529,14 @@ deleted with its bean) is skipped.
    | Section | Included when | What it says |
    | --- | --- | --- |
    | `suggestCore` | always | values for a brew about to be made; what each source picks (bag: this exact bag; bean: every bag of the coffee); the batch is the barista's, never changed, and a different batch size drains differently (grind); `sameBag`/`sameBean`/`sameRecipe`/`sameGrinder`, and an earlier analysis judged by the brew after it; another bag of this coffee carries over, allowing for its roast age; another bean's brews show the recipe, brewer or grinder, not this bean; start from the best-rated comparable brews (else the recipe's targets), levers as the research findings say |
+   | `suggestHistory` | always | `history` is counted, not guessed: the recap uses its counts; for `auto`, what each `match` tier is (`bagRecipe`, `beanRecipe`, `beanBrewer`, `bean`, `similarBean`, `method`) and that nearer tiers weigh more; on a first brew of this coffee on this recipe or brewer, carry the grind and temperature over from the nearest tier (this coffee on another recipe or brewer, else similar beans on this one), adjusted for method, batch, roast and age, and lower the confidence; with no history at all, the recipe's targets and the grinder's starting point |
    | `suggestOutput` | always | what each field holds: 2-3 routes, the main pick first; the second moves a different lever (after a kept well-rated brew, one change worth exploring), a third only for another real choice (never a rounding step), each with a label, why, the finding keys it follows and its values; grind on the named grinder's dial from brews on it or its starting point, else null; a ratio for the batch, null to keep it |
    | `suggestEspresso` | the recipe or a brew is espresso | windows and ratio as targets; the ratio sets the shot weight for the batch's dose; pre-infusion and profile in `nextStep` |
    | `suggestAlternatives` | `options` are sent | what each kind of option is; at most one of each, only with a reason (style or ratio for the roast or flavor profile, a brewer or bean that suits better); `option` is its ref, `why` in plain words; empty when nothing stands out; the values stay for this setup |
 
 4. **Schema** (`PARAMETER_SUGGESTION_JSON_SCHEMA`, `worker/src/llm.ts`,
-   strict): `reasoning`, `nextStep`, `confidence` (low / medium / high),
+   strict): `recap` (2-3 sentences: how often and on what this coffee was
+   brewed, what worked, which brews the values lean on), `reasoning`, `nextStep`, `confidence` (low / medium / high),
    `routes` (1–3 of `{ label, why, findings, grindSetting, grindRpm, tempC,
    ratio }`: a few words, at most 140 characters, research finding keys,
    number or null, integer or null, number or null, number or null) and
@@ -533,7 +545,7 @@ deleted with its bean) is skipped.
    - Checked after parsing: the grind rounded to 0.01 and 0–10000, the
      temperature to 0.1 °C and 0–100, the ratio to 0.01 and above 0, the speed
      an integer 50–5000, at least one route (more than 3 are cut, a long
-     label or why is cut); anything else fails the attempt.
+     label or why is cut, a recap over 600 characters is cut); anything else fails the attempt.
    - What doesn't apply is set to `null` (`onlySuggestionsThatApply`): the
      grind without a grinder or off its dial (`settingMin`–`settingMax`),
      the speed unless the grinder is variable speed (and `rpm` is sent),
@@ -547,14 +559,17 @@ deleted with its bean) is skipped.
      unknown keys), once each; a route left with the same values as an
      earlier one is dropped. The first route's values are also saved as the
      suggestion's own `grindSetting`, `grindRpm`, `tempC` and `ratio`.
-5. The worker saves the values and `routes` with `status: "done"`, `brewCount`, `model`,
+5. The worker saves the values, `recap` and `routes` with `status: "done"`, `brewCount`, `matches` (for `auto`, the count per tier), `model`,
    `promptVersion`, what was sent (`request`, `analysis.md` §8c) and
    `completedAt`.
 
 **What the AI sees:** the fields above are classified in
 `worker/tests/aiDetails.test.ts` like the analysis's (the `sameBag` / `sameBean` /
-`sameRecipe` / `sameGrinder` flags, `source`, the `batch`, the roast age today, each
-brew's `analysis` and the brewer's name and kind are always sent; an
+`sameRecipe` / `sameGrinder` flags, `source`, each brew's `match`, `history`, the `batch`, the roast age today, each
+brew's `analysis` and the brewer's name and kind are always sent (`history`'s
+temperature goes with `temp`, as a brew's does; `similarBean` brews are
+picked by roast level and process even when those keys are hidden, but
+the hidden details aren't sent); an
 espresso machine's controls go with `machine`). The options are always
 sent but for a recipe's `targetTempC` (`temp`) and a bean's details, which
 go with their keys as the bean's do.

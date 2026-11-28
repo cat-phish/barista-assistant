@@ -1,7 +1,7 @@
 // AI suggestions as the app shows them: an analysis's changes (AnalysisCard,
 // docs/api/analysis.md §8), and "Suggest parameters"' starting values for the
 // brew being set up (§8b).
-import { SUGGEST_SOURCES, type AlternativeKind, type GrindDelta, type Grinder, type MethodKind, type ParameterSuggestion, type Recipe, type RecipeStyle, type SuggestedAlternative, type SuggestedRoute, type SuggestSource } from '../api/types';
+import { type AlternativeKind, type GrindDelta, type Grinder, type MethodKind, type ParameterSuggestion, type Recipe, type RecipeStyle, type SuggestedAlternative, type SuggestedRoute, type SuggestMatch, type SuggestSource } from '../api/types';
 import { formatGrind } from './format';
 import { grinderStartingPoint } from './grinderStart';
 import type { ScaleField } from './scale';
@@ -32,6 +32,7 @@ export function gramsAdvice(label: string, delta: number | null): string | null 
 // A bag is this exact bean; a bean is every bag of the coffee (roaster and
 // name), whatever its roast date or batch.
 export const SUGGEST_SOURCE_LABELS: Record<SuggestSource, string> = {
+  auto: 'Best match',
   bag: 'This bag',
   bagRecipe: 'This bag and recipe',
   bagBrewer: 'This bag and brewer',
@@ -49,12 +50,50 @@ export function sourceNeeds(source: SuggestSource): 'recipe' | 'brewer' | null {
   if (source === 'bagBrewer' || source === 'beanBrewer' || source === 'brewer') return 'brewer';
   return null;
 }
-// The source last picked on this device. It's kept as compareWith; an older
-// suggestSource meant the exact bag by its bean* names, so it reads as bag*.
-const OLD_SOURCES: Partial<Record<string, SuggestSource>> = { bean: 'bag', beanRecipe: 'bagRecipe', beanBrewer: 'bagBrewer', brewer: 'brewer', recipe: 'recipe' };
-export function rememberedSource(compareWith: string | null, oldSuggestSource: string | null): SuggestSource | null {
-  if (compareWith !== null) return SUGGEST_SOURCES.find((x) => x === compareWith) ?? null;
-  return oldSuggestSource === null ? null : (OLD_SOURCES[oldSuggestSource] ?? null);
+
+// The brew page's filters for which earlier brews it sends, like Repeat a
+// brew's: none is best match (auto), which falls back across recipes,
+// brewers and similar beans; any filter sends only its own brews.
+export type BeanFilter = '' | 'bag' | 'bean';
+export type MethodFilter = '' | 'recipe' | 'brewer';
+export interface SuggestFilters {
+  bean: BeanFilter;
+  method: MethodFilter;
+}
+const FROM_FILTERS: Record<BeanFilter, Record<MethodFilter, SuggestSource>> = {
+  '': { '': 'auto', recipe: 'recipe', brewer: 'brewer' },
+  bag: { '': 'bag', recipe: 'bagRecipe', brewer: 'bagBrewer' },
+  bean: { '': 'bean', recipe: 'beanRecipe', brewer: 'beanBrewer' },
+};
+export const filtersToSource = (f: SuggestFilters): SuggestSource => FROM_FILTERS[f.bean][f.method];
+export function sourceToFilters(source: SuggestSource): SuggestFilters {
+  for (const bean of ['', 'bag', 'bean'] as const) {
+    for (const method of ['', 'recipe', 'brewer'] as const) if (FROM_FILTERS[bean][method] === source) return { bean, method };
+  }
+  return { bean: '', method: '' };
+}
+export const BEAN_FILTER_LABELS: Record<BeanFilter, string> = { '': 'All beans', bag: 'This bag', bean: 'This bean, every bag' };
+export const METHOD_FILTER_LABELS: Record<MethodFilter, string> = { '': 'Any recipe or brewer', recipe: 'This recipe', brewer: 'This brewer' };
+// The filters in words, for the folded line.
+export function filtersSummary(f: SuggestFilters): string {
+  const parts = [f.bean && BEAN_FILTER_LABELS[f.bean], f.method && METHOD_FILTER_LABELS[f.method]].filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'No filters: best match';
+}
+
+// Best match's tiers, as "Based on …" says them.
+export const MATCH_LABELS: Record<SuggestMatch, string> = {
+  bagRecipe: 'this bag on this recipe',
+  beanRecipe: 'other bags on this recipe',
+  beanBrewer: 'this bean on this brewer',
+  bean: 'this bean on other recipes',
+  similarBean: 'similar beans',
+  method: 'other beans on this recipe or brewer',
+};
+// "3 of this bean on this recipe, 2 of similar beans": nearest first.
+export function matchesSummary(matches: Partial<Record<SuggestMatch, number>> | null): string | null {
+  if (!matches) return null;
+  const parts = (Object.keys(MATCH_LABELS) as SuggestMatch[]).flatMap((k) => (matches[k] ? [`${matches[k]} of ${MATCH_LABELS[k]}`] : []));
+  return parts.length ? parts.join(', ') : null;
 }
 
 // One route's values (docs/api/analysis.md §8b).
@@ -65,11 +104,13 @@ export type RouteValues = Pick<SuggestedRoute, 'grindSetting' | 'grindRpm' | 'te
 export interface StartingParameters extends RouteValues {
   id: string;
   grinderId: string | null; // the grinder the setting is for
+  recap: string | null;
   reasoning: string;
   nextStep: string | null;
   confidence: 'low' | 'medium' | 'high' | null;
   brewCount: number; // earlier brews it was based on
   source: SuggestSource;
+  matches: Partial<Record<SuggestMatch, number>> | null;
   routes: SuggestedRoute[]; // at least one
   alternatives: SuggestedAlternative[];
 }
@@ -81,11 +122,13 @@ export function startingParameters(s: ParameterSuggestion): StartingParameters |
     id: s.id,
     grinderId: s.grinderId,
     ...values,
+    recap: s.recap ?? null,
     reasoning: s.reasoning,
     nextStep: s.nextStep,
     confidence: s.confidence,
     brewCount: s.brewCount ?? 0,
     source: s.source,
+    matches: s.matches ?? null,
     // One from before routes: its values are the only route.
     routes: s.routes?.length ? s.routes : [{ label: 'Suggested', why: '', findings: [], ...values }],
     alternatives: s.alternatives ?? [],

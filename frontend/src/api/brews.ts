@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { AiRequest, BrewLog, DilutionWith, LlmAnalysis, Mark, ParameterSuggestion, RepeatButtonGroup, ServingUnit, SteepTemp, SuggestionRequest, SuggestionVoteKind } from './types';
+import type { AiRequest, BrewHistory, BrewLog, DilutionWith, LlmAnalysis, Mark, ParameterSuggestion, RepeatButtonGroup, ServingUnit, SteepTemp, SuggestionRequest, SuggestionVoteKind } from './types';
 
 // What happened to a reminder asked for when saving (docs/api/notifications.md §1b).
 export type Reminder = 'queued' | 'off' | 'unavailable';
@@ -124,6 +124,15 @@ export const suggestionsApi = {
   // What asking would send, without asking (§8d).
   preview: (workspaceId: string, body: SuggestionRequest) =>
     api.post<{ request: AiRequest | null }>(`/api/workspaces/${workspaceId}/parameter-suggestions/preview`, body),
+  // The coffee's brews counted, without the AI (§8b, "suggest-history").
+  history: (workspaceId: string, beanId: string, current: { recipeId?: string | null; brewerId?: string | null; mine: boolean }) => {
+    const q = new URLSearchParams();
+    if (!current.mine) q.set('mine', '0'); // written only when off
+    if (current.recipeId) q.set('recipeId', current.recipeId);
+    if (current.brewerId) q.set('brewerId', current.brewerId);
+    const qs = q.toString();
+    return api.get<{ history: BrewHistory }>(`/api/workspaces/${workspaceId}/beans/${beanId}/suggest-history${qs ? `?${qs}` : ''}`);
+  },
 };
 
 export const analysisApi = {

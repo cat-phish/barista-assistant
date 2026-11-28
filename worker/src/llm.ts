@@ -331,6 +331,10 @@ const ROUTE_JSON_SCHEMA = {
 export const PARAMETER_SUGGESTION_JSON_SCHEMA = {
   type: "object",
   properties: {
+    recap: {
+      type: "string",
+      description: "2-3 sentences looking back at this coffee: how often and on what it was brewed (history's counts), what worked, and which brews these values lean on (at most 600 characters).",
+    },
     reasoning: { type: "string", description: "A concise 1-2 sentence explanation of the routes." },
     nextStep: { type: "string", description: "The one thing to do or watch on this brew, in plain words (at most 140 characters)." },
     confidence: {
@@ -354,7 +358,7 @@ export const PARAMETER_SUGGESTION_JSON_SCHEMA = {
       },
     },
   },
-  required: ["reasoning", "nextStep", "confidence", "routes", "alternatives"],
+  required: ["recap", "reasoning", "nextStep", "confidence", "routes", "alternatives"],
   additionalProperties: false,
 } as const;
 
@@ -380,6 +384,7 @@ const routeSchema = z.object({
     .nullable(),
 });
 const suggestionSchema = z.object({
+  recap: z.string().trim().min(1).transform((s) => s.slice(0, 600).trimEnd()),
   reasoning: z.string().trim().min(1).max(2000),
   nextStep: z.string().trim().min(1).max(200),
   confidence: z.enum(ANALYSIS_CONFIDENCE),
@@ -474,6 +479,7 @@ export function onlySuggestionsThatApply(s: ParameterSuggestionResult, context: 
   for (const r of s.routes.map(fit)) if (!routes.some((x) => same(x, r))) routes.push(r);
   const { grindSetting, grindRpm, tempC, ratio } = routes[0]!;
   return {
+    recap: s.recap,
     reasoning: s.reasoning,
     nextStep: s.nextStep,
     confidence: s.confidence,

@@ -29,8 +29,6 @@ describe('rememberKeyFor', () => {
     expect(rememberKeyFor('size.latte')).toBe('size');
   });
   it('the Suggest parameters choices are always remembered', () => {
-    expect(rememberKeyFor('suggestSource')).toBeNull();
-    expect(rememberKeyFor('compareWith')).toBeNull();
     expect(rememberKeyFor('suggestMax')).toBeNull();
     expect(rememberKeyFor('suggestAlternatives')).toBeNull();
   });

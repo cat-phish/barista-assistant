@@ -49,6 +49,7 @@ import { menuRouter } from "./routes/menu.js";
 import { publicMenuRouter } from "./routes/publicMenu.js";
 import { recipesRouter } from "./routes/recipes.js";
 import { parameterSuggestionsRouter } from "./routes/parameterSuggestions.js";
+import { suggestHistoryRouter } from "./routes/suggestHistory.js";
 import { workspacesRouter } from "./routes/workspaces.js";
 
 interface HealthResponse {
@@ -122,6 +123,7 @@ app.use("/api/workspaces/:workspaceId/menu", menuRouter);
 app.use("/api/workspaces/:workspaceId/beans/:beanId/photos", beanPhotosRouter);
 app.use("/api/workspaces/:workspaceId/beans/:beanId/review-draft", beanReviewRouter);
 app.use("/api/workspaces/:workspaceId/bean-label", beanLabelRouter);
+app.use("/api/workspaces/:workspaceId/beans/:beanId/suggest-history", suggestHistoryRouter);
 app.use("/api/workspaces/:workspaceId/beans", beansRouter);
 app.use("/api/workspaces/:workspaceId/recipes", recipesRouter);
 app.use("/api/workspaces/:workspaceId/brew-logs/:brewLogId", brewServingsRouter); // docs/api/brew-servings.md §6c

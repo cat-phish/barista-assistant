@@ -181,7 +181,7 @@ describe("loadBrewProfile", () => {
     expect((await loadBrewContext(last, { profile: new Set() }))!.profile).toMatchObject({ brews: 4 }); // the ones before it
     const suggestion = {
       beanId: id.guji, recipeId: id.house, brewerId: id.v60, grinderId: null, requestedBy: userId, source: "recipe" as const, maxBrews: 5,
-      batchDoseGrams: null, batchWaterGrams: null, batchIceGrams: null, batchYieldGrams: null, alternativesAsked: null,
+      batchDoseGrams: null, batchWaterGrams: null, batchIceGrams: null, batchYieldGrams: null, alternativesAsked: null, onlyMine: false,
     };
     expect((await loadSuggestContext(suggestion))!.profile).toBeNull();
     expect((await loadSuggestContext(suggestion, { profile: new Set() }))!.profile).toMatchObject({ brews: 5 });

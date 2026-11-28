@@ -104,6 +104,7 @@ ones when the workspace keeps them from the AI, `aiHidden`
 
 | `source` | Brews sent |
 | --- | --- |
+| `auto` | best match (the default): the tiers below, filled in order |
 | `bag` | this bag's (this exact bean), any recipe |
 | `bagRecipe` | this bag's with this recipe |
 | `bagBrewer` | this bag's on this brewer (`brew_logs.brewerId`) |
@@ -119,6 +120,23 @@ ignoring case and spaces at the ends, as Repeat brew's "next bag" does.
 Until migration 0074 the `bean…` sources meant this exact bean; it renamed
 them `bag…` in saved suggestions and workspace settings (a workspace on the
 default got `bagRecipe`), so nothing compared differently.
+
+**Best match** (`auto`) fills `maxBrews` tier by tier, newest first within
+each tier, each tier only taking what's left; a brew is sent once, in its
+first tier, tagged with it (`match`, §9b):
+
+| `match` | Brews |
+| --- | --- |
+| `bagRecipe` | this bag, with this recipe |
+| `beanRecipe` | the coffee's other bags, with this recipe |
+| `beanBrewer` | every bag of this coffee, on this brewer (another recipe) |
+| `bean` | every bag of this coffee, any recipe or brewer |
+| `similarBean` | other coffees of the same roast level and process (the same origin first), with this recipe or on this brewer |
+| `method` | this recipe's or this brewer's, any bean |
+
+Without a recipe or brewer chosen, only `bean` and `similarBean` (any
+recipe) apply. Every other source is an explicit filter and sends only its
+own brews, with no fallback.
 
 The workspace's defaults are `suggestSource` and `suggestMaxBrews`
 (`docs/api/workspaces.md` §2, Settings → **AI**).
@@ -137,6 +155,11 @@ The workspace's defaults are `suggestSource` and `suggestMaxBrews`
   - `beanId` required; `recipeId`, `grinderId` optional (or `null`). The
     brewer is the recipe's; without a recipe, `brewerId` may name one.
   - `source` and `maxBrews` optional: the workspace's defaults.
+  - `mine` optional, default `true` (the brew page's **Only mine**, on by
+    default): send only the asker's own earlier brews, in every tier and
+    in `history`; `false` sends everyone's in the workspace. Saved as
+    `onlyMine` (`false` on suggestions from before migration 0140, which
+    sent everyone's).
   - `note` optional: a one-off note for the AI (up to 500 characters,
     `docs/api/auth.md` §1c). The prompt is the asker's own (§1c), saved as
     `requestedBy`.
@@ -160,6 +183,36 @@ The workspace's defaults are `suggestSource` and `suggestMaxBrews`
   `404` not a member; `503` the queue (Redis) is unavailable (nothing is
   saved).
 
+### `GET /api/workspaces/:workspaceId/beans/:beanId/suggest-history`
+
+Any member. The coffee's brew history, counted without the AI, for the
+panel above Suggest parameters; the same counts are sent to the AI as
+`history` (§9b, `summarizeHistory` in `@barista/shared/brewHistory`).
+Every bag of the coffee, without brews still steeping; only the caller's
+own brews unless `mine=0` (Only mine, as Suggest's `mine`).
+
+- **Query:** `recipeId`, `brewerId` optional: marks those rows `current`.
+  `mine` optional, `0` for everyone's brews in the workspace (a shop's
+  shared history), `1` (the default) for the caller's own; anything else
+  is a `400`.
+- **Success Response (`200 OK`):**
+  ```json
+  {
+    "history": {
+      "brews": 6, "firstAt": "2026-08-02T07:10:00.000Z", "lastAt": "2026-10-03T07:40:00.000Z",
+      "recipes": [
+        { "id": "uuid", "name": "V60 Standard", "brewer": "V60", "brews": 4, "lastAt": "…", "bestRating": 4.5, "current": true,
+          "best": { "grindSetting": 18, "grinder": "Comandante C40", "tempC": 94, "rating": 4.5, "at": "…" } }
+      ],
+      "brewers": [{ "id": "uuid", "name": "V60", "brews": 4, "lastAt": "…", "bestRating": 4.5, "current": true, "best": { … } }]
+    }
+  }
+  ```
+  - Rows most brewed first. `best`: the best-rated brew's settings, else
+    the latest's (`rating` `null`). A brew without a recipe counts only
+    under its brewer.
+- **Errors:** `404` not a member, or not a bean of this workspace.
+
 ### `GET /api/workspaces/:workspaceId/parameter-suggestions/:suggestionId`
 
 Any member. The frontend polls it until `status` is `done` or `failed`.
@@ -173,6 +226,7 @@ Any member. The frontend polls it until `status` is `done` or `failed`.
       "batchDoseGrams": 22.5, "batchWaterGrams": 375, "batchIceGrams": null, "batchYieldGrams": null,
       "requestedBy": "uuid", "note": null, "alternativesAsked": ["recipe"],
       "status": "done", "error": null,
+      "recap": "Brewed 6 times since August: 4 on V60 Standard (best 4.5★ at 18, 94 °C), 2 on the Kalita, which ran sour.",
       "reasoning": "The last two cups were sour at 20; one step finer and a degree hotter.",
       "nextStep": "Watch the drawdown: aim to finish by 3:00.",
       "confidence": "medium",
@@ -189,7 +243,11 @@ Any member. The frontend polls it until `status` is `done` or `failed`.
   }
   ```
   - `brewCount`: how many earlier brews were sent (`0`: the recipe and
-    bean alone).
+    bean alone). `matches`: for `auto`, how many of them came from each
+    tier (`{ "beanRecipe": 2, "similarBean": 3 }`); `null` otherwise.
+  - `recap`: the AI's short look back at this coffee's history (how often,
+    on what, what worked) and which brews the values lean on; `null` on
+    suggestions from before it (prompt `2026-11-…`) and while pending.
   - `requestedBy`: who asked, whose AI prompt was used (`null` once their
     account is deleted); `note`: the one-off note, if any. `promptVersion`
     ends in `+custom` when either changed the prompt (`docs/api/auth.md` §1c).

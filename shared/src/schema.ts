@@ -232,9 +232,13 @@ export const MAX_AUTO_ANALYZE_DAILY_CAP = 500;
 // bag's (the exact bean) or this bean's (every bag of the same coffee: roaster
 // and name), each with any recipe, this recipe or this brewer; or this
 // brewer's or this recipe's (any bean). Migration 0074 renamed the old
-// bean-id sources to bag*.
-export const SUGGEST_SOURCES = ["bag", "bagRecipe", "bagBrewer", "bean", "beanRecipe", "beanBrewer", "brewer", "recipe"] as const;
+// bean-id sources to bag*. auto (best match, the default): tier by tier
+// (SUGGEST_MATCHES), falling back to other recipes, brewers and similar beans.
+export const SUGGEST_SOURCES = ["auto", "bag", "bagRecipe", "bagBrewer", "bean", "beanRecipe", "beanBrewer", "brewer", "recipe"] as const;
 export type SuggestSource = (typeof SUGGEST_SOURCES)[number];
+// Best match's tiers, nearest first (docs/api/analysis.md §8b).
+export const SUGGEST_MATCHES = ["bagRecipe", "beanRecipe", "beanBrewer", "bean", "similarBean", "method"] as const;
+export type SuggestMatch = (typeof SUGGEST_MATCHES)[number];
 export const MAX_SUGGEST_BREWS = 20;
 export const MAX_REVIEW_BREWS = 30; // a bean review draft (docs/api/analysis.md §8e)
 export const MAX_CHAT_ATTACHMENTS = 100; // chatMaxAttachments' ceiling
@@ -289,7 +293,7 @@ export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   autoAnalyze: false,
   autoAnalyzeDelayMinutes: 10,
   autoAnalyzeDailyCap: null,
-  suggestSource: "beanRecipe",
+  suggestSource: "auto",
   suggestMaxBrews: 5,
   suggestAlternatives: [],
   beanReviews: true,
@@ -2268,7 +2272,11 @@ export const parameterSuggestions = mysqlTable("parameter_suggestions", {
   requestedBy: varchar("requested_by", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
   note: varchar("note", { length: 500 }),
   alternativesAsked: jsonValue<AlternativeKind[]>("alternatives_asked"), // null or [] = none
+  // Only the asker's own earlier brews (Only mine, on by default); false:
+  // everyone's in the workspace, as before migration 0140.
+  onlyMine: boolean("only_mine").notNull().default(false),
   brewCount: int("brew_count"), // how many earlier brews were sent
+  matches: jsonValue<Partial<Record<SuggestMatch, number>>>("matches"), // auto (best match): how many brews from each tier; null otherwise
   // The batch as planned when asked: the barista's to choose, so the AI
   // keeps it and suggests a ratio (filter: hot water and ice; espresso: the
   // shot weight). Null when not set.
@@ -2281,6 +2289,7 @@ export const parameterSuggestions = mysqlTable("parameter_suggestions", {
   // The result: values for the brew, on the chosen grinder; null where they
   // don't apply (speed on a fixed-speed grinder) or the AI couldn't say (no
   // brew or starting point on that grinder). ratio null: keep the batch's.
+  recap: text("recap"), // the look back at the coffee's history; null before it (prompt 2026-11-…)
   reasoning: text("reasoning"),
   nextStep: varchar("next_step", { length: 200 }),
   confidence: varchar("confidence", { length: 10 }).$type<AnalysisConfidence>(), // ANALYSIS_CONFIDENCE

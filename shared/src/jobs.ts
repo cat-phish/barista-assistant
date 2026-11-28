@@ -56,6 +56,7 @@ export type SuggestionPreview = Pick<
   | "requestedBy"
   | "note"
   | "alternativesAsked"
+  | "onlyMine"
 >;
 // note: a one-off note (docs/api/auth.md §1c), as asking would send it.
 export type AiPreviewJobData = { kind: "analysis"; brewLogId: string; note?: string } | { kind: "suggest"; suggestion: SuggestionPreview } | { kind: "beanReview"; review: BeanReviewJobData };

@@ -397,7 +397,8 @@ export const PROMPT_SECTION_TEXTS: readonly PromptSectionText[] = [
       "this bean (bean; roastAgeDays is its age today), this recipe (recipe), on the brewer and grinder named. brews " +
       "are earlier brews, newest first, chosen by source (bag: this exact bag's; bagRecipe: this bag's with this recipe; " +
       "bagBrewer: this bag's on this brewer; bean, beanRecipe, beanBrewer: the same for every bag of this coffee, " +
-      "whatever its roast date or batch; brewer: this brewer's, any bean; recipe: this recipe's, any bean). Each says " +
+      "whatever its roast date or batch; brewer: this brewer's, any bean; recipe: this recipe's, any bean; auto: best " +
+      "match, see match). Each says " +
       "whether it was sameBag, sameBean (this coffee, any bag), sameRecipe and sameGrinder, and carries the analysis " +
       "given after it, if any: a later brew shows whether that advice helped. Brews of this bag, recipe and grinder " +
       "are the strongest evidence. Another bag of this coffee (sameBean but not sameBag; its bean and roastAgeDays " +
@@ -417,6 +418,10 @@ export const PROMPT_SECTION_TEXTS: readonly PromptSectionText[] = [
     prompts: ["suggest"],
     locked: true,
     text:
+      "recap is 2-3 plain sentences looking back at this coffee for the barista, who may not have brewed it in a " +
+      "while: how often and on what it was brewed (from history's counts, never your own count), what worked and " +
+      "what didn't, and which brews these values lean on (this recipe, another recipe or brewer, or similar beans); " +
+      "when it was never brewed, say so and what the values start from. At most 600 characters. " +
       "routes are 2-3 different ways to brew it, the main pick first. The second moves a different lever from the " +
       "main pick, as the brews or the research findings allow (more water against a finer grind for a sour cup); " +
       "when the main pick keeps a well-rated brew, the second is one change worth exploring. A third only when " +
@@ -431,6 +436,26 @@ export const PROMPT_SECTION_TEXTS: readonly PromptSectionText[] = [
       "sentence explanation of the routes. nextStep is the one thing to do or watch on this brew, in plain words a " +
       "barista can act on. confidence is low with no comparable brews, vague notes or measurements that look wrong; " +
       "high only when several comparable brews agree.",
+  },
+  {
+    key: "suggestHistory",
+    label: "The coffee's history and best match (Suggest parameters)",
+    prompts: ["suggest"],
+    locked: false,
+    text:
+      "history counts every brew of this coffee (all bags): how many, the first and last, and per recipe and per " +
+      "brewer how many, the last, the best rating and the best (else latest) brew's grind, grinder and tempC; " +
+      "current marks the recipe and brewer chosen now. Trust its counts over the brews sent, which are only some. " +
+      "With source auto, each brew's match says why it was picked, nearest first: bagRecipe (this bag, this " +
+      "recipe), beanRecipe (another bag of this coffee, this " +
+      "recipe), beanBrewer (this coffee on this brewer, another recipe), bean (this coffee, any recipe or brewer), " +
+      "similarBean (another coffee of the same roast level and process, with this recipe or brewer) and method " +
+      "(this recipe or brewer, any bean). Lean on the nearest tier with good brews. When this coffee was never " +
+      "brewed with this recipe or on this brewer, carry its grind and tempC over from the nearest tier: this " +
+      "coffee's brews on another recipe or brewer (allowing for the method, batch and grinder: a setting only " +
+      "carries over on the same grinder), else similar beans on this recipe or brewer, adjusted for roast and " +
+      "roast age; then confidence is at most medium. With no history at all, start from the recipe's targets and " +
+      "the grinder's starting point, with low confidence.",
   },
   {
     key: "suggestEspresso",

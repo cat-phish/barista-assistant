@@ -33,8 +33,6 @@ export type Remembered =
   | 'vesselId' // 'direct' when weighed without one
   | `prepTools.${string}` // per brewer id ('none' without one)
   | `size.${string}` // per drink id
-  | 'compareWith'
-  | 'suggestSource' // read only: compareWith before bags (lib/suggest.ts rememberedSource)
   | 'suggestMax'
   | 'suggestAlternatives';
 export function rememberKeyFor(slot: Remembered): RememberKey | null {

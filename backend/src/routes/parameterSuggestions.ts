@@ -63,6 +63,7 @@ const createSchema = z
     maxBrews: z.number().int().min(1).max(MAX_SUGGEST_BREWS).optional(),
     note: noteSchema, // a one-off note (docs/api/auth.md §1c)
     alternatives: alternativeKinds.optional(), // what else to suggest; default: the workspace's
+    mine: z.boolean().optional(), // Only mine: the asker's own earlier brews; default true
     // The batch as planned: kept as it is, the AI suggests a ratio for it.
     batch: z
       .object({ doseGrams: grams(1000), waterGrams: grams(10000), iceGrams: grams(10000), yieldGrams: grams(10000) })
@@ -147,6 +148,7 @@ async function resolveRequest(req: Request<WorkspaceParams>, res: Response): Pro
     requestedBy: userId, // their own AI prompt is used
     note: body.note || null,
     alternativesAsked: body.alternatives ?? settings.suggestAlternatives,
+    onlyMine: body.mine ?? true,
   };
 }
 

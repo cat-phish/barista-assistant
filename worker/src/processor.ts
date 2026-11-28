@@ -2,7 +2,7 @@ import { learnAfterAnalysis } from "./learnQueue.js";
 import { randomUUID } from "node:crypto";
 import type { AiPreviewJobData, BeanReviewJobData, BeanReviewResult, BrewAnalysisJobData, ParameterSuggestionJobData } from "@barista/shared/jobs";
 import { EMPTY_AI_PROMPT, isCustomPrompt } from "@barista/shared/aiPrompt";
-import { analysisRequests, beans, brewLogs, DEFAULT_WORKSPACE_SETTINGS, llmAnalyses, parameterSuggestions, users, withDefaults, workspaces, type AiRequest, type WorkspaceSettings } from "@barista/shared/schema";
+import { analysisRequests, beans, brewLogs, DEFAULT_WORKSPACE_SETTINGS, llmAnalyses, parameterSuggestions, users, withDefaults, workspaces, type AiRequest, type SuggestMatch, type WorkspaceSettings } from "@barista/shared/schema";
 import type { AiDetail } from "@barista/shared/aiDetails";
 import { and, count, eq, gte } from "drizzle-orm";
 import { loadBeanReviewContext } from "./beanReview.js";
@@ -12,7 +12,7 @@ import { resolveAi } from "./ai/resolve.js";
 import { analysisSent, analyzeWithLlm, beanReviewSent, PROMPT_VERSION, requestBeanReview, requestSuggestion, suggestionSent } from "./llm.js";
 import type { PromptCustom } from "./prompt.js";
 import { loadResearch } from "./research.js";
-import { loadSuggestContext } from "./suggestContext.js";
+import { loadSuggestContext, type SuggestContext } from "./suggestContext.js";
 
 // The brew's workspace and its settings: what it keeps from the AI
 // (Settings → AI, docs/api/llm-contract.md §9 "What the AI sees") and
@@ -150,6 +150,7 @@ export async function processParameterSuggestion({ suggestionId }: ParameterSugg
       ...suggestion,
       status: "done",
       brewCount: context.brews.length,
+      matches: matchCounts(context),
       model: ai.models.main,
       promptVersion: versionFor(custom),
       request: suggestionSent(context, hidden, custom),
@@ -157,6 +158,14 @@ export async function processParameterSuggestion({ suggestionId }: ParameterSugg
     })
     .where(eq(parameterSuggestions.id, suggestionId));
   return { status: "saved", id: suggestionId };
+}
+
+// Best match: how many brews came from each tier; null for an explicit source.
+function matchCounts(context: SuggestContext): Partial<Record<SuggestMatch, number>> | null {
+  if (context.source !== "auto") return null;
+  const out: Partial<Record<SuggestMatch, number>> = {};
+  for (const b of context.brews) if (b.match) out[b.match] = (out[b.match] ?? 0) + 1;
+  return out;
 }
 
 // The bean's workspace and what it keeps from the AI; null when the bean is gone.

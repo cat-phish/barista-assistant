@@ -403,7 +403,7 @@ describe("what the workspace keeps from the AI (Settings → AI)", () => {
 
 // "Suggest parameters" (docs/api/llm-contract.md §9b): the House V60 on the
 // C40, with an earlier brew of this bean (analyzed) and one of another bean.
-const earlier = (over: Partial<SuggestBrew> = {}): SuggestBrew => ({ ...summary(), sameBag: true, sameBean: true, sameRecipe: true, sameGrinder: true, bean: null, analysis: null, ...over });
+const earlier = (over: Partial<SuggestBrew> = {}): SuggestBrew => ({ ...summary(), sameBag: true, sameBean: true, sameRecipe: true, sameGrinder: true, bean: null, analysis: null, match: null, ...over });
 const suggestContext = (over: Partial<SuggestContext> = {}): SuggestContext => {
   const base = context();
   return {
@@ -415,6 +415,7 @@ const suggestContext = (over: Partial<SuggestContext> = {}): SuggestContext => {
     recipe: base.recipe,
     brewer: { name: "V60", kind: "filter", preinfusion: "none", flowControl: "none", pressureControl: "none" },
     grinder,
+    history: { brews: 0, firstAt: null, lastAt: null, recipes: [], brewers: [] },
     brews: [
       earlier({ analysis: { reasoning: "Sour.", nextStep: "Grind finer.", confidence: "medium", suggestedGrindDelta: "finer", suggestedTempDelta: 0, suggestedRpmDelta: null, suggestedDoseDelta: null, suggestedYieldDelta: null, helpful: null } }),
       earlier({ timestamp: "2026-10-18T08:00:00.000Z", sameBag: false, sameBean: false, bean: { ...base.bean, beanName: "Kenya", country: "Kenya" }, tastingNotes: "Bright", water: null }),
@@ -427,7 +428,7 @@ const suggestContext = (over: Partial<SuggestContext> = {}): SuggestContext => {
   };
 };
 const route = { label: "One step finer", why: "Sour and thin: extract more.", findings: ["sourStrong"], grindSetting: 19, grindRpm: 900, tempC: 94, ratio: 16 };
-const said = { reasoning: "Your last cup was sour.", nextStep: "Watch the drawdown.", confidence: "medium", routes: [route], alternatives: [] };
+const said = { recap: "Brewed twice on House V60, sour both times.", reasoning: "Your last cup was sour.", nextStep: "Watch the drawdown.", confidence: "medium", routes: [route], alternatives: [] };
 // The reply with its one route changed.
 const saidWith = (r: Record<string, unknown>) => ({ ...said, routes: [{ ...route, ...r }] });
 // Something else to try: one of each kind.
@@ -442,7 +443,7 @@ const options: SuggestContext["options"] = {
 describe("what Suggest parameters sends (docs/api/llm-contract.md §9b)", () => {
   it("the brew to make, and each earlier brew marked like it or not, with its analysis", () => {
     const input = toSuggestInput(suggestContext());
-    expect(Object.keys(input)).toEqual(["ratingScale", "source", "batch", "bean", "roastAgeDays", "daysFrozen", "recipe", "brewer", "grinder", "brews", "equipment"]);
+    expect(Object.keys(input)).toEqual(["ratingScale", "source", "batch", "bean", "roastAgeDays", "daysFrozen", "recipe", "brewer", "grinder", "history", "brews", "equipment"]);
     expect(input).toMatchObject({ source: "recipe", batch: { doseGrams: 22.5, waterGrams: 375, ratio: 16.67 }, roastAgeDays: 14, daysFrozen: 0, grinder: "C40", brewer: { name: "V60", kind: "filter" }, recipe: { name: "House V60" } });
     expect(input.brewer).not.toHaveProperty("preinfusion"); // only an espresso machine's controls
     const [mine, other] = input.brews as Array<Record<string, unknown>>;
@@ -450,6 +451,22 @@ describe("what Suggest parameters sends (docs/api/llm-contract.md §9b)", () => 
     expect(mine).not.toHaveProperty("bean");
     expect(other).toMatchObject({ sameBag: false, sameBean: false, bean: { beanName: "Kenya", country: "Kenya" }, tastingNotes: "Bright" });
     expect(input.equipment).toEqual({ grinders: { C40: expect.any(Object) }, waters: { TWW: expect.any(Object) } });
+    expect(input.history).toEqual({ brews: 0 }); // counted even with none; empty parts compacted away
+  });
+
+  it("the coffee's history, ids kept here, the temperature only when temp is sent; best match's tier on each brew", () => {
+    const best = { grindSetting: 18, grinder: "C40", tempC: 94, rating: 4.5, at: "2026-09-01T07:00:00.000Z" };
+    const row = { id: "recipe-1", name: "House V60", brewer: "V60", brews: 3, lastAt: "2026-10-01T07:00:00.000Z", bestRating: 4.5, current: true, best };
+    const ctx = suggestContext({
+      source: "auto",
+      history: { brews: 3, firstAt: "2026-08-01T07:00:00.000Z", lastAt: "2026-10-01T07:00:00.000Z", recipes: [row], brewers: [] },
+      brews: [earlier({ match: "beanRecipe" }), earlier({ match: "similarBean", sameBag: false, sameBean: false })],
+    });
+    const input = toSuggestInput(ctx);
+    expect(input.history).toMatchObject({ brews: 3, recipes: [{ name: "House V60", brews: 3, current: true, best: { grindSetting: 18, tempC: 94 } }] });
+    expect(JSON.stringify(input.history)).not.toContain("recipe-1");
+    expect((input.brews as Array<{ match?: string }>).map((b) => b.match)).toEqual(["beanRecipe", "similarBean"]);
+    expect((toSuggestInput(ctx, without("temp")).history as { recipes: Array<{ best: object }> }).recipes[0]!.best).not.toHaveProperty("tempC");
   });
 
   it("keeps the same details from the AI as an analysis, other beans' too", () => {
@@ -469,7 +486,7 @@ describe("what Suggest parameters sends (docs/api/llm-contract.md §9b)", () => 
 
   it("its own opening, output and espresso sections; the topic sections as an analysis has them", () => {
     const input = toSuggestInput(suggestContext());
-    expect(topics(promptSections(input, SUGGEST_SECTIONS))).toEqual(["suggestCore", "suggestOutput", "style", "altitude", "origin", "water", "end"]);
+    expect(topics(promptSections(input, SUGGEST_SECTIONS))).toEqual(["suggestCore", "suggestOutput", "suggestHistory", "style", "altitude", "origin", "water", "end"]);
     const shot = toSuggestInput(suggestContext({ recipe: { ...context().recipe!, methodKind: "espresso" }, brews: [] }));
     expect(promptSections(shot, SUGGEST_SECTIONS)).toContain("suggestEspresso"); // from the recipe, with no brews
     expect(promptSections(shot, SUGGEST_SECTIONS)).not.toContain("espresso");
@@ -497,7 +514,7 @@ describe("what Suggest parameters sends (docs/api/llm-contract.md §9b)", () => 
     expect(JSON.parse(String(req.messages[1]?.content))).toEqual(toSuggestInput(ctx));
     expect(req.response_format).toMatchObject({
       type: "json_schema",
-      json_schema: { name: "parameter_suggestion", strict: true, schema: { additionalProperties: false, required: ["reasoning", "nextStep", "confidence", "routes", "alternatives"] } },
+      json_schema: { name: "parameter_suggestion", strict: true, schema: { additionalProperties: false, required: ["recap", "reasoning", "nextStep", "confidence", "routes", "alternatives"] } },
     });
   });
 });

@@ -175,6 +175,7 @@ async function suggestJobs(brews: Picked[], source: string, without: Without | n
         batchIceGrams: brew.actualIceGrams,
         batchYieldGrams: espresso ? brew.actualYieldGrams : null,
         alternativesAsked: [], // the values only
+        onlyMine: false, // everyone's, as the workspace brewed it
       };
       const context = await loadSuggestContext(request, { before: brew.timestamp, ...profileOf(without) });
       for (const past of context?.brews ?? []) past.flavors = trimFlavors(past.flavors, without);

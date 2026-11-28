@@ -19,7 +19,7 @@ describe("parameter suggestions", () => {
     const { owner, bean, recipe, v60, base } = await setup();
     const res = await owner.agent.post(base).send({ beanId: bean, recipeId: recipe });
     expect(res.status).toBe(202);
-    expect(res.body.suggestion).toMatchObject({ beanId: bean, recipeId: recipe, brewerId: v60, grinderId: null, source: "beanRecipe", maxBrews: 5, status: "pending", reasoning: null, requestedBy: owner.id, note: null });
+    expect(res.body.suggestion).toMatchObject({ beanId: bean, recipeId: recipe, brewerId: v60, grinderId: null, source: "auto", maxBrews: 5, onlyMine: true, status: "pending", recap: null, matches: null, reasoning: null, requestedBy: owner.id, note: null });
     // A one-off note goes with it (docs/api/auth.md §1c).
     expect((await owner.agent.post(base).send({ beanId: bean, source: "bean", note: "For iced" })).body.suggestion).toMatchObject({ note: "For iced" });
     expect((await owner.agent.post(base).send({ beanId: bean, source: "bean", note: "x".repeat(501) })).status).toBe(400);
@@ -46,6 +46,10 @@ describe("parameter suggestions", () => {
     expect((await owner.agent.post(base).send({ beanId: bean })).body.suggestion).toMatchObject({ source: "bean", maxBrews: 3, recipeId: null, brewerId: null });
     expect((await owner.agent.patch(`/api/workspaces/${ws}/settings`).send({ suggestSource: "bag" })).status).toBe(200);
     expect((await owner.agent.post(base).send({ beanId: bean })).body.suggestion).toMatchObject({ source: "bag" });
+    // Only mine unticked: everyone's brews (a coffee shop).
+    expect((await owner.agent.post(base).send({ beanId: bean, source: "bean", mine: false })).body.suggestion).toMatchObject({ onlyMine: false });
+    // Best match needs no recipe or brewer.
+    expect((await owner.agent.post(base).send({ beanId: bean, source: "auto" })).body.suggestion).toMatchObject({ source: "auto", recipeId: null });
     expect((await owner.agent.patch(`/api/workspaces/${ws}/settings`).send({ suggestMaxBrews: 21 })).status).toBe(400);
     expect((await owner.agent.patch(`/api/workspaces/${ws}/settings`).send({ suggestSource: "anything" })).status).toBe(400);
   });
@@ -183,5 +187,58 @@ describe("parameter suggestions", () => {
     // Another workspace's URL doesn't reach it either.
     const outsiderWs = (await newWorkspace(outsider)).id;
     expect((await outsider.agent.get(`/api/workspaces/${outsiderWs}/parameter-suggestions/${id}`)).status).toBe(404);
+  });
+});
+
+// The coffee's history, counted, for the panel above Suggest parameters (§8b, "suggest-history").
+describe("suggest history", () => {
+  it("counts every bag of the coffee by recipe and brewer, the best brew's settings, the current ones marked", async () => {
+    const { owner, ws, bean, recipe, v60 } = await setup();
+    const bag2 = await newBean(owner, ws, { roasterName: " onyx", beanName: "SOUTHERN WEATHER " });
+    const other = await newBean(owner, ws, { beanName: "Other" });
+    const chemex = (await owner.agent.post(`/api/workspaces/${ws}/brewers`).send({ name: "Chemex", kind: "filter" })).body.brewer.id as string;
+    const chemexRecipe = (await owner.agent.post(`/api/workspaces/${ws}/recipes`).send({ name: "3-cup", brewerId: chemex, targetDoseGrams: 30, targetWaterGrams: 500 })).body.recipe.id as string;
+    const c40 = (await owner.agent.post(`/api/workspaces/${ws}/grinders`).send({ name: "C40" })).body.grinder.id as string;
+    await newBrewLog(owner, ws, bean, { recipeId: recipe, grinderId: c40, timestamp: "2026-10-01T08:00:00.000Z", rating: 3, actualGrindSetting: 20, actualTempC: 93 });
+    await newBrewLog(owner, ws, bag2, { recipeId: recipe, grinderId: c40, timestamp: "2026-10-05T08:00:00.000Z", rating: 4.5, actualGrindSetting: 18, actualTempC: 95 });
+    await newBrewLog(owner, ws, bean, { recipeId: chemexRecipe, timestamp: "2026-10-03T08:00:00.000Z" });
+    await newBrewLog(owner, ws, other, { recipeId: recipe, timestamp: "2026-10-06T08:00:00.000Z" });
+
+    const res = await owner.agent.get(`/api/workspaces/${ws}/beans/${bean}/suggest-history`).query({ recipeId: recipe, brewerId: v60 });
+    expect(res.status).toBe(200);
+    expect(res.body.history).toMatchObject({ brews: 3, firstAt: "2026-10-01T08:00:00.000Z", lastAt: "2026-10-05T08:00:00.000Z" });
+    expect(res.body.history.recipes[0]).toEqual({
+      id: recipe, name: "House", brewer: "V60", brews: 2, lastAt: "2026-10-05T08:00:00.000Z", bestRating: 4.5, current: true,
+      best: { grindSetting: 18, grinder: "C40", tempC: 95, rating: 4.5, at: "2026-10-05T08:00:00.000Z" },
+    });
+    // Unrated: the latest brew's settings, no best rating.
+    expect(res.body.history.recipes[1]).toMatchObject({ name: "3-cup", brewer: "Chemex", brews: 1, bestRating: null, current: false, best: { rating: null } });
+    expect(res.body.history.brewers.map((b: { name: string; brews: number; current: boolean }) => [b.name, b.brews, b.current])).toEqual([
+      ["V60", 2, true],
+      ["Chemex", 1, false],
+    ]);
+  });
+
+  it("only the caller's brews unless mine=0", async () => {
+    const { owner, ws, bean, recipe } = await setup();
+    const barista = await newUser();
+    await addMember(owner, ws, barista, "barista");
+    await newBrewLog(owner, ws, bean, { recipeId: recipe });
+    await newBrewLog(barista, ws, bean, { recipeId: recipe });
+    const url = `/api/workspaces/${ws}/beans/${bean}/suggest-history`;
+    expect((await barista.agent.get(url)).body.history.brews).toBe(1);
+    expect((await barista.agent.get(url).query({ mine: "0" })).body.history.brews).toBe(2);
+    expect((await barista.agent.get(url).query({ mine: "yes" })).status).toBe(400);
+  });
+
+  it("any member reads it; another workspace's bean is a 404", async () => {
+    const { owner, ws, bean } = await setup();
+    const viewer = await newUser();
+    const outsider = await newUser();
+    await addMember(owner, ws, viewer, "viewer");
+    expect((await viewer.agent.get(`/api/workspaces/${ws}/beans/${bean}/suggest-history`)).body.history).toEqual({ brews: 0, firstAt: null, lastAt: null, recipes: [], brewers: [] });
+    expect((await outsider.agent.get(`/api/workspaces/${ws}/beans/${bean}/suggest-history`)).status).toBe(404);
+    const otherWs = (await newWorkspace(outsider)).id;
+    expect((await outsider.agent.get(`/api/workspaces/${otherWs}/beans/${bean}/suggest-history`)).status).toBe(404);
   });
 });

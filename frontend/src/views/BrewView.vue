@@ -9,8 +9,10 @@ import { analysisApi, brewLogsApi, suggestionsApi } from '../api/brews';
 import { ApiError, errorMessage } from '../api/client';
 import { recipesApi } from '../api/recipes';
 import { workspacesApi } from '../api/workspaces';
-import { MAX_SUGGEST_BREWS, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, type AlternativeKind, type Bean, type BrewLog, type Recipe, type BrewerMethod, type SuggestionBatch, type SuggestionRequest, type SuggestSource, type SuggestedAlternative } from '../api/types';
+import { MAX_SUGGEST_BREWS, SUGGEST_ALTERNATIVES, type AlternativeKind, type Bean, type BrewLog, type Recipe, type BrewerMethod, type SuggestionBatch, type SuggestionRequest, type SuggestSource, type SuggestedAlternative } from '../api/types';
 import AnalysisCard from '../components/AnalysisCard.vue';
+import FilterBar from '../components/FilterBar.vue';
+import SuggestHistory from '../components/SuggestHistory.vue';
 import AiNoteField from '../components/AiNoteField.vue';
 import FeedbackDialog, { type FeedbackPart } from '../components/FeedbackDialog.vue';
 import AiRequestDialog from '../components/AiRequestDialog.vue';
@@ -78,7 +80,7 @@ import { grinderRetentionText } from '../lib/grinderRetention';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { batchSuffix, beanLabel as pickerLabel, inBrewPicker, restReady, restingUntil } from '../lib/beans';
 import { formatDay, formatDoseLine, formatGrams, formatGrind, formatListDay, formatTime, formatWhen } from '../lib/format';
-import { ALTERNATIVE_LABELS, CONFIDENCE_LABELS, chooseGrind, findingTitles, heldForRatio, rememberedSource, SUGGEST_SOURCE_LABELS, sourceNeeds, startingParameters, suggestionFitsGrinder, withRoute, type GrindSource, type RouteValues, type StartingParameters } from '../lib/suggest';
+import { ALTERNATIVE_LABELS, BEAN_FILTER_LABELS, CONFIDENCE_LABELS, chooseGrind, filtersSummary, filtersToSource, findingTitles, heldForRatio, matchesSummary, METHOD_FILTER_LABELS, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, type SuggestFilters, startingParameters, suggestionFitsGrinder, withRoute, type GrindSource, type RouteValues, type StartingParameters } from '../lib/suggest';
 import { useParameterSuggestion } from '../composables/useParameterSuggestion';
 import { useAiAvailable } from '../composables/useAiAvailable';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -774,15 +776,26 @@ const suggestedFor = computed(() => {
 });
 watch(beanId, () => suggester.reset());
 
-// Which earlier brews to send: the workspace's default (Settings → AI), else
-// the last one picked here.
-const suggestSource = ref<SuggestSource>('beanRecipe');
+// Which earlier brews to send, as filters like Repeat a brew's: none is best
+// match, falling back across recipes, brewers and similar beans. Each visit
+// starts on the workspace's default (Settings → AI); a filter isn't kept.
+const suggestFilters = reactive<SuggestFilters>({ bean: '', method: '' });
+const suggestSource = computed<SuggestSource>(() => filtersToSource(suggestFilters));
+const suggestFiltered = computed(() => suggestSource.value !== 'auto');
+// Only mine (on by default, outside the filters, which Clear leaves alone):
+// your own brews in the history and what's sent; off for a shop's shared history.
+const onlyMine = ref(true);
+function clearSuggestFilters(): void {
+  Object.assign(suggestFilters, { bean: '', method: '' });
+}
+// The history panel: this bean on the recipe and brewer chosen now.
+const historyBrewerId = computed(() => recipe.value?.brewer.id ?? (brewerId.value || null));
 const suggestMax = ref(5);
 const suggestAlts = ref<AlternativeKind[]>([]); // what else to suggest
 watch(
   () => workspaces.current?.id,
   () => {
-    suggestSource.value = rememberedSource(recall('compareWith'), recall('suggestSource')) ?? settings.value.suggestSource;
+    Object.assign(suggestFilters, sourceToFilters(settings.value.suggestSource));
     const savedMax = Number(recall('suggestMax'));
     suggestMax.value = Number.isInteger(savedMax) && savedMax >= 1 && savedMax <= MAX_SUGGEST_BREWS ? savedMax : settings.value.suggestMaxBrews;
     const savedAlts = recall('suggestAlternatives'); // "none" when none were ticked
@@ -803,7 +816,6 @@ function suggest(): void {
   const ws = workspaces.current?.id;
   const body = suggestBody();
   if (!ws || !body) return;
-  remember('compareWith', suggestSource.value);
   remember('suggestMax', String(suggestMax.value));
   remember('suggestAlternatives', suggestAlts.value.join(',') || 'none');
   void suggester.ask(ws, body);
@@ -821,6 +833,7 @@ function suggestBody(): SuggestionRequest | null {
     batch: plannedBatch(),
     note: suggestNote.value.trim() || undefined,
     alternatives: SUGGEST_ALTERNATIVES.filter((k) => suggestAlts.value.includes(k)),
+    mine: onlyMine.value,
   };
 }
 // Something else the AI suggested, if it's still here to switch to.
@@ -1648,15 +1661,45 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         </div>
       </section>
 
+      <!-- Without a model, the bean's history on its own: it isn't the AI's. -->
+      <section v-if="!aiAvailable && bean && workspaces.current" class="card stack" aria-labelledby="bean-history">
+        <h2 id="bean-history">This bean so far</h2>
+        <label class="checkbox small"><input v-model="onlyMine" type="checkbox" /> Only mine</label>
+        <SuggestHistory :workspace-id="workspaces.current.id" :bean-id="bean.id" :recipe-id="recipe?.id ?? null" :brewer-id="historyBrewerId" :mine="onlyMine" />
+      </section>
+
       <section v-if="aiAvailable" class="card stack" aria-labelledby="ai-suggestion">
         <h2 id="ai-suggestion">AI suggestion</h2>
-        <div class="suggest-pick">
-          <div class="field">
-            <label for="suggest-source">Compare with</label>
-            <select id="suggest-source" v-model="suggestSource">
-              <option v-for="src in SUGGEST_SOURCES" :key="src" :value="src">{{ SUGGEST_SOURCE_LABELS[src] }}</option>
-            </select>
+        <fieldset class="suggest-alts" :disabled="!!suggestBlocked">
+          <legend class="muted small">Also suggest</legend>
+          <div class="suggest-alts-options">
+            <label v-for="k in SUGGEST_ALTERNATIVES" :key="k" class="checkbox small">
+              <input v-model="suggestAlts" type="checkbox" :value="k" />
+              {{ ALTERNATIVE_LABELS[k] }}
+            </label>
           </div>
+        </fieldset>
+        <label class="checkbox small"><input v-model="onlyMine" type="checkbox" /> Only mine</label>
+        <SuggestHistory v-if="bean && workspaces.current" :workspace-id="workspaces.current.id" :bean-id="bean.id" :recipe-id="recipe?.id ?? null" :brewer-id="historyBrewerId" :mine="onlyMine" />
+        <FilterBar :summary="filtersSummary(suggestFilters)" describe="Compare with">
+          <div class="suggest-filters">
+            <div class="field">
+              <label for="suggest-bean">Bean</label>
+              <select id="suggest-bean" v-model="suggestFilters.bean">
+                <option v-for="(label, v) in BEAN_FILTER_LABELS" :key="v" :value="v">{{ label }}</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="suggest-method">Recipe or brewer</label>
+              <select id="suggest-method" v-model="suggestFilters.method">
+                <option v-for="(label, v) in METHOD_FILTER_LABELS" :key="v" :value="v">{{ label }}</option>
+              </select>
+            </div>
+            <button v-if="suggestFiltered" class="btn-link small" type="button" @click="clearSuggestFilters">Clear filters</button>
+          </div>
+          <p class="muted small">No filters: best match, this bean first, then other recipes, brewers and similar beans. A filter sends only its own brews.</p>
+        </FilterBar>
+        <div class="suggest-pick">
           <div class="field suggest-max">
             <label for="suggest-max">Up to</label>
             <select id="suggest-max" v-model.number="suggestMax">
@@ -1667,19 +1710,16 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
             {{ suggester.state.value === 'waiting' ? 'Asking the AI…' : 'Suggest parameters' }}
           </button>
         </div>
-        <fieldset class="suggest-alts" :disabled="!!suggestBlocked">
-          <legend class="muted small">Also suggest</legend>
-          <label v-for="k in SUGGEST_ALTERNATIVES" :key="k" class="checkbox small">
-            <input v-model="suggestAlts" type="checkbox" :value="k" />
-            {{ ALTERNATIVE_LABELS[k] }}
-          </label>
-        </fieldset>
         <AiNoteField v-if="!suggestBlocked" id="suggest-note" v-model="suggestNote" />
         <button v-if="!suggestBlocked" class="btn-link small preview-link" type="button" @click="previewing = 'suggest'">Preview what's sent</button>
         <p v-if="suggestBlocked" class="muted small">{{ suggestBlocked }}</p>
         <p v-if="suggester.state.value === 'error'" class="form-error" role="alert">{{ suggester.error.value }}</p>
         <p v-else-if="suggester.state.value === 'slow'" class="muted" aria-live="polite">Still working on it. Try again in a moment.</p>
         <template v-else-if="suggestion">
+          <div v-if="suggestion.recap" class="recap">
+            <p class="small"><strong>Last time</strong></p>
+            <p>{{ suggestion.recap }}</p>
+          </div>
           <p v-if="suggestion.nextStep" class="next">
             <strong>This brew:</strong> {{ suggestion.nextStep }}
             <span v-if="suggestion.confidence" class="badge" :class="`conf-${suggestion.confidence}`">{{ CONFIDENCE_LABELS[suggestion.confidence] }}</span>
@@ -1734,7 +1774,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
             The grind was suggested for {{ suggestedFor }}, so it {{ suggestionUsed ? "isn't" : "won't be" }} filled in for {{ grinder?.name ?? 'no grinder' }}.
           </p>
           <p class="muted small">
-            <template v-if="suggestion.brewCount">Based on {{ suggestion.brewCount }} earlier {{ suggestion.brewCount === 1 ? 'brew' : 'brews' }} ({{ SUGGEST_SOURCE_LABELS[suggestion.source].toLowerCase() }}).</template>
+            <template v-if="suggestion.brewCount">Based on {{ suggestion.brewCount }} earlier {{ suggestion.brewCount === 1 ? 'brew' : 'brews' }} ({{ matchesSummary(suggestion.matches) ?? SUGGEST_SOURCE_LABELS[suggestion.source].toLowerCase() }}).</template>
             <template v-else>No earlier brews to compare yet, so it's from the recipe and the bean alone.</template>
             <template v-if="suggestionUsed">Filled in below; change anything you like.</template>
             <template v-else>Nothing below changes until you use these values.</template>
@@ -2231,18 +2271,41 @@ p {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+/* Also suggest: a label over one row of checkboxes, wrapping on a phone. */
 .suggest-alts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
   border: none;
   padding: 0;
   margin: 0;
+  min-width: 0;
 }
 .suggest-alts legend {
-  float: left;
-  margin-right: var(--space-1);
+  padding: 0;
+  margin-bottom: var(--space-1);
+}
+.suggest-alts-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.suggest-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--space-2);
+  align-items: end;
+}
+.suggest-filters select {
+  width: 100%;
+  min-width: 0;
+}
+.suggest-filters .btn-link {
+  justify-self: start;
+}
+.recap {
+  display: grid;
+  gap: var(--space-1);
+}
+.recap p {
+  margin: 0;
 }
 .alternatives ul {
   margin: var(--space-1) 0;

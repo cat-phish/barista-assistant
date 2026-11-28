@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, type ParameterSuggestion, type Recipe } from '../api/types';
-import { ALTERNATIVE_LABELS, chooseGrind, findingTitles, RESEARCH_TITLES, withRoute, gramsAdvice, heldForRatio, rememberedSource, rpmAdvice, SUGGEST_SOURCE_LABELS, sourceNeeds, startingParameters, suggestionFitsGrinder } from './suggest';
+import { ALTERNATIVE_LABELS, chooseGrind, findingTitles, RESEARCH_TITLES, withRoute, gramsAdvice, heldForRatio, filtersSummary, filtersToSource, matchesSummary, MATCH_LABELS, rpmAdvice, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, startingParameters, suggestionFitsGrinder } from './suggest';
 
 const recipe = { targetTempC: 94, grindSettings: [{ grinderId: 'c40', grinderName: 'Comandante C40', setting: 19 }] } as unknown as Recipe;
 const suggestion = (over: Partial<ParameterSuggestion> = {}): ParameterSuggestion => ({
-  id: 's', beanId: 'bean', recipeId: 'r', brewerId: 'v60', grinderId: 'c40', source: 'beanRecipe', maxBrews: 5, requestedBy: 'u', note: null, alternativesAsked: [], brewCount: 3, batchDoseGrams: 15, batchWaterGrams: 250, batchIceGrams: null, batchYieldGrams: null, status: 'done', error: null,
-  reasoning: 'The last cup was sour.', nextStep: 'Watch the drawdown.', confidence: 'medium', grindSetting: 22, grindRpm: null, tempC: 95, ratio: 16, routes: null, alternatives: [], feedback: null,
+  id: 's', beanId: 'bean', recipeId: 'r', brewerId: 'v60', grinderId: 'c40', source: 'beanRecipe', maxBrews: 5, requestedBy: 'u', note: null, alternativesAsked: [], onlyMine: true, brewCount: 3, matches: null, batchDoseGrams: 15, batchWaterGrams: 250, batchIceGrams: null, batchYieldGrams: null, status: 'done', error: null,
+  recap: null, reasoning: 'The last cup was sour.', nextStep: 'Watch the drawdown.', confidence: 'medium', grindSetting: 22, grindRpm: null, tempC: 95, ratio: 16, routes: null, alternatives: [], feedback: null,
   model: 'm', promptVersion: 'v', hasRequest: false, createdAt: '', completedAt: '', ...over,
 });
 
@@ -46,17 +46,23 @@ describe('Suggest parameters sources (docs/api/analysis.md §8b)', () => {
     expect(Object.keys(ALTERNATIVE_LABELS)).toEqual(kinds);
   });
   it('say what has to be chosen first', () => {
-    expect(SUGGEST_SOURCES.map(sourceNeeds)).toEqual([null, 'recipe', 'brewer', null, 'recipe', 'brewer', 'brewer', 'recipe']);
+    expect(SUGGEST_SOURCES.map(sourceNeeds)).toEqual([null, null, 'recipe', 'brewer', null, 'recipe', 'brewer', 'brewer', 'recipe']);
   });
-  it('remembered on this device: compareWith, else the old suggestSource as the bag it meant', () => {
-    expect(rememberedSource('beanRecipe', 'bean')).toBe('beanRecipe');
-    expect(rememberedSource('nonsense', 'bean')).toBeNull();
-    expect(rememberedSource(null, 'bean')).toBe('bag');
-    expect(rememberedSource(null, 'beanRecipe')).toBe('bagRecipe');
-    expect(rememberedSource(null, 'beanBrewer')).toBe('bagBrewer');
-    expect(rememberedSource(null, 'recipe')).toBe('recipe');
-    expect(rememberedSource(null, 'bag')).toBeNull();
-    expect(rememberedSource(null, null)).toBeNull();
+  it('filters: none is best match, each source one pair, there and back', () => {
+    expect(filtersToSource({ bean: '', method: '' })).toBe('auto');
+    expect(filtersToSource({ bean: '', method: 'recipe' })).toBe('recipe');
+    expect(filtersToSource({ bean: 'bag', method: 'brewer' })).toBe('bagBrewer');
+    for (const src of SUGGEST_SOURCES) expect(filtersToSource(sourceToFilters(src))).toBe(src);
+    expect(new Set(SUGGEST_SOURCES.map((s) => JSON.stringify(sourceToFilters(s)))).size).toBe(SUGGEST_SOURCES.length);
+    expect(filtersSummary({ bean: '', method: '' })).toBe('No filters: best match');
+    expect(filtersSummary({ bean: 'bean', method: 'recipe' })).toBe('This bean, every bag · This recipe');
+  });
+  it("best match's tiers match the worker's, said nearest first", () => {
+    const tiers = JSON.parse((/SUGGEST_MATCHES = (\[[^\]]*\])/.exec(shared)?.[1] ?? '[]')) as string[];
+    expect(Object.keys(MATCH_LABELS)).toEqual(tiers);
+    expect(matchesSummary({ similarBean: 2, beanRecipe: 1, bagRecipe: 3 })).toBe('3 of this bag on this recipe, 1 of other bags on this recipe, 2 of similar beans');
+    expect(matchesSummary({})).toBeNull();
+    expect(matchesSummary(null)).toBeNull();
   });
 });
 

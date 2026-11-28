@@ -19,7 +19,7 @@ import type { BrewerInfo, SuggestContext } from "./suggestContext.js";
 // compared across changes (npm run eval). Bump it whenever the input, the
 // prompt or the schema changes.
 // It carries the research version (@barista/shared/research) after the dot.
-export const PROMPT_VERSION = `2026-11-h.${RESEARCH_VERSION}`;
+export const PROMPT_VERSION = `2026-11-j.${RESEARCH_VERSION}`;
 // The chat's own prompt (CHAT_SYSTEM, CHAT_PROPOSALS): replies don't store
 // it, the eval's propose runs do (docs/api/llm-contract.md §9e).
 export const CHAT_PROMPT_VERSION = "2026-11-e";
@@ -187,7 +187,8 @@ export function toSuggestInput(context: SuggestContext, hidden: ReadonlySet<AiDe
     recipe: recipeInput(context.recipe, hidden),
     brewer: brewerInput(context.brewer, hidden),
     grinder: context.grinder?.name,
-    brews: context.brews.map(({ sameBag, sameBean, sameRecipe, sameGrinder, bean, analysis, ...b }) => ({
+    history: historyInput(context.history, hidden),
+    brews: context.brews.map(({ sameBag, sameBean, sameRecipe, sameGrinder, bean, analysis, match, ...b }) => ({
       ...brewInput(b, hidden),
       sameBag,
       sameBean,
@@ -195,6 +196,7 @@ export function toSuggestInput(context: SuggestContext, hidden: ReadonlySet<AiDe
       sameGrinder,
       bean: bean ? beanInput(bean, hidden) : null,
       analysis,
+      match: match ?? undefined,
     })),
     equipment: equipment([{ grinder: context.grinder, water: null }, ...context.brews], hidden),
     options: optionsInput(context.options, hidden),
@@ -242,6 +244,16 @@ export function toPeriodInput(context: PeriodContext, hidden: ReadonlySet<AiDeta
     equipment: equipment(context.brews, hidden),
   };
   return (compact(input) ?? {}) as LlmInput;
+}
+
+// The coffee's history (§9b): counts always; each row's best brew's
+// temperature only when temp is sent, as a brew's is. Ids stay here.
+function historyInput(h: SuggestContext["history"], hidden: ReadonlySet<AiDetail>): Record<string, unknown> {
+  const row = ({ id: _id, best, ...r }: SuggestContext["history"]["recipes"][number]) => ({
+    ...r,
+    best: { ...best, tempC: hidden.has("temp") ? undefined : best.tempC },
+  });
+  return { brews: h.brews, firstAt: h.firstAt, lastAt: h.lastAt, recipes: h.recipes.map(row), brewers: h.brewers.map(row) };
 }
 
 // What else it may suggest, by ref (the ids stay here): undefined when
@@ -525,6 +537,11 @@ const SUGGEST_OWN: PromptSection[] = [
     text: PROMPT_TEXT.suggestOutput,
   },
   {
+    key: "suggestHistory",
+    when: () => true,
+    text: PROMPT_TEXT.suggestHistory,
+  },
+  {
     key: "suggestEspresso",
     when: (i) => methodKinds(i).includes("espresso"),
     text: PROMPT_TEXT.suggestEspresso,
@@ -539,6 +556,7 @@ const ownSection = (key: string) => SUGGEST_OWN.find((s) => s.key === key)!;
 export const SUGGEST_SECTIONS: PromptSection[] = [
   ownSection("suggestCore"),
   ownSection("suggestOutput"),
+  ownSection("suggestHistory"),
   ...PROMPT_SECTIONS.filter((s) => s.key !== "core" && s.key !== "output" && s.key !== "end" && !s.key.startsWith("research.")).map((s) => (s.key === "espresso" ? ownSection("suggestEspresso") : s)),
   ownSection("suggestAlternatives"),
   ...researchSections("suggest"),

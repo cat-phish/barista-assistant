@@ -1772,7 +1772,9 @@ export const parameterSuggestions = mysqlTable("parameter_suggestions", {
   requestedBy: varchar("requested_by", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
   note: varchar("note", { length: 500 }),
   alternativesAsked: jsonValue<AlternativeKind[]>("alternatives_asked"), // null or [] = none
+  onlyMine: boolean("only_mine").notNull().default(false), // only the asker's own earlier brews (Only mine); false before migration 0140
   brewCount: int("brew_count"), // how many earlier brews were sent
+  matches: jsonValue<Partial<Record<SuggestMatch, number>>>("matches"), // auto (best match): how many brews from each tier; null otherwise
   // The batch as planned when asked: the barista's to choose, so the AI
   // keeps it and suggests a ratio (filter: hot water and ice; espresso: the
   // shot weight). Null when not set.
@@ -1785,6 +1787,7 @@ export const parameterSuggestions = mysqlTable("parameter_suggestions", {
   // The result: values for the brew, on the chosen grinder; null where they
   // don't apply (speed on a fixed-speed grinder) or the AI couldn't say (no
   // brew or starting point on that grinder). ratio null: keep the batch's.
+  recap: text("recap"), // the look back at the coffee's history; null before prompt 2026-11-…
   reasoning: text("reasoning"),
   nextStep: varchar("next_step", { length: 200 }),
   confidence: varchar("confidence", { length: 10 }).$type<AnalysisConfidence>(), // ANALYSIS_CONFIDENCE

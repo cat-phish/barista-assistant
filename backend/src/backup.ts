@@ -17,6 +17,7 @@ import { workspaceLexicon } from "./flavorLexicon.js";
 import {
   ANALYSIS_CONFIDENCE,
   SUGGEST_ALTERNATIVES,
+  SUGGEST_MATCHES,
   MAX_FEEDBACK_REASON,
   MAX_SUGGESTED_ROUTES,
   SUGGEST_SOURCES,
@@ -400,6 +401,7 @@ const JSON_SCHEMAS: Record<string, z.ZodType> = {
   "llm_analyses.request": aiRequest,
   "parameter_suggestions.request": aiRequest,
   "parameter_suggestions.alternativesAsked": z.array(z.enum(SUGGEST_ALTERNATIVES)).nullable(),
+  "parameter_suggestions.matches": z.partialRecord(z.enum(SUGGEST_MATCHES), z.number().int().min(0)).nullable(),
   "parameter_suggestions.routes": z
     .array(
       z

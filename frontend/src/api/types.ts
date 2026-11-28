@@ -130,8 +130,36 @@ export const AUTO_ANALYZE_DELAYS = [0, 5, 10, 15, 30] as const;
 export type AutoAnalyzeDelay = (typeof AUTO_ANALYZE_DELAYS)[number];
 // The earlier brews "Suggest parameters" sends (docs/api/analysis.md §8b);
 // the same list as @barista/shared/schema (lib/suggest.test.ts checks).
-export const SUGGEST_SOURCES = ['bag', 'bagRecipe', 'bagBrewer', 'bean', 'beanRecipe', 'beanBrewer', 'brewer', 'recipe'] as const;
+export const SUGGEST_SOURCES = ['auto', 'bag', 'bagRecipe', 'bagBrewer', 'bean', 'beanRecipe', 'beanBrewer', 'brewer', 'recipe'] as const;
 export type SuggestSource = (typeof SUGGEST_SOURCES)[number];
+// Best match's tiers, nearest first (docs/api/analysis.md §8b).
+export const SUGGEST_MATCHES = ['bagRecipe', 'beanRecipe', 'beanBrewer', 'bean', 'similarBean', 'method'] as const;
+export type SuggestMatch = (typeof SUGGEST_MATCHES)[number];
+// A coffee's brews counted, for the panel above Suggest parameters (§8b, "suggest-history").
+export interface HistoryBest {
+  grindSetting: number | null;
+  grinder: string | null;
+  tempC: number | null;
+  rating: number | null; // null: none rated, so the latest brew
+  at: string;
+}
+export interface HistoryRow {
+  id: string;
+  name: string;
+  brewer?: string | null; // a recipe's
+  brews: number;
+  lastAt: string;
+  bestRating: number | null;
+  current: boolean;
+  best: HistoryBest;
+}
+export interface BrewHistory {
+  brews: number;
+  firstAt: string | null;
+  lastAt: string | null;
+  recipes: HistoryRow[];
+  brewers: HistoryRow[];
+}
 export const MAX_SUGGEST_BREWS = 20;
 export const MAX_REVIEW_BREWS = 30;
 export const MAX_CHAT_ATTACHMENTS = 100;
@@ -917,7 +945,9 @@ export interface ParameterSuggestion {
   requestedBy: string | null; // whose own AI prompt was used (auth.md §1c)
   note: string | null;
   alternativesAsked: AlternativeKind[] | null;
+  onlyMine: boolean; // only the asker's own earlier brews
   brewCount: number | null; // how many earlier brews were sent
+  matches: Partial<Record<SuggestMatch, number>> | null; // best match: brews from each tier
   // The batch as planned (kept as it is): null when not set.
   batchDoseGrams: number | null;
   batchWaterGrams: number | null;
@@ -925,6 +955,7 @@ export interface ParameterSuggestion {
   batchYieldGrams: number | null; // espresso: the shot weight
   status: 'pending' | 'done' | 'failed';
   error: string | null;
+  recap: string | null; // the look back at the coffee; null before it and while pending
   reasoning: string | null;
   nextStep: string | null;
   confidence: 'low' | 'medium' | 'high' | null;
@@ -953,6 +984,7 @@ export interface SuggestionRequest {
   batch?: SuggestionBatch;
   note?: string; // a one-off note (docs/api/auth.md §1c)
   alternatives?: AlternativeKind[]; // what else to suggest; default: the workspace's
+  mine?: boolean; // Only mine; default true
 }
 export interface SuggestionBatch {
   doseGrams: number | null;

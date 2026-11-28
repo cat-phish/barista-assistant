@@ -15,7 +15,7 @@ vi.mock("../src/llm.js", async (importOriginal) => ({
   requestSuggestion: vi.fn(),
 }));
 const llm = vi.mocked(requestSuggestion);
-const RESULT = { reasoning: "Last cup was sour: a touch finer.", nextStep: "Watch the drawdown.", confidence: "medium" as const, grindSetting: 19, grindRpm: null, tempC: 94, ratio: 16,
+const RESULT = { recap: "Brewed twice on the House recipe.", reasoning: "Last cup was sour: a touch finer.", nextStep: "Watch the drawdown.", confidence: "medium" as const, grindSetting: 19, grindRpm: null, tempC: 94, ratio: 16,
   routes: [{ label: "A touch finer", why: "Sour.", findings: [], grindSetting: 19, grindRpm: null, tempC: 94, ratio: 16 }],
   alternatives: [],
 };
@@ -72,7 +72,7 @@ beforeEach(async () => {
 
 const request = (source: SuggestSource, over: Partial<SuggestRequest> = {}): SuggestRequest => ({
   beanId: id.guji, recipeId: id.house, brewerId: id.v60, grinderId: id.c40, source, maxBrews: 5,
-  batchDoseGrams: null, batchWaterGrams: null, batchIceGrams: null, batchYieldGrams: null, alternativesAsked: null, requestedBy: userId, ...over,
+  batchDoseGrams: null, batchWaterGrams: null, batchIceGrams: null, batchYieldGrams: null, alternativesAsked: null, onlyMine: false, requestedBy: userId, ...over,
 });
 const previewJob = (source: SuggestSource, over: Partial<SuggestRequest> = {}): SuggestionPreview => ({ ...request(source, over), note: null, requestedBy: userId });
 const notes = async (r: SuggestRequest, options = {}) => (await loadSuggestContext(r, options))!.brews.map((b) => b.tastingNotes);
@@ -166,6 +166,105 @@ describe("which earlier brews Suggest parameters sends (docs/api/analysis.md §8
   });
 });
 
+describe("best match (auto, docs/api/analysis.md §8b)", () => {
+  const matched = async (r: SuggestRequest) => (await loadSuggestContext(r))!.brews.map((b) => [b.tastingNotes, b.match]);
+
+  it("fills tier by tier, nearest first, each brew once, sent newest first", async () => {
+    // Guji on House V60: this recipe, then the V60, then any, then Kenya (light too) on the V60.
+    expect(await matched(request("auto", { maxBrews: 10 }))).toEqual([
+      ["day5", "bagRecipe"],
+      ["day4", "similarBean"],
+      ["day3", "bean"],
+      ["day2", "beanBrewer"],
+      ["day1", "bagRecipe"],
+    ]);
+  });
+
+  it("this bag's brews on the recipe before the coffee's other bags'", async () => {
+    const bag2 = randomUUID();
+    await db.insert(beans).values({ id: bag2, workspaceId, roasterName: "Onyx", beanName: "Guji", roastLevel: "light", batchNumber: "2" });
+    await db.insert(brewLogs).values({
+      id: randomUUID(), workspaceId, userId, beanId: bag2, recipeId: id.house, brewerId: id.v60,
+      timestamp: new Date("2026-10-20T08:00:00Z"), actualDoseGrams: 15, actualWaterGrams: 250, actualTimeSec: 180, tastingNotes: "bag2",
+    });
+    // Room for 2: both of this bag's House brews, not the newer one of the other bag.
+    expect(await matched(request("auto", { maxBrews: 2 }))).toEqual([
+      ["day5", "bagRecipe"],
+      ["day1", "bagRecipe"],
+    ]);
+    expect((await matched(request("auto", { maxBrews: 3 })))[0]).toEqual(["bag2", "beanRecipe"]);
+  });
+
+  it("each tier only fills what's left of maxBrews", async () => {
+    expect(await matched(request("auto", { maxBrews: 3 }))).toEqual([
+      ["day5", "bagRecipe"],
+      ["day2", "beanBrewer"],
+      ["day1", "bagRecipe"],
+    ]);
+  });
+
+  it("a first brew of a coffee on a recipe falls back to its other brews, then similar beans", async () => {
+    expect(await matched(request("auto", { beanId: id.kenya, recipeId: id.strong, maxBrews: 10 }))).toEqual([
+      ["day6", "bean"],
+      ["day5", "similarBean"],
+      ["day4", "beanBrewer"],
+      ["day2", "similarBean"],
+      ["day1", "similarBean"],
+    ]);
+  });
+
+  it("similar beans: the same roast level and process only, the same country first", async () => {
+    const dark = randomUUID();
+    const kenyan = randomUUID();
+    await db.insert(beans).values([
+      { id: dark, workspaceId, roasterName: "X", beanName: "Dark", roastLevel: "dark" },
+      { id: kenyan, workspaceId, roasterName: "Y", beanName: "Nyeri", roastLevel: "light", country: " kenya" },
+    ]);
+    await db.insert(brewLogs).values([
+      { id: randomUUID(), workspaceId, userId, beanId: dark, recipeId: id.house, brewerId: id.v60, timestamp: new Date("2026-10-20T08:00:00Z"), actualDoseGrams: 15, actualWaterGrams: 250, actualTimeSec: 180, tastingNotes: "dark" },
+      { id: randomUUID(), workspaceId, userId, beanId: id.guji, recipeId: id.house, brewerId: id.v60, timestamp: new Date("2026-10-21T08:00:00Z"), actualDoseGrams: 15, actualWaterGrams: 250, actualTimeSec: 180, tastingNotes: "guji" },
+      { id: randomUUID(), workspaceId, userId, beanId: kenyan, recipeId: id.house, brewerId: id.v60, timestamp: new Date("2026-10-19T08:00:00Z"), actualDoseGrams: 15, actualWaterGrams: 250, actualTimeSec: 180, tastingNotes: "nyeri" },
+    ]);
+    // Kenya on House V60 with room for 4: its own day4 and day6, then Nyeri (Kenya too) before the newer Guji brew; never the dark roast.
+    expect(await matched(request("auto", { beanId: id.kenya, maxBrews: 4 }))).toEqual([
+      ["guji", "similarBean"],
+      ["nyeri", "similarBean"],
+      ["day6", "bean"],
+      ["day4", "bagRecipe"],
+    ]);
+    expect((await matched(request("auto", { beanId: id.kenya, maxBrews: 3 }))).map(([n]) => n)).toEqual(["nyeri", "day6", "day4"]);
+  });
+
+  it("Only mine: the asker's own brews, in the pool and the history", async () => {
+    const other = randomUUID();
+    await db.insert(users).values({ id: other, email: "o@example.com", passwordHash: "x" });
+    await db.update(brewLogs).set({ userId: other }).where(eq(brewLogs.id, log.day5!));
+    const ctx = (await loadSuggestContext(request("auto", { onlyMine: true, maxBrews: 10 })))!;
+    expect(ctx.brews.map((b) => b.tastingNotes)).toEqual(["day4", "day3", "day2", "day1"]);
+    expect(ctx.history.brews).toBe(3);
+    expect((await loadSuggestContext(request("auto", { onlyMine: false, maxBrews: 10 })))!.history.brews).toBe(4);
+  });
+
+  it("an explicit source has no fallback and no match", async () => {
+    expect(await matched(request("beanRecipe", { beanId: id.kenya, recipeId: id.strong }))).toEqual([]);
+  });
+
+  it("sends the coffee's history counted, whatever the source", async () => {
+    const { history } = (await loadSuggestContext(request("bagRecipe", { maxBrews: 1 })))!;
+    expect(history).toMatchObject({ brews: 4, firstAt: "2026-10-11T08:00:00.000Z", lastAt: "2026-10-15T08:00:00.000Z" });
+    expect(history.recipes.map((r) => [r.name, r.brews, r.current])).toEqual([
+      ["House V60", 2, true],
+      ["Chemex 3-cup", 1, false],
+      ["Strong V60", 1, false],
+    ]);
+    expect(history.brewers.map((b) => [b.name, b.brews, b.current])).toEqual([
+      ["V60", 3, true],
+      ["Chemex", 1, false],
+    ]);
+    expect(history.recipes[0]!.best).toMatchObject({ grindSetting: 20, grinder: "Ode", rating: 3 }); // equal ratings: the newest
+  });
+});
+
 describe("what else it may suggest (docs/api/analysis.md §8b)", () => {
   it("nothing unless asked", async () => {
     expect((await loadSuggestContext(request("bean")))!.options).toEqual({});
@@ -230,7 +329,14 @@ describe("processParameterSuggestion", () => {
     const suggestionId = await pending();
     expect(await processParameterSuggestion({ suggestionId })).toEqual({ status: "saved", id: suggestionId });
     expect(llm.mock.calls[0]![1].brews.map((b) => b.tastingNotes)).toEqual(["day5", "day1"]);
-    expect(await row(suggestionId)).toMatchObject({ ...RESULT, status: "done", brewCount: 2, model: "test-model", error: null, completedAt: expect.any(Date) });
+    expect(await row(suggestionId)).toMatchObject({ ...RESULT, status: "done", brewCount: 2, matches: null, model: "test-model", error: null, completedAt: expect.any(Date) });
+  });
+
+  it("best match: saves how many brews came from each tier", async () => {
+    llm.mockResolvedValue({ suggestion: RESULT, usage: null });
+    const suggestionId = await pending({ source: "auto", maxBrews: 10 });
+    await processParameterSuggestion({ suggestionId });
+    expect(await row(suggestionId)).toMatchObject({ recap: RESULT.recap, matches: { bagRecipe: 2, beanBrewer: 1, bean: 1, similarBean: 1 } });
     // What was sent, saved with it (docs/api/analysis.md §8c).
     expect((await row(suggestionId))!.request).toEqual(suggestionSent(llm.mock.calls[0]![1], new Set()));
     expect((await row(suggestionId))!.request?.sections).toContain("suggestCore");
