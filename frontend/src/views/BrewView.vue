@@ -2387,6 +2387,8 @@ p {
   min-height: var(--tap);
   margin: 0;
   accent-color: var(--brand);
+  /* A vertical swipe over it scrolls the page; only a sideways drag moves it. */
+  touch-action: pan-y;
 }
 /* ×1 sits a third of the way along: (1 − 0.5) / (2 − 0.5). */
 .scale-ends {
