@@ -2,8 +2,9 @@
 // tab views are drawn out of sight with CHART_HARVEST provided, and each
 // ChartCard hands over its title, note and table instead of drawing.
 // Attached as a snapshot of those numbers.
-import type { InjectionKey } from 'vue';
-import type { ChatChartSnapshot } from '../api/chats';
+import type { ComputedRef, InjectionKey, Ref } from 'vue';
+import type { ChatAttachment, ChatChartSnapshot } from '../api/chats';
+import type { Period } from './statsRange';
 
 export const CHART_ROWS_MAX = 200;
 export const CHART_COLUMNS_MAX = 20;
@@ -23,6 +24,11 @@ export interface Harvest {
   add: (chart: HarvestedChart) => () => void;
 }
 export const CHART_HARVEST: InjectionKey<Harvest> = Symbol('chartHarvest');
+// Whether a chart card shows Add to chat (backlog 27): the Chat tab is on
+// for this person and the workspace has a model. Provided once by StatsView.
+export const ASK_IN_CHAT: InjectionKey<ComputedRef<boolean>> = Symbol('askInChat');
+// A card's own period, handed up by its ChartPeriod so Add to chat words it right.
+export const CARD_PERIOD: InjectionKey<(period: Ref<Period | null>) => void> = Symbol('cardPeriod');
 
 // The first CHART_ROWS_MAX rows, and how many more there were.
 export function chartSnapshot(tab: string, title: string, note: string | null, filters: string, table: ChartTable): ChatChartSnapshot {
@@ -61,6 +67,12 @@ export function filtersText(f: FilterWords): string {
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+// A chart as a chat attachment: `key` is "<tab>:<card id>", as the picker
+// collects it, so the same chart from the card or the picker is one item.
+export function chartAttachment(tab: string, key: string, title: string, note: string | null, filters: string, table: ChartTable): ChatAttachment {
+  return { kind: 'chart', id: chartAttachId(key, filters), label: title, chart: chartSnapshot(tab, title, note, filters, table) };
 }
 
 // The same chart under the same filters is the same attachment; under other

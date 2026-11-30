@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // An over-time chart's own period, under its title: the page's Period until
 // changed (docs/roadmap.md, "Insights"). Custom starts from the dates shown.
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
 import type { ChartView } from '../../composables/useStats';
+import { CARD_PERIOD } from '../../lib/chartHarvest';
 import { RANGES, type RangeKey } from '../../lib/statsRange';
 
 const props = defineProps<{ view: ChartView; label: string }>();
 
 const p = computed(() => props.view.period.value);
+inject(CARD_PERIOD, null)?.(p);
 const PAGE = '';
 
 function pick(e: Event): void {

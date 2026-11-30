@@ -239,6 +239,20 @@ bottom. On a phone the chat list is a drawer behind **Chats**.
   page alone, and charts with their own period follow the picker's. The tab
   views are drawn out of sight with `CHART_HARVEST` provided, so each
   `ChartCard` hands over its title, note and table instead of drawing.
+- **Add to chat** on each Insights chart card with data (shown with the Chat
+  tab: the person's AI chat setting and a workspace model) puts that chart in
+  a tray, the same item the picker would attach (`chartAttachment`), under
+  the page's filters or the card's own period as they are when it's added.
+  The button then reads **✓ In chat**, and tapping it again takes the chart
+  out. The tray (`stores/chatHandover.ts`) stays while the person moves
+  between tabs, so charts can come from several. It holds one copy per chart
+  and filters (the same chart on the Overview and its own tab is one): after
+  the filters or the card's period change, the button reads **Add to chat**
+  again, and adding it puts the chart in beside the first, so two periods can
+  go side by side. A bar at the foot of the
+  page ("3 charts for chat · Clear · Open chat") opens the Chat tab, which
+  takes them all once and starts a new chat with them attached; opening the
+  Chat tab any other way takes them too. A reload loses them.
 - **Attachments show as chips** by kind; more than three of a kind fold into
   one ("14 brews ▾") that opens the list.
 - **Photos** are picked, pasted into the message box or dropped on the

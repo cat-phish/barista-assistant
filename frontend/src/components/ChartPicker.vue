@@ -9,14 +9,10 @@ import { computed, defineAsyncComponent, reactive, ref, type Component } from 'v
 import type { LocationQuery } from 'vue-router';
 import type { ChatAttachment } from '../api/chats';
 import type { InsightTab } from '../api/types';
-import { GROUPINGS, provideStats } from '../composables/useStats';
-import { beanLabel } from '../lib/beans';
-import { chartAttachId, chartSnapshot, filtersText, type HarvestedChart } from '../lib/chartHarvest';
+import { provideStats } from '../composables/useStats';
+import { chartAttachment, type HarvestedChart } from '../lib/chartHarvest';
 import { isPicked } from '../lib/chatAttach';
-import { formatDay } from '../lib/format';
 import { INSIGHT_TAB_INFO, visibleTabs } from '../lib/insightCharts';
-import { RANGES } from '../lib/statsRange';
-import { VOLUME_LABELS } from '../lib/units';
 import ChartHarvestTab from './charts/ChartHarvestTab.vue';
 import FilterBar from './FilterBar.vue';
 import OverviewTotalsHarvest from './charts/OverviewTotalsHarvest.vue';
@@ -51,20 +47,7 @@ function collect(tab: string, chart: HarvestedChart): () => void {
   };
 }
 
-const words = computed(() => {
-  const f = stats.filters.value;
-  const period = f.range === 'custom' ? `${f.from ? formatDay(f.from) : 'the start'} – ${f.to ? formatDay(f.to) : 'today'}` : RANGES[f.range];
-  const bean = f.bean ? stats.bean(f.bean) : undefined;
-  return filtersText({
-    period,
-    bean: bean ? beanLabel(bean) : null,
-    recipe: f.recipe ? stats.name(f.recipe) : null,
-    brewer: f.brewer ? stats.name(f.brewer) : null,
-    mine: f.mine,
-    by: f.by === 'auto' ? null : GROUPINGS[f.by],
-    unit: VOLUME_LABELS[f.unit],
-  });
-});
+const words = computed(() => stats.words());
 
 interface Row {
   key: string;
@@ -82,7 +65,7 @@ const groups = computed(() => {
     const table = chart.table();
     const usable = table && !chart.empty() && table.rows.length > 0;
     const item: ChatAttachment | null = usable
-      ? { kind: 'chart', id: chartAttachId(key, words.value), label: title, chart: chartSnapshot(tab, title, note, words.value, table) }
+      ? chartAttachment(tab, key, title, note, words.value, table)
       : null;
     const list = byTab.get(tab) ?? byTab.set(tab, []).get(tab)!;
     list.push({ key, title, note, rows: table?.rows.length ?? 0, item });

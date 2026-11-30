@@ -10,7 +10,9 @@ import { brewerRetentions, bucketRange, brewVolumeMl, localDay, pickGranularity,
 import { canAdd, isTileId, layoutOrder, newUuid, pinLayoutId, toggleOverview, withoutPin, type LaidOutChart } from '../lib/insightCharts';
 import { CHART_PERIOD_PREFIX, formatChartPeriod, inRange, parseChartPeriod, RANGES, resolveRange, widestRange, type DayRange, type Period, type RangeKey } from '../lib/statsRange';
 import { GRAMS_PER_FL_OZ } from '../lib/scale';
-import { formatVolumeIn } from '../lib/units';
+import { formatVolumeIn, VOLUME_LABELS } from '../lib/units';
+import { beanLabel } from '../lib/beans';
+import { filtersText } from '../lib/chartHarvest';
 import { useWorkspaceStore } from '../stores/workspace';
 import { usePreferences } from './usePreferences';
 
@@ -66,6 +68,9 @@ export interface StatsContext {
   hidden: ComputedRef<ReadonlySet<string>>; // settings.hiddenFields keys, e.g. "brew.tds"
   range: ComputedRef<{ from: string | null; to: string | null }>; // what was asked for; null = open
   chart: (id: string) => ChartView; // call in setup
+  // What a chart's numbers cover, in words (lib/chartHarvest.ts filtersText),
+  // under its own period when it has one.
+  words: (period?: Period | null) => string;
   // The person's added charts (docs/api/stats.md §11b); changes show at once.
   pinned: Ref<InsightChart[]>;
   pinError: Ref<string>;
@@ -337,6 +342,22 @@ export function provideStats(local?: Ref<LocationQuery>): StatsContext {
   const volumeIn = (ml: number) => (filters.value.unit === 'ml' ? Math.round(ml) : Math.round((ml / GRAMS_PER_FL_OZ) * 10) / 10);
   const formatVolume = (ml: number): string => formatVolumeIn(ml, filters.value.unit);
 
+  function words(own?: Period | null): string {
+    const f = filters.value;
+    const p = own ?? f;
+    const period = p.range === 'custom' ? `${p.from ? formatDay(p.from) : 'the start'} – ${p.to ? formatDay(p.to) : 'today'}` : RANGES[p.range];
+    const bean = f.bean ? beanById.value.get(f.bean) : undefined;
+    return filtersText({
+      period,
+      bean: bean ? beanLabel(bean) : null,
+      recipe: f.recipe ? (names.value.get(f.recipe) ?? null) : null,
+      brewer: f.brewer ? (names.value.get(f.brewer) ?? null) : null,
+      mine: f.mine,
+      by: f.by === 'auto' ? null : GROUPINGS[f.by],
+      unit: VOLUME_LABELS[f.unit],
+    });
+  }
+
   const ctx: StatsContext = {
     filters,
     setFilters,
@@ -352,6 +373,7 @@ export function provideStats(local?: Ref<LocationQuery>): StatsContext {
     hidden: computed(() => new Set(hiddenFields.value)),
     range,
     chart,
+    words,
     pinned,
     pinError,
     addChart,

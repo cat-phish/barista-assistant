@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartAttachId, chartSnapshot, CHART_ROWS_MAX, filtersText } from './chartHarvest';
+import { chartAttachId, chartAttachment, chartSnapshot, CHART_ROWS_MAX, filtersText } from './chartHarvest';
 
 describe('chartSnapshot', () => {
   it('keeps the table, title, note and filters', () => {
@@ -47,5 +47,14 @@ describe('chartAttachId', () => {
     const a = chartAttachId('brews.rating', 'All time');
     expect(chartAttachId('brews.rating', 'Last 30 days')).not.toBe(a);
     expect(chartAttachId('brews.dose', 'All time')).not.toBe(a);
+  });
+});
+
+describe('chartAttachment', () => {
+  it('is the same item from the card and the picker, and another under other filters', () => {
+    const table = { head: ['Week', 'Brews'], rows: [['Oct 1', 3]] };
+    const a = chartAttachment('brews', 'brews:brews.count', 'Brews', null, 'All time', table);
+    expect(a).toEqual({ kind: 'chart', id: chartAttachId('brews:brews.count', 'All time'), label: 'Brews', chart: chartSnapshot('brews', 'Brews', null, 'All time', table) });
+    expect(chartAttachment('brews', 'brews:brews.count', 'Brews', null, 'Last 7 days', table).id).not.toBe(a.id);
   });
 });

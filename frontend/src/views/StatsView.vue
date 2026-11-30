@@ -4,14 +4,31 @@
 import AppHeader from '../components/AppHeader.vue';
 import StatsFilters from '../components/StatsFilters.vue';
 import StatsTabs from '../components/StatsTabs.vue';
-import { computed, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, provide, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import LayoutEditor from '../components/charts/LayoutEditor.vue';
+import { useAiAvailable } from '../composables/useAiAvailable';
+import { usePreferences } from '../composables/usePreferences';
 import { provideStats } from '../composables/useStats';
+import { ASK_IN_CHAT } from '../lib/chartHarvest';
 import { tabOfRoute } from '../lib/insightCharts';
+import { CHART_PERIOD_PREFIX } from '../lib/statsRange';
+import { useChatHandoverStore } from '../stores/chatHandover';
 
 const stats = provideStats();
 const route = useRoute();
+// Add to chat on the chart cards, when the Chat tab shows (StatsTabs), and
+// the tray bar gathering them from every tab (docs/api/chat.md §12).
+const { settings } = usePreferences();
+const aiAvailable = useAiAvailable();
+const askable = computed(() => !!settings.value.aiChat && aiAvailable.value);
+provide(ASK_IN_CHAT, askable);
+const router = useRouter();
+const tray = useChatHandoverStore();
+const trayCount = computed(() => tray.pending.length);
+function openChat(): void {
+  void router.push({ name: 'stats-chat', query: Object.fromEntries(Object.entries(route.query).filter(([k]) => !k.startsWith(CHART_PERIOD_PREFIX))) });
+}
 
 // Edit layout, on every tab but Explore; closes on leaving the tab.
 const tab = computed(() => tabOfRoute(route.name));
@@ -55,6 +72,11 @@ const hiddenCount = computed(() => {
         <button type="button" class="btn-link" @click="editing = true">Edit layout</button>
       </p>
     </template>
+    <div v-if="askable && trayCount" class="chat-tray" role="status">
+      <span>{{ trayCount }} {{ trayCount === 1 ? 'chart' : 'charts' }} for chat</span>
+      <button type="button" class="btn-link" @click="tray.clear()">Clear</button>
+      <button type="button" class="btn-primary" @click="openChat">Open chat</button>
+    </div>
     </template>
   </main>
 </template>
@@ -71,6 +93,24 @@ const hiddenCount = computed(() => {
 .hidden-note {
   margin: 0;
   font-size: 0.9rem;
+}
+.chat-tray {
+  position: sticky;
+  bottom: var(--space-3);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+}
+.chat-tray span {
+  flex: 1;
+  min-width: 0;
 }
 .stale {
   opacity: 0.6;

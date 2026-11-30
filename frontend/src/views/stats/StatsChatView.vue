@@ -24,6 +24,7 @@ import { estimateTokens, tokenWarning } from '../../lib/chatTokens';
 import { proposalRoute } from '../../lib/chatProposal';
 import { formatWhen } from '../../lib/format';
 import { droppedImages, pastedImages } from '../../lib/pastedImages';
+import { useChatHandoverStore } from '../../stores/chatHandover';
 import { useChatProposalStore } from '../../stores/chatProposal';
 import { useWorkspaceStore } from '../../stores/workspace';
 
@@ -155,6 +156,7 @@ function detach(item: ChatAttachment) {
 // to the page it fills in; Dismiss is saved on the chat.
 const router = useRouter();
 const proposalStore = useChatProposalStore();
+const handover = useChatHandoverStore();
 const proposalBusy = ref<string | null>(null); // the message being saved
 function openProposal(p: ChatProposal) {
   proposalStore.give(p);
@@ -517,7 +519,7 @@ watch(
   workspaceId,
   () => {
     newChat();
-    attachments.value = [];
+    attachments.value = handover.take(); // the charts in the Add to chat tray, else nothing
     photos.value = [];
     void refreshList().catch(say);
   },

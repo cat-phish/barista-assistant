@@ -370,10 +370,10 @@ Recording a brew: what's measured, and how fast it is to log.
 
 ### 63. Batch number as its own optional column on beans
 
-- **Status:** partly done: the field, form input, picker label and AI
-  switch already existed; the table column, its sort and the numeric
-  keypad are in. Stays text (not an integer, by choice). Left: moving
-  batch numbers out of existing names.
+- **Status:** done: the field, form input, picker label and AI switch
+  already existed; the table column, its sort and the numeric keypad are
+  in. Stays text (not an integer, by choice). No migration: existing names
+  were already cleaned up by hand, so nothing is left to move.
 - **Why:** the batch number is typed into the bean's name today, which
   mixes two things in one field.
 - **Approach:** an optional batch number field and table column (rules 6
@@ -381,8 +381,8 @@ Recording a brew: what's measured, and how fast it is to log.
   out of the names.
 - **Size:** S
 - **Depends on:** nothing.
-- **Open questions:** how to detect batch numbers already in names; does
-  the batch-add flow's `nextBatchValues` use it?
+- **Decided:** no name detection needed (none left in names);
+  `nextBatchValues` bumps an all-digit batch number for the next bag.
 
 ### 64. Plan a possible Jev model integration
 
@@ -1204,21 +1204,22 @@ What the analysis worker sends to the LLM and what comes back.
   - Do the step checks need tuning once real proposals with warnings show
     up (thresholds in `@barista/shared/recipeChecks`)?
 
-### 27. Ask in chat from a chart card
+### 27. Add charts to chat from their cards
 
-- **Status:** planned
+- **Status:** done (`docs/api/chat.md` §12, "Add to chat"). Each card adds
+  its chart to a tray kept across tabs; the tray's Open chat starts a new
+  chat with them all, as opening the Chat tab already does; picking an
+  earlier chat from the list keeps them attached.
 - **Why:** charts can be attached from the chat's picker (Charts tab), but
   the question usually comes up while looking at the chart itself.
-- **Approach:** an **Ask in chat** button on each chart card opens the Chat
-  tab with that chart attached, under the page's filters. The snapshot is the
-  one the picker sends (`lib/chartHarvest.ts`, `docs/api/chat.md` §12), so
-  only the hand-over is new: the Chat tab reads the chart from a store or the
-  route and starts with it attached.
+- **Approach:** an **Add to chat** button on each chart card puts the chart
+  in a tray that opens the Chat tab with them attached, under the page's
+  filters. The snapshot is the one the picker sends (`lib/chartHarvest.ts`,
+  `docs/api/chat.md` §12), so only the hand-over is new: the Chat tab reads
+  the charts from a store and starts with them attached.
 - **Size:** S
 - **Depends on:** nothing (attaching charts is built). Shares its snapshot
   shape with 23.
-- **Open questions:**
-  - Should it go into the chat in use, or always start a new one?
 
 ### 28. Review weekly and monthly recaps after testing (built)
 

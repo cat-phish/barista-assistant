@@ -11,15 +11,20 @@
 // on the clipboard as a picture (or downloads it where that can't be done),
 // or the table as text while the table is showing (lib/chartImage.ts).
 // Drawn for the chat's chart picker (CHART_HARVEST, lib/chartHarvest.ts), it
-// hands over its title, note and table and draws nothing.
-import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
+// hands over its title, note and table and draws nothing. Add to chat
+// (ASK_IN_CHAT) puts the chart in the chat tray (stores/chatHandover.ts), as
+// the picker would attach it under the page's filters or the card's own
+// period; tapped again, it takes it out.
+import { computed, inject, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useStats } from '../../composables/useStats';
 import { saveBlob } from '../../lib/backup';
-import { CHART_HARVEST } from '../../lib/chartHarvest';
+import { ASK_IN_CHAT, CARD_PERIOD, CHART_HARVEST, chartAttachId, chartAttachment } from '../../lib/chartHarvest';
 import { chartFileName, chartPng, tableText } from '../../lib/chartImage';
 import type { SwitchableKind } from '../../lib/chartKind';
 import { ONLY_CHARTS, tabOfRoute } from '../../lib/insightCharts';
+import type { Period } from '../../lib/statsRange';
+import { useChatHandoverStore } from '../../stores/chatHandover';
 import { readChartColors } from './chartTheme';
 import OverviewPin from './OverviewPin.vue';
 
@@ -37,7 +42,8 @@ const props = defineProps<{
 const asTable = ref(false);
 const only = inject(ONLY_CHARTS, null);
 const stats = useStats();
-const tab = tabOfRoute(useRoute().name);
+const route = useRoute();
+const tab = tabOfRoute(route.name);
 const id = computed(() => props.layoutId ?? props.chartId);
 const shown = computed(() => !only || (!!props.chartId && only.value.has(props.chartId)));
 // On the page's layout while it's drawn here (not one of a tab's other charts
@@ -60,6 +66,23 @@ watch(
   },
   { immediate: true },
 );
+
+const askable = inject(ASK_IN_CHAT, null);
+const ownPeriod = shallowRef<() => Period | null>(() => null); // a getter: a ref held in a ref would unwrap
+provide(CARD_PERIOD, (p) => (ownPeriod.value = () => p.value));
+const handover = useChatHandoverStore();
+// The tab the picker lists it under: a built-in chart's own ("brews.rating"), even on the Overview.
+// A card with no id (Explore's own chart) is told apart by what it shows.
+const chatFrom = computed(() => props.chartId?.split('.')[0] ?? tab ?? 'explore'); // no tab: Explore
+const chatKey = computed(() => `${chatFrom.value}:${id.value ?? `${props.title}|${props.note ?? ''}`}`);
+// The chart under the filters on screen now: ticked only if that one is in
+// the tray, so after a filter change it can go in again beside the first.
+const chatFilters = computed(() => stats.words(ownPeriod.value()));
+const inChat = computed(() => handover.has(chartAttachId(chatKey.value, chatFilters.value)));
+function toggleChat(): void {
+  if (inChat.value) return handover.remove(chartAttachId(chatKey.value, chatFilters.value));
+  if (props.table) handover.add(chartAttachment(chatFrom.value, chatKey.value, props.title, props.note ?? null, chatFilters.value, props.table));
+}
 
 const card = ref<HTMLElement | null>(null);
 const copied = ref<'' | 'Copied' | 'Saved' | "Couldn't copy">('');
@@ -119,6 +142,9 @@ async function copy(): Promise<void> {
         </button>
         <button v-if="!empty" type="button" class="btn-link" :aria-label="`Copy ${title} as ${asTable && table ? 'a table' : 'an image'}`" @click="copy">
           {{ copied || 'Copy' }}
+        </button>
+        <button v-if="askable && table && !empty" type="button" class="btn-link" :aria-pressed="inChat" :aria-label="`${inChat ? 'Take' : 'Add'} ${title} ${inChat ? 'out of' : 'to'} the chat`" @click="toggleChat">
+          {{ inChat ? '✓ In chat' : 'Add to chat' }}
         </button>
         <OverviewPin v-if="chartId" :chart-id="chartId" :title="title" />
         <slot name="actions" />
