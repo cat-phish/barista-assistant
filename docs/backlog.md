@@ -663,7 +663,8 @@ Recording a brew: what's measured, and how fast it is to log.
 
 ### 72. Experiments (Insights → Experiments)
 
-- **Status:** planned; phase 1 in progress (branch `experiments-data`).
+- **Status:** in progress: phase 1 built (branch `experiments-data`),
+  phase 2 built (branch `experiments-apart`).
   Numbered last to avoid renumbering; belongs in E.
 - **Why:** people want to learn what they like (hotter or cooler, shorter
   or longer ratio) and what each change does to the cup. Today the brews of
@@ -710,7 +711,8 @@ Recording a brew: what's measured, and how fast it is to log.
   `lib/recap.ts` and Your Year in Coffee `shared/src/yearInCoffee.ts` in
   step, rule 15; `worker/src/` brewProfile, suggestContext, context, chat,
   recaps, learnPreferences; `backend/src/routes/suggestHistory.ts`), plus
-  the recaps' experiment count; must land before 3; 3 the tab, runs,
+  the recaps' experiment count; built (the AI recap summary and chat
+  period leave experiment cups out until 5); must land before 3; 3 the tab, runs,
   blind tasting, custom templates and the "Count as a normal brew"
   checkbox; 4 results; 5 the AI (context key, learned preferences, chat
   cards start an experiment).

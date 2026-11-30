@@ -11,7 +11,7 @@ import { addDays, type RecapPeriod } from "./recapPeriods.js";
 
 // Bump when a figure is added or changes meaning; the page skips a figure
 // an older frozen copy doesn't have.
-export const YEAR_FIGURES_VERSION = 2; // 2: topCups replaces bestCupBy
+export const YEAR_FIGURES_VERSION = 3; // 2: topCups replaces bestCupBy; 3: recap.experiments
 // Out on 7 December, covering 1 January to 6 December.
 export const YEAR_OUT_ON = "12-07";
 export const YEAR_ENDS_ON = "12-06";
@@ -36,6 +36,7 @@ export interface YearRowsBrew {
   beanId: string;
   recipeId: string | null;
   brewerId: string | null;
+  experimentId?: string | null;
   drinkId: string | null;
   forMe: boolean;
   guestIds: string[];
@@ -70,6 +71,8 @@ export interface YearRowsBean {
 }
 export interface YearRows {
   brews: YearRowsBrew[];
+  // Experiment cups kept apart (docs/api/experiments.md §6d); absent in older rows.
+  experimentCups?: Array<{ id: string; timestamp: string; utcOffsetMinutes: number | null; experimentId: string }>;
   beans: YearRowsBean[];
   lookups: {
     brewers: Array<Named & { groundsRetention: number | null; measured: Array<{ doseGrams: number; waterGrams: number; iceGrams: number | null; yieldGrams: number }> }>;
@@ -106,6 +109,9 @@ export interface RecapFigures {
   newRecipes: Array<{ id: string; name: string }>;
   topRecipe: { name: string; brews: number } | null;
   topBrewer: { name: string; brews: number } | null;
+  // Experiment cups (docs/api/experiments.md §6d): all of them, and how many
+  // of those are among the brews above (ticked to count as a brew too).
+  experiments: { cups: number; amongBrews: number } | null;
 }
 export interface Ranked {
   name: string;
@@ -313,7 +319,13 @@ export function recapFigures(data: YearRows, previous: YearRows | null, period: 
     newRecipes: data.lookups.recipes.filter((r) => within(day(r.createdAt), period)).map((r) => ({ id: r.id, name: r.name })),
     topRecipe: top1(countBy(brews, (b) => b.recipeId), data.lookups.recipes),
     topBrewer: top1(countBy(brews, (b) => b.brewerId), data.lookups.brewers),
+    experiments: experimentFigures(brews, (data.experimentCups ?? []).filter((c) => within(localDay(c), period))),
   };
+}
+
+function experimentFigures(brews: ReadonlyArray<{ experimentId?: string | null }>, apart: readonly unknown[]): RecapFigures["experiments"] {
+  const amongBrews = brews.filter((b) => b.experimentId).length;
+  return amongBrews + apart.length ? { cups: amongBrews + apart.length, amongBrews } : null;
 }
 
 // ── What only a year has ──

@@ -98,6 +98,7 @@ const EMPTY_RECAP: RecapFigures = {
   newRecipes: [],
   topRecipe: null,
   topBrewer: null,
+  experiments: null, // version 3
 };
 export function completeFigures<T extends YearFigures>(f: T): T {
   return { ...EMPTY, ...f, recap: { ...EMPTY_RECAP, ...f.recap } };

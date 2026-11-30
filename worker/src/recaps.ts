@@ -62,6 +62,8 @@ interface RecapBrew {
   rating: number | null;
   beanName: string;
   brewerName: string | null;
+  experiment: boolean; // an experiment's cup (docs/api/experiments.md §6d)
+  counts: boolean; // counts as a brew: not an experiment's, or ticked to count too
 }
 
 // The person's brews in the period, in workspaces they're still in. A brew's
@@ -77,6 +79,8 @@ async function brewsIn(userId: string, period: RecapPeriod, workspaceIds: readon
       rating: brewLogs.rating,
       beanName: beans.beanName,
       brewerName: brewers.name,
+      experimentId: brewLogs.experimentId,
+      experimentCountsAsBrew: brewLogs.experimentCountsAsBrew,
     })
     .from(brewLogs)
     .innerJoin(workspaceMembers, and(eq(workspaceMembers.workspaceId, brewLogs.workspaceId), eq(workspaceMembers.userId, userId)))
@@ -86,16 +90,26 @@ async function brewsIn(userId: string, period: RecapPeriod, workspaceIds: readon
     // A day either side covers every UTC offset.
     .where(and(eq(brewLogs.userId, userId), inArray(brewLogs.workspaceId, [...workspaceIds]), gte(brewLogs.timestamp, new Date(`${addDays(period.start, -1)}T00:00:00Z`)), lt(brewLogs.timestamp, new Date(`${addDays(period.end, 2)}T00:00:00Z`))));
   return rows
-    .map((r) => ({ ...r, rating: r.rating === null ? null : Number(r.rating), day: localBrewDate(r.timestamp, r.utcOffsetMinutes, null) }))
+    .map(({ experimentId, experimentCountsAsBrew, ...r }) => ({
+      ...r,
+      rating: r.rating === null ? null : Number(r.rating),
+      day: localBrewDate(r.timestamp, r.utcOffsetMinutes, null),
+      experiment: experimentId !== null,
+      counts: experimentId === null || experimentCountsAsBrew,
+    }))
     .filter((r) => r.day >= period.start && r.day <= period.end)
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 
 const stars = (n: number) => (n % 1 ? n.toFixed(1) : String(n));
 
-// "2–8 Nov · 12 brews · avg 3.9 · best 4.5, Kenya Nyeri on the V60".
-export function recapMessage(kind: RecapKind, period: RecapPeriod, brews: readonly Pick<RecapBrew, "rating" | "beanName" | "brewerName">[]): string {
+// "2–8 Nov · 12 brews · 3 experiments · avg 3.9 · best 4.5, Kenya Nyeri on
+// the V60". Experiment cups are counted apart; the ratings are the brews'.
+export function recapMessage(kind: RecapKind, period: RecapPeriod, list: readonly Pick<RecapBrew, "rating" | "beanName" | "brewerName" | "experiment" | "counts">[]): string {
+  const brews = list.filter((b) => b.counts);
+  const experiments = list.filter((b) => b.experiment).length;
   const parts = [periodLabel(kind, period), `${brews.length} ${brews.length === 1 ? "brew" : "brews"}`];
+  if (experiments) parts.push(`${experiments} ${experiments === 1 ? "experiment" : "experiments"}`);
   const rated = brews.filter((b): b is typeof b & { rating: number } => b.rating !== null);
   if (rated.length) {
     parts.push(`avg ${(rated.reduce((n, b) => n + b.rating, 0) / rated.length).toFixed(1)}`);

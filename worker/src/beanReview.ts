@@ -7,6 +7,7 @@ import { and, desc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { drinksServed, flavorsFor, loadBean, marksFor, problemsFor, selectBrews, summarize, toolsFor, withJoins, type BrewContext, type BrewSummary } from "./context.js";
 import { db } from "./db.js";
 import { workspaceZone } from "./zone.js";
+import { countsAsBrew } from "@barista/shared/statsRows";
 
 export interface ReviewBrew extends BrewSummary {
   brewer: string | null; // its name
@@ -26,6 +27,7 @@ export async function loadBeanReviewContext(r: Pick<BeanReviewJobData, "beanId" 
       and(
         eq(brewLogs.beanId, r.beanId),
         eq(brewLogs.steeping, false), // a cold brew still steeping has no result yet
+        countsAsBrew, // as backend/src/routes/beanReview.ts counts them
         r.brewerIds ? inArray(brewLogs.brewerId, r.brewerIds) : undefined,
         r.ratedOnly ? or(isNotNull(brewLogs.rating), isNotNull(brewLogs.drinkRating)) : undefined,
       ),

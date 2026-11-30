@@ -53,11 +53,15 @@ for (let i = 0; i < 160; i++) {
       guestIds: i % 6 === 0 ? ['g1'] : i % 13 === 0 ? ['g2', 'gone'] : [],
       unnamedGuests: i % 17 === 0 ? 2 : 0,
       servings: i % 19 === 0 ? [{ guestId: 'g1', forGuest: true, concentrateGrams: 60 }, { guestId: null, forGuest: false, concentrateGrams: 40 }] : [],
+      experimentId: i % 23 === 0 ? 'x1' : null, // an experiment's cup ticked to count as a brew
     }),
   );
 }
+// Experiment cups kept apart from the brews (docs/api/experiments.md §6d).
+const experimentCups = [0, 1, 2, 3, 4, 5].map((i) => ({ id: `x${i}`, timestamp: at(`${2024 + (i % 3)}-03-${10 + i}`, 23), utcOffsetMinutes: i % 2 ? 120 : -300, userId: 'u', experimentId: 'x1' }));
 const data: StatsData = {
   brews,
+  experimentCups,
   beans: [
     bean(),
     bean({ id: 'blend', roasterName: ' Atlas', beanName: 'Blend', batchNumber: null, country: 'Ethiopia, Colombia', processId: 'natural', varieties: ['Heirloom', 'SL28'], species: ['arabica', 'robusta'], roastLevel: null, purchaseDate: '2026-02-10' }),
@@ -102,6 +106,7 @@ describe('Your Year in Coffee, counted on the server, matches the Yearly tab', (
     same(year.recap, recapFigures(data, prev, { start: '2026-01-01', end: '2026-12-31' }, 'medium', '2026-12-31'));
     expect(year.recap.forOthers).not.toBeNull(); // the fixture reaches the guest figures
     expect(year.people.length).toBe(2); // and the bar's people
+    expect(year.recap.experiments?.cups).toBeGreaterThan(year.recap.experiments?.amongBrews ?? 0); // and both kinds of experiment cup
   });
 
   it('every figure the Yearly tab has, the frozen copy has', () => {

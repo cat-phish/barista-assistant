@@ -10,6 +10,7 @@ import { drinksServed, flavorsFor, loadBean, marksFor, problemsFor, selectBrews,
 import { db } from "./db.js";
 import { localBrewDate } from "./localDate.js";
 import { workspaceZone } from "./zone.js";
+import { countsAsBrew } from "@barista/shared/statsRows";
 
 // At most this many brews go to the AI, the newest (a year: spread across
 // its months, below); the rest are counted.
@@ -103,6 +104,7 @@ async function rowsIn(q: PeriodQuery, range: OpenRange) {
         q.recipeId ? eq(brewLogs.recipeId, q.recipeId) : undefined,
         q.brewerId ? eq(brewLogs.brewerId, q.brewerId) : undefined,
         eq(brewLogs.steeping, false),
+        countsAsBrew, // the period's brews as Insights counts them (docs/api/experiments.md §6d)
         range.start ? gte(brewLogs.timestamp, new Date(`${addDays(range.start, -1)}T00:00:00Z`)) : undefined,
         lt(brewLogs.timestamp, new Date(`${addDays(range.end, 2)}T00:00:00Z`)),
       ),

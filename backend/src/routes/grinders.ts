@@ -10,6 +10,7 @@ import { addUsageRoute, grinderUsage } from "../usage.js";
 import { BURR_TYPES, brewLogs, GRINDER_ADJUSTMENTS, GRINDER_POWER, grinders, type Grinder } from "@barista/shared/schema";
 import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from "../validation.js";
 import { emptyAsNull, startingPointsSchema, unavailableMethodsSchema } from "../grinderStart.js";
+import { countsAsBrew } from "@barista/shared/statsRows";
 
 // docs/api/grinders.md §3b
 export type GrinderSummary = Omit<Grinder, "workspaceId">;
@@ -219,7 +220,8 @@ grindersRouter.get(
           eq(brewLogs.workspaceId, workspaceId),
           eq(brewLogs.grinderId, grinderId),
           eq(brewLogs.recipeId, query.recipeId),
-          isNotNull(brewLogs.actualGrindSetting)
+          isNotNull(brewLogs.actualGrindSetting),
+          countsAsBrew // an experiment's step finer or coarser isn't where to start next (docs/api/experiments.md §6d)
         )
       )
       .orderBy(desc(brewLogs.timestamp), desc(brewLogs.id))

@@ -1094,6 +1094,7 @@ export interface StatsBrew {
   beanId: string;
   recipeId: string | null;
   brewerId: string | null;
+  experimentId?: string | null; // an experiment's cup ticked to count as a brew too (docs/api/experiments.md §6d)
   methodId: string | null;
   styleId: string | null;
   brewsLike: RecipeStyle | null;
@@ -1197,8 +1198,18 @@ export interface StatsMeasuredBrew {
   yieldGrams: number;
 }
 
+// An experiment's cup kept apart from the brews (docs/api/experiments.md §6d).
+export interface StatsExperimentCup {
+  id: string;
+  timestamp: string;
+  utcOffsetMinutes: number | null;
+  userId: string | null;
+  experimentId: string;
+}
 export interface StatsData {
-  brews: StatsBrew[];
+  brews: StatsBrew[]; // only those that count as brews
+  experimentCups?: StatsExperimentCup[]; // recaps count these apart
+
   beans: StatsBean[];
   lookups: {
     // groundsRetention as typed (docs/api/brewers.md §3); measured: its latest measured brews, newest first

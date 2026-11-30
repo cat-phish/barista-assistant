@@ -48,6 +48,7 @@ import type { AiDetail } from "@barista/shared/aiDetails";
 import type { BrewProfile } from "@barista/shared/brewProfile";
 import { loadPreferences, type PreferencesInput } from "./preferences.js";
 import { loadBrewProfile } from "./brewProfile.js";
+import { countsAsBrew } from "@barista/shared/statsRows";
 
 // The brewer chosen; the controls only matter for an espresso machine.
 export type BrewerInfo = Pick<Brewer, "name" | "kind" | "preinfusion" | "flowControl" | "pressureControl">;
@@ -334,6 +335,7 @@ async function pickBrews(
         and(
           where,
           eq(brewLogs.steeping, false), // a cold brew still steeping has no result yet
+          countsAsBrew, // experiment cups aren't history to build on (docs/api/experiments.md §6d)
           options.ratedOnly ? or(isNotNull(brewLogs.rating), isNotNull(brewLogs.drinkRating)) : undefined,
           options.before ? lt(brewLogs.timestamp, options.before) : undefined,
           mineOnly(r),
@@ -376,7 +378,7 @@ async function loadHistory(r: SuggestRequest, coffee: readonly string[], before:
     .leftJoin(recipes, eq(recipes.id, brewLogs.recipeId))
     .leftJoin(brewers, eq(brewers.id, brewLogs.brewerId))
     .leftJoin(grinders, eq(grinders.id, brewLogs.grinderId))
-    .where(and(inArray(brewLogs.beanId, [...coffee]), eq(brewLogs.steeping, false), before ? lt(brewLogs.timestamp, before) : undefined, mineOnly(r)));
+    .where(and(inArray(brewLogs.beanId, [...coffee]), eq(brewLogs.steeping, false), countsAsBrew, before ? lt(brewLogs.timestamp, before) : undefined, mineOnly(r)));
   return summarizeHistory(
     rows.map((x) => ({ ...x, at: x.at.toISOString() })),
     { recipeId: r.recipeId, brewerId: r.brewerId },

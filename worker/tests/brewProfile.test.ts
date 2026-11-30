@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { beans, brewers, brewLogs, parameterSuggestions, recipes, users, workspaces } from "@barista/shared/schema";
+import { beans, brewers, brewLogs, experiments, parameterSuggestions, recipes, users, workspaces } from "@barista/shared/schema";
 import { buildBrewProfile, profileLines, type ProfileBrew, type ProfileFocus } from "@barista/shared/brewProfile";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "../src/db.js";
@@ -159,6 +159,19 @@ describe("loadBrewProfile", () => {
     // Roast age: the Guji brews only (days 1, 2, 4 and 8 off roast); the
     // second week has one brew, so there's nothing to compare.
     expect(p.roastAge).toBeNull();
+  });
+
+  it("leaves out an experiment's cups unless ticked to count as brews (docs/api/experiments.md §6d)", async () => {
+    const experimentId = randomUUID();
+    await db.insert(experiments).values({ id: experimentId, workspaceId, userId, name: "Temp", variable: "temperature", mode: "spread" });
+    for (const counts of [false, true]) {
+      await db.insert(brewLogs).values({
+        id: randomUUID(), workspaceId, userId, beanId: id.guji, recipeId: id.house, brewerId: id.v60, rating: 5, actualTempC: 99,
+        timestamp: new Date("2026-10-09T09:00:00Z"), actualDoseGrams: 15, actualWaterGrams: 250, actualTimeSec: 180,
+        experimentId, experimentOption: "a", experimentCountsAsBrew: counts,
+      });
+    }
+    expect((await loadBrewProfile(request(), new Set()))!.brews).toBe(6); // the 5, and the one that counts
   });
 
   it("stops before a date and skips the brew analyzed; nothing when hidden or nobody", async () => {

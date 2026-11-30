@@ -168,6 +168,15 @@ was; only the restorer's own, like summaries. A bar's copy frozen in a zone
 that reaches 7 December first can miss a colleague's brew from late on
 6 December in a zone behind it.
 
+**Experiment cups** (`experiments.md` §6d): `recap.experiments` is
+`{ cups, amongBrews }`, every experiment cup in the period and how many of
+those are among `brews` (ticked to count as a brew too); `null` with none.
+The other figures (rating, volume, caffeine, coffee used, best cups) count
+only the brews. The Recap tab says "on 5 days · 2 of them experiments ·
+plus 3 experiment cups · …", and the recap notification "12 brews · 5
+experiments · avg 3.9 · …" (ratings from the brews only). Added in
+version 3.
+
 `version` (`YEAR_FIGURES_VERSION`) goes up when a figure is added or changes
 meaning. A copy frozen before a figure existed doesn't have it: the page
 reads a missing figure as empty (`completeFigures` in

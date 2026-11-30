@@ -6,7 +6,7 @@ import { hourLabel, personLabels, slideDuration, SLIDE_MS, summaryLines, yearSli
 
 const recap = (over: Partial<RecapFigures> = {}): RecapFigures => ({
   brews: 0, previousBrews: 0, daysBrewed: 0, rating: null, previousRating: null, best: [], caffeineMg: null, volume: null, forOthers: null,
-  coffeeGrams: 0, beansBrewed: [], beansAdded: [], beansFinished: [], newRecipes: [], topRecipe: null, topBrewer: null, ...over,
+  coffeeGrams: 0, beansBrewed: [], beansAdded: [], beansFinished: [], newRecipes: [], topRecipe: null, topBrewer: null, experiments: null, ...over,
 });
 const figures = (over: Partial<YearFigures> = {}): YearFigures => ({
   year: 2026, recap: recap(), months: Array(12).fill(0), streak: null, busiestMonth: null, busiestWeekday: null, favouriteHour: null,

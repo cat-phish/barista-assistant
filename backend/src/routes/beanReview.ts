@@ -11,6 +11,7 @@ import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { sendPreview } from "../preview.js";
 import { JobTimeoutError, QueueUnavailableError, requestBeanReview } from "../queue.js";
 import { noteSchema } from "./aiPrompt.js";
+import { countsAsBrew } from "@barista/shared/statsRows";
 
 // "Suggest with AI" on a bean's Review (docs/api/analysis.md §8e): a draft from
 // the brews the caller picks. The request waits for it; nothing is saved
@@ -77,6 +78,7 @@ async function resolveRequest(req: Request<ReviewParams>, res: Response): Promis
         and(
           eq(brewLogs.beanId, beanId),
           eq(brewLogs.steeping, false),
+          countsAsBrew, // experiment cups aren't the bean's history (docs/api/experiments.md §6d)
           ids ? inArray(brewLogs.brewerId, ids) : undefined,
           ratedOnly ? or(isNotNull(brewLogs.rating), isNotNull(brewLogs.drinkRating)) : undefined,
         ),

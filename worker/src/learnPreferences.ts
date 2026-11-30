@@ -16,6 +16,7 @@ import { db } from "./db.js";
 import { requestLearnedPreferences } from "./llm.js";
 import { profileInput } from "./prompt.js";
 import { isWorkspaceMember, votesFor, type VoteSignal } from "./preferences.js";
+import { countsAsBrew } from "@barista/shared/statsRows";
 
 export const LEARN_MAX_SIGNALS = 10;
 const FIRST_LOOKBACK_MS = 30 * 24 * 3600_000;
@@ -73,7 +74,7 @@ async function brewsSince(userId: string, workspaceId: string, since: Date, hidd
   const analyzedSince = sql`exists (select 1 from ${llmAnalyses} where ${llmAnalyses.brewLogId} = ${brewLogs.id} and ${gt(llmAnalyses.createdAt, since)})`; // gt maps the date as the column does (UTC)
   const rows = (
     await selectBrews()
-      .where(and(eq(brewLogs.workspaceId, workspaceId), eq(brewLogs.userId, userId), isNotNull(brewLogs.rating), eq(brewLogs.steeping, false), or(gt(brewLogs.timestamp, since), analyzedSince)))
+      .where(and(eq(brewLogs.workspaceId, workspaceId), eq(brewLogs.userId, userId), isNotNull(brewLogs.rating), eq(brewLogs.steeping, false), countsAsBrew, or(gt(brewLogs.timestamp, since), analyzedSince)))
       .orderBy(desc(brewLogs.timestamp))
       .limit(LEARN_MAX_SIGNALS)
   ).map(withJoins);

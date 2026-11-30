@@ -12,6 +12,7 @@ import { db } from "./db.js";
 import { loadBean, sameCoffeeIds } from "./context.js";
 import { localBrewDate } from "./localDate.js";
 import { workspaceZone } from "./zone.js";
+import { countsAsBrew } from "@barista/shared/statsRows";
 
 export interface ProfileRequest {
   personId: string | null; // whose brews: the barista, or who asked
@@ -64,6 +65,7 @@ export async function loadBrewProfile(r: ProfileRequest, hidden: ReadonlySet<AiD
           eq(brewLogs.userId, r.personId),
           isNotNull(brewLogs.rating),
           eq(brewLogs.steeping, false),
+          countsAsBrew, // an experiment's cup isn't the usual brew (docs/api/experiments.md §6d)
           r.before ? lt(brewLogs.timestamp, r.before) : undefined,
           r.exceptBrewId ? ne(brewLogs.id, r.exceptBrewId) : undefined,
         ),

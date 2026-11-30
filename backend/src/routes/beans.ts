@@ -29,6 +29,7 @@ import { decimalSchema, optionalText, ratingSchema, updateSchema } from "../vali
 import { removePhotoFiles } from "../photos.js";
 import { preferencesOf } from "../reminders.js";
 import type { PhotoInfo } from "./beanPhotos.js";
+import { countsAsBrew } from "@barista/shared/statsRows";
 
 export type FreezePeriod = Pick<BeanFreeze, "id" | "frozenOn" | "thawedOn">;
 
@@ -528,7 +529,7 @@ beansRouter.get("/:beanId/brew-summary", async (req: Request<BeanParams>, res: R
     })
     .from(brewLogs)
     .leftJoin(brewers, eq(brewLogs.brewerId, brewers.id))
-    .where(and(eq(brewLogs.beanId, bean.id), eq(brewLogs.steeping, false)))
+    .where(and(eq(brewLogs.beanId, bean.id), eq(brewLogs.steeping, false), countsAsBrew)) // not experiment cups (docs/api/experiments.md §6d)
     .groupBy(brewLogs.brewerId, brewers.name)
     .orderBy(asc(brewers.name));
   const ratedCount = rows.reduce((n, r) => n + r.ratedCount, 0);

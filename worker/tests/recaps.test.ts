@@ -76,13 +76,21 @@ describe("recapMessage", () => {
     const week = { start: "2026-11-02", end: "2026-11-08" };
     expect(
       recapMessage("weekly", week, [
-        { rating: 4.5, beanName: "Guji", brewerName: "V60" },
-        { rating: 3, beanName: "Kenya", brewerName: null },
-        { rating: null, beanName: "Kenya", brewerName: null },
-        { rating: 4.5, beanName: "Kenya Nyeri", brewerName: "OXO" },
+        { rating: 4.5, beanName: "Guji", brewerName: "V60", experiment: false, counts: true },
+        { rating: 3, beanName: "Kenya", brewerName: null, experiment: false, counts: true },
+        { rating: null, beanName: "Kenya", brewerName: null, experiment: false, counts: true },
+        { rating: 4.5, beanName: "Kenya Nyeri", brewerName: "OXO", experiment: false, counts: true },
       ]),
     ).toBe("2–8 Nov · 4 brews · avg 4.0 · best 4.5, Kenya Nyeri on the OXO");
-    expect(recapMessage("monthly", { start: "2026-10-01", end: "2026-10-31" }, [{ rating: null, beanName: "Guji", brewerName: null }])).toBe("October 2026 · 1 brew");
+    expect(recapMessage("monthly", { start: "2026-10-01", end: "2026-10-31" }, [{ rating: null, beanName: "Guji", brewerName: null, experiment: false, counts: true }])).toBe("October 2026 · 1 brew");
+    // Experiment cups are counted apart; one ticked to count is a brew too, and only brews' ratings count.
+    expect(
+      recapMessage("monthly", { start: "2026-10-01", end: "2026-10-31" }, [
+        { rating: 4, beanName: "Guji", brewerName: "V60", experiment: false, counts: true },
+        { rating: 5, beanName: "Guji", brewerName: "V60", experiment: true, counts: false },
+        { rating: 3, beanName: "Guji", brewerName: "V60", experiment: true, counts: true },
+      ]),
+    ).toBe("October 2026 · 2 brews · 2 experiments · avg 3.5 · best 4, Guji on the V60");
   });
 });
 

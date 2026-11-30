@@ -36,6 +36,9 @@ export interface RecapFigures {
   newRecipes: Array<{ id: string; name: string }>;
   topRecipe: { name: string; brews: number } | null;
   topBrewer: { name: string; brews: number } | null;
+  // Experiment cups (docs/api/experiments.md §6d): all of them, and how many
+  // of those are among the brews above (ticked to count as a brew too).
+  experiments: { cups: number; amongBrews: number } | null;
 }
 
 const within = (day: string, p: RecapPeriod): boolean => day >= p.start && day <= p.end;
@@ -112,7 +115,13 @@ export function recapFigures(data: StatsData, previous: StatsData | null, period
     newRecipes: data.lookups.recipes.filter((r) => within(day(r.createdAt), period)).map((r) => ({ id: r.id, name: r.name })),
     topRecipe: top1(countBy(brews, (b) => b.recipeId), data.lookups.recipes),
     topBrewer: top1(countBy(brews, (b) => b.brewerId), data.lookups.brewers),
+    experiments: experimentFigures(brews, (data.experimentCups ?? []).filter((c) => within(localDay(c), period))),
   };
+}
+
+function experimentFigures(brews: ReadonlyArray<{ experimentId?: string | null }>, apart: readonly unknown[]): RecapFigures['experiments'] {
+  const amongBrews = brews.filter((b) => b.experimentId).length;
+  return amongBrews + apart.length ? { cups: amongBrews + apart.length, amongBrews } : null;
 }
 
 // The brew-page banner (recaps.md §11c, "Banner"): the periods just ended

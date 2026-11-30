@@ -190,3 +190,25 @@ describe("brews in an experiment (docs/api/brew-logs.md §6)", () => {
     expect(res.body.error).toMatch(/someone else's/);
   });
 });
+
+describe("experiment cups kept apart from brews (docs/api/experiments.md §6d)", () => {
+  it("Insights rows and the grinder's last setting count only brews; stats list the rest as experiment cups", async () => {
+    const { owner, ws, base, bean, recipe, start } = await setup();
+    const id = (await start(owner, { mode: "spread" })).body.experiment.id as string;
+    const c40 = (await owner.agent.post(`${base}/grinders`).send({ name: "C40" })).body.grinder.id as string;
+    const at = (d: string) => `2026-10-${d}T08:00:00Z`;
+    const plain = await newBrewLog(owner, ws.id, bean, { recipeId: recipe, grinderId: c40, actualGrindSetting: 20, timestamp: at("10") });
+    const apart = await newBrewLog(owner, ws.id, bean, { recipeId: recipe, grinderId: c40, actualGrindSetting: 18, timestamp: at("11"), experimentId: id, experimentOption: "a" });
+    const counted = await newBrewLog(owner, ws.id, bean, { recipeId: recipe, timestamp: at("12"), experimentId: id, experimentOption: "b", experimentCountsAsBrew: true });
+
+    const stats = (await owner.agent.get(`${base}/stats?from=2026-10-01`)).body;
+    expect(stats.brews.map((b: { id: string }) => b.id)).toEqual([plain, counted]);
+    expect(stats.brews.find((b: { id: string }) => b.id === counted).experimentId).toBe(id);
+    expect(stats.brews.find((b: { id: string }) => b.id === plain).experimentId).toBeNull();
+    expect(stats.experimentCups).toEqual([{ id: apart, timestamp: "2026-10-11T08:00:00.000Z", utcOffsetMinutes: null, userId: owner.id, experimentId: id }]);
+    expect((await owner.agent.get(`${base}/stats?from=2026-10-12`)).body.experimentCups).toEqual([]); // dates apply to them too
+
+    // The experiment's finer grind isn't where the next brew starts.
+    expect((await owner.agent.get(`${base}/grinders/${c40}/last-setting?recipeId=${recipe}`)).body.lastSetting.grindSetting).toBe(20);
+  });
+});

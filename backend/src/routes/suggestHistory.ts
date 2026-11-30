@@ -7,6 +7,7 @@ import { sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { beans, brewers, brewLogs, grinders, recipes } from "@barista/shared/schema";
 import { summarizeHistory, type BrewHistory } from "@barista/shared/brewHistory";
+import { countsAsBrew } from "@barista/shared/statsRows";
 
 // A coffee's brew history, counted without the AI, for the panel above
 // Suggest parameters (docs/api/analysis.md §8b, "suggest-history"). The
@@ -64,6 +65,7 @@ suggestHistoryRouter.get("/", async (req: Request<Params>, res: Response<Suggest
         sql`LOWER(TRIM(${beans.roasterName})) = ${bean.roasterName.trim().toLowerCase()}`,
         sql`LOWER(TRIM(${beans.beanName})) = ${bean.beanName.trim().toLowerCase()}`,
         eq(brewLogs.steeping, false),
+        countsAsBrew, // as Suggest's own history (docs/api/experiments.md §6d)
         query.data.mine === "0" ? undefined : eq(brewLogs.userId, userId),
       ),
     )

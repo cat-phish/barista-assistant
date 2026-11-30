@@ -2,7 +2,7 @@
 // the client counts from, the workspace's beans and its lookups. The stats
 // route sends them; the worker freezes Your Year in Coffee from the same rows
 // (docs/api/recaps.md §11c), so both count what a browser would.
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL } from "drizzle-orm";
 import type { MySql2Database } from "drizzle-orm/mysql2";
 import * as schema from "./schema.js";
 import {
@@ -50,6 +50,7 @@ export interface StatsBrew {
   beanId: string;
   recipeId: string | null;
   brewerId: string | null;
+  experimentId: string | null; // an experiment's cup ticked to count as a brew too (§6d)
   methodId: string | null;
   styleId: string | null;
   brewsLike: RecipeStyle | null;
@@ -131,8 +132,18 @@ export interface StatsMeasuredBrew {
   yieldGrams: number;
 }
 
+// An experiment's cup kept apart from the brews (§6d): recaps count these.
+export interface StatsExperimentCup {
+  id: string;
+  timestamp: Date;
+  utcOffsetMinutes: number | null;
+  userId: string | null;
+  experimentId: string;
+}
+
 export interface StatsResponse {
-  brews: StatsBrew[];
+  brews: StatsBrew[]; // the brews that count (countsAsBrew)
+  experimentCups: StatsExperimentCup[];
   beans: StatsBean[];
   lookups: {
     brewers: Array<Named & { methodId: string | null; groundsRetention: number | null; measured: StatsMeasuredBrew[] }>;
@@ -154,11 +165,17 @@ function localDate(at: Date, offsetMinutes: number | null): string {
   return new Date(at.getTime() + (offsetMinutes ?? 0) * 60_000).toISOString().slice(0, 10);
 }
 
+// A brew that counts as one (docs/api/experiments.md §6d): not an
+// experiment's cup, or one ticked to count too. Everything that adds up,
+// compares or learns from brews filters on it; the rest go to recaps as
+// experiment cups.
+export const countsAsBrew = or(isNull(brewLogs.experimentId), eq(brewLogs.experimentCountsAsBrew, true))!;
+
 // UTC-12 to UTC+14 (brew-logs.md §6): the widest a local date can stray from UTC.
 const MAX_OFFSET_MS = 14 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-async function loadBrews(db: Database, workspaceId: string, callerId: string, q: StatsRowsQuery): Promise<StatsBrew[]> {
+async function loadBrews(db: Database, workspaceId: string, callerId: string, q: StatsRowsQuery): Promise<{ brews: StatsBrew[]; experimentCups: StatsExperimentCup[] }> {
   const conditions: SQL[] = [eq(brewLogs.workspaceId, workspaceId), eq(brewLogs.steeping, false)];
   if (q.beanId) conditions.push(eq(brewLogs.beanId, q.beanId));
   if (q.recipeId) conditions.push(eq(brewLogs.recipeId, q.recipeId));
@@ -177,6 +194,8 @@ async function loadBrews(db: Database, workspaceId: string, callerId: string, q:
       beanId: brewLogs.beanId,
       recipeId: brewLogs.recipeId,
       brewerId: brewLogs.brewerId,
+      experimentId: brewLogs.experimentId,
+      experimentCountsAsBrew: brewLogs.experimentCountsAsBrew,
       methodId: brewers.methodId,
       styleId: brewLogs.styleId, // the style it was brewed as (brew-logs.md §6)
       brewsLike: recipeStyles.brewsLike,
@@ -210,13 +229,16 @@ async function loadBrews(db: Database, workspaceId: string, callerId: string, q:
     .where(and(...conditions))
     .orderBy(asc(brewLogs.timestamp), asc(brewLogs.id));
 
-  const inRange = rows.filter((r) => {
+  const inDates = rows.filter((r) => {
     const d = localDate(r.timestamp, r.utcOffsetMinutes);
     return (!q.from || d >= q.from) && (!q.to || d <= q.to);
   });
+  // The same test as countsAsBrew, on rows already loaded.
+  const experimentCups = inDates.flatMap((r) => (r.experimentId && !r.experimentCountsAsBrew ? [{ id: r.id, timestamp: r.timestamp, utcOffsetMinutes: r.utcOffsetMinutes, userId: r.userId, experimentId: r.experimentId }] : []));
+  const inRange = inDates.filter((r) => !r.experimentId || r.experimentCountsAsBrew).map(({ experimentCountsAsBrew: _counts, ...r }) => r);
   const ids = inRange.map((r) => r.id);
   const [tools, problems, guestIds, servings, flavors] = await Promise.all([toolIdsFor(db, ids), problemIdsFor(db, ids), guestIdsFor(db, ids), servingsFor(db, ids), flavorsFor(db, ids)]);
-  return inRange.map((r) => ({
+  const brews = inRange.map((r) => ({
     ...r,
     toolIds: tools.get(r.id) ?? [],
     problemIds: problems.get(r.id) ?? [],
@@ -224,6 +246,7 @@ async function loadBrews(db: Database, workspaceId: string, callerId: string, q:
     servings: servings.get(r.id) ?? [],
     flavors: flavors.get(r.id) ?? [],
   }));
+  return { brews, experimentCups };
 }
 
 async function flavorsFor(db: Database, brewLogIds: string[]): Promise<Map<string, string[]>> {
@@ -382,5 +405,5 @@ async function loadMeasured(db: Database, workspaceId: string): Promise<Map<stri
 
 export async function loadStatsRows(db: Database, workspaceId: string, callerId: string, q: StatsRowsQuery): Promise<StatsResponse> {
   const [brewRows, beanRows, lookups] = await Promise.all([loadBrews(db, workspaceId, callerId, q), loadBeans(db, workspaceId), loadLookups(db, workspaceId)]);
-  return { brews: brewRows, beans: beanRows, lookups };
+  return { ...brewRows, beans: beanRows, lookups };
 }

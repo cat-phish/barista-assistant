@@ -119,7 +119,11 @@ const brewsSub = computed(() => {
   const f = figures.value;
   if (!f) return '';
   const was = `${f.previousBrews} the ${noun.value} before`;
-  return f.brews ? `on ${plural(f.daysBrewed, 'day')} · ${was}` : was;
+  // Experiment cups (docs/api/experiments.md §6d): those ticked to count are among the brews, the rest apart.
+  const among = f.experiments?.amongBrews ?? 0;
+  const apart = (f.experiments?.cups ?? 0) - among;
+  const experiments = [among ? `${among} of them ${among === 1 ? 'an experiment' : 'experiments'}` : '', apart ? `plus ${plural(apart, 'experiment cup')}` : ''].filter(Boolean);
+  return [...(f.brews ? [`on ${plural(f.daysBrewed, 'day')}`] : []), ...experiments, was].join(' · ');
 });
 const ratingSub = computed(() => {
   const f = figures.value;
