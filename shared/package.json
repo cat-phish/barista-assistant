@@ -73,6 +73,10 @@
       "types": "./dist/research.d.ts",
       "default": "./dist/research.js"
     },
+    "./experiments": {
+      "types": "./dist/experiments.d.ts",
+      "default": "./dist/experiments.js"
+    },
     "./researchSettings": {
       "types": "./dist/researchSettings.d.ts",
       "default": "./dist/researchSettings.js"

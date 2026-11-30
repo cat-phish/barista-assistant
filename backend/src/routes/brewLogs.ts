@@ -1,4 +1,6 @@
 import type { RecipeStyleSummary } from "./recipes.js";
+import { experimentError } from "./experiments.js";
+import { OPTION_KEYS } from "@barista/shared/experiments";
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
@@ -153,6 +155,8 @@ function holdsError(marks: ReadonlyArray<{ kind: MarkKind; stepOrder?: number | 
   return null;
 }
 
+const attributeSchema = z.number().int().min(1).max(5).nullable().optional();
+
 const brewLogFields = {
   beanId: z.uuid(),
   recipeId: z.uuid().nullable().optional(),
@@ -217,6 +221,16 @@ const brewLogFields = {
   // sent together (suggestionError).
   suggestionId: z.uuid().nullable().optional(),
   suggestionRoute: z.number().int().min(0).max(MAX_SUGGESTED_ROUTES - 1).nullable().optional(),
+  // The experiment and option it brewed: both or neither (experimentError, §6d).
+  experimentId: z.uuid().nullable().optional(),
+  experimentOption: z.enum(OPTION_KEYS).nullable().optional(),
+  experimentCountsAsBrew: z.boolean().optional(), // also a normal brew (§6d)
+  // Taste attributes, 1–5 each (TASTE_ATTRIBUTES).
+  sweetness: attributeSchema,
+  acidity: attributeSchema,
+  body: attributeSchema,
+  bitterness: attributeSchema,
+  clarity: attributeSchema,
   // Timer marks: one first_drop (espresso), one step_end per step, and
   // step_hold / step_resume pairs (holdsError).
   marks: z
@@ -632,6 +646,14 @@ export async function loadBrewLogs(where: SQL | undefined, limit = 1, offset = 0
       batchFinishedAt: brewLogs.batchFinishedAt,
       suggestionId: brewLogs.suggestionId,
       suggestionRoute: brewLogs.suggestionRoute,
+      experimentId: brewLogs.experimentId,
+      experimentOption: brewLogs.experimentOption,
+      experimentCountsAsBrew: brewLogs.experimentCountsAsBrew,
+      sweetness: brewLogs.sweetness,
+      acidity: brewLogs.acidity,
+      body: brewLogs.body,
+      bitterness: brewLogs.bitterness,
+      clarity: brewLogs.clarity,
       forMe: brewLogs.forMe,
       unnamedGuests: brewLogs.unnamedGuests,
       bean: { id: beans.id, roasterName: beans.roasterName, beanName: beans.beanName, batchNumber: beans.batchNumber, decaf: beans.decaf, species: beans.species, roastLevel: beans.roastLevel },
@@ -921,7 +943,7 @@ brewLogsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Cre
 
   const id = randomUUID();
   const refError = await db.transaction(async (tx) => {
-    const error = (await referencesInWorkspace(tx, workspaceId, body)) ?? (await suggestionError(tx, workspaceId, body));
+    const error = (await referencesInWorkspace(tx, workspaceId, body)) ?? (await suggestionError(tx, workspaceId, body)) ?? (await experimentError(tx, workspaceId, userId, body));
     if (error) return error;
     const { marks = [], toolIds = [], problemIds = [], guestIds = [], flavors = [], remindToRate: _remind, ...fields } = body;
     const wrongFor = forError({ forMe: fields.forMe ?? true, guestCount: guestIds.length, unnamedGuests: fields.unnamedGuests ?? 0 });
@@ -1022,7 +1044,7 @@ brewLogsRouter.patch(
       if (!log) return { status: "not_found" } as const;
       if (!canModify(role, callerId, log.userId)) return { status: "forbidden" } as const;
 
-      const error = (await referencesInWorkspace(tx, workspaceId, body)) ?? (await suggestionError(tx, workspaceId, body));
+      const error = (await referencesInWorkspace(tx, workspaceId, body)) ?? (await suggestionError(tx, workspaceId, body)) ?? (await experimentError(tx, workspaceId, log.userId, body));
       if (error) return { status: "bad_ref", error } as const;
 
       // Only when the change touches it, so old logs whose recipe later moved

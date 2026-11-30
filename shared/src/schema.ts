@@ -24,6 +24,7 @@ import type { ResearchSettings, UserResearch } from "./researchSettings.js";
 import type { LexiconFlavor } from "./flavors.js";
 import type { RecipeCopy } from "./recipeCopy.js";
 import type { FrozenYear } from "./yearInCoffee.js";
+import type { ExperimentMode, ExperimentOption, ExperimentStatus, ExperimentVariable } from "./experiments.js";
 
 // A JSON column read back as a value: MariaDB stores JSON as text, so the
 // driver returns a string that drizzle's json() would leave unparsed.
@@ -1723,6 +1724,84 @@ export const menuItems = mysqlTable(
   })
 );
 
+// 7f. Experiment Templates (A Workspace's Own)
+// What to test, one variable at a time (docs/api/experiments.md §6d). The
+// built-in ones are code (BUILT_IN_TEMPLATES); these are the workspace's.
+// Archived once a run uses it; deleting one leaves its runs (they keep a copy).
+export const experimentTemplates = mysqlTable(
+  "experiment_templates",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    workspaceId: varchar("workspace_id", { length: 36 })
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 100 }).notNull(),
+    variable: varchar("variable", { length: 20 }).$type<ExperimentVariable>().notNull(),
+    // 2–4 options (optionsError), never naming a recipe or water profile:
+    // a run picks those when it starts.
+    options: jsonValue<ExperimentOption[]>("options").notNull(),
+    notes: varchar("notes", { length: 500 }), // what to keep the same, what to look for
+    archivedAt: timestamp("archived_at"), // null = active
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    workspaceNameUnique: unique("experiment_templates_workspace_name_unique").on(table.workspaceId, table.name),
+  })
+);
+
+// 7g. Experiments (One Run of a Template)
+// A person's test on one bean and brewer (docs/api/experiments.md §6d). Its
+// brews are brew logs naming it (brewLogs.experimentId). The template's name,
+// variable and options are copied (experiment_options), so editing or
+// deleting it changes no run.
+export const experiments = mysqlTable("experiments", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  workspaceId: varchar("workspace_id", { length: 36 })
+    .notNull()
+    .references(() => workspaces.id, { onDelete: "cascade" }),
+  // Whose test it is; null once they delete their account (like a brew).
+  userId: varchar("user_id", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
+  templateKey: varchar("template_key", { length: 40 }), // a built-in template's key
+  templateId: varchar("template_id", { length: 36 }).references(() => experimentTemplates.id, { onDelete: "set null" }),
+  name: varchar("name", { length: 100 }).notNull(),
+  variable: varchar("variable", { length: 20 }).$type<ExperimentVariable>().notNull(),
+  beanId: varchar("bean_id", { length: 36 }).references(() => beans.id, { onDelete: "set null" }),
+  brewerId: varchar("brewer_id", { length: 36 }).references(() => brewers.id, { onDelete: "set null" }),
+  recipeId: varchar("recipe_id", { length: 36 }).references(() => recipes.id, { onDelete: "set null" }), // the base recipe
+  mode: varchar("mode", { length: 20 }).$type<ExperimentMode>().notNull(),
+  blind: boolean("blind").default(false).notNull(), // side by side: options hidden until every cup is rated
+  status: varchar("status", { length: 20 }).$type<ExperimentStatus>().default("open").notNull(),
+  preferredOption: varchar("preferred_option", { length: 1 }), // an option's key; null = no preference (or not concluded)
+  note: text("note"), // what was learned, in the person's words
+  concludedAt: timestamp("concluded_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// 7h. Experiment Options (What Each Arm of a Run Brews)
+// Rows, not JSON, so a recipe or water profile named here is a real
+// reference (cleared when deleted, rewritten by a restore). Only the
+// columns the run's variable uses are set (optionsError).
+export const experimentOptions = mysqlTable(
+  "experiment_options",
+  {
+    experimentId: varchar("experiment_id", { length: 36 })
+      .notNull()
+      .references(() => experiments.id, { onDelete: "cascade" }),
+    key: varchar("key", { length: 1 }).notNull(), // OPTION_KEYS
+    label: varchar("label", { length: 60 }).notNull(),
+    tempC: decimal("temp_c", { precision: 4, scale: 1, mode: "number" }),
+    ratio: decimal("ratio", { precision: 4, scale: 1, mode: "number" }),
+    grindSteps: int("grind_steps"),
+    doseGrams: decimal("dose_grams", { precision: 5, scale: 1, mode: "number" }),
+    restDays: int("rest_days"),
+    recipeId: varchar("recipe_id", { length: 36 }).references(() => recipes.id, { onDelete: "set null" }),
+    waterProfileId: varchar("water_profile_id", { length: 36 }).references(() => waterProfiles.id, { onDelete: "set null" }),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.experimentId, table.key] }),
+  })
+);
+
 // 8. Brew Logs (Actual Execution & Tasting Notes)
 export const brewLogs = mysqlTable("brew_logs", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -1856,6 +1935,20 @@ export const brewLogs = mysqlTable("brew_logs", {
   // equally among them; a brew is always for someone.
   forMe: boolean("for_me").default(true).notNull(),
   unnamedGuests: int("unnamed_guests").default(0).notNull(), // 0-50
+  // The experiment it was brewed for and the option it brewed (both or
+  // neither; docs/api/experiments.md §6d). Deleting the experiment clears both.
+  experimentId: varchar("experiment_id", { length: 36 }).references(() => experiments.id, { onDelete: "set null" }),
+  experimentOption: varchar("experiment_option", { length: 1 }),
+  // An experiment's cups are kept apart from normal brews (Insights, recaps'
+  // brew counts, the AI's history) unless this is ticked; recaps count them
+  // separately either way. Ignored without experimentId (§6d).
+  experimentCountsAsBrew: boolean("experiment_counts_as_brew").default(false).notNull(),
+  // Taste attributes, 1–5 each, null = not scored (TASTE_ATTRIBUTES).
+  sweetness: int("sweetness"),
+  acidity: int("acidity"),
+  body: int("body"),
+  bitterness: int("bitterness"),
+  clarity: int("clarity"),
 });
 
 // 8b. Brew Log Marks (Tapped Events During a Brew)

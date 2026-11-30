@@ -46,6 +46,9 @@ export const MATCH_KEYS: Record<string, (row: BackupRow) => string[]> = {
   menu_sections: (r) => [lower(r.name)],
   // The same brew imported twice: same moment, bean and dose.
   brew_logs: (r) => [`${new Date(r.timestamp as string | Date).toISOString()}|${r.beanId}|${Number(r.actualDoseGrams)}`],
+  // Never a list; a template by name, a run by when it started and its bean.
+  experiment_templates: (r) => [lower(r.name)],
+  experiments: (r) => [`${new Date(r.createdAt as string | Date).toISOString()}|${r.beanId}`],
   // Never a list, nor needed by one; a person's period and scope.
   recaps: (r) => [`${r.kind}|${r.periodStart}|${r.scope}`],
 };

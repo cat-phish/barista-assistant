@@ -94,6 +94,13 @@ async function populated() {
   // A cold brew batch with a serving (docs/api/brew-servings.md §6c).
   const fridge = (await post("recipes", { name: "Fridge", brewerId: v60, styleId: await styleId(owner, ws.id, "filter", "cold_brew"), targetDoseGrams: 40, targetWaterGrams: 400 })).recipe.id as string;
   const batch = await newBrewLog(owner, ws.id, bean, { recipeId: fridge, timestamp: "2026-10-02T08:00:00.000Z", actualDoseGrams: 40, actualWaterGrams: 400, actualYieldGrams: 310 });
+  // An experiment of the workspace's own template, and one of a built-in
+  // whose options name recipes (docs/api/experiments.md §6d), with a brew.
+  const template = (await post("experiment-templates", { name: "Hot or not", variable: "temperature", options: [{ key: "a", label: "88 °C", tempC: 88 }, { key: "b", label: "93 °C", tempC: 93 }] })).template.id as string;
+  await post("experiments", { templateId: template, beanId: bean, recipeId: recipe, mode: "sideBySide", blind: true, options: [{ key: "a", label: "88 °C", tempC: 88 }, { key: "b", label: "93 °C", tempC: 93 }] });
+  const run = (await post("experiments", { templateKey: "bloomLength", beanId: bean, recipeId: recipe, mode: "spread", options: [{ key: "a", label: "30 s bloom", recipeId: recipe }, { key: "b", label: "90 s bloom", recipeId: fridge }] })).experiment.id as string;
+  await owner.agent.patch(`${base}/brew-logs/${log}`).send({ experimentId: run, experimentOption: "a", sweetness: 4, clarity: 5 });
+  await owner.agent.patch(`${base}/experiments/${run}`).send({ status: "concluded", preferredOption: "a", note: "Short bloom" });
   await post(`brew-logs/${batch}/servings`, { concentrateGrams: 120, diluentGrams: 90, dilutedWith: "milk", rating: 4.5, tastingNotes: "Rich", flavors: ["sweet"], guestId: sam });
   await db.insert(schema.llmAnalyses).values({ id: randomUUID(), brewLogId: log, reasoning: "Fine", suggestedGrindDelta: "finer", suggestedTempDelta: 1, request: SENT });
   await db.insert(schema.parameterSuggestions).values({ id: randomUUID(), beanId: bean, recipeId: recipe, brewerId: v60, grinderId: c40, source: "beanRecipe", maxBrews: 5, status: "done", reasoning: "Stay", batchDoseGrams: 15, batchWaterGrams: 250, grindSetting: 20, tempC: 94, ratio: 16.5, confidence: "low", request: SENT });

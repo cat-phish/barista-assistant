@@ -13,6 +13,7 @@ import { scalesByDefault } from "@barista/shared/brew";
 import type { RecipeCopy } from "@barista/shared/recipeCopy";
 import { FLAVORS, parseLexicon, type FlavorLexicon } from "@barista/shared/flavors";
 import type { ResearchSettings } from "@barista/shared/researchSettings";
+import { BUILT_IN_TEMPLATES, EXPERIMENT_MODES, EXPERIMENT_STATUSES, EXPERIMENT_VARIABLES, OPTION_KEYS } from "@barista/shared/experiments";
 import { workspaceLexicon } from "./flavorLexicon.js";
 import {
   ANALYSIS_CONFIDENCE,
@@ -72,6 +73,9 @@ import {
   aiChatMessages,
   aiChatPhotos,
   recaps,
+  experimentTemplates,
+  experiments,
+  experimentOptions,
   brewLogs,
   brewLogTools,
   brewProblemBrewers,
@@ -251,6 +255,10 @@ export const BACKUP_TABLES: ReadonlyArray<{ table: MySqlTable; scope: "workspace
   { table: menuItems, scope: "sectionId" },
   // Before the brews, which name the suggestion they used.
   { table: parameterSuggestions, scope: "beanId" },
+  // Before the brews too, which name the experiment they were for (docs/api/experiments.md §6d).
+  { table: experimentTemplates, scope: "workspace" },
+  { table: experiments, scope: "workspace" },
+  { table: experimentOptions, scope: "experimentId" },
   { table: brewLogs, scope: "workspace" },
   { table: brewLogMarks, scope: "brewLogId" },
   { table: brewLogTools, scope: "brewLogId" },
@@ -310,6 +318,14 @@ const ENUMS: Record<string, readonly string[]> = {
   "brew_logs.servingUnit": SERVING_UNITS,
   "brew_logs.steepTemp": STEEP_TEMPS,
   "brew_logs.dilutedWith": DILUTION_WITH,
+  "brew_logs.experimentOption": OPTION_KEYS,
+  "experiment_templates.variable": EXPERIMENT_VARIABLES,
+  "experiments.variable": EXPERIMENT_VARIABLES,
+  "experiments.mode": EXPERIMENT_MODES,
+  "experiments.status": EXPERIMENT_STATUSES,
+  "experiments.templateKey": BUILT_IN_TEMPLATES.map((t) => t.key),
+  "experiments.preferredOption": OPTION_KEYS,
+  "experiment_options.key": OPTION_KEYS,
   "brew_log_marks.kind": MARK_KINDS,
   "brew_servings.dilutedWith": DILUTION_WITH,
   "llm_analyses.suggestedGrindDelta": ["much_finer", "finer", "no_change", "coarser", "much_coarser"],
@@ -381,7 +397,21 @@ const recipeCopySchema: z.ZodType<RecipeCopy | null> = z
   .strict()
   .nullable();
 
+// A template's options (docs/api/experiments.md §6d), as the API takes them
+// (never naming a recipe or water profile: a run picks those).
+const templateOption = z
+  .object({
+    key: z.enum(OPTION_KEYS),
+    label: z.string().min(1).max(60),
+    tempC: num.optional(),
+    ratio: num.optional(),
+    grindSteps: z.number().int().optional(),
+    doseGrams: num.optional(),
+    restDays: z.number().int().optional(),
+  })
+  .strict();
 const JSON_SCHEMAS: Record<string, z.ZodType> = {
+  "experiment_templates.options": z.array(templateOption).min(2).max(OPTION_KEYS.length),
   "brew_logs.recipeCopy": recipeCopySchema,
   "grinders.startingPoints": startingPointsSchema.nullable(),
   "grinders.unavailableMethods": unavailableMethodsSchema.nullable(),

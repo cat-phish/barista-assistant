@@ -661,20 +661,62 @@ Recording a brew: what's measured, and how fast it is to log.
 - **Open questions:** which form (SCA, the newer CVA, or a simple
   custom one)? Does it feed the AI's context (rule 9)?
 
-### 72. Brew experiments tab
+### 72. Experiments (Insights → Experiments)
 
-- **Status:** idea (numbered last to avoid renumbering; belongs in B or E).
-- **Why:** trying one change at a time (grind, temperature, ratio) is
-  how a recipe improves, but the brews of an experiment are scattered in
-  the Journal with nothing tying them together.
-- **Approach:** an Experiments tab: an experiment names a bean or recipe,
-  the variable being changed and its values; brews are linked to it, and
-  it shows them side by side with ratings and tasting notes, and the
-  winner. The AI chat's experiment cards (22) could start one.
-- **Size:** M–L.
-- **Depends on:** nothing; pairs with 22 (experiment cards).
-- **Open questions:** what the tab is for needs pinning down: planning
-  experiments, comparing linked brews, or both? Blind/triangle tasting?
+- **Status:** planned; phase 1 in progress (branch `experiments-data`).
+  Numbered last to avoid renumbering; belongs in E.
+- **Why:** people want to learn what they like (hotter or cooler, shorter
+  or longer ratio) and what each change does to the cup. Today the brews of
+  a comparison are scattered in the Journal, and the chat's experiment
+  cards (22) lose their experiment flag on accept.
+- **Decided:**
+  - An **Experiments** tab in Insights, with Only mine (on by default).
+  - **Templates** say what to test: built-in defaults from the research
+    (code constants, like `RESEARCH_FINDINGS`) plus the workspace's own.
+    An option is a number (temperature, ratio, grind steps, dose, water
+    profile, rest days) or a whole recipe (bloom, pours, step temps).
+  - An **experiment** is one run of a template on one bean and brewer
+    (and base recipe). Brews stay normal brew logs, linked by
+    `experiment_id` and `experiment_option`.
+  - Tasting **side by side** (every option in one session, optionally
+    blind until all are rated) or **spread out** (one option per brew).
+  - Each cup gets the preferred pick, a rating, and 1–5 **taste
+    attributes** (sweetness, acidity, body, bitterness, clarity), stored
+    on the brew log so they're usable outside experiments too.
+  - Results on the page (wins and attribute means per option, by roast,
+    process and brewer kind) **and** for the AI: a switchable context
+    key, and learned-preference proposals.
+  - Deleting an experiment with brews uses the "I understand" dialog;
+    abandoning one doesn't (it can be reopened).
+  - **Experiment brews are kept apart** from normal brews unless
+    "Count as a normal brew" is ticked (`experimentCountsAsBrew`, default
+    off): out of Insights, Suggest's best match, the brew profile,
+    learned preferences and the AI's brew history. They still use up bean
+    stock and show in the Journal, marked. Recaps count them as their own
+    category either way ("12 brews this week, 3 of them experiments"),
+    and among the brews too when ticked.
+- **Default templates** (evidence shown on each): water temperature 88 vs
+  93 °C; light roast 90 vs 99 °C (open question); dark roast 85 vs 93 °C
+  (expert only); ratio 1:15 vs 1:16.5; espresso 1:2 vs 1:2.5; grind one
+  usual step finer vs coarser; sour cup: shorter ratio vs finer grind
+  (open question); bloom 30 vs 90 s; bloom 2× vs 3× dose; 2 pours vs 5
+  pulses; 4:6 first-pour split; cold vs hot bloom; two water profiles;
+  rest at ~7, ~14 and ~21 days. None for magnesium (contradicted) or RPM
+  (conjecture). Sources: `docs/research/`.
+- **Phases** (one branch each): 1 data and API (tables, brew-log columns,
+  backups, docs `api/experiments.md`; built); 2 keep experiment brews
+  apart: one shared "counts as a brew" condition applied wherever brews
+  are read for figures (`shared/src/statsRows.ts`, the frontend Yearly tab
+  `lib/recap.ts` and Your Year in Coffee `shared/src/yearInCoffee.ts` in
+  step, rule 15; `worker/src/` brewProfile, suggestContext, context, chat,
+  recaps, learnPreferences; `backend/src/routes/suggestHistory.ts`), plus
+  the recaps' experiment count; must land before 3; 3 the tab, runs,
+  blind tasting, custom templates and the "Count as a normal brew"
+  checkbox; 4 results; 5 the AI (context key, learned preferences, chat
+  cards start an experiment).
+- **Size:** L.
+- **Depends on:** nothing; builds on 20 (learned preferences), 21
+  (research settings) and 22 (experiment cards).
 
 ## C. Recipes
 

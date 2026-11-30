@@ -1,0 +1,295 @@
+import type { ResearchScope } from "./research.js";
+
+// Experiments (docs/api/experiments.md §6d, backlog 72): one variable tested
+// at a time, on one bean and brewer. A template says what to test; the
+// built-in ones are below, from docs/research/, and a workspace can add its
+// own (experiment_templates). An experiment is one run of a template, and its
+// brews are ordinary brew logs that name it and the option they brewed.
+
+// What a template changes. "recipe" and "waterProfile" options name a recipe
+// or profile, picked when the run starts for a built-in template; "mixed"
+// options may each change something else (e.g. a shorter ratio vs a finer grind).
+export const EXPERIMENT_VARIABLES = ["temperature", "ratio", "grind", "dose", "waterProfile", "rest", "recipe", "mixed"] as const;
+export type ExperimentVariable = (typeof EXPERIMENT_VARIABLES)[number];
+
+// sideBySide: every option brewed in one session and tasted together
+// (optionally blind); spread: one option per brew, over days.
+export const EXPERIMENT_MODES = ["sideBySide", "spread"] as const;
+export type ExperimentMode = (typeof EXPERIMENT_MODES)[number];
+
+// abandoned can be reopened; concluded names the preferred option (or none).
+export const EXPERIMENT_STATUSES = ["open", "concluded", "abandoned"] as const;
+export type ExperimentStatus = (typeof EXPERIMENT_STATUSES)[number];
+
+// How strong the case behind a built-in template is. openQuestion: the
+// research disagrees, so the experiment settles it for you.
+export const EXPERIMENT_EVIDENCE = ["peerReviewed", "expert", "anecdotal", "openQuestion"] as const;
+export type ExperimentEvidence = (typeof EXPERIMENT_EVIDENCE)[number];
+
+// Scored 1–5 on a brew log, in or out of an experiment (docs/api/brew-logs.md §6).
+export const TASTE_ATTRIBUTES = ["sweetness", "acidity", "body", "bitterness", "clarity"] as const;
+export type TasteAttribute = (typeof TASTE_ATTRIBUTES)[number];
+
+export const MIN_EXPERIMENT_OPTIONS = 2;
+export const MAX_EXPERIMENT_OPTIONS = 4;
+export const OPTION_KEYS = ["a", "b", "c", "d"] as const;
+
+// One option. Only the fields its variable uses are set; the rest of the
+// brew follows the run's base recipe.
+export interface ExperimentOption {
+  key: string; // OPTION_KEYS, in order
+  label: string; // e.g. "88 °C"
+  tempC?: number; // water temperature
+  ratio?: number; // water per gram of coffee (espresso: yield per gram)
+  grindSteps?: number; // usual grind adjustments from the base setting; negative = finer
+  doseGrams?: number;
+  restDays?: number; // days off roast when brewed
+  recipeId?: string; // brew this recipe instead of the base one
+  waterProfileId?: string;
+}
+
+type OptionField = Exclude<keyof ExperimentOption, "key" | "label">;
+export const VARIABLE_FIELD: Record<Exclude<ExperimentVariable, "mixed">, OptionField> = {
+  temperature: "tempC",
+  ratio: "ratio",
+  grind: "grindSteps",
+  dose: "doseGrams",
+  waterProfile: "waterProfileId",
+  rest: "restDays",
+  recipe: "recipeId",
+};
+const OPTION_FIELDS: readonly OptionField[] = ["tempC", "ratio", "grindSteps", "doseGrams", "restDays", "recipeId", "waterProfileId"];
+
+// Options that fit their variable: 2–4, keys a, b, … in order, distinct
+// labels, each setting its variable's field and nothing else (mixed: at
+// least one field each). A run's options must name their recipe or water
+// profile (forRun); a template's never do, the run picks them.
+export function optionsError(variable: ExperimentVariable, options: readonly ExperimentOption[], forRun: boolean): string | null {
+  if (options.length < MIN_EXPERIMENT_OPTIONS || options.length > MAX_EXPERIMENT_OPTIONS) {
+    return `options: ${MIN_EXPERIMENT_OPTIONS} to ${MAX_EXPERIMENT_OPTIONS}`;
+  }
+  if (options.some((o, i) => o.key !== OPTION_KEYS[i])) return "options: keys must be a, b, c, d in order";
+  if (new Set(options.map((o) => o.label.trim().toLowerCase())).size !== options.length) return "options: labels must differ";
+  for (const o of options) {
+    const set = OPTION_FIELDS.filter((f) => o[f] !== undefined && o[f] !== null);
+    if (!forRun && (o.recipeId != null || o.waterProfileId != null)) return `options.${o.key}: a template doesn't name a recipe or water profile`;
+    if (variable === "mixed") {
+      if (set.length === 0) return `options.${o.key}: change something`;
+      continue;
+    }
+    const field = VARIABLE_FIELD[variable];
+    if (set.some((f) => f !== field)) return `options.${o.key}: only ${field} for a ${variable} experiment`;
+    const ids = field === "recipeId" || field === "waterProfileId";
+    if (o[field] == null && (!ids || forRun)) return `options.${o.key}: needs ${field}`;
+  }
+  return null;
+}
+
+export interface BuiltInTemplate {
+  key: string;
+  name: string;
+  variable: ExperimentVariable;
+  options: readonly ExperimentOption[];
+  scope: ResearchScope; // the brews it suits
+  modes: readonly ExperimentMode[]; // rest only spreads out
+  evidence: ExperimentEvidence;
+  hold: string; // what to keep the same
+  expect: string; // what the research says the options tend to do
+  researchKeys: readonly string[]; // RESEARCH_FINDINGS keys behind it
+  source: string; // docs/research/<file>.md
+}
+
+const BOTH_MODES: readonly ExperimentMode[] = ["sideBySide", "spread"];
+const opts = (field: OptionField, values: ReadonlyArray<[string, number | undefined]>): ExperimentOption[] =>
+  values.map(([label, value], i) => ({ key: OPTION_KEYS[i] as string, label, ...(value === undefined ? {} : { [field]: value }) }));
+
+// The defaults. Wording is ours; claims and their strength are in the
+// research files named. No template for magnesium (contradicted) or grinder
+// RPM (conjecture).
+export const BUILT_IN_TEMPLATES: readonly BuiltInTemplate[] = [
+  {
+    key: "temperature",
+    name: "Water temperature",
+    variable: "temperature",
+    options: opts("tempC", [["88 °C", 88], ["93 °C", 93]]),
+    scope: "filter",
+    modes: BOTH_MODES,
+    evidence: "peerReviewed",
+    hold: "Grind, ratio and pours. Hotter water also extracts more, so a TDS reading helps tell the two apart.",
+    expect: "With extraction matched, blind tasters found little difference; unmatched, hotter extracts more and can add roasty bitterness.",
+    researchKeys: ["tasteNotTemp", "kettleNotSlurry"],
+    source: "temperature-roast-solubility.md",
+  },
+  {
+    key: "lightRoastBoiling",
+    name: "Light roast: hot or boiling",
+    variable: "temperature",
+    options: opts("tempC", [["90 °C", 90], ["99 °C", 99]]),
+    scope: "filter",
+    modes: BOTH_MODES,
+    evidence: "openQuestion",
+    hold: "Grind, ratio and pours. Best on a light roast.",
+    expect: "Well-known brewers disagree: some use boiling water for light roasts, others stay at 90–93 °C.",
+    researchKeys: ["roastTemp"],
+    source: "cold-bloom-low-temp.md",
+  },
+  {
+    key: "darkRoastCooler",
+    name: "Dark roast cooler",
+    variable: "temperature",
+    options: opts("tempC", [["85 °C", 85], ["93 °C", 93]]),
+    scope: "filter",
+    modes: BOTH_MODES,
+    evidence: "expert",
+    hold: "Grind, ratio and pours. Best on a dark roast.",
+    expect: "Cooler is said to taste less bitter and smoky and sweeter on dark roasts; never tested blind at small steps.",
+    researchKeys: ["roastTemp"],
+    source: "temperature-roast-solubility.md",
+  },
+  {
+    key: "ratio",
+    name: "Ratio (strength)",
+    variable: "ratio",
+    options: opts("ratio", [["1:15", 15], ["1:16.5", 16.5]]),
+    scope: "filter",
+    modes: BOTH_MODES,
+    evidence: "peerReviewed",
+    hold: "Dose and grind.",
+    expect: "Strength drives how sour and bitter a cup reads; a shorter ratio is stronger and heavier.",
+    researchKeys: ["sourStrong", "leverOrder"],
+    source: "strength-water-rest.md",
+  },
+  {
+    key: "espressoRatio",
+    name: "Espresso ratio",
+    variable: "ratio",
+    options: opts("ratio", [["1:2", 2], ["1:2.5", 2.5]]),
+    scope: "espresso",
+    modes: BOTH_MODES,
+    evidence: "peerReviewed",
+    hold: "Dose and grind.",
+    expect: "A longer shot is lighter and extracts more; a shorter one is thicker and more intense.",
+    researchKeys: ["leverOrder"],
+    source: "strength-water-rest.md",
+  },
+  {
+    key: "grind",
+    name: "Grind",
+    variable: "grind",
+    options: opts("grindSteps", [["One step finer", -1], ["One step coarser", 1]]),
+    scope: "any",
+    modes: BOTH_MODES,
+    evidence: "peerReviewed",
+    hold: "Ratio, temperature and pours. A step is your usual grind adjustment.",
+    expect: "Finer extracts more, until fines slow the flow and the cup turns muddy or drying.",
+    researchKeys: ["finesFlow", "espressoFinest"],
+    source: "grind-fines-burrs.md",
+  },
+  {
+    key: "sourCup",
+    name: "Sour cup: ratio or grind?",
+    variable: "mixed",
+    options: [
+      { key: "a", label: "Shorter ratio (1:15)", ratio: 15 },
+      { key: "b", label: "One step finer", grindSteps: -1 },
+    ],
+    scope: "filter",
+    modes: BOTH_MODES,
+    evidence: "openQuestion",
+    hold: "Everything but the one change. Start from a cup that tastes sour.",
+    expect: "The research doesn't settle whether a sour cup wants more strength or more extraction.",
+    researchKeys: ["sourStrong"],
+    source: "strength-water-rest.md",
+  },
+  {
+    key: "bloomLength",
+    name: "Bloom length",
+    variable: "recipe",
+    options: opts("recipeId", [["30 s bloom", undefined], ["90 s bloom", undefined]]),
+    scope: "pourOver",
+    modes: BOTH_MODES,
+    evidence: "expert",
+    hold: "Pick two recipes that differ only in the bloom.",
+    expect: "A longer bloom is said to add body and extraction, a shorter one to keep more aroma.",
+    researchKeys: ["bloom"],
+    source: "agitation-pour-structure.md",
+  },
+  {
+    key: "bloomWater",
+    name: "Bloom water",
+    variable: "recipe",
+    options: opts("recipeId", [["2× dose", undefined], ["3× dose", undefined]]),
+    scope: "pourOver",
+    modes: BOTH_MODES,
+    evidence: "expert",
+    hold: "Pick two recipes that differ only in the bloom water.",
+    expect: "Advice ranges from twice to three times the dose; no comparison was found.",
+    researchKeys: ["bloom"],
+    source: "agitation-pour-structure.md",
+  },
+  {
+    key: "pours",
+    name: "Pour structure",
+    variable: "recipe",
+    options: opts("recipeId", [["2 pours", undefined], ["5 pulses", undefined]]),
+    scope: "pourOver",
+    modes: BOTH_MODES,
+    evidence: "expert",
+    hold: "Same total water and target time. More pulses also cool the bed and add agitation.",
+    expect: "Some brewers favour few pours for an even bed; others use five on purpose for control.",
+    researchKeys: ["finesFlow"],
+    source: "agitation-pour-structure.md",
+  },
+  {
+    key: "firstPourSplit",
+    name: "First-pour split (4:6)",
+    variable: "recipe",
+    options: opts("recipeId", [["Bigger first pour", undefined], ["Smaller first pour", undefined]]),
+    scope: "pourOver",
+    modes: BOTH_MODES,
+    evidence: "expert",
+    hold: "Same total water; only the split of the first 40% changes.",
+    expect: "A bigger first pour is said to bring out acidity, a smaller one sweetness. Untested.",
+    researchKeys: ["firstPours"],
+    source: "agitation-pour-structure.md",
+  },
+  {
+    key: "coldBloom",
+    name: "Cold bloom",
+    variable: "recipe",
+    options: opts("recipeId", [["Cool bloom", undefined], ["Hot bloom", undefined]]),
+    scope: "pourOver",
+    modes: BOTH_MODES,
+    evidence: "anecdotal",
+    hold: "Same pours after the bloom; only the bloom water's temperature changes.",
+    expect: "Reported as sweeter or more aromatic; no controlled tests.",
+    researchKeys: ["coldBloom"],
+    source: "cold-bloom-low-temp.md",
+  },
+  {
+    key: "water",
+    name: "Water",
+    variable: "waterProfile",
+    options: opts("waterProfileId", [["Water A", undefined], ["Water B", undefined]]),
+    scope: "any",
+    modes: BOTH_MODES,
+    evidence: "peerReviewed",
+    hold: "Everything else. Pick two of your water profiles.",
+    expect: "More bicarbonate (alkalinity) mutes acidity; tasters noticed it from about 120 mg/L.",
+    researchKeys: ["alkalinity"],
+    source: "strength-water-rest.md",
+  },
+  {
+    key: "rest",
+    name: "Rest",
+    variable: "rest",
+    options: opts("restDays", [["~7 days", 7], ["~14 days", 14], ["~21 days", 21]]),
+    scope: "any",
+    modes: ["spread"],
+    evidence: "openQuestion",
+    hold: "One bag, the same recipe each time. Fresh beans bloom harder: lengthen the bloom before changing the grind.",
+    expect: "Windows differ by roast and there's no peer-reviewed study; blind cuppers found most coffees still improving past day 8.",
+    researchKeys: ["degassing"],
+    source: "strength-water-rest.md",
+  },
+];

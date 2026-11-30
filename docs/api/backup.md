@@ -65,7 +65,10 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
   `brew_problem_brewers`, `beans`,
   `bean_freezes`, `bean_photos`, `roasts`, `recipes`, `recipe_steps`, `recipe_grind_settings`, `recipe_prep_tools`,
   `drinks`, `drink_ingredients`, `menu_other_items`, `menu_sections`, `menu_items`,
-  `parameter_suggestions` (before the brews, which name the one they used), `brew_logs`, `brew_log_marks`, `brew_log_tools`, `brew_log_problems`, `brew_log_guests`,
+  `parameter_suggestions` (before the brews, which name the one they used),
+  `experiment_templates`, `experiments`, `experiment_options` (before the brews too,
+  which name the experiment they were for, §6d; a restored run is the
+  restorer's, like a brew), `brew_logs`, `brew_log_marks`, `brew_log_tools`, `brew_log_problems`, `brew_log_guests`,
   `brew_log_flavors`, `brew_servings`, `brew_serving_flavors` (`brew-servings.md`
   §6c; who logged one is its `brewedBy`), `llm_analyses`, `recaps` (written AI
   recap summaries, `status` `done`, and Your Year in Coffee's frozen copies,

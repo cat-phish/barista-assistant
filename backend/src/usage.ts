@@ -31,6 +31,8 @@ import {
   waterProfiles,
   vessels,
   guests,
+  experiments,
+  experimentTemplates,
 } from "@barista/shared/schema";
 import { db } from "./db.js";
 
@@ -161,7 +163,16 @@ export async function greenCoffeeUsage(id: string): Promise<Counts> {
   return { roastCount: await countWhere(roasts, eq(roasts.greenCoffeeId, id)) };
 }
 
-const tables = { roastingMachines, greenCoffees, brewers, grinders, waterProfiles, vessels, guests, prepTools, brewProblems, recipes, drinks, ingredients, beanProcesses, recipeStyles, brewerMethods, menuOtherItems } as const;
+// docs/api/experiments.md §6d: runs keep their own copy of a template's options.
+export async function experimentTemplateUsage(id: string): Promise<Counts> {
+  return { experimentCount: await countWhere(experiments, eq(experiments.templateId, id)) };
+}
+// Its brews stay, no longer part of an experiment.
+export async function experimentUsage(id: string): Promise<Counts> {
+  return { brewLogCount: await countWhere(brewLogs, eq(brewLogs.experimentId, id)) };
+}
+
+const tables = { experiments, experimentTemplates, roastingMachines, greenCoffees, brewers, grinders, waterProfiles, vessels, guests, prepTools, brewProblems, recipes, drinks, ingredients, beanProcesses, recipeStyles, brewerMethods, menuOtherItems } as const;
 
 // GET /:<param>/usage on a resource router: the counts above, for any member.
 export function addUsageRoute(

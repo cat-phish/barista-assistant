@@ -76,6 +76,14 @@ created it and can't be changed.
   "batchFinishedAt": null,
   "suggestionId": "uuid",
   "suggestionRoute": 1,
+  "experimentId": null,
+  "experimentOption": null,
+  "experimentCountsAsBrew": false,
+  "sweetness": 4,
+  "acidity": 3,
+  "body": null,
+  "bitterness": 2,
+  "clarity": null,
   "forMe": true,
   "guests": [{ "id": "uuid", "name": "Sam" }],
   "unnamedGuests": 0,
@@ -138,6 +146,24 @@ beans', `done`, and have that route (one from before routes has only `0`),
 else `400`. Deleting the suggestion clears `suggestionId`
 (`suggestionRoute` is then meaningless). Not sent to the AI yet: learned
 preferences (`docs/backlog.md` items 19–20) will use it.
+
+`experimentId` and `experimentOption` are the experiment (§6d) the brew was
+for and the option it brewed (`a`–`d`); `null` when none. Sent on create or
+update, both together, both set or both `null`: the experiment must be one
+of this workspace's, the brew's person's own, and have that option, else
+`400`. Deleting the experiment clears both.
+
+`experimentCountsAsBrew` (default `false`) says whether an experiment's cup
+also counts as a normal brew. Off, it's kept apart: left out of Insights,
+the brew counts in recaps (which count experiment brews separately either
+way), and the AI's brew history, profile and learned preferences. It still
+uses up bean stock and shows in the Journal, marked as an experiment.
+Ignored when `experimentId` is `null`.
+
+**Taste attributes:** `sweetness`, `acidity`, `body`, `bitterness` and
+`clarity`, whole numbers 1–5 or `null` (not scored), for any brew. An
+experiment's results compare them by option (§6d). Not sent to the AI yet
+(`docs/backlog.md` item 72, phase 4).
 
 **Who it's for** (backlog 67): `forMe` (default `true`) says whoever logged
 it drank some; `guests` lists the named guests it was for (§2d,
