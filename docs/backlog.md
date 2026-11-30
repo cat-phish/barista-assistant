@@ -25,7 +25,7 @@ and fix the references.
 **Contents**
 - A. Settings & configuration: 1–4
 - B. Brewing & logging: 5–9
-- Added last, not yet sorted into groups: 60–69 (60–63 beans, 64 AI, 65 Insights, 66 accounts, 67 brewing, 68–69 Insights)
+- Added last, not yet sorted into groups: 60–73 (60–63 beans, 64 AI, 65 Insights, 66 accounts, 67 brewing, 68–69 Insights, 70–71 brewing, 72 recipes, 73 brewing)
 - C. Recipes: 10
 - D. AI suggestions: 11–15
 - E. Insights: 16–21
@@ -621,6 +621,74 @@ Recording a brew: what's measured, and how fast it is to log.
 - **Size:** M (per slide, S each).
 - **Depends on:** 65 (slides). Worth doing before 68 (video), so the
   video records the richer motion.
+
+### 70. Quick entry page for logging brews
+
+- **Status:** idea (numbered last to avoid renumbering; belongs in B).
+- **Why:** the full brew form is a lot to scroll through when only a few
+  numbers are missing after a brew. A focused page that asks just for
+  those is faster at the bench.
+- **Approach:**
+  - An optional Quick entry page (switchable, like other optional
+    features). For a brew, it asks one at a time for the fields the
+    person has marked as required for quick entry (e.g. total water,
+    yield, Brix) that are still empty, skipping ones already filled.
+  - The person picks which fields count and their order.
+  - Order inheritance: a brewer can set its own order; a recipe can
+    override its brewer's; with neither, the person's default applies.
+  - Uses the field registry (`frontend/src/lib/fields.ts`), so hidden
+    fields never come up.
+- **Size:** M.
+- **Depends on:** nothing.
+- **Open questions:** is the required list per person or per workspace?
+  Does a brewer/recipe override only the order, or also which fields are
+  asked? Where is it reached from (after Finish on the timer, from a
+  Journal entry with blanks, both)?
+
+### 71. Cupping
+
+- **Status:** idea (numbered last to avoid renumbering; belongs in B).
+- **Why:** cupping judges a coffee apart from how it was brewed, and
+  compares several coffees side by side. Today only brews are logged.
+- **Approach:** a cupping session: several beans (or roasts) on one
+  table, each scored on a cupping form (fragrance/aroma, flavor,
+  aftertaste, acidity, body, balance, sweetness, overall, defects, total)
+  with flavor wheel notes. Shown on each bean's page and in Insights.
+  New tables go into backups (CLAUDE.md rule 8).
+- **Size:** M–L.
+- **Depends on:** nothing. Covers 41 (cupping notes per roast) for home
+  roasters; merge the two when picked.
+- **Open questions:** which form (SCA, the newer CVA, or a simple
+  custom one)? Does it feed the AI's context (rule 9)?
+
+### 72. Default weighing vessel for recipes
+
+- **Status:** idea (numbered last to avoid renumbering; belongs in C).
+- **Why:** a vessel (carafe, mug) is picked on each brew; a recipe that
+  always brews into the same carafe should pick it for you.
+- **Approach:** an optional `vesselId` on recipes (set null on delete, as
+  on brew logs), filled into a new brew from the recipe unless the brew
+  already has one. A field registry entry and `show('vessel')` on the
+  recipe form (rule 6); recipe copies and backups carry it.
+- **Size:** S.
+- **Depends on:** nothing.
+- **Open questions:** should brewers get a default vessel too, with the
+  recipe overriding it (as in 70)?
+
+### 73. Brew experiments tab
+
+- **Status:** idea (numbered last to avoid renumbering; belongs in B or E).
+- **Why:** trying one change at a time (grind, temperature, ratio) is
+  how a recipe improves, but the brews of an experiment are scattered in
+  the Journal with nothing tying them together.
+- **Approach:** an Experiments tab: an experiment names a bean or recipe,
+  the variable being changed and its values; brews are linked to it, and
+  it shows them side by side with ratings and tasting notes, and the
+  winner. The AI chat's experiment cards (22) could start one.
+- **Size:** M–L.
+- **Depends on:** nothing; pairs with 22 (experiment cards).
+- **Open questions:** what the tab is for needs pinning down: planning
+  experiments, comparing linked brews, or both? Blind/triangle tasting?
 
 ## C. Recipes
 
