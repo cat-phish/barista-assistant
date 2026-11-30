@@ -25,7 +25,7 @@ and fix the references.
 **Contents**
 - A. Settings & configuration: 1–4
 - B. Brewing & logging: 5–9
-- Added last, not yet sorted into groups: 60–73 (60–63 beans, 64 AI, 65 Insights, 66 accounts, 67 brewing, 68–69 Insights, 70–71 brewing, 72 recipes, 73 brewing)
+- Added last, not yet sorted into groups: 60–72 (60–63 beans, 64 AI, 65 Insights, 66 accounts, 67 brewing, 68–69 Insights, 70–72 brewing)
 - C. Recipes: 10
 - D. AI suggestions: 11–15
 - E. Insights: 16–21
@@ -661,21 +661,7 @@ Recording a brew: what's measured, and how fast it is to log.
 - **Open questions:** which form (SCA, the newer CVA, or a simple
   custom one)? Does it feed the AI's context (rule 9)?
 
-### 72. Default weighing vessel for recipes
-
-- **Status:** idea (numbered last to avoid renumbering; belongs in C).
-- **Why:** a vessel (carafe, mug) is picked on each brew; a recipe that
-  always brews into the same carafe should pick it for you.
-- **Approach:** an optional `vesselId` on recipes (set null on delete, as
-  on brew logs), filled into a new brew from the recipe unless the brew
-  already has one. A field registry entry and `show('vessel')` on the
-  recipe form (rule 6); recipe copies and backups carry it.
-- **Size:** S.
-- **Depends on:** nothing.
-- **Open questions:** should brewers get a default vessel too, with the
-  recipe overriding it (as in 70)?
-
-### 73. Brew experiments tab
+### 72. Brew experiments tab
 
 - **Status:** idea (numbered last to avoid renumbering; belongs in B or E).
 - **Why:** trying one change at a time (grind, temperature, ratio) is

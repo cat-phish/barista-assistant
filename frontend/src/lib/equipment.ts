@@ -215,6 +215,7 @@ export interface BrewerForm extends MachineCapabilities {
   notes: string;
   finishOffset: string; // seconds, blank = none (lib/finishOffset.ts)
   groundsRetention: string; // g/g, blank = learned (parseGroundsRetention)
+  defaultVesselId: string; // '' = none
 }
 
 // The brewer's grounds retention (docs/api/brewers.md §3): g of water per g
@@ -232,6 +233,7 @@ export function brewerForm(m?: Brewer): BrewerForm {
     notes: m?.notes ?? '',
     finishOffset: m?.finishOffsetSec == null ? '' : String(m.finishOffsetSec),
     groundsRetention: m?.groundsRetention == null ? '' : formatGrams(m.groundsRetention),
+    defaultVesselId: m?.defaultVesselId ?? '',
     preinfusion: m?.preinfusion ?? 'none',
     flowControl: m?.flowControl ?? 'none',
     pressureControl: m?.pressureControl ?? 'none',
@@ -250,6 +252,7 @@ export function brewerInput(f: BrewerForm): BrewerInput & { name: string } {
     finishOffsetSec: offset.ok ? offset.value : null,
     // Espresso's yield is the shot weight, measured: no estimate to feed.
     groundsRetention: !espresso && retention.ok ? retention.value : null,
+    defaultVesselId: f.defaultVesselId || null,
     // Capabilities only mean something for espresso.
     preinfusion: espresso ? f.preinfusion : 'none',
     flowControl: espresso ? f.flowControl : 'none',

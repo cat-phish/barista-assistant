@@ -93,7 +93,7 @@ describe('brewer form', () => {
   it('the finish offset goes to text and back; blank is none', () => {
     const oxo: Brewer = {
       id: 'b', name: 'OXO', kind: 'filter', methodId: 'm', notes: null, finishOffsetSec: 4, groundsRetention: null,
-      preinfusion: 'none', flowControl: 'none', pressureControl: 'none', archivedAt: null, createdAt: '2026-11-08T00:00:00.000Z',
+      preinfusion: 'none', flowControl: 'none', pressureControl: 'none', defaultVesselId: null, archivedAt: null, createdAt: '2026-11-08T00:00:00.000Z',
     };
     const form = brewerForm(oxo);
     expect(form.finishOffset).toBe('4');
@@ -102,10 +102,16 @@ describe('brewer form', () => {
     expect(brewerForm().finishOffset).toBe('');
   });
 
+  it('the default vessel: blank is none', () => {
+    expect(brewerForm().defaultVesselId).toBe('');
+    expect(brewerInput(brewerForm()).defaultVesselId).toBeNull();
+    expect(brewerInput({ ...brewerForm(), defaultVesselId: 'v' }).defaultVesselId).toBe('v');
+  });
+
   it('the grounds retention: blank is learned, decimals to 2, espresso keeps none', () => {
     const oxo: Brewer = {
       id: 'b', name: 'OXO', kind: 'filter', methodId: 'm', notes: null, finishOffsetSec: null, groundsRetention: 1.1,
-      preinfusion: 'none', flowControl: 'none', pressureControl: 'none', archivedAt: null, createdAt: '2026-11-08T00:00:00.000Z',
+      preinfusion: 'none', flowControl: 'none', pressureControl: 'none', defaultVesselId: null, archivedAt: null, createdAt: '2026-11-08T00:00:00.000Z',
     };
     const form = brewerForm(oxo);
     expect(form.groundsRetention).toBe('1.1');

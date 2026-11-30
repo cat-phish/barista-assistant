@@ -517,6 +517,9 @@ export const brewers = mysqlTable(
     // a pressed brewer (OXO, AeroPress) keeps about 1, a drip cone 2+. Null =
     // learned from measured brews with it (docs/api/brewers.md §3).
     groundsRetention: decimal("grounds_retention", { precision: 3, scale: 2, mode: "number" }),
+    // The vessel a new brew with it is weighed in; a recipe's own wins, and a
+    // repeat that keeps its vessel wins over both (docs/api/brewers.md §3).
+    defaultVesselId: varchar("default_vessel_id", { length: 36 }).references((): AnyMySqlColumn => vessels.id, { onDelete: "set null" }),
     archivedAt: timestamp("archived_at"), // null = active
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
@@ -973,6 +976,8 @@ export const recipes = mysqlTable("recipes", {
   // preselected when brewing this recipe (else the last one used); deleting
   // the grinder clears it.
   defaultGrinderId: varchar("default_grinder_id", { length: 36 }).references(() => grinders.id, { onDelete: "set null" }),
+  // The vessel a new brew of it is weighed in, over the brewer's (docs/api/recipes.md §5).
+  defaultVesselId: varchar("default_vessel_id", { length: 36 }).references(() => vessels.id, { onDelete: "set null" }),
   // Archived recipes leave the brew page and drink forms; past brews and drinks
   // that already use them keep them (docs/api/recipes.md §5). null = active.
   archivedAt: timestamp("archived_at"),

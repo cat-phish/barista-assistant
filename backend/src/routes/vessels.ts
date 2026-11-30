@@ -41,6 +41,13 @@ function inWorkspace(p: VesselParams) {
 
 const DUPLICATE = "A vessel with that name already exists";
 
+// A recipe's or brewer's default vessel (docs/api/vessels.md §3g): one of this
+// workspace's, archived ones included (like a brew's).
+export async function vesselInWorkspace(q: Pick<typeof db, "select">, vesselId: string, workspaceId: string): Promise<boolean> {
+  const [vessel] = await q.select({ id: vessels.id }).from(vessels).where(and(eq(vessels.id, vesselId), eq(vessels.workspaceId, workspaceId)));
+  return vessel !== undefined;
+}
+
 // Mounted at /api/workspaces/:workspaceId/vessels
 export const vesselsRouter = Router({ mergeParams: true });
 vesselsRouter.use(requireAuth);

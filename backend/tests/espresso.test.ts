@@ -85,6 +85,7 @@ describe("method kinds", () => {
       pressureControl: "none",
       finishOffsetSec: null,
       groundsRetention: null,
+      defaultVesselId: null,
       archivedAt: null,
       createdAt: expect.any(String),
     });

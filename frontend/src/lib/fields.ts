@@ -80,6 +80,7 @@ export const FIELDS = [
   recipe('firstDropWindow', 'First drop window (espresso)'),
   recipe('finishOffset', 'Finish offset', 'Seconds taken off (negative: added to) the time at Finish & Save; blank uses the brewer’s'),
   recipe('defaultGrinder', 'Default grinder'),
+  recipe('defaultVessel', 'Default vessel', 'What a new brew of it is weighed in, over the brewer’s'),
   recipe('grindSettings', 'Grind starting points'),
   recipe('flowUnit', 'Flow unit (espresso)'),
   recipe('stepTimeScaling', 'Step times that scale with the batch (filter)', 'The steps you pick take longer for a bigger batch, less for a smaller one'),

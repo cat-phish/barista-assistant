@@ -56,13 +56,15 @@ keeps the weight it subtracted (§6 `vesselWeightGrams`).
 What deleting it would affect (see README, "Deleting").
 
 - **Auth Required:** `true` (any member)
-- **Success (`200 OK`):** `{ "brewLogCount": 3 }`: the brews weighed in it.
+- **Success (`200 OK`):** `{ "brewLogCount": 3, "recipeCount": 1, "brewerCount": 0 }`:
+  the brews weighed in it, and the recipes and brewers with it as their
+  default vessel (§3, §5).
 - **Errors:** `404` not in this workspace.
 
 ## `DELETE /api/workspaces/:workspaceId/vessels/:vesselId`
 
 Brews weighed in it keep their yield, with `vesselId` and `vesselWeightGrams`
-set to `null`.
+set to `null`. Recipes and brewers with it as their default get `null`.
 
 - **Auth Required:** `true` (role `owner` or `barista`)
 - **Success (`204 No Content`)**

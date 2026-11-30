@@ -8,6 +8,7 @@ import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { addUsageRoute, recipeUsage } from "../usage.js";
+import { vesselInWorkspace } from "./vessels.js";
 import {
   brewers,
   ESPRESSO_STEP_TYPES,
@@ -218,6 +219,8 @@ const recipeFields = {
   styleId: z.uuid().nullable().optional(),
   // Preselected when brewing this recipe (docs/api/recipes.md §5).
   defaultGrinderId: z.uuid().nullable().optional(),
+  // Weighed in for a new brew of it, over the brewer's (docs/api/recipes.md §5).
+  defaultVesselId: z.uuid().nullable().optional(),
   grindSettings: grindSettingsSchema,
   prepToolIds: prepToolIdsSchema,
   steps: stepsSchema,
@@ -459,6 +462,7 @@ async function loadRecipes(workspaceId: string, recipeId?: string): Promise<Reci
       dilutionRatio: recipes.dilutionRatio,
       dilutionWith: recipes.dilutionWith,
       defaultGrinderId: recipes.defaultGrinderId,
+      defaultVesselId: recipes.defaultVesselId,
       archivedAt: recipes.archivedAt,
       createdAt: recipes.createdAt,
     })
@@ -553,6 +557,9 @@ recipesRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Reci
     }
     if (body.defaultGrinderId && !(await grindersInWorkspace(tx, [body.defaultGrinderId], workspaceId))) {
       return "defaultGrinderId: not a grinder in this workspace";
+    }
+    if (body.defaultVesselId && !(await vesselInWorkspace(tx, body.defaultVesselId, workspaceId))) {
+      return "defaultVesselId: not a vessel in this workspace";
     }
     if (!(await prepToolsInWorkspace(tx, prepToolIds, workspaceId))) return "prepToolIds: must be prep tools of this workspace";
     await tx.insert(recipes).values({ id: recipeId, workspaceId, ...recipeFields });
@@ -652,6 +659,9 @@ recipesRouter.patch("/:recipeId", async (req: Request<RecipeParams>, res: Respon
     }
     if (recipeFields.defaultGrinderId && !(await grindersInWorkspace(tx, [recipeFields.defaultGrinderId], workspaceId))) {
       return { status: 400, error: "defaultGrinderId: not a grinder in this workspace" } as const;
+    }
+    if (recipeFields.defaultVesselId && !(await vesselInWorkspace(tx, recipeFields.defaultVesselId, workspaceId))) {
+      return { status: 400, error: "defaultVesselId: not a vessel in this workspace" } as const;
     }
     if (prepToolIds && !(await prepToolsInWorkspace(tx, prepToolIds, workspaceId))) {
       return { status: 400, error: "prepToolIds: must be prep tools of this workspace" } as const;

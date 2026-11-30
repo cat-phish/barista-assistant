@@ -2,16 +2,17 @@
 // A brewer's fields (docs/api/brewers.md §3): name and brew method (which also
 // groups it when brewing); for espresso, what the machine lets you control;
 // for the rest, the water its grounds keep (the yield estimate); a finish
-// offset; notes. How it shows on the public menu is set in Bar setup → Menu.
+// offset; a default vessel; notes. How it shows on the public menu is set in Bar setup → Menu.
 import { computed, watch } from 'vue';
-import type { BrewerMethod } from '../api/types';
+import type { BrewerMethod, Vessel } from '../api/types';
+import { vesselChoices } from '../lib/vessels';
 import { METHOD_KINDS, parseGroundsRetention, PREINFUSION_MODES, PROFILE_CONTROLS, type BrewerForm } from '../lib/equipment';
 import { formatGrams } from '../lib/format';
 import { parseFinishOffset } from '../lib/finishOffset';
 
 const form = defineModel<BrewerForm>({ required: true });
 // learned: what its measured brews say (docs/api/brewers.md §3), editing only.
-const props = defineProps<{ idPrefix: string; showErrors: boolean; methods: BrewerMethod[]; learned?: { retention: number; count: number } | null }>();
+const props = defineProps<{ idPrefix: string; showErrors: boolean; methods: BrewerMethod[]; learned?: { retention: number; count: number } | null; vessels?: Vessel[] }>();
 
 // The workspace's methods (docs/api/brewer-methods.md §3e): the visible ones,
 // plus the brewer's own if it's hidden. The kind follows the chosen method.
@@ -98,6 +99,14 @@ watch(
       <input :id="`${idPrefix}-finish-offset`" v-model="form.finishOffset" maxlength="3" placeholder="e.g. 4" :aria-invalid="!offset.ok" />
       <span v-if="!offset.ok" class="field-error">{{ offset.error }}</span>
       <span v-else class="hint">Seconds between the brew ending and you tapping Finish &amp; Save, e.g. pressing an OXO until the hiss. They're taken off the brew time; a negative number adds them, if you tap early. A recipe can set its own.</span>
+    </div>
+    <div v-if="vessels?.length" class="field">
+      <label :for="`${idPrefix}-vessel`">Default vessel</label>
+      <select :id="`${idPrefix}-vessel`" v-model="form.defaultVesselId">
+        <option value="">None</option>
+        <option v-for="v in vesselChoices(vessels, form.defaultVesselId)" :key="v.id" :value="v.id">{{ v.name }}{{ v.archivedAt ? ' (archived)' : '' }}</option>
+      </select>
+      <span class="hint">What a new brew with it is weighed in. A recipe's default vessel, or a repeated brew's, comes first.</span>
     </div>
     <div class="field">
       <label :for="`${idPrefix}-notes`">Notes</label>

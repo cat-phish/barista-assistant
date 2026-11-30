@@ -78,10 +78,39 @@ describe("vessels (docs/api/vessels.md §3g)", () => {
     const id = await vessel();
     const bean = await newBean(owner, ws.id);
     const log = await newBrewLog(owner, ws.id, bean, { actualYieldGrams: 225, vesselId: id, vesselWeightGrams: 312.5 });
-    expect((await owner.agent.get(`${base}/${id}/usage`)).body).toEqual({ brewLogCount: 1 });
+    expect((await owner.agent.get(`${base}/${id}/usage`)).body).toEqual({ brewLogCount: 1, recipeCount: 0, brewerCount: 0 });
     expect((await owner.agent.delete(`${base}/${id}`)).status).toBe(204);
     expect((await owner.agent.delete(`${base}/${id}`)).status).toBe(404);
     const { brewLog } = (await owner.agent.get(`${logs}/${log}`)).body;
     expect(brewLog).toMatchObject({ actualYieldGrams: 225, vesselId: null, vesselWeightGrams: null, vessel: null });
+  });
+});
+
+describe("default vessel on brewers and recipes (docs/api/brewers.md §3, recipes.md §5)", () => {
+  it("is optional, must be in the workspace, counts as a use, and clears when the vessel is deleted", async () => {
+    const { owner, ws, base, vessel } = await setup();
+    const id = await vessel();
+    const brewers = `/api/workspaces/${ws.id}/brewers`;
+    const recipes = `/api/workspaces/${ws.id}/recipes`;
+    const other = await newWorkspace(owner);
+    const foreign = (await owner.agent.post(`/api/workspaces/${other.id}/vessels`).send({ name: "Elsewhere", weightGrams: 300 })).body.vessel.id as string;
+
+    expect((await owner.agent.post(brewers).send({ name: "Plain", kind: "filter" })).body.brewer.defaultVesselId).toBeNull();
+    expect((await owner.agent.post(brewers).send({ name: "Bad", kind: "filter", defaultVesselId: foreign })).body.error).toMatch(/defaultVesselId/);
+    const brewer = (await owner.agent.post(brewers).send({ name: "Test cone", kind: "filter", defaultVesselId: id })).body.brewer;
+    expect(brewer.defaultVesselId).toBe(id);
+    expect((await owner.agent.patch(`${brewers}/${brewer.id}`).send({ defaultVesselId: foreign })).status).toBe(400);
+
+    const recipe = { name: "R", brewerId: brewer.id, targetDoseGrams: 15, targetWaterGrams: 250 };
+    expect((await owner.agent.post(recipes).send(recipe)).body.recipe.defaultVesselId).toBeNull();
+    expect((await owner.agent.post(recipes).send({ ...recipe, name: "Bad", defaultVesselId: foreign })).body.error).toMatch(/defaultVesselId/);
+    const created = (await owner.agent.post(recipes).send({ ...recipe, name: "R2", defaultVesselId: id })).body.recipe;
+    expect(created.defaultVesselId).toBe(id);
+    expect((await owner.agent.patch(`${recipes}/${created.id}`).send({ defaultVesselId: foreign })).status).toBe(400);
+
+    expect((await owner.agent.get(`${base}/${id}/usage`)).body).toMatchObject({ recipeCount: 1, brewerCount: 1 });
+    expect((await owner.agent.delete(`${base}/${id}`)).status).toBe(204);
+    expect((await owner.agent.get(`${brewers}`)).body.brewers.find((b: { id: string }) => b.id === brewer.id).defaultVesselId).toBeNull();
+    expect((await owner.agent.get(recipes)).body.recipes.find((r: { id: string }) => r.id === created.id).defaultVesselId).toBeNull();
   });
 });

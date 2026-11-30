@@ -70,6 +70,7 @@ import { finishSpread, formatFinishWindow, parseFinishWindow, splitPrep, stepTit
 import { useAnalysis } from '../composables/useAnalysis';
 import { formatClock } from '../lib/analysisStatus';
 import { emptyDraft, parseBrewDraft, setVessel } from '../lib/brewDraft';
+import { firstActiveVessel } from '../lib/vessels';
 import { hoursText, isColdStyle, isLongStyle, parseSteepWindow, STEEP_TEMPS, steepWindowText } from '../lib/coldBrew';
 import type { BrewLogInput, Reminder } from '../api/brews';
 import { notificationsApi } from '../api/notifications';
@@ -161,6 +162,7 @@ watch(brewerId, (id) => {
   if (id && kind) remember(`brewBrewer.${kind}`, id); // the last brewer used for this kind
   recipeId.value = pickRecipe(recipeChoices.value, drink.value, recallRecipe(), recipeId.value);
   draft.toolIds = startingTools();
+  setVessel(draft, newBrewVessel()); // the brewer's default, with no recipe or the same one
 });
 // The last recipe used on each brewer.
 const recallRecipe = () => (brewerId.value ? recall(`brewRecipe.${brewerId.value}`) : null);
@@ -357,6 +359,7 @@ watch(recipe, (r) => {
   // (last used) one.
   const preferred = r?.defaultGrinderId;
   if (preferred && activeGrinders.value.some((x) => x.id === preferred)) draft.grinderId = preferred;
+  setVessel(draft, newBrewVessel());
   draft.toolIds = startingTools();
   suggester.reset(); // a suggestion is for the recipe it was asked with
 });
@@ -1262,11 +1265,11 @@ function rememberBrew(values: Pick<BrewLogInput, 'grinderId' | 'waterProfileId' 
 }
 // New brews start on the water last used, if remembered, else the default (§3c).
 const newBrewWater = () => stillActive(recall('waterProfileId'), waterProfiles.value) ?? defaultWaterProfileId(waterProfiles.value);
-// New brews are weighed directly, or in the vessel last used if remembered.
-const newBrewVessel = () => {
-  const id = stillActive(recall('vesselId'), vessels.value);
-  return vessels.value.find((v) => v.id === id) ?? null;
-};
+// What a new brew is weighed in: the recipe's default vessel, else the
+// brewer's, else the one last used if remembered, else directly. A repeat
+// that keeps its vessel sets it after this (applyRepeat).
+const newBrewVessel = () =>
+  firstActiveVessel(vessels.value, [recipe.value?.defaultVesselId, brewers.value.find((b) => b.id === brewerId.value)?.defaultVesselId, recall('vesselId')]);
 // The prep a new brew starts with: the recipe's default prep (docs/api/recipes.md
 // §5 prepToolIds, the active ones still offered for its brewer), else the tools
 // last ticked with this brewer if remembered, else none. A repeat ticks its

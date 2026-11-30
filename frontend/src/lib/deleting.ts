@@ -23,7 +23,11 @@ const WARNINGS: Record<DeletableKind, Record<string, (n: number) => string>> = {
     brewLogCount: (n) => `${plural(n, 'brew')} made for them will count them as an unnamed guest.`,
     servingCount: (n) => `${plural(n, 'cold brew serving')} poured for them will say “a guest” instead.`,
   },
-  vessel: { brewLogCount: (n) => `${plural(n, 'brew')} will no longer say what they were weighed in. Their yields stay.` },
+  vessel: {
+    brewLogCount: (n) => `${plural(n, 'brew')} will no longer say what they were weighed in. Their yields stay.`,
+    recipeCount: (n) => `${plural(n, 'recipe')} will no longer have it as their default vessel.`,
+    brewerCount: (n) => `${plural(n, 'brewer')} will no longer have it as their default vessel.`,
+  },
   tool: {
     brewLogCount: (n) => `${plural(n, 'brew')} will no longer list this prep item.`,
     recipeCount: (n) => `${plural(n, 'recipe')} will no longer start with it ticked.`,

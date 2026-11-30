@@ -17,6 +17,7 @@ export interface RecipeInput extends ColdFields {
   finishOffsetSec: number | null; // null = the brewer's, 0 = none
   targetTempC: number | null;
   defaultGrinderId: string | null;
+  defaultVesselId: string | null;
   grindSettings: Array<{ grinderId: string; setting: number }>;
   prepToolIds: string[]; // replaces the recipe's default prep
   flowUnit: FlowUnit;

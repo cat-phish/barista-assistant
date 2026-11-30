@@ -988,6 +988,13 @@
       "when": 1795897978353,
       "tag": "0140_suggest_only_mine",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "5",
+      "when": 1796070686408,
+      "tag": "0141_default_vessel",
+      "breakpoints": true
     }
   ]
 }

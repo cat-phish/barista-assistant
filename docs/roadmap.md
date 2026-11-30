@@ -3120,3 +3120,24 @@ crept up. Contract: `api/brew-logs.md` §6, `api/auth.md` §1 repeatKeeps
 - **The AI sees both, always** (not switchable): the `targets` prompt
   section says a gap is an overshoot, not a new plan, and to suggest going
   over as the new target when it tasted better.
+
+## Default vessel on recipes and brewers (built)
+
+Branch `recipe-default-vessel`, migration 0141 (backlog item 72). A recipe
+or brewer that always brews into the same carafe now picks it for you.
+Contract: `api/brewers.md` §3 "Default vessel", `api/recipes.md` §5,
+`api/vessels.md` §3g.
+
+- **Columns:** `brewers.default_vessel_id` and `recipes.default_vessel_id`,
+  set null when the vessel is deleted. Its usage counts and the delete
+  dialog include them.
+- **Order, highest first:** a repeated brew's vessel (when Repeat brews
+  keeps it, even a brew weighed directly), the recipe's default, the
+  brewer's, the one last used (when Brew setup remembers it), else
+  directly. Archived vessels are skipped (`firstActiveVessel`,
+  `lib/vessels.ts`).
+- **Recipe form:** a hideable field (`recipe.defaultVessel`). The brewer
+  form has no field registry, so its field is always shown when the
+  workspace has vessels.
+- **Not added:** a recipe can't force "weighed directly" over its brewer's
+  default; not sent to the AI.

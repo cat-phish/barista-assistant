@@ -46,7 +46,10 @@ Recipes are grinder-neutral: instead of one grind setting they carry
 uses one only when there's no actual setting from your last brew with that
 grinder and recipe (§3b `last-setting`). A recipe can name a
 **`defaultGrinderId`**: the grinder the brew flow preselects for it (instead
-of the last grinder used), if that grinder isn't archived.
+of the last grinder used), if that grinder isn't archived. A
+**`defaultVesselId`** is the vessel (§3g) a new brew of it is weighed in,
+over the brewer's own (§3, "Default vessel", which has the full order); a
+repeated brew that keeps its vessel wins over both.
 
 **Default prep** (`prepToolIds`): prep tools (§3d) brew setup ticks when the
 recipe is chosen, the active ones still offered for its brewer. A repeat
@@ -158,6 +161,7 @@ A prep step's `scalesWithBatch` is always `false`.
   "style": { "id": "uuid", "name": "Pour over", "brewsLike": "pour_over" },
   "targetTempC": 94,
   "defaultGrinderId": "uuid",
+  "defaultVesselId": null,
   "archivedAt": null,
   "createdAt": "2026-10-19T08:00:00.000Z",
   "grindSettings": [
@@ -254,6 +258,9 @@ Creates a recipe, its grind starting points and its steps in one transaction.
     grinder's `settingMin`, §3b). Text such as `"18 clicks"` is a `400`.
   - `defaultGrinderId` (optional, nullable): a grinder in this workspace
     (archived allowed). Deleting the grinder sets it back to `null`.
+  - `defaultVesselId` (optional, nullable): a vessel in this workspace
+    (archived allowed); `400` "defaultVesselId: not a vessel in this
+    workspace". Deleting the vessel sets it back to `null`.
   - `prepToolIds` (default `[]`, max 100): prep tools of this workspace
     (archived allowed), each once; `400` "prepToolIds: must be prep tools
     of this workspace" otherwise. Not checked against the brewer: clients

@@ -9,11 +9,13 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError, errorMessage } from '../api/client';
 import { grindersApi } from '../api/grinders';
+import { vesselsApi } from '../api/vessels';
+import { vesselChoices } from '../lib/vessels';
 import { brewersApi } from '../api/brewers';
 import { prepToolsApi } from '../api/prepTools';
 import type { ChatProposalRecipe } from '../api/chats';
 import { recipesApi, type RecipeInput } from '../api/recipes';
-import type { Brewer, DilutionWith, FlowUnit, Grinder, MethodKind, PrepTool, Recipe, RecipeStyleItem, SteepTemp } from '../api/types';
+import type { Brewer, DilutionWith, FlowUnit, Grinder, MethodKind, PrepTool, Recipe, RecipeStyleItem, SteepTemp, Vessel } from '../api/types';
 import { DILUTION_WITH, isColdStyle, isLongStyle, STEEP_TEMPS } from '../lib/coldBrew';
 import AppHeader from '../components/AppHeader.vue';
 import DeleteSection from '../components/DeleteSection.vue';
@@ -76,6 +78,7 @@ const methods = ref<Brewer[]>([]);
 // Active brewers, plus the recipe's own even if it's since been archived.
 const brewerOptions = computed(() => methods.value.filter((m) => !m.archivedAt || m.id === brewerId.value));
 const grinders = ref<Grinder[]>([]);
+const vessels = ref<Vessel[]>([]);
 const name = ref('');
 const brewerId = ref('');
 const dose = ref('');
@@ -112,6 +115,7 @@ const steepTemp = ref<SteepTemp | ''>('');
 const dilutionRatio = ref('');
 const dilutionWith = ref<DilutionWith | ''>('');
 const defaultGrinderId = ref(''); // '' = none: brewing uses the last grinder
+const defaultVesselId = ref(''); // '' = none: the brewer's default, else the last one if remembered
 const grindRows = ref<Array<{ grinderId: string; setting: string }>>([]);
 const steps = ref<StepDraft[]>([]);
 
@@ -363,6 +367,7 @@ function fill(recipe: Recipe): void {
   finishOffset.value = recipe.finishOffsetSec === null ? '' : String(recipe.finishOffsetSec);
   temp.value = tempText(recipe.targetTempC, temperatureUnit.value);
   defaultGrinderId.value = recipe.defaultGrinderId ?? '';
+  defaultVesselId.value = recipe.defaultVesselId ?? '';
   grindRows.value = recipe.grindSettings.map((g) => ({ grinderId: g.grinderId, setting: formatGrind(g.setting) }));
   prepToolIds.value = [...recipe.prepToolIds];
   flowUnit.value = recipe.flowUnit;
@@ -385,6 +390,7 @@ function fill(recipe: Recipe): void {
     'recipe.firstDropWindow': recipe.firstDropMinSec,
     'recipe.finishOffset': recipe.finishOffsetSec,
     'recipe.defaultGrinder': recipe.defaultGrinderId,
+    'recipe.defaultVessel': recipe.defaultVesselId,
     'recipe.grindSettings': recipe.grindSettings,
     'recipe.prepTools': recipe.prepToolIds,
     'recipe.flowUnit': recipe.flowUnit !== 'g_s',
@@ -439,13 +445,15 @@ onMounted(async () => {
   const ws = workspaces.current?.id;
   if (!ws) return;
   try {
-    const [methodList, grinderList, recipeList, styleList, toolList] = await Promise.all([
+    const [methodList, grinderList, recipeList, styleList, toolList, vesselList] = await Promise.all([
       brewersApi.list(ws),
       grindersApi.list(ws),
       editing.value || route.query.from ? recipesApi.list(ws) : Promise.resolve(null),
       recipeStylesApi.list(ws),
       prepToolsApi.list(ws).catch(() => ({ tools: [] })), // without it, no default prep
+      vesselsApi.list(ws).catch(() => ({ vessels: [] })), // without it, no default vessel
     ]);
+    vessels.value = vesselList.vessels;
     styles.value = styleList.styles;
     prepTools.value = toolList.tools;
     methods.value = methodList.brewers;
@@ -662,6 +670,7 @@ async function save(): Promise<void> {
     dilutionRatio: dilutable.value && !iced.value && p.dilution?.ok ? p.dilution.value : null,
     dilutionWith: dilutable.value && !iced.value && p.dilution?.ok ? dilutionWith.value || null : null,
     defaultGrinderId: defaultGrinderId.value || null,
+    defaultVesselId: defaultVesselId.value || null,
     prepToolIds: prepToolIds.value,
     // grindErrors has checked every row parses.
     grindSettings: grindRows.value.map((r) => {
@@ -853,6 +862,19 @@ async function save(): Promise<void> {
           <input id="finish-offset" v-model="finishOffset" maxlength="3" :placeholder="brewerOffset !== null ? `Brewer's: ${brewerOffset}` : 'e.g. 4'" :aria-invalid="!!fieldErrors.finishOffset" />
           <span v-if="fieldErrors.finishOffset" class="field-error">{{ fieldErrors.finishOffset }}</span>
           <span v-else class="hint">Seconds taken off the time when you tap Finish &amp; Save, for a brew that ends while your hands are busy; a negative number adds them. Blank uses the brewer's; 0 turns it off for this recipe.</span>
+        </div>
+      </section>
+
+      <section v-if="show('recipe.defaultVessel') && vessels.length" class="card stack">
+        <div class="field">
+          <label for="default-vessel">Default vessel</label>
+          <select id="default-vessel" v-model="defaultVesselId">
+            <option value="">None: use the brewer's</option>
+            <option v-for="v in vesselChoices(vessels, defaultVesselId)" :key="v.id" :value="v.id">
+              {{ v.name }}{{ v.archivedAt ? ' (archived)' : '' }}
+            </option>
+          </select>
+          <span class="hint">What a new brew of this recipe is weighed in, over the brewer's default. Repeating a brew that keeps its vessel uses that one instead.</span>
         </div>
       </section>
 

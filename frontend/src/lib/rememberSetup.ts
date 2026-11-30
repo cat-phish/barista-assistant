@@ -15,7 +15,7 @@ export const REMEMBER_OPTIONS: Array<{ key: RememberKey; label: string; hint?: s
   { key: 'grinder', label: 'Grinder', hint: 'Off: the recipe’s default grinder' },
   { key: 'grind', label: 'Grind setting and speed', hint: 'Your last with that grinder and recipe. Off: the AI suggestion, if any' },
   { key: 'waterProfile', label: 'Water profile', hint: 'Off: your default water' },
-  { key: 'vessel', label: 'Vessel', hint: 'What the yield is weighed in. Off: weighed directly' },
+  { key: 'vessel', label: 'Vessel', hint: 'What the yield is weighed in, when the recipe and brewer set none. Off: weighed directly' },
   { key: 'prepTools', label: 'Prep checklist, for each brewer', hint: 'Off: nothing ticked' },
   { key: 'size', label: 'Drink size, for each drink', hint: 'Off: the drink’s default size' },
 ];

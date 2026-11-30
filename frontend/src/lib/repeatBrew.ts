@@ -24,7 +24,7 @@ export const REPEAT_OPTIONS: Array<{ key: RepeatKeep; label: string; hint?: stri
   { key: 'dilution', label: 'Dilution served (cold styles, concentrates)', hint: 'Off: the recipe’s' },
   { key: 'window', label: 'Steep or finish time', hint: 'Off: the recipe’s' },
   { key: 'grinderWeights', label: 'Beans in / grounds out' },
-  { key: 'vessel', label: 'Vessel', hint: 'What the yield is weighed in. Off: weighed directly, unless remembered' },
+  { key: 'vessel', label: 'Vessel', hint: 'What the yield is weighed in. Off: as for a new brew (the recipe’s or brewer’s default vessel, or the last one if remembered)' },
   { key: 'notes', label: 'Tasting notes, as a reminder', hint: 'Shown on the log form, not copied into the new brew' },
   { key: 'forWho', label: 'Who it’s for', hint: 'The guests it was made for. Off: just you' },
 ];

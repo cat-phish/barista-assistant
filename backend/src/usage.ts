@@ -129,8 +129,14 @@ export async function brewerMethodUsage(id: string): Promise<Counts> {
 
 // Home roasting (docs/api/roasting-machines.md §3f, green-coffees.md §4e):
 // the roasts that used it keep their record with it unlinked.
+// Brews lose what they were weighed in; recipes and brewers lose it as their default.
 export async function vesselUsage(id: string): Promise<Counts> {
-  return { brewLogCount: await countWhere(brewLogs, eq(brewLogs.vesselId, id)) };
+  const [brewLogCount, recipeCount, brewerCount] = await Promise.all([
+    countWhere(brewLogs, eq(brewLogs.vesselId, id)),
+    countWhere(recipes, eq(recipes.defaultVesselId, id)),
+    countWhere(brewers, eq(brewers.defaultVesselId, id)),
+  ]);
+  return { brewLogCount, recipeCount, brewerCount };
 }
 
 // Brews and cold brew servings made for them keep them as an unnamed guest

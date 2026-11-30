@@ -148,8 +148,11 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   log, **Weighed** beside the yield or shot weight says how it was weighed:
   directly, or in a vessel. Pick a vessel and the box takes the total, and
   the vessel's weight comes off to make the yield. Past brews keep the weight
-  they were saved with if a vessel is re-weighed. New brews start on directly;
-  remembering or repeating the vessel are settings, off by default.
+  they were saved with if a vessel is re-weighed. A recipe or brewer can set
+  a default vessel. A new brew takes, first to last: a repeated brew's
+  vessel (if Repeat brews keeps it), the recipe's default, the brewer's, the
+  last one used (if remembered), else directly. Remembering or repeating the
+  vessel are settings, off by default.
 - **Grinders:** per workspace, with optional details: stepped/stepless,
   setting range and step size, burr type and size, hand/electric, and
   variable speed with an RPM range. The range and step let the AI talk in

@@ -61,6 +61,15 @@ default until there are some. The brewer form shows the learned figure and
 can save it. Where it sits among the other sources: `docs/features.md`,
 "Yield estimate". Not sent to the AI.
 
+**Default vessel** (`defaultVesselId`, optional, nullable): a vessel (§3g) in
+this workspace, archived allowed; `400` "defaultVesselId: not a vessel in
+this workspace". Deleting the vessel sets it back to `null`.
+What a new brew is weighed in, highest first: a repeated brew's vessel
+(when Repeat brews keeps it, `repeatKeeps` `vessel`, even if that brew was
+weighed directly), the recipe's `defaultVesselId` (§5), the brewer's, the
+vessel last used (when Brew setup remembers it), else directly. Archived
+vessels are skipped.
+
 Archiving works like grinders (§3b): archived brewers leave the pickers, and
 past brews keep showing them. `createdAt` (read-only) is when the brewer was added.
 
@@ -77,6 +86,7 @@ past brews keep showing them. `createdAt` (read-only) is when the brewer was add
   "pressureControl": "none",
   "finishOffsetSec": null,
   "groundsRetention": null,
+  "defaultVesselId": null,
   "archivedAt": null,
   "createdAt": "2026-10-18T09:00:00.000Z"
 }
@@ -96,7 +106,7 @@ past brews keep showing them. `createdAt` (read-only) is when the brewer was add
   brewer's `kind` is its behaviour. Older clients may send `kind` instead
   (that kind's built-in method; default `filter`); a `kind` sent with a
   `methodId` must match its behaviour (`400`). Optional: `notes`
-  (≤ 255), `finishOffsetSec` and `groundsRetention` (default `null`) and the capabilities
+  (≤ 255), `finishOffsetSec`, `groundsRetention` and `defaultVesselId` (default `null`) and the capabilities
   (default `none`). Blank text becomes `null`.
   Unknown fields are rejected, including the removed `categoryId`,
   `menuName`, `description` and `showOnPublicMenu`.

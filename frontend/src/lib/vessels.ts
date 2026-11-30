@@ -18,3 +18,20 @@ export function parseVesselForm(f: VesselForm): { errors: Partial<Record<keyof V
   if (!weight.ok || errors.name) return { errors, values: null };
   return { errors, values: { name: f.name.trim(), weightGrams: weight.value } };
 }
+
+// The vessels a default-vessel picker offers: active ones, plus the one
+// already chosen if it's since been archived.
+export function vesselChoices(vessels: Vessel[], selected: string): Vessel[] {
+  return vessels.filter((v) => !v.archivedAt || v.id === selected);
+}
+
+// What a new brew is weighed in: the first of these that's an active vessel,
+// in order (recipe's default, brewer's, remembered); none = directly. A
+// repeat that keeps its vessel skips this (docs/api/brew-logs.md §6).
+export function firstActiveVessel(vessels: Vessel[], ids: Array<string | null | undefined>): Vessel | null {
+  for (const id of ids) {
+    const found = id ? vessels.find((v) => v.id === id && !v.archivedAt) : undefined;
+    if (found) return found;
+  }
+  return null;
+}

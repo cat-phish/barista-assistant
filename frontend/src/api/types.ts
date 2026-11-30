@@ -347,6 +347,7 @@ export interface Brewer extends MachineCapabilities {
   notes: string | null;
   finishOffsetSec: number | null; // seconds off the time at Finish & Save; null = none (§3)
   groundsRetention: number | null; // water the grounds keep, g/g, for the yield estimate; null = learned (§3)
+  defaultVesselId: string | null; // a new brew with it is weighed in this; a recipe's own wins (§3)
   archivedAt: string | null; // set = archived (hidden from pickers, kept in history)
   createdAt: string; // date added (ISO)
 }
@@ -737,6 +738,7 @@ export interface Recipe extends ColdFields {
   style: StyleRef | null; // one of the workspace's styles for brewer.kind
   targetTempC: number | null;
   defaultGrinderId: string | null; // preselected when brewing this recipe
+  defaultVesselId: string | null; // a new brew of it is weighed in this, over the brewer's (§5)
   archivedAt: string | null; // set = archived: off the brew page and drink forms (§5)
   createdAt: string; // date added (ISO)
   grindSettings: RecipeGrindSetting[];
