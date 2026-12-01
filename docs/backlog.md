@@ -667,7 +667,10 @@ Recording a brew: what's measured, and how fast it is to log.
   phase 2 built (branch `experiments-apart`), phase 3 built (branch
   `experiments-tab`; a deleted experiment's cups stay apart), phase 4
   built (branch `experiments-results`: results across finished runs per
-  template, split by roast, process or brewer kind).
+  template, split by roast, process or brewer kind), phase 5 built
+  (branch `experiments-ai`: the `experiments` AI switch, results in
+  analyses, suggestions, chat and recaps, learning from finished runs
+  (always proposed), and Try as an experiment on chat cards). Done.
   Numbered last to avoid renumbering; belongs in E.
 - **Why:** people want to learn what they like (hotter or cooler, shorter
   or longer ratio) and what each change does to the cup. Today the brews of

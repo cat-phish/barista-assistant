@@ -16,7 +16,7 @@ out to keep the reply small.
 
 | Param | Meaning |
 |---|---|
-| `from`, `to` | `YYYY-MM-DD`, inclusive, compared with the brew's **local** date: `timestamp` shifted by `utcOffsetMinutes` (UTC when that's `null`, as in the CSV export). `from` ≤ `to`. |
+| `from`, `to` | `YYYY-MM-DD`, inclusive, compared with the brew's **local** date: `timestamp` shifted by `utcOffsetMinutes`; a brew logged without one is dated by the workspace's time zone (CLAUDE.md rule 16), and the response fills its `utcOffsetMinutes` with that zone's offset at that moment, so the browser counts it the same way. `from` ≤ `to`. |
 | `beanId`, `recipeId`, `brewerId` | only brews of that bean, recipe or brewer |
 | `mine` | `1`: only the caller's own brews |
 

@@ -146,6 +146,16 @@ onMounted(async () => {
       return;
     }
     pick.value = typeof q.templateId === 'string' ? `w:${q.templateId}` : `b:${typeof q.template === 'string' ? q.template : (builtIn.value[0]?.key ?? '')}`;
+    // From a chat experiment card (docs/api/chat.md §12): option A your recipe
+    // (also the base), B the new one.
+    const pair = [q.recipeA, q.recipeB].map((x) => (typeof x === 'string' ? x : ''));
+    if (pair.some(Boolean) && template.value) {
+      filling = true;
+      rows.value = optionRows(template.value.variable, template.value.options, temperatureUnit.value).map((r, i) => (pair[i] ? { ...r, value: pair[i]! } : r));
+      await nextTick();
+      filling = false;
+      if (pair[0]) recipeId.value = pair[0];
+    }
   } catch (err) {
     error.value = errorMessage(err);
   } finally {

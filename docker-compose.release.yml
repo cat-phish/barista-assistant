@@ -38,6 +38,8 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
+      # Days for brews and dates without an offset (CLAUDE.md rule 16); empty = UTC.
+      - BREW_TIMEZONE=${BREW_TIMEZONE:-}
       - DATABASE_URL=mysql://barista@db:3306/coffee_journal
       - DATABASE_PASSWORD_FILE=/run/secrets/db_password
       - REDIS_URL=redis://redis:6379

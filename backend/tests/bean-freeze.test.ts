@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { todayIn } from "@barista/shared/localDate";
+import { workspaces } from "@barista/shared/schema";
+import { db } from "../src/db.js";
 import { addMember, newBean, newUser, newWorkspace } from "./helpers.js";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -152,5 +156,18 @@ describe("correcting the latest freeze period", () => {
     expect((await viewer.agent.patch(latest).send({ thawedOn: null })).status).toBe(403);
     expect((await viewer.agent.delete(latest)).status).toBe(403);
     expect((await outsider.agent.delete(latest)).status).toBe(404);
+  });
+});
+
+describe("freezing without a date (CLAUDE.md rule 16)", () => {
+  it("is today in the workspace's time zone", async () => {
+    // UTC+14 and UTC-11: never the same day.
+    for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+      const { owner, ws, base } = await setup();
+      await db.update(workspaces).set({ settings: { timeZone: zone } }).where(eq(workspaces.id, ws.id));
+      const frozen = await owner.agent.post(`${base}/freeze`).send({});
+      expect(frozen.status, JSON.stringify(frozen.body)).toBe(200);
+      expect(frozen.body.bean.freezePeriods[0].frozenOn, zone).toBe(todayIn(zone));
+    }
   });
 });

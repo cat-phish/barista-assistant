@@ -2,7 +2,8 @@
 // A chat reply's proposal (docs/api/chat.md §12, "Proposals"): what it would
 // set, with Open (fills in the brew page or recipe form, nothing saved until
 // you save there) and Dismiss. A dismissed one folds to a line, with Undo.
-// An experiment (step-level, expert opinion only) carries a badge.
+// An experiment (step-level, expert opinion only) carries a badge, and Try
+// as an experiment: saved as a new recipe, then brewed against the old one.
 // Recipe steps that fail the step checks are flagged, not hidden.
 import { computed } from 'vue';
 import type { ChatProposal } from '../api/chats';
@@ -10,7 +11,7 @@ import { usePreferences } from '../composables/usePreferences';
 import { isExperiment, PROPOSAL_KIND_LABELS, proposalLines } from '../lib/chatProposal';
 
 const props = defineProps<{ proposal: ChatProposal; canOpen: boolean; busy: boolean }>();
-const emit = defineEmits<{ open: []; state: [state: ChatProposal['state']] }>();
+const emit = defineEmits<{ open: []; trial: []; state: [state: ChatProposal['state']] }>();
 const { temperatureUnit } = usePreferences();
 const lines = computed(() => proposalLines(props.proposal, temperatureUnit.value));
 const warnings = computed(() => (props.proposal.kind === 'brew' ? [] : (props.proposal.warnings ?? [])));
@@ -41,9 +42,10 @@ const openLabel = computed(() => (props.proposal.kind === 'brew' ? 'Open on brew
     </div>
     <div class="actions">
       <button v-if="canOpen" type="button" class="btn btn-secondary" @click="emit('open')">{{ openLabel }}</button>
+      <button v-if="canOpen && experiment" type="button" class="btn btn-secondary" @click="emit('trial')">Try as an experiment</button>
       <button type="button" class="btn-link" :disabled="busy" @click="emit('state', 'dismissed')">Dismiss</button>
     </div>
-    <p v-if="canOpen" class="muted small">Opens it filled in. Nothing changes until you save.</p>
+    <p v-if="canOpen" class="muted small">Opens it filled in. Nothing changes until you save.<template v-if="experiment"> Try as an experiment saves it as a new recipe and starts an experiment brewing it against {{ proposal.kind === 'recipeChange' ? 'the recipe as it is' : 'a recipe you pick' }}.</template></p>
   </article>
 </template>
 

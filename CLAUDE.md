@@ -131,3 +131,16 @@
     `YEAR_FIGURES_VERSION` bumped so older frozen copies are known to lack
     it (`docs/api/recaps.md` §11c "Parity with the Yearly tab").
     `frontend/src/lib/yearInCoffee.parity.test.ts` fails until they match.
+16. **Days and times follow the workspace's time zone:** anything that
+    turns a stored timestamp into a day, a time of day or "today" (a
+    period's bounds, a recap, a streak, a reminder, a roast age, when an
+    experiment finished, …) uses the workspace's `timeZone`
+    (`docs/api/workspaces.md` §2), else the server's `BREW_TIMEZONE`, else
+    UTC: in the worker `workspaceZone` / `settingsZone`
+    (`worker/src/zone.ts`) with `localBrewDate` (`worker/src/localDate.ts`).
+    Never slice a UTC ISO string for a day. Two things come first: a brew's
+    own `utcOffsetMinutes` (where it was logged), and a member's own
+    `timeZone` for what's only theirs (their recap notifications, auth.md
+    §1). A date range queried in UTC is widened by a day either side and
+    then filtered by the local day, as `periodContext.ts` does. New code
+    gets a test with a zone far from UTC.

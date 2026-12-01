@@ -1,6 +1,8 @@
 // CSV export for spreadsheets (docs/api/backup.md §2b, "CSV"): the journal
 // and the beans, one row each, with names instead of IDs. Not for importing
 // back (that's the JSON export).
+import { zoneOffsetMinutes } from "@barista/shared/localDate";
+import { workspaceZone } from "./zone.js";
 import { count, desc, eq } from "drizzle-orm";
 import { extractionYield, ratioWater } from "@barista/shared/brew";
 import { beanProcesses, beans, brewLogs } from "@barista/shared/schema";
@@ -29,8 +31,9 @@ export function toCsv(header: string[], rows: Cell[][]): string {
 }
 
 // "2026-10-23 08:55", in the brewing device's time when it was recorded.
-function localTime(at: Date, offsetMinutes: number | null): string {
-  const shifted = new Date(at.getTime() + (offsetMinutes ?? 0) * 60_000);
+// Its own offset, else the workspace zone's at that moment (CLAUDE.md rule 16).
+function localTime(at: Date, offsetMinutes: number | null, zone: string | null): string {
+  const shifted = new Date(at.getTime() + (offsetMinutes ?? zoneOffsetMinutes(zone, at)) * 60_000);
   return shifted.toISOString().slice(0, 16).replace("T", " ");
 }
 const minutesSeconds = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
@@ -45,6 +48,7 @@ function forWho(l: { forMe: boolean; guests: Array<{ name: string }>; unnamedGue
 }
 
 export async function brewLogsCsv(workspaceId: string): Promise<string> {
+  const zone = await workspaceZone(workspaceId);
   const logs = await loadBrewLogs(eq(brewLogs.workspaceId, workspaceId), 1_000_000);
   const header = [
     "Date", "Date (UTC)", "Brewed by", "For", "Roaster", "Bean", "Batch", "Recipe", "Style", "Brewer", "Drink", "Size",
@@ -54,7 +58,7 @@ export async function brewLogsCsv(workspaceId: string): Promise<string> {
     "Flavors", "Tasting notes", "Drink rating", "Drink notes",
   ];
   const rows = logs.map((l) => [
-    localTime(l.timestamp, l.utcOffsetMinutes),
+    localTime(l.timestamp, l.utcOffsetMinutes, zone),
     l.timestamp.toISOString(),
     l.brewedBy?.email,
     forWho(l),

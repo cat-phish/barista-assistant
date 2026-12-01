@@ -1,3 +1,5 @@
+import { zoneOffsetMinutes } from "@barista/shared/localDate";
+import { settingsZone } from "../zone.js";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
@@ -91,7 +93,7 @@ function roastIssue(r: Checked): string | null {
 const weightLoss = (r: Pick<Roast, "greenGrams" | "roastedGrams">) => Math.round(((r.greenGrams - r.roastedGrams) / r.greenGrams) * 1000) / 10;
 
 // The local roast date at UTC midnight: how a bean's roastDate is stored
-// from a date (docs/api/beans.md §4). UTC when the offset is unknown.
+// from a date (docs/api/beans.md §4). Roasts are saved with an offset; UTC only for none.
 function roastDay(at: Date, offsetMinutes: number | null): Date {
   return new Date(`${new Date(at.getTime() + (offsetMinutes ?? 0) * 60_000).toISOString().slice(0, 10)}T00:00:00.000Z`);
 }
@@ -252,7 +254,8 @@ roastsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Saved
       ...body,
       machineId: body.machineId ?? null,
       roastedAt: body.roastedAt ?? new Date(),
-      utcOffsetMinutes: body.utcOffsetMinutes ?? null,
+      // Without the device's offset, the workspace zone's then (CLAUDE.md rule 16).
+      utcOffsetMinutes: body.utcOffsetMinutes ?? zoneOffsetMinutes(settingsZone(settings), body.roastedAt ?? new Date()),
       batchNumber: body.batchNumber === undefined ? await nextBatch(tx, green.id) : body.batchNumber,
       roastType: body.roastType ?? null,
       detailedRoastLevel: body.detailedRoastLevel ?? null,
@@ -308,7 +311,9 @@ roastsRouter.patch("/:roastId", async (req: Request<RoastParams>, res: Response<
     const level = resolveRoastLevel(body, old.detailedRoastLevel);
     if ("error" in level) return invalid(level.error);
     if (!(await machineInWorkspace(tx, body.machineId, workspaceId))) return invalid("machineId: not a roasting machine of this workspace");
-    const next = { ...old, ...body, roastLevel: level.roastLevel === undefined ? old.roastLevel : level.roastLevel };
+    const merged = { ...old, ...body, roastLevel: level.roastLevel === undefined ? old.roastLevel : level.roastLevel };
+    // An older roast without an offset gets the workspace zone's (CLAUDE.md rule 16).
+    const next = merged.utcOffsetMinutes === null ? { ...merged, utcOffsetMinutes: zoneOffsetMinutes(settingsZone((await settingsOf(tx, workspaceId))), merged.roastedAt) } : merged;
     const issue = roastIssue(next);
     if (issue) return invalid(issue);
 

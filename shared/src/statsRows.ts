@@ -4,6 +4,8 @@
 // (docs/api/recaps.md §11c), so both count what a browser would.
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL } from "drizzle-orm";
 import type { MySql2Database } from "drizzle-orm/mysql2";
+import { zoneOffsetMinutes } from "./localDate.js";
+import { settingsZone } from "./zone.js";
 import * as schema from "./schema.js";
 import {
   beanFreezes,
@@ -45,7 +47,7 @@ export interface StatsRowsQuery {
 export interface StatsBrew {
   id: string;
   timestamp: Date;
-  utcOffsetMinutes: number | null;
+  utcOffsetMinutes: number | null; // its own, else the workspace zone's at that moment; set on every row sent
   userId: string | null;
   beanId: string;
   recipeId: string | null;
@@ -161,7 +163,7 @@ export interface StatsResponse {
 }
 
 
-// A brew's local date, as the CSV export works it out (UTC when the offset is unknown).
+// A brew's local date from its offset (filled in from the workspace zone when it had none).
 function localDate(at: Date, offsetMinutes: number | null): string {
   return new Date(at.getTime() + (offsetMinutes ?? 0) * 60_000).toISOString().slice(0, 10);
 }
@@ -177,7 +179,7 @@ export const countsAsBrew = or(isNull(brewLogs.experimentOption), eq(brewLogs.ex
 const MAX_OFFSET_MS = 14 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-async function loadBrews(db: Database, workspaceId: string, callerId: string, q: StatsRowsQuery): Promise<{ brews: StatsBrew[]; experimentCups: StatsExperimentCup[] }> {
+async function loadBrews(db: Database, workspaceId: string, callerId: string, q: StatsRowsQuery, zone: string | null): Promise<{ brews: StatsBrew[]; experimentCups: StatsExperimentCup[] }> {
   const conditions: SQL[] = [eq(brewLogs.workspaceId, workspaceId), eq(brewLogs.steeping, false)];
   if (q.beanId) conditions.push(eq(brewLogs.beanId, q.beanId));
   if (q.recipeId) conditions.push(eq(brewLogs.recipeId, q.recipeId));
@@ -187,7 +189,7 @@ async function loadBrews(db: Database, workspaceId: string, callerId: string, q:
   if (q.from) conditions.push(gte(brewLogs.timestamp, new Date(Date.parse(q.from) - MAX_OFFSET_MS)));
   if (q.to) conditions.push(lt(brewLogs.timestamp, new Date(Date.parse(q.to) + DAY_MS + MAX_OFFSET_MS)));
 
-  const rows = await db
+  const loaded = await db
     .select({
       id: brewLogs.id,
       timestamp: brewLogs.timestamp,
@@ -231,6 +233,10 @@ async function loadBrews(db: Database, workspaceId: string, callerId: string, q:
     .leftJoin(drinks, eq(brewLogs.drinkId, drinks.id))
     .where(and(...conditions))
     .orderBy(asc(brewLogs.timestamp), asc(brewLogs.id));
+  // A brew logged without its own offset (older ones) gets the workspace
+  // zone's at that moment, so every local day below and in the browser
+  // follows that zone (CLAUDE.md rule 16).
+  const rows = loaded.map((r) => (r.utcOffsetMinutes === null ? { ...r, utcOffsetMinutes: zoneOffsetMinutes(zone, r.timestamp) } : r));
 
   const inDates = rows.filter((r) => {
     const d = localDate(r.timestamp, r.utcOffsetMinutes);
@@ -407,6 +413,7 @@ async function loadMeasured(db: Database, workspaceId: string): Promise<Map<stri
 }
 
 export async function loadStatsRows(db: Database, workspaceId: string, callerId: string, q: StatsRowsQuery): Promise<StatsResponse> {
-  const [brewRows, beanRows, lookups] = await Promise.all([loadBrews(db, workspaceId, callerId, q), loadBeans(db, workspaceId), loadLookups(db, workspaceId)]);
+  const [ws] = await db.select({ settings: schema.workspaces.settings }).from(schema.workspaces).where(eq(schema.workspaces.id, workspaceId));
+  const [brewRows, beanRows, lookups] = await Promise.all([loadBrews(db, workspaceId, callerId, q, settingsZone(ws?.settings)), loadBeans(db, workspaceId), loadLookups(db, workspaceId)]);
   return { ...brewRows, beans: beanRows, lookups };
 }

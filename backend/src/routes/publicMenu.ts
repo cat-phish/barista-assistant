@@ -1,3 +1,5 @@
+import { todayIn } from "@barista/shared/localDate";
+import { settingsZone } from "../zone.js";
 import { access } from "node:fs/promises";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
@@ -62,12 +64,12 @@ function publicBean(bean: MenuBean, fields: readonly BeanMenuField[], differs?: 
 }
 
 const sameCoffee = (b: MenuBean) => `${b.roasterName.trim().toLowerCase()}\u0000${b.beanName.trim().toLowerCase()}`;
-const today = () => new Date().toISOString().slice(0, 10);
 
 // The beans block's beans (§7): the same coffee more than once (e.g. two
 // batches) is either shown once, the freshest that isn't frozen, or listed
 // each with what differs between them.
-export function menuBeanList(list: MenuBean[], fields: readonly BeanMenuField[], mode: BeanBatchMode, onDate: string = today()): PublicBean[] {
+// onDate: today in the workspace's zone (CLAUDE.md rule 16).
+export function menuBeanList(list: MenuBean[], fields: readonly BeanMenuField[], mode: BeanBatchMode, onDate: string): PublicBean[] {
   const groups = new Map<string, MenuBean[]>();
   for (const b of list) groups.set(sameCoffee(b), [...(groups.get(sameCoffee(b)) ?? []), b]);
   const out: PublicBean[] = [];
@@ -265,7 +267,7 @@ export async function buildPublicMenu(workspace: Pick<Workspace, "id" | "name" |
       items: s.items.flatMap((i): Array<PublicMenuItem | PublicBeansBlock> => {
         if (i.itemType === "beans") {
           const fields = i.beanFields ?? [...BEAN_MENU_FIELDS];
-          return withFreezes.length ? [{ type: "beans", fields, beans: menuBeanList(withFreezes, fields, i.beanBatches ?? "each") }] : [];
+          return withFreezes.length ? [{ type: "beans", fields, beans: menuBeanList(withFreezes, fields, i.beanBatches ?? "each", todayIn(settingsZone(workspace.settings))) }] : [];
         }
         // An archived brewer, or a source that's gone, is left off.
         if (!i.source || i.source.archived) return [];

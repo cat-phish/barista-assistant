@@ -21,7 +21,7 @@ import { canSummarize, chatLength, historyTokens } from '../../lib/chatLength';
 import { chatLimitsWarning } from '../../lib/chatLimitsWarning';
 import { chatFileName, chatToMarkdown } from '../../lib/chatMarkdownExport';
 import { estimateTokens, tokenWarning } from '../../lib/chatTokens';
-import { proposalRoute } from '../../lib/chatProposal';
+import { proposalRoute, trialRoute } from '../../lib/chatProposal';
 import { formatWhen } from '../../lib/format';
 import { droppedImages, pastedImages } from '../../lib/pastedImages';
 import { useChatHandoverStore } from '../../stores/chatHandover';
@@ -161,6 +161,12 @@ const proposalBusy = ref<string | null>(null); // the message being saved
 function openProposal(p: ChatProposal) {
   proposalStore.give(p);
   void router.push(proposalRoute(p));
+}
+// Try as an experiment (docs/api/chat.md §12): only recipe proposals carry it.
+function trialProposal(p: ChatProposal) {
+  if (p.kind === 'brew') return;
+  proposalStore.give(p);
+  void router.push(trialRoute(p));
 }
 async function setProposal(m: ChatMessage, index: number, state: ChatProposal['state']) {
   if (!workspaceId.value || !chatId.value) return;
@@ -589,6 +595,7 @@ onBeforeUnmount(stopSummaryPoll);
               :can-open="workspaces.canEdit"
               :busy="proposalBusy === m.id"
               @open="openProposal(p)"
+              @trial="trialProposal(p)"
               @state="setProposal(m, i, $event)"
             />
           </div>

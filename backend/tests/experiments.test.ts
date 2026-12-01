@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { BUILT_IN_TEMPLATES, optionsError, VARIABLE_FIELD } from "@barista/shared/experiments";
 import { RESEARCH_FINDINGS } from "@barista/shared/research";
+import { EMPTY_AI_PREFERENCES } from "@barista/shared/aiPreferences";
+import { preferencesJobId } from "@barista/shared/jobs";
+import { experiments, users } from "@barista/shared/schema";
+import { eq } from "drizzle-orm";
+import { db } from "../src/db.js";
+import { preferencesQueue } from "../src/queue.js";
 import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace, type TestUser } from "./helpers.js";
 
 const temps = [
@@ -205,7 +211,7 @@ describe("experiment cups kept apart from brews (docs/api/experiments.md §6d)",
     expect(stats.brews.map((b: { id: string }) => b.id)).toEqual([plain, counted]);
     expect(stats.brews.find((b: { id: string }) => b.id === counted).experimentId).toBe(id);
     expect(stats.brews.find((b: { id: string }) => b.id === plain).experimentId).toBeNull();
-    expect(stats.experimentCups).toEqual([{ id: apart, timestamp: "2026-10-11T08:00:00.000Z", utcOffsetMinutes: null, userId: owner.id, experimentId: id }]);
+    expect(stats.experimentCups).toEqual([{ id: apart, timestamp: "2026-10-11T08:00:00.000Z", utcOffsetMinutes: 0, userId: owner.id, experimentId: id }]);
     expect((await owner.agent.get(`${base}/stats?from=2026-10-12`)).body.experimentCups).toEqual([]); // dates apply to them too
 
     // The experiment's finer grind isn't where the next brew starts.
@@ -215,7 +221,7 @@ describe("experiment cups kept apart from brews (docs/api/experiments.md §6d)",
     expect((await owner.agent.delete(`${base}/experiments/${id}`)).status).toBe(204);
     const after = (await owner.agent.get(`${base}/stats?from=2026-10-01`)).body;
     expect(after.brews.map((b: { id: string; experimentId: string | null; experimentOption: string | null }) => [b.id, b.experimentId, b.experimentOption])).toEqual([[plain, null, null], [counted, null, "b"]]);
-    expect(after.experimentCups).toEqual([{ id: apart, timestamp: "2026-10-11T08:00:00.000Z", utcOffsetMinutes: null, userId: owner.id, experimentId: null }]);
+    expect(after.experimentCups).toEqual([{ id: apart, timestamp: "2026-10-11T08:00:00.000Z", utcOffsetMinutes: 0, userId: owner.id, experimentId: null }]);
     expect((await owner.agent.get(`${base}/grinders/${c40}/last-setting?recipeId=${recipe}`)).body.lastSetting.grindSetting).toBe(20);
 
     // Its leftover cup can still be ticked to count (the Journal entry).
@@ -275,7 +281,9 @@ describe("results across runs (docs/api/experiments.md §6d Results)", () => {
     await run(bean, "b", [["a", 3], ["b", 4]]);
     await run(dark, "a", [["a", 5], ["b", 2]]);
     // Named in °F: matched by value, not name.
-    await run(dark, null, [["a", 4]], [{ key: "a", label: "190 °F", tempC: 87.8 }, { key: "b", label: "200 °F", tempC: 93.3 }]);
+    const newest = await run(dark, null, [["a", 4]], [{ key: "a", label: "190 °F", tempC: 87.8 }, { key: "b", label: "200 °F", tempC: 93.3 }]);
+    // The newest run names the options; runs within one second would tie.
+    await db.update(experiments).set({ concludedAt: new Date(Date.now() + 60_000) }).where(eq(experiments.id, newest));
     await start(owner, {}); // open: not counted
     const barista = await newUser("barista");
     await addMember(owner, ws.id, barista, "barista");
@@ -295,5 +303,22 @@ describe("results across runs (docs/api/experiments.md §6d Results)", () => {
 
     expect((await owner.agent.get(`${base}/experiments/results`)).body.results[0].runs).toBe(4);
     expect((await owner.agent.get(`${base}/experiments/results?mine=2`)).status).toBe(400);
+  });
+});
+
+describe("learning from a finished run (docs/api/llm-contract.md §9g)", () => {
+  it("concluding queues learning for the run's person when they learn automatically", async () => {
+    const { owner, ws, base, start } = await setup();
+    const jobId = preferencesJobId(owner.id, ws.id);
+    const conclude = async (learn: "auto" | "manual") => {
+      await db.update(users).set({ aiPreferences: { ...EMPTY_AI_PREFERENCES, learn } }).where(eq(users.id, owner.id));
+      await preferencesQueue.remove(jobId);
+      const id = (await start(owner, {})).body.experiment.id as string;
+      expect((await owner.agent.patch(`${base}/experiments/${id}`).send({ status: "concluded", preferredOption: "a" })).status).toBe(200);
+      return preferencesQueue.getJob(jobId);
+    };
+    expect(await conclude("manual")).toBeUndefined();
+    expect((await conclude("auto"))?.data).toEqual({ userId: owner.id, workspaceId: ws.id });
+    await preferencesQueue.remove(jobId);
   });
 });

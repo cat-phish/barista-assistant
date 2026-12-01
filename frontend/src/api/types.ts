@@ -953,7 +953,7 @@ export interface BuiltInTemplate {
   hold: string;
   expect: string;
   researchKeys: string[];
-  source: string;
+  source: string | null;
 }
 export interface ExperimentTemplate {
   id: string;

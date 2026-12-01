@@ -35,5 +35,6 @@ export const AI_DETAILS = [
   "analyzeUnrated", // analyzing a brew that isn't rated yet
   "brewProfile", // running figures from all of the barista's rated brews
   "learnedPreferences", // learned preferences and recent likes/dislikes; also stops learning
+  "experiments", // finished experiments' results, which option a cup was; also kept from learning
 ] as const;
 export type AiDetail = (typeof AI_DETAILS)[number];

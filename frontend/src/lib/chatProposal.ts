@@ -1,6 +1,6 @@
 // What a chat proposal card says (docs/api/chat.md §12, "Proposals"), and
 // where opening it goes.
-import type { ChatProposal, ChatProposalRecipe } from '../api/chats';
+import type { ChatNewRecipeProposal, ChatProposal, ChatProposalRecipe, ChatRecipeChangeProposal } from '../api/chats';
 import type { TemperatureUnit } from '../api/types';
 import { formatGrams, formatGrind, formatTime } from './format';
 import { STEP_TYPES } from './steps';
@@ -58,6 +58,13 @@ export function proposalRoute(p: ChatProposal): { name: string; params?: Record<
   if (p.kind === 'brew') return { name: 'brew', query: { proposal: '1' } };
   if (p.kind === 'recipeChange') return { name: 'recipe-edit', params: { id: p.recipeId }, query: { proposal: '1' } };
   return { name: 'recipe-new', query: { proposal: '1' } };
+}
+
+// Try as an experiment (docs/api/chat.md §12): a recipe change goes on a
+// copy of the recipe (the original is option A), a new recipe is option B;
+// saving it opens the experiment's start page.
+export function trialRoute(p: ChatRecipeChangeProposal | ChatNewRecipeProposal): { name: string; query: Record<string, string> } {
+  return p.kind === 'recipeChange' ? { name: 'recipe-new', query: { proposal: '1', from: p.recipeId, trial: p.recipeId } } : { name: 'recipe-new', query: { proposal: '1', trial: '' } };
 }
 
 // Whether the card carries the Experiment badge (docs/api/chat.md §12): only a

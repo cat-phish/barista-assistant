@@ -26,6 +26,8 @@ const CONTEXT: Record<keyof BrewContext, Sees> = {
   drink: "drink",
   profile: "brewProfile", // line by line in PROFILE
   preferences: "learnedPreferences",
+  experiment: "experiments",
+  experiments: "experiments",
   ratingScale: "always",
 };
 
@@ -226,6 +228,8 @@ const full: BrewContext = {
   drink: { name: "Iced latte", servingSize: "12 fl oz", ingredients: [{ name: "Milk", ingredientType: "milk", amount: "200 g", note: null }] },
   profile,
   preferences: { mine: ["Prefers 19-20% EY (n=6)"], workspace: ["Decaf after 3pm"] },
+  experiment: { name: "Water temperature", variable: "temperature", option: "93 °C", otherOptions: ["88 °C"], heldSteady: { ratio: 16 }, status: "open" },
+  experiments: ["Water temperature (temperature), 2 finished runs: 93 °C preferred in 2 of 2, 2 cups."],
   ratingScale: "0.5-5",
 } as BrewContext;
 
@@ -304,6 +308,7 @@ const SUGGEST: Record<keyof SuggestContext, Sees> = {
   options: "always", // only the kinds asked; field by field below
   profile: "brewProfile", // line by line in PROFILE
   preferences: "learnedPreferences",
+  experiments: "experiments",
   ratingScale: "always",
 };
 // What else it may suggest. The ids are matched back from ref, not sent.
@@ -415,6 +420,7 @@ const suggest: SuggestContext = {
   },
   profile,
   preferences: { mine: ["Prefers 19-20% EY (n=6)"], workspace: [], recentVotes: [{ vote: "down", on: "Cooler water", changes: "90 °C", reason: "never cooler" }] },
+  experiments: full.experiments,
   ratingScale: "0.5-5",
 };
 const SUGGEST_PLACES: Array<[string, Record<string, Sees>, (input: Obj) => Obj | undefined]> = [
@@ -493,6 +499,7 @@ const PERIOD: Record<keyof PeriodContext, Sees> = {
   months: "always", // a year's month figures, same as figures
   monthlySummaries: "always", // a year's own earlier summaries, written under the same switches
   yearHighlights: "always", // Your Year in Coffee's frozen figures; its origins, processes and varieties follow origin, process and variety (below)
+  experiments: "experiments", // the period's experiment cups and finished runs
   ratingScale: "always",
 };
 const PERIOD_BREW: Record<Exclude<keyof PeriodBrew, keyof BrewSummary>, Sees> = { day: "always", bean: "always", brewer: "always" };
@@ -517,6 +524,7 @@ describe("what a recap summary sends (llm-contract.md §9f)", () => {
     kind: "weekly", period: { start: "2026-10-19", end: "2026-10-25" }, previous: { start: "2026-10-12", end: "2026-10-18" }, filters: "Onyx – Monarch · Only mine", figures, previousFigures: figures,
     brews: [{ ...brew, day: "2026-10-20", bean: "Onyx – Monarch", brewer: "V60" }], brewsLeftOut: 69, brewsChosen: "newest", ratingScale: "0.5-5",
     months: [{ month: "2026-10", ...figures }], monthlySummaries: [{ month: "2026-09", summary: "A good month.", highlights: [] }],
+    experiments: { cups: 3, concluded: [{ name: "Water temperature", preferred: "93 °C" }] },
     yearHighlights: { longestStreak: { days: 3, start: "2026-10-19", end: "2026-10-21" }, busiestMonth: { month: "2026-10", brews: 9 }, busiestWeekday: { weekday: "Monday", brews: 4 }, favouriteHour: { hour: 8, brews: 5 }, origins: [{ name: "Kenya", brews: 3 }], roasters: [{ name: "Onyx", brews: 3 }], processes: [{ name: "Washed", brews: 3 }], varieties: [{ name: "SL28", brews: 3 }], flavors: [{ name: "Lemon", brews: 2 }], mostImproved: null },
   };
   const everythingOff = new Set<AiDetail>(AI_DETAILS.filter((d) => !NOT_FIELDS.includes(d)));
@@ -524,10 +532,15 @@ describe("what a recap summary sends (llm-contract.md §9f)", () => {
   it("always sends its own fields, whatever is hidden", () => {
     for (const hidden of [new Set<AiDetail>(), everythingOff]) {
       const input = toPeriodInput(context, hidden) as Obj;
-      for (const key of Object.keys(PERIOD) as Array<keyof PeriodContext>) expect(input[PERIOD_INPUT_KEY[key] ?? key], key).toBeDefined();
+      for (const key of (Object.keys(PERIOD) as Array<keyof PeriodContext>).filter((k) => PERIOD[k] === "always")) expect(input[PERIOD_INPUT_KEY[key] ?? key], key).toBeDefined();
       for (const key of Object.keys(PERIOD_BREW)) expect((input.brews as Obj[])[0]![key], key).toBeDefined();
       for (const key of Object.keys(FIGURES)) expect((input.figures as Obj)[key], key).toBeDefined();
     }
+  });
+
+  it("sends the period's experiments unless experiments is hidden", () => {
+    expect((toPeriodInput(context) as Obj).experiments).toEqual(context.experiments);
+    expect((toPeriodInput(context, new Set(["experiments"])) as Obj).experiments).toBeUndefined();
   });
 
   it("drops what the workspace hides from each brew, as the analysis does", () => {

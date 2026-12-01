@@ -77,6 +77,18 @@
       "types": "./dist/experiments.d.ts",
       "default": "./dist/experiments.js"
     },
+    "./zone": {
+      "types": "./dist/zone.d.ts",
+      "default": "./dist/zone.js"
+    },
+    "./localDate": {
+      "types": "./dist/localDate.d.ts",
+      "default": "./dist/localDate.js"
+    },
+    "./experimentRuns": {
+      "types": "./dist/experimentRuns.d.ts",
+      "default": "./dist/experimentRuns.js"
+    },
     "./researchSettings": {
       "types": "./dist/researchSettings.d.ts",
       "default": "./dist/researchSettings.js"

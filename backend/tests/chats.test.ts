@@ -104,6 +104,10 @@ describe("attachments", () => {
       { kind: "brew", id: brew, label: expect.stringMatching(/^Guji, \d{4}-\d{2}-\d{2}$/) },
     ]);
     expect(res.body.messages[1].attachments).toEqual([]);
+    // A brew's label has its own day: 05:00 UTC at UTC-10 is the day before (CLAUDE.md rule 16).
+    const late = await newBrewLog(owner, workspaceId, bean, { timestamp: "2026-11-30T05:00:00.000Z", utcOffsetMinutes: -600 });
+    const again = await owner.agent.post(url(workspaceId)).send({ content: "And this", attachments: [{ kind: "brew", id: late }] });
+    expect(again.body.messages[0].attachments[0].label).toBe("Guji, 2026-11-29");
     expect((await owner.agent.get(`${url(workspaceId)}/${res.body.chat.id}`)).body.messages[0].attachments).toHaveLength(2);
   });
 

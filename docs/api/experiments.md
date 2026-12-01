@@ -65,6 +65,7 @@ keep the same), `expect` (what the research says the options tend to do),
 | `pours` | 2 pours vs 5 pulses (recipes) |
 | `firstPourSplit` | bigger vs smaller first pour (recipes) |
 | `coldBloom` | cool vs hot bloom (recipes, anecdotal) |
+| `twoRecipes` | your recipe vs a new one (recipes, anecdotal; what a chat experiment card starts, no research source) |
 | `water` | two water profiles |
 | `rest` | ~7, ~14 and ~21 days (spread out only) |
 
@@ -268,7 +269,10 @@ out), one per template, newest run first. Counted by `experimentResults` in
 
 Any of `status`, `preferredOption` (one of its keys, or `null`), `note`
 (≤ 5000, blank = `null`) and `blind` (side by side only). Concluding sets
-`concludedAt`; abandoning or reopening clears it.
+`concludedAt`; abandoning or reopening clears it. Concluding also queues
+learning preferences for the run's person when they learn automatically
+(`learnAfterSignal`, llm-contract.md §9g); what it proposes stays a
+proposal even with apply on.
 
 - **Auth Required:** `true` (its person as `barista`, or an `owner`)
 - **Success (`200 OK`):** `{ "experiment": { ... } }`
@@ -321,6 +325,13 @@ from and **New template**. The Insights filters don't apply.
   option's wins, cups, mean rating and taste attributes over the finished
   runs (with the Only mine box), all together or split by roast level,
   process or brewer kind.
+- **From the chat:** an experiment card's **Try as an experiment**
+  (chat.md §12) saves the card as a new recipe (a change as a copy, "<name>,
+  trial", leaving the recipe as it is), then opens Start with `twoRecipes`,
+  `?recipeA=` (the recipe; none for a new recipe) and `?recipeB=` (the new
+  one); option A is also the base recipe.
+- **The AI** sees experiments under the `experiments` switch
+  (llm-contract.md §9 "Experiments").
 - The Journal marks experiment cups with an **Experiment** badge; a cup's
   entry links to its experiment and has the **Count as a normal brew** box,
   also once its experiment is deleted.

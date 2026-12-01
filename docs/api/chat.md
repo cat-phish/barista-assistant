@@ -196,8 +196,11 @@ expert opinion, not controlled data. The card shows an "Experiment" badge;
 nothing else differs, and no confirmation is added. Absent when it isn't one,
 on a `brew`, and on proposals from before; the worker keeps only a literal
 `true` and drops it on a `brew`, and an imported chat is rejected if a `brew`
-carries it or the value isn't `true`. No brew field records it: to compare,
-the person brews the usual recipe back to back.
+carries it or the value isn't `true`. No brew field records it. The card
+also offers **Try as an experiment** (with edit rights): it saves the
+proposal as a new recipe (a `recipeChange` on a copy named "<recipe>,
+trial") and opens an experiment's start page brewing it against the
+recipe (experiments.md §6d, `twoRecipes`).
 
 `POST`s answer `409` with `code: "ai_not_configured"` when the workspace has no
 AI (§2d), and `503` when the queue can't be reached (nothing is saved).

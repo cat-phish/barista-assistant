@@ -47,6 +47,7 @@ import { effectiveRoastAge } from "@barista/shared/roastAge";
 import type { AiDetail } from "@barista/shared/aiDetails";
 import type { BrewProfile } from "@barista/shared/brewProfile";
 import { loadPreferences, type PreferencesInput } from "./preferences.js";
+import { experimentResultLines } from "./experiments.js";
 import { loadBrewProfile } from "./brewProfile.js";
 import { countsAsBrew } from "@barista/shared/statsRows";
 
@@ -140,6 +141,7 @@ export interface SuggestContext {
   options: SuggestOptions; // empty when no alternatives were asked for
   profile: BrewProfile | null; // the asker's running figures (worker/src/brewProfile.ts)
   preferences: PreferencesInput | null; // the asker's learned ones and latest votes (worker/src/preferences.ts)
+  experiments: string[] | null; // the asker's finished experiments as lines (worker/src/experiments.ts)
   ratingScale: "0.5-5";
 }
 
@@ -472,6 +474,7 @@ export async function loadSuggestContext(
         )
       : null;
   const preferences = ws && options.profile ? await loadPreferences({ personId: r.requestedBy, workspaceId: ws.workspaceId }, options.profile, { votes: true }) : null;
+  const experiments = ws && options.profile && !options.profile.has("experiments") ? await experimentResultLines(r.requestedBy, ws.workspaceId) : null;
   return {
     source: r.source,
     batch,
@@ -499,6 +502,7 @@ export async function loadSuggestContext(
     options: alternatives,
     profile,
     preferences,
+    experiments,
     ratingScale: "0.5-5",
   };
 }

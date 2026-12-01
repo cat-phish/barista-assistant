@@ -1,5 +1,7 @@
 // AI chat (docs/api/chat.md §12): a person's own conversations. Every query
 // is scoped to the caller, so someone else's chat is a 404.
+import { localBrewDate } from "@barista/shared/localDate";
+import { workspaceZone } from "../zone.js";
 import { randomUUID } from "node:crypto";
 import { heavyImportLimiter, photoUploadLimiter } from "../limits.js";
 import { access, readFile } from "node:fs/promises";
@@ -176,10 +178,10 @@ async function photosToSend(chatId: string, workspaceId: string): Promise<ChatJo
 async function labelled(workspaceId: string, refs: AttachmentRef[]): Promise<ChatAttachment[] | null> {
   const ids = (kind: AttachmentRef["kind"]) => refs.filter((r) => r.kind === kind).map((r) => r.id);
   const some = async <T>(list: string[], load: () => Promise<T[]>): Promise<T[]> => (list.length ? load() : []);
-  const [brewRows, beanRows, recipeRows] = await Promise.all([
+  const [brewRows, beanRows, recipeRows, zone] = await Promise.all([
     some(ids("brew"), () =>
       db
-        .select({ id: brewLogs.id, timestamp: brewLogs.timestamp, beanName: beans.beanName })
+        .select({ id: brewLogs.id, timestamp: brewLogs.timestamp, utcOffsetMinutes: brewLogs.utcOffsetMinutes, beanName: beans.beanName })
         .from(brewLogs)
         .innerJoin(beans, eq(brewLogs.beanId, beans.id))
         .where(and(eq(brewLogs.workspaceId, workspaceId), inArray(brewLogs.id, ids("brew")))),
@@ -196,9 +198,11 @@ async function labelled(workspaceId: string, refs: AttachmentRef[]): Promise<Cha
         .from(recipes)
         .where(and(eq(recipes.workspaceId, workspaceId), inArray(recipes.id, ids("recipe")))),
     ),
+    workspaceZone(workspaceId),
   ]);
   const labels = new Map<string, string>([
-    ...brewRows.map((b): [string, string] => [`brew:${b.id}`, `${b.beanName}, ${b.timestamp.toISOString().slice(0, 10)}`]),
+    // The brew's own day (CLAUDE.md rule 16).
+    ...brewRows.map((b): [string, string] => [`brew:${b.id}`, `${b.beanName}, ${localBrewDate(b.timestamp, b.utcOffsetMinutes, zone)}`]),
     ...beanRows.map((b): [string, string] => [`bean:${b.id}`, `${b.roasterName} ${b.beanName}`]),
     ...recipeRows.map((r): [string, string] => [`recipe:${r.id}`, r.name]),
   ]);

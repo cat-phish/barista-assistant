@@ -96,7 +96,7 @@ export interface BuiltInTemplate {
   hold: string; // what to keep the same
   expect: string; // what the research says the options tend to do
   researchKeys: readonly string[]; // RESEARCH_FINDINGS keys behind it
-  source: string; // docs/research/<file>.md
+  source: string | null; // docs/research/<file>.md; null: none (twoRecipes)
 }
 
 const BOTH_MODES: readonly ExperimentMode[] = ["sideBySide", "spread"];
@@ -267,6 +267,20 @@ export const BUILT_IN_TEMPLATES: readonly BuiltInTemplate[] = [
     source: "cold-bloom-low-temp.md",
   },
   {
+    // Started from a chat experiment card (docs/api/chat.md §12): their recipe against the changed copy.
+    key: "twoRecipes",
+    name: "Your recipe vs a new one",
+    variable: "recipe",
+    options: opts("recipeId", [["Your recipe", undefined], ["The new one", undefined]]),
+    scope: "any",
+    modes: BOTH_MODES,
+    evidence: "anecdotal",
+    hold: "Pick your usual recipe and the one to try; ideally they differ in one thing.",
+    expect: "Whatever the change is meant to do; tasting them side by side tells you whether it does it for you.",
+    researchKeys: [],
+    source: null,
+  },
+  {
     key: "water",
     name: "Water",
     variable: "waterProfile",
@@ -389,5 +403,39 @@ export function experimentResults(runs: readonly ResultRun[]): TemplateResult[] 
     };
     const { templateKey, templateId, name, variable } = list[0]!;
     return { templateKey, templateId, name, variable, ...tally(list), by: { roastLevel: split("roastLevel"), process: split("process"), brewerKind: split("brewerKind") } };
+  });
+}
+
+// ---- Results as lines for the AI (docs/api/llm-contract.md §9, "Experiments") ----
+
+export const EXPERIMENT_LINES_MAX = 10; // templates, newest run first
+
+// A temperature by its value, as runs may name it in either unit.
+const tallyName = (o: OptionTally, variable: ExperimentVariable) => (variable === "temperature" && o.option.tempC !== undefined ? `${o.option.tempC} °C` : o.label);
+const tallyText = (o: OptionTally, variable: ExperimentVariable) => {
+  const name = tallyName(o, variable);
+  const scores = [o.rating === null ? null : `rating ${o.rating}`, ...TASTE_ATTRIBUTES.map((a) => (o.attributes[a] === null ? null : `${a} ${o.attributes[a]}`))].filter(Boolean);
+  return `${name} preferred in ${o.wins} of ${o.runs}, ${o.cups} ${o.cups === 1 ? "cup" : "cups"}${scores.length ? ` (${scores.join(", ")})` : ""}`;
+};
+const SPLIT_NAMES: Record<ResultSplit, string> = { roastLevel: "roast level", process: "process", brewerKind: "brewer kind" };
+
+// One line per template: each option's wins and mean scores, then, where the
+// runs differ, who won per roast level, process and brewer kind.
+// "Water temperature (temperature), 3 finished runs: 93 °C preferred in 2 of 3,
+// 4 cups (rating 4.1, sweetness 3.8); 88 °C preferred in 1 of 3, 3 cups. By
+// roast level: light 93 °C 2 of 2; dark 88 °C 1 of 1."
+export function experimentLines(results: readonly TemplateResult[]): string[] {
+  return results.slice(0, EXPERIMENT_LINES_MAX).map((r) => {
+    const head = `${r.name} (${r.variable}), ${r.runs} finished ${r.runs === 1 ? "run" : "runs"}${r.noPreference ? `, ${r.noPreference} with no preference` : ""}: `;
+    const splits = RESULT_SPLITS.flatMap((key) => {
+      const slices = r.by[key].filter((s) => s.value !== null);
+      if (slices.length < 2) return [];
+      const winners = slices.map((s) => {
+        const best = [...s.options].sort((a, b) => b.wins - a.wins)[0];
+        return best && best.wins ? `${s.value} ${tallyName(best, r.variable)} ${best.wins} of ${s.runs}` : `${s.value} no winner`;
+      });
+      return [`By ${SPLIT_NAMES[key]}: ${winners.join("; ")}.`];
+    });
+    return [head + r.options.map((o) => tallyText(o, r.variable)).join("; ") + ".", ...splits].join(" ");
   });
 }

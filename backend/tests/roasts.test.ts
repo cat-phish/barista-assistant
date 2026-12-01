@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { GREEN_LOW_JOB } from "@barista/shared/jobs";
 import { reminderQueue } from "../src/queue.js";
+import { eq } from "drizzle-orm";
+import { workspaces } from "@barista/shared/schema";
+import { db } from "../src/db.js";
 import { addMember, newUser, newWorkspace } from "./helpers.js";
 
 // The roast log (docs/api/roasts.md §4f).
@@ -236,5 +239,16 @@ describe("resting roasts", () => {
     const third = await green({ name: "Brazil", lowStockGrams: 500 });
     await roast({ greenCoffeeId: third, greenGrams: 600, roastedGrams: 510 });
     expect(await lowJobs(third)).toHaveLength(0);
+  });
+});
+
+describe("a roast without an offset (CLAUDE.md rule 16)", () => {
+  it("is saved with the workspace zone's, so its bean's roast date is that zone's day", async () => {
+    const { ws, green, roast, beanOf } = await setup();
+    await db.update(workspaces).set({ settings: { timeZone: "Pacific/Auckland", homeRoasting: true, homeRoasterName: "Garage" } }).where(eq(workspaces.id, ws.id));
+    const res = await roast({ greenCoffeeId: await green(), greenGrams: 100, roastedGrams: 85, roastType: "filter", roastedAt: "2026-11-01T20:00:00.000Z" });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(res.body.roast.utcOffsetMinutes).toBe(780);
+    expect((await beanOf(res.body.roast.beanId)).roastDate).toMatch(/^2026-11-02/);
   });
 });

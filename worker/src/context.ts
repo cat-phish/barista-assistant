@@ -51,6 +51,7 @@ import type { AiDetail } from "@barista/shared/aiDetails";
 import type { BrewProfile } from "@barista/shared/brewProfile";
 import { loadPreferences, type PreferencesInput } from "./preferences.js";
 import { loadBrewProfile } from "./brewProfile.js";
+import { experimentCup, experimentResultLines, type ExperimentCupInfo } from "./experiments.js";
 
 // The grinder a grind setting refers to, with whatever details are recorded
 // (range and step size let the LLM talk in clicks, the usual adjustment sizes
@@ -206,6 +207,11 @@ export interface BrewContext {
   // brews before this one; null unless asked for, or too few brews.
   profile: BrewProfile | null;
   preferences: PreferencesInput | null; // the barista's learned ones (worker/src/preferences.ts)
+  // Experiments (worker/src/experiments.ts): the run and option an
+  // experiment cup was for, and the barista's finished results as lines
+  // (only when asked for, like the profile).
+  experiment: ExperimentCupInfo | null;
+  experiments: string[] | null;
   ratingScale: "0.5-5";
 }
 
@@ -556,7 +562,7 @@ export async function loadBrewContext(brewLogId: string, options: { profile?: Re
   const bean = await loadBean(brew.beanId);
   if (!bean) return null; // Bean deletion cascades, so this means the log is going too.
 
-  const [recipe, marks, tools, problems, flavors, servedAs, zone, profile, preferences] = await Promise.all([
+  const [recipe, marks, tools, problems, flavors, servedAs, zone, profile, preferences, experiment, experimentsSeen] = await Promise.all([
     recipeAsBrewed(brew),
     marksFor([brew.id]),
     toolsFor([brew.id]),
@@ -566,6 +572,8 @@ export async function loadBrewContext(brewLogId: string, options: { profile?: Re
     workspaceZone(brew.workspaceId),
     options.profile ? profileFor(brew, bean.info.roastLevel, options.profile) : Promise.resolve(null),
     options.profile ? loadPreferences({ personId: brew.userId, workspaceId: brew.workspaceId }, options.profile) : Promise.resolve(null),
+    experimentCup(brew.experimentId, brew.experimentOption),
+    options.profile && !options.profile.has("experiments") ? experimentResultLines(brew.userId, brew.workspaceId) : Promise.resolve(null),
   ]);
 
   return {
@@ -575,6 +583,8 @@ export async function loadBrewContext(brewLogId: string, options: { profile?: Re
     drink: brew.drinkId ? await loadDrink(brew.drinkId, { size: brew.servingSize, unit: brew.servingUnit }) : null,
     profile,
     preferences,
+    experiment,
+    experiments: experimentsSeen,
     ratingScale: "0.5-5",
   };
 }

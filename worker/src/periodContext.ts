@@ -3,9 +3,9 @@
 // optionally one bean's, recipe's or brewer's), with the figures for it and
 // the period before. Used by recap summaries (docs/api/recaps.md §11c) and
 // live Period attachments in chat (docs/api/chat.md §12).
-import { brewers, brewLogGuests, brewLogs, brewServings } from "@barista/shared/schema";
+import { brewers, brewLogGuests, brewLogs, brewServings, experimentOptions, experiments } from "@barista/shared/schema";
 import { addDays } from "@barista/shared/recapPeriods";
-import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, not } from "drizzle-orm";
 import { drinksServed, flavorsFor, loadBean, marksFor, problemsFor, selectBrews, summarize, toolsFor, withJoins, type BrewSummary, type LoadedBean } from "./context.js";
 import { db } from "./db.js";
 import { localBrewDate } from "./localDate.js";
@@ -74,7 +74,15 @@ export interface PeriodContext {
   months?: Array<{ month: string } & PeriodFigures>; // yearly: each month with brews, "YYYY-MM", oldest first
   monthlySummaries?: Array<{ month: string; summary: string; highlights: string[] }>; // yearly: the ones written (recapSummary.ts)
   yearHighlights?: YearHighlights; // yearInCoffee: from its frozen figures (recapSummary.ts)
+  experiments: PeriodExperiments | null; // null: none in the period
   ratingScale: "0.5-5";
+}
+
+// Experiments in the period (docs/api/experiments.md §6d): the cups kept
+// apart from the brews above, and the runs concluded, with what won.
+export interface PeriodExperiments {
+  cups: number;
+  concluded: Array<{ name: string; preferred: string | null }>; // preferred: the option's label; null: no preference
 }
 
 export interface PeriodQuery {
@@ -94,7 +102,8 @@ export interface PeriodQuery {
 const dayOf = (b: { timestamp: Date; utcOffsetMinutes: number | null }) => localBrewDate(b.timestamp, b.utcOffsetMinutes, null);
 
 // The finished brews in a range, newest first (a day either side covers any offset).
-async function rowsIn(q: PeriodQuery, range: OpenRange) {
+// cups: experiment cups that don't count as brews instead of the brews.
+async function rowsIn(q: PeriodQuery, range: OpenRange, cups = false) {
   const rows = await selectBrews()
     .where(
       and(
@@ -104,7 +113,8 @@ async function rowsIn(q: PeriodQuery, range: OpenRange) {
         q.recipeId ? eq(brewLogs.recipeId, q.recipeId) : undefined,
         q.brewerId ? eq(brewLogs.brewerId, q.brewerId) : undefined,
         eq(brewLogs.steeping, false),
-        countsAsBrew, // the period's brews as Insights counts them (docs/api/experiments.md §6d)
+        // The period's brews as Insights counts them, or the experiment cups kept apart (docs/api/experiments.md §6d).
+        cups ? not(countsAsBrew) : countsAsBrew,
         range.start ? gte(brewLogs.timestamp, new Date(`${addDays(range.start, -1)}T00:00:00Z`)) : undefined,
         lt(brewLogs.timestamp, new Date(`${addDays(range.end, 2)}T00:00:00Z`)),
       ),
@@ -152,8 +162,43 @@ function figuresOf(rows: readonly Row[], beanLabel: (id: string) => string, brew
   };
 }
 
+// Runs concluded in the period by the workspace's day (a day either side covers any zone).
+async function experimentsIn(q: PeriodQuery, zone: string | null): Promise<PeriodExperiments | null> {
+  const { start, end } = q.period;
+  const [cups, rows] = await Promise.all([
+    rowsIn(q, q.period, true),
+    db
+      .select({ name: experiments.name, preferred: experimentOptions.label, concludedAt: experiments.concludedAt })
+      .from(experiments)
+      .leftJoin(experimentOptions, and(eq(experimentOptions.experimentId, experiments.id), eq(experimentOptions.key, experiments.preferredOption)))
+      .where(
+        and(
+          eq(experiments.workspaceId, q.workspaceId),
+          eq(experiments.status, "concluded"),
+          q.userId ? eq(experiments.userId, q.userId) : undefined,
+          q.beanId ? eq(experiments.beanId, q.beanId) : undefined,
+          q.recipeId ? eq(experiments.recipeId, q.recipeId) : undefined,
+          q.brewerId ? eq(experiments.brewerId, q.brewerId) : undefined,
+          start ? gte(experiments.concludedAt, new Date(`${addDays(start, -1)}T00:00:00Z`)) : undefined,
+          lt(experiments.concludedAt, new Date(`${addDays(end, 2)}T00:00:00Z`)),
+        ),
+      )
+      .orderBy(desc(experiments.concludedAt)),
+  ]);
+  const concluded = rows.flatMap(({ concludedAt, ...r }) => {
+    const day = concludedAt ? localBrewDate(concludedAt, null, zone) : null;
+    return day && (start === null || day >= start) && day <= end ? [r] : [];
+  });
+  return cups.length || concluded.length ? { cups: cups.length, concluded } : null;
+}
+
 export async function loadPeriodContext(q: PeriodQuery): Promise<PeriodContext> {
-  const [rows, previousRows, zone] = await Promise.all([rowsIn(q, q.period), q.previous ? rowsIn(q, q.previous) : Promise.resolve(null), workspaceZone(q.workspaceId)]);
+  const zone = await workspaceZone(q.workspaceId);
+  const [rows, previousRows, experimentsSeen] = await Promise.all([
+    rowsIn(q, q.period),
+    q.previous ? rowsIn(q, q.previous) : Promise.resolve(null),
+    experimentsIn(q, zone),
+  ]);
   const all = [...rows, ...(previousRows ?? [])];
   const beanIds = [...new Set(all.map((b) => b.beanId))];
   const brewerIds = [...new Set(all.flatMap((b) => (b.brewerId ? [b.brewerId] : [])))];
@@ -208,6 +253,7 @@ export async function loadPeriodContext(q: PeriodQuery): Promise<PeriodContext> 
             return { month, ...f, beans: f.beans.slice(0, MONTH_TOP), recipes: f.recipes.slice(0, MONTH_TOP), brewers: f.brewers.slice(0, MONTH_TOP) };
           })
         : undefined,
+    experiments: experimentsSeen,
     ratingScale: "0.5-5",
   };
 }

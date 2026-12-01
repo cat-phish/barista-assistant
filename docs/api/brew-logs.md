@@ -184,8 +184,8 @@ the brew's unnamed guests, so the split stays the same. Not sent to the AI.
   `styleId` (brews brewed as that style: the log's own `style`); `status`: `steeping`, `unrated` (finished, with no rating and
   no drink rating) or `unanalyzed` (finished, with no AI analysis);
   `mine=1` (only the caller's brews); `from`, `to` (ISO dates, inclusive, on
-  the brew's own local date as Insights counts it: UTC when its
-  `utcOffsetMinutes` is unknown; `from` after `to` is a `400`); `limit`
+  the brew's own local date as Insights counts it: by the workspace's time
+  zone when its `utcOffsetMinutes` is unknown, CLAUDE.md rule 16; `from` after `to` is a `400`); `limit`
   (1–100, default 50); `offset` (default 0).
 - **Success (`200 OK`):** `{ "brewLogs": [ ...brewLog ], "total": 123 }`, newest
   `timestamp` first. `total` counts all matches, ignoring `limit`/`offset`.

@@ -357,6 +357,20 @@ export const PROMPT_SECTION_TEXTS: readonly PromptSectionText[] = [
       "a rule. They don't override what the tasting notes say the brew needs.",
   },
   {
+    key: "experiments",
+    label: "Experiments",
+    prompts: ["analysis", "suggest"],
+    locked: false,
+    text:
+      "experiment, when set, says this brew is one cup of an experiment: its name, the variable it tests, this " +
+      "cup's option, the other options and what every cup holds steady. Judge the cup as that option of the test: " +
+      "don't advise changing the variable it tests or what it holds steady, and say how the cup reads for that " +
+      "option. experiments holds the barista's finished experiments, one line per test: how often each option " +
+      "was preferred, its cups and mean rating and taste (1-5), and the winners by roast level, process or brewer " +
+      "kind. Those are their own blind or side-by-side comparisons: weigh them above general guidance, most when " +
+      "the roast level, process or brewer kind matches, and say so when you lean on one.",
+  },
+  {
     key: "end",
     label: "Answer in the JSON schema",
     prompts: ["analysis", "suggest", "label", "review"],

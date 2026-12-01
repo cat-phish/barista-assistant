@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatBrewProposal, ChatNewRecipeProposal, ChatRecipeChangeProposal } from '../api/chats';
-import { isExperiment, proposalLines, proposalRoute } from './chatProposal';
+import { isExperiment, proposalLines, proposalRoute, trialRoute } from './chatProposal';
 
 const base = { title: 'T', why: 'W', state: 'open' as const };
 const brew: ChatBrewProposal = { kind: 'brew', ...base, beanId: 'b', beanLabel: 'Onyx Guji', recipeId: 'r', recipeLabel: 'House V60', grinderId: 'g', grinderLabel: 'C40', grindSetting: 18.5, tempC: 94, ratio: 16.666 };
@@ -34,5 +34,12 @@ describe('isExperiment', () => {
     expect(isExperiment({ ...change, experiment: true })).toBe(true);
     expect(isExperiment({ kind: 'newRecipe', ...base, brewerId: null, brewerLabel: null, recipe: { name: 'N', targetDoseGrams: 20 }, experiment: true })).toBe(true);
     expect(isExperiment(brew)).toBe(false);
+  });
+});
+
+describe('trialRoute', () => {
+  it('a change goes on a copy of its recipe, which is option A; a new recipe has no A yet', () => {
+    expect(trialRoute({ kind: 'recipeChange', ...base, recipeId: 'r', recipeLabel: 'R', changes: {}, experiment: true })).toEqual({ name: 'recipe-new', query: { proposal: '1', from: 'r', trial: 'r' } });
+    expect(trialRoute({ kind: 'newRecipe', ...base, brewerId: null, brewerLabel: null, recipe: { name: 'N', targetDoseGrams: 20 }, experiment: true })).toEqual({ name: 'recipe-new', query: { proposal: '1', trial: '' } });
   });
 });

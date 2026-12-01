@@ -10,7 +10,6 @@ import { isDuplicateEntryError, parseBody, parseQuery, sendError } from "../http
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { addUsageRoute, experimentTemplateUsage, experimentUsage } from "../usage.js";
 import {
-  beanProcesses,
   beans,
   brewers,
   brewLogs,
@@ -37,6 +36,8 @@ import {
   type ExperimentVariable,
   type TemplateResult,
 } from "@barista/shared/experiments";
+import { loadFinishedRuns } from "@barista/shared/experimentRuns";
+import { learnAfterSignal } from "./aiPreferences.js";
 import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from "../validation.js";
 
 // docs/api/experiments.md §6d: templates (what to test) and experiments (a
@@ -450,54 +451,7 @@ experimentsRouter.get("/results", async (req: Request<WorkspaceParams>, res: Res
   if (!(await requireMembership(res, userId, workspaceId))) return;
   const query = parseQuery(resultsQuerySchema, req, res);
   if (!query) return;
-  const runs = await db
-    .select({
-      id: experiments.id,
-      templateKey: experiments.templateKey,
-      templateId: experiments.templateId,
-      name: experiments.name,
-      variable: experiments.variable,
-      preferredOption: experiments.preferredOption,
-      roastLevel: beans.roastLevel,
-      process: beanProcesses.name,
-      brewerKind: brewers.kind,
-    })
-    .from(experiments)
-    .leftJoin(beans, eq(beans.id, experiments.beanId))
-    .leftJoin(beanProcesses, eq(beanProcesses.id, beans.processId))
-    .leftJoin(brewers, eq(brewers.id, experiments.brewerId))
-    .where(and(eq(experiments.workspaceId, workspaceId), eq(experiments.status, "concluded"), query.mine === "1" ? eq(experiments.userId, userId) : undefined))
-    .orderBy(desc(experiments.concludedAt));
-  if (runs.length === 0) {
-    res.json({ results: [] });
-    return;
-  }
-  const ids = runs.map((r) => r.id);
-  const [optionRows, cupRows] = await Promise.all([
-    db.select().from(experimentOptions).where(inArray(experimentOptions.experimentId, ids)).orderBy(asc(experimentOptions.key)),
-    db
-      .select({
-        experimentId: brewLogs.experimentId,
-        option: brewLogs.experimentOption,
-        rating: brewLogs.rating,
-        sweetness: brewLogs.sweetness,
-        acidity: brewLogs.acidity,
-        body: brewLogs.body,
-        bitterness: brewLogs.bitterness,
-        clarity: brewLogs.clarity,
-      })
-      .from(brewLogs)
-      .where(inArray(brewLogs.experimentId, ids)),
-  ]);
-  res.json({
-    results: experimentResults(
-      runs.map((r) => ({
-        ...r,
-        options: optionRows.filter((o) => o.experimentId === r.id).map(cleanOption),
-        cups: cupRows.filter((c) => c.experimentId === r.id),
-      })),
-    ),
-  });
+  res.json({ results: experimentResults(await loadFinishedRuns(db, { workspaceId, userId: query.mine === "1" ? userId : null })) });
 });
 
 // One experiment with its brews, oldest first.
@@ -640,12 +594,14 @@ experimentsRouter.patch("/:experimentId", async (req: Request<ExperimentParams>,
         ...(leaving ? { concludedAt: null } : {}),
       })
       .where(experimentInWorkspace(req.params));
-    return null;
+    return { concluded: concluding, userId: existing.userId } as const;
   });
-  if (outcome) {
+  if (!("concluded" in outcome)) {
     sendError(res, outcome.status, outcome.error);
     return;
   }
+  // A finished run is something to learn from, for its person (docs/api/llm-contract.md §9g).
+  if (outcome.concluded && outcome.userId) await learnAfterSignal(outcome.userId, workspaceId);
   const [experiment] = await loadExperiments(experimentInWorkspace(req.params));
   if (!experiment) throw new Error("Experiment missing after update");
   res.json({ experiment });

@@ -11,7 +11,7 @@ import { addDays, type RecapPeriod } from "./recapPeriods.js";
 
 // Bump when a figure is added or changes meaning; the page skips a figure
 // an older frozen copy doesn't have.
-export const YEAR_FIGURES_VERSION = 3; // 2: topCups replaces bestCupBy; 3: recap.experiments
+export const YEAR_FIGURES_VERSION = 4; // 2: topCups replaces bestCupBy; 3: recap.experiments; 4: brews without an offset dated by the workspace zone
 // Out on 7 December, covering 1 January to 6 December.
 export const YEAR_OUT_ON = "12-07";
 export const YEAR_ENDS_ON = "12-06";

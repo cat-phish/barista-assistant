@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import * as schema from "@barista/shared/schema";
 import { db } from "../src/db.js";
+import { eq } from "drizzle-orm";
 import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace, styleId } from "./helpers.js";
 
 describe("stats (docs/api/stats.md §11)", () => {
@@ -216,5 +217,23 @@ describe("stats (docs/api/stats.md §11)", () => {
     const theirs = await newWorkspace(stranger);
     await newBrewLog(stranger, theirs.id, await newBean(stranger, theirs.id));
     expect((await owner.agent.get(url)).body.brews).toHaveLength(1);
+  });
+});
+
+describe("stats days follow the workspace's time zone (CLAUDE.md rule 16)", () => {
+  it("a brew without its own offset is dated by the workspace zone, and sent with that zone's offset", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    await db.update(schema.workspaces).set({ settings: { timeZone: "Pacific/Auckland" } }).where(eq(schema.workspaces.id, ws.id));
+    const bean = await newBean(owner, ws.id);
+    const log = await newBrewLog(owner, ws.id, bean, { timestamp: "2026-11-01T20:00:00.000Z" }); // 2 Nov, 09:00 in Auckland
+    await db.update(schema.brewLogs).set({ utcOffsetMinutes: null }).where(eq(schema.brewLogs.id, log));
+    const on = async (day: string) => (await owner.agent.get(`/api/workspaces/${ws.id}/stats?from=${day}&to=${day}`)).body.brews as Array<{ id: string; utcOffsetMinutes: number }>;
+    expect(await on("2026-11-01")).toEqual([]);
+    expect(await on("2026-11-02")).toEqual([expect.objectContaining({ id: log, utcOffsetMinutes: 780 })]);
+    // The Journal's date filter agrees.
+    const journal = async (day: string) => ((await owner.agent.get(`/api/workspaces/${ws.id}/brew-logs?from=${day}&to=${day}`)).body.brewLogs as Array<{ id: string }>).map((b) => b.id);
+    expect(await journal("2026-11-01")).toEqual([]);
+    expect(await journal("2026-11-02")).toEqual([log]);
   });
 });

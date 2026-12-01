@@ -10,6 +10,7 @@ import { loadBean, loadBrewContext, loadRecipe } from "./context.js";
 import { periodInput, type PeriodOwner } from "./chatPeriodInput.js";
 import { checkProposals, proposalFilter, refOf, refTable, splitProposals } from "./chatProposals.js";
 import { db } from "./db.js";
+import { experimentResultLines } from "./experiments.js";
 import { resolveAi } from "./ai/resolve.js";
 import { buildChatRequest, streamReply, type ChatTurn } from "./llm.js";
 import { failureMessage, promptFor } from "./processor.js";
@@ -79,9 +80,10 @@ export function attachedIn(messages: readonly StoredTurn[], before: number, max:
   const unique = [...new Map(all.map((a) => [`${a.kind}:${a.id}`, a])).values()];
   return unique.slice(-max);
 }
-async function attachmentLimit(workspaceId: string): Promise<number> {
+async function chatSettings(workspaceId: string): Promise<{ maxAttachments: number; experimentsHidden: boolean }> {
   const [row] = await db.select({ settings: workspaces.settings }).from(workspaces).where(eq(workspaces.id, workspaceId));
-  return withDefaults(DEFAULT_WORKSPACE_SETTINGS, row?.settings ?? null).chatMaxAttachments;
+  const settings = withDefaults(DEFAULT_WORKSPACE_SETTINGS, row?.settings ?? null);
+  return { maxAttachments: settings.chatMaxAttachments, experimentsHidden: settings.aiHidden.includes("experiments") };
 }
 
 // One attachment as the AI sees it, read now and only from this workspace, in
@@ -162,11 +164,14 @@ export async function processChatReply({ messageId, photos }: ChatJobData, publi
     const messages = await db.select().from(aiChatMessages).where(eq(aiChatMessages.chatId, row.chat.id)).orderBy(asc(aiChatMessages.position));
     const ai = await resolveAi(row.chat.workspaceId, "chat");
     const custom = await promptFor(row.chat.userId, null);
-    const attachments = attachedIn(messages, row.message.position, await attachmentLimit(row.chat.workspaceId));
+    const settings = await chatSettings(row.chat.workspaceId);
+    const attachments = attachedIn(messages, row.message.position, settings.maxAttachments);
+    // Their finished experiments' results (docs/api/llm-contract.md §9e), unless kept from the AI.
+    const experiments = settings.experimentsHidden ? null : await experimentResultLines(row.chat.userId, row.chat.workspaceId);
     const attached = await loadAttachments(attachments, row.chat.workspaceId, await periodOwner(row.chat.userId));
     const turns = chatTurns(messages, row.message.position, photos, row.chat.summary ? (row.chat.summaryThrough ?? 0) : 0);
     const model = turns.some((t) => typeof t.content !== "string") ? ai.models.vision : ai.models.main;
-    const request = buildChatRequest(model, turns, custom, attached, row.chat.summary);
+    const request = buildChatRequest(model, turns, custom, attached, row.chat.summary, experiments);
     const shown = proposalFilter((text) => pieces.add(text));
     const reply = await streamReply(ai, request, (text) => {
       written += text;

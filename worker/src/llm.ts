@@ -219,8 +219,8 @@ export async function complete(ai: AiClient, request: OpenAI.Chat.Completions.Ch
 // read as it's written.
 type UserContent = OpenAI.Chat.Completions.ChatCompletionUserMessageParam["content"];
 export type ChatTurn = { role: "user"; content: UserContent } | { role: "assistant"; content: string };
-export function buildChatRequest(model: string, turns: ChatTurn[], custom?: PromptCustom, attached: LlmInput[] = [], summary?: string | null): OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming {
-  const data = buildChatData(attached, summary);
+export function buildChatRequest(model: string, turns: ChatTurn[], custom?: PromptCustom, attached: LlmInput[] = [], summary?: string | null, experiments?: string[] | null): OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming {
+  const data = buildChatData(attached, summary, experiments);
   return { model, messages: [{ role: "system", content: buildChatSystem(custom) }, ...(data ? [{ role: "user" as const, content: data }] : []), ...turns] };
 }
 

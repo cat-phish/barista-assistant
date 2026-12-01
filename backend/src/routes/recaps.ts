@@ -1,3 +1,4 @@
+import { todayIn as todayInZone } from "@barista/shared/localDate";
 import { randomUUID } from "node:crypto";
 import { and, between, eq } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
@@ -54,12 +55,12 @@ const view = (r: Row): RecapView => ({ ...r, highlights: r.highlights ?? [], upd
 const keyOf = (workspaceId: string, userId: string, k: z.infer<typeof keySchema>) =>
   and(eq(recaps.workspaceId, workspaceId), eq(recaps.userId, userId), eq(recaps.kind, k.kind), eq(recaps.periodStart, k.periodStart), eq(recaps.scope, k.scope));
 
-// Today in a zone, YYYY-MM-DD.
+// Today in a zone, YYYY-MM-DD; a zone that's no longer valid counts as UTC.
 function todayIn(zone: string | null): string {
   try {
-    return new Intl.DateTimeFormat("en-CA", { timeZone: zone ?? "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    return todayInZone(zone);
   } catch {
-    return new Date().toISOString().slice(0, 10);
+    return todayInZone(null);
   }
 }
 

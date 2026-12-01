@@ -8,7 +8,7 @@ import { toMl } from './servings';
 
 const DAY_MS = 86_400_000;
 
-// The brew's local date and time: shifted by its device's offset, UTC when unknown (as the API filters).
+// The brew's local date and time: shifted by its offset, which the API fills in from the workspace zone when the brew had none (CLAUDE.md rule 16).
 function localShifted(brew: Pick<StatsBrew, 'timestamp' | 'utcOffsetMinutes'>): Date {
   return new Date(Date.parse(brew.timestamp) + (brew.utcOffsetMinutes ?? 0) * 60_000);
 }

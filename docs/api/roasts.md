@@ -44,7 +44,7 @@ The app shows roasts in roast mode under **Roast** (the form) and
 |---|---|
 | `greenCoffeeId` | required on `POST`: one of the workspace's green coffees (archived ones too). `null` once that green coffee is deleted |
 | `machineId` | optional, one of the workspace's roasting machines (§3f) |
-| `roastedAt`, `utcOffsetMinutes` | when it was roasted (default now; at most 5 minutes ahead), and the device's UTC offset, as on brews (§6): together they give the local roast date |
+| `roastedAt`, `utcOffsetMinutes` | when it was roasted (default now; at most 5 minutes ahead), and the device's UTC offset, as on brews (§6): together they give the local roast date. Without an offset, the workspace's time zone's offset at `roastedAt` is saved (CLAUDE.md rule 16); an edit fills it in the same way on an older roast that has none |
 | `batchNumber` | text ≤ 50. Left out on `POST`, it's the next batch of this green coffee: one more than its highest numbered roast |
 | `greenGrams`, `roastedGrams` | required integers 1–100000: green in, roasted out. `roastedGrams` is less than `greenGrams`, and at most 40% is lost |
 | `roastType` | `filter`, `espresso` or `omni` (`ROAST_TYPES`) |

@@ -407,6 +407,9 @@ function fill(recipe: Recipe): void {
 // card with ?proposal: its values over the recipe's (or a new one's). Saving
 // is still yours; a reload loses it.
 const chatProposals = useChatProposalStore();
+// ?trial=<recipe id>, or empty for a new recipe: a chat experiment card's
+// "Try as an experiment", which goes on to start one after saving.
+const trial = computed(() => (typeof route.query.trial === 'string' ? route.query.trial : null));
 const fromChat = ref<{ title: string; note: string } | null>(null);
 // Returns the steps that kept the recipe's kettle settings, pour style or notes.
 function applyProposal(v: ChatProposalRecipe): number[] {
@@ -484,6 +487,15 @@ onMounted(async () => {
       fill(from);
       name.value = `${from.name} (copy)`;
       copyOf.value = from.name;
+      // Try as an experiment (docs/api/chat.md §12): the card's change on a
+      // copy, so the recipe itself stays as it is to brew against.
+      const change = trial.value !== null && route.query.proposal !== undefined ? chatProposals.take('recipeChange') : null;
+      if (change && change.recipeId === from.id) {
+        await nextTick();
+        applyProposal(change.changes);
+        name.value = `${from.name}, trial`;
+        fromChat.value = { title: change.title, note: 'A copy with its change, to try against the recipe as it is. Saving starts the experiment.' };
+      }
     }
     // From brew setup's "add a recipe" for a brewer that has none.
     const brewer = methods.value.find((m) => m.id === route.query.brewer && !m.archivedAt);
@@ -687,7 +699,14 @@ async function save(): Promise<void> {
   error.value = '';
   try {
     if (props.id) await recipesApi.update(ws, props.id, input);
-    else await recipesApi.create(ws, input);
+    else {
+      const { recipe } = await recipesApi.create(ws, input);
+      // Try as an experiment: on to starting it, the recipe against this one.
+      if (trial.value !== null) {
+        await router.push({ name: 'experiment-new', query: { template: 'twoRecipes', ...(trial.value ? { recipeA: trial.value } : {}), recipeB: recipe.id } });
+        return;
+      }
+    }
     await router.push({ name: 'recipes' });
   } catch (err) {
     error.value = errorMessage(err);

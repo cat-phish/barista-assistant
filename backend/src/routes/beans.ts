@@ -3,6 +3,8 @@ import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizz
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
+import { todayIn } from "@barista/shared/localDate";
+import { workspaceZone } from "../zone.js";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
@@ -194,7 +196,8 @@ interface BeanParams extends WorkspaceParams {
 
 const freezeBodySchema = z.object({ date: z.iso.date().optional() }).strict();
 
-// YYYY-MM-DD strings compare correctly as plain strings.
+// YYYY-MM-DD strings compare correctly as plain strings. Only for the
+// "not in the future" checks, whose day of leeway covers any zone.
 function serverToday(offsetDays = 0): string {
   return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
 }
@@ -420,7 +423,8 @@ async function changeFreezeState(req: Request<BeanParams>, res: Response<BeanRes
   if (!(await requireMembership(res, authedUserId(req), req.params.workspaceId, WRITE_ROLES))) return;
   const body = parseBody(freezeBodySchema, req, res);
   if (!body) return;
-  const date = body.date ?? serverToday();
+  // No date: today in the workspace's zone (CLAUDE.md rule 16).
+  const date = body.date ?? todayIn(await workspaceZone(req.params.workspaceId));
   if (date > serverToday(1)) {
     sendError(res, 400, "date: can't be in the future");
     return;

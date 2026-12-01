@@ -1,3 +1,5 @@
+import { zoneOffsetMinutes } from "@barista/shared/localDate";
+import { workspaceZone } from "../zone.js";
 import type { RecipeStyleSummary } from "./recipes.js";
 import { experimentError } from "./experiments.js";
 import { OPTION_KEYS } from "@barista/shared/experiments";
@@ -341,12 +343,14 @@ const listQuerySchema = z
   })
   .refine((q) => !q.from || !q.to || q.from <= q.to, { message: "from: can't be after to", path: ["from"] });
 const DAY_MS = 24 * 60 * 60 * 1000;
-// The brew's local time (UTC when its offset is unknown) on or after a day's
-// start. As a UTC string, the way drizzle writes the column; a Date here
-// would go to mysql2 as local time.
-const localFrom = (day: number) => {
+// The brew's local time on or after a day's start. A brew without its own
+// offset uses the workspace zone's at that boundary, which is right for
+// every brew near it (CLAUDE.md rule 16). As a UTC string, the way drizzle
+// writes the column; a Date here would go to mysql2 as local time.
+const localFrom = (day: number, zone: string | null) => {
   const start = new Date(day).toISOString().slice(0, 19).replace("T", " ");
-  return sql`${brewLogs.timestamp} >= ${start} - INTERVAL COALESCE(${brewLogs.utcOffsetMinutes}, 0) MINUTE`;
+  const fallback = zoneOffsetMinutes(zone, new Date(day));
+  return sql`${brewLogs.timestamp} >= ${start} - INTERVAL COALESCE(${brewLogs.utcOffsetMinutes}, ${fallback}) MINUTE`;
 };
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -851,8 +855,9 @@ brewLogsRouter.get("/", async (req: Request<WorkspaceParams>, res: Response<Brew
   // The style it was brewed as, kept when the recipe changes (§6).
   if (query.styleId) conditions.push(eq(brewLogs.styleId, query.styleId));
   if (query.status) conditions.push(statusCondition(query.status));
-  if (query.from) conditions.push(localFrom(Date.parse(query.from)));
-  if (query.to) conditions.push(not(localFrom(Date.parse(query.to) + DAY_MS)));
+  const zone = query.from || query.to ? await workspaceZone(workspaceId) : null;
+  if (query.from) conditions.push(localFrom(Date.parse(query.from), zone));
+  if (query.to) conditions.push(not(localFrom(Date.parse(query.to) + DAY_MS, zone)));
   const where = and(...conditions);
 
   const [rows, [totals]] = await Promise.all([

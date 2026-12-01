@@ -371,6 +371,10 @@ keys apply to suggestions (§9b), bean reviews (§9d) and recap summaries
   `roastLevel` its grouping by roast level.
   `learnedPreferences` leaves out learned preferences and recent likes and
   dislikes (below), and stops the learning job (§9g) in that workspace.
+  `experiments` leaves out experiments (below): an experiment cup's run
+  and option, the barista's finished results, the period's experiment
+  cups and runs (§9f), the results in a chat (§9e), and finished runs
+  from learning (§9g).
 
 Always sent: the bean and roaster names, roast date and age, dose, water,
 ice (flash chilled), yield, a cold batch's jar water (`jarWaterGrams`), time, grind setting, ratio, rating, tasting notes and
@@ -393,6 +397,26 @@ removed, decide which it is and update, in the same change:
   group in `frontend/src/lib/aiDetails.ts` (`aiDetails.test.ts` there
   checks the two lists match);
 - this section: the key's line above, or the "Always sent" list.
+
+## Experiments
+
+What the barista's experiments showed (docs/api/experiments.md §6d),
+under the `experiments` key (`worker/src/experiments.ts`):
+
+- `experiment`: on an experiment cup's analysis, `{ name, variable,
+  option, otherOptions, heldSteady, status }`: the run, this cup's option
+  label, the others, and the baseline every cup keeps (`tempC`, `ratio`,
+  `doseGrams`, `grindSetting`, where recorded). The `experiments` prompt
+  section says to judge the cup as that option, without advising a change
+  to what the run tests or holds steady.
+- `experiments`: the barista's (the asker's, for a suggestion) finished
+  results, one line per template (`experimentLines` in
+  `@barista/shared/experiments`, at most 10, newest first): each option's
+  wins, cups, mean rating and taste attributes, and the winner per roast
+  level, process or brewer kind where the runs differ. Sent with an
+  analysis and a suggestion when there are any; the section says to weigh
+  them above general guidance, most where the roast, process or brewer
+  kind matches.
 
 ## 9a. Daily AI budget (SEC-82)
 
@@ -730,7 +754,12 @@ has already read, so a failed reply is marked failed and they send again.
    sees is unchanged, only where. The intro to the attachments says what a
    period holds: `figures` over every brew in it, `previousFigures` to
    compare with, the newest brews in detail and `brewsLeftOut`, and not to
-   make up brews that weren't sent (`CHAT_PROMPT_VERSION` 2026-11-e adds the experiments paragraph).
+   make up brews that weren't sent, and its `experiments` (the cups kept
+   apart and the runs finished in it). The same turn carries the person's
+   finished experiment results (§"Experiments", `experimentLines`), unless
+   the workspace hides `experiments`; they aren't an attachment, so that
+   switch applies (`CHAT_PROMPT_VERSION` 2026-11-e adds the experiments
+   paragraph; 2026-11-f the results and Try as an experiment).
 5. **Reply:** text, streamed, no schema (`streamReply`, `worker/src/llm.ts`,
    on both providers). The prompt allows light Markdown (bold, italics,
    lists, tables, code), which the chat shows formatted (`chat.md` §12, "The
@@ -844,7 +873,12 @@ already `pending`; the result goes back into it.
    its own `maxBrews` and `filters`; a recap has none of them.
 2. **Input** (`toPeriodInput`): `{ ratingScale, kind, period, filters,
    figures, previousPeriod, previousFigures, brews, brewsLeftOut,
-   brewsChosen, months, monthlySummaries, yearHighlights, equipment }` (`filters` only on a
+   brewsChosen, months, monthlySummaries, yearHighlights, experiments,
+   equipment }` (`experiments`: `{ cups, concluded: [{ name, preferred }] }`,
+   the period's experiment cups kept apart from the brews and the runs
+   concluded in it (by the workspace's day) with the preferred option's label; absent
+   with none, or when `experiments` is hidden, even in a chat period;
+   `filters` only on a
    chat period; `brewsChosen` only with some left out; `months` and
    `monthlySummaries` only for a year, `yearHighlights` only for Your Year
    in Coffee; `period.start` absent for all time),
@@ -879,7 +913,8 @@ keeps a person's learned preferences (docs/api/auth.md §1d) up to date
 from what they did in one workspace.
 
 - **When:** with `learn: "auto"`, 20 seconds after a like or dislike
-  (§8b "Feedback") and after each analysis of their brew (§8); always on
+  (§8b "Feedback"), after each analysis of their brew (§8) and after they
+  conclude an experiment (docs/api/experiments.md §6d); always on
   **Update now**. One job per person and workspace at a time (job id
   `prefs-<userId>-<workspaceId>`), so several votes in a row make one call.
   Skipped when `learnedPreferences` is hidden, the person's Learn about me
@@ -895,6 +930,14 @@ from what they did in one workspace.
     rating, method, recipe, dose, water, temperature, grind, time, tasting
     notes, the route it came from and the analysis's summary;
   - `profile`: the brew profile lines (as above) for their latest brew;
+  - `experiments`: up to 10 experiments they concluded since (not when
+    `experiments` is hidden), each with its name, variable, the preferred
+    option's label (`null` for none), note, the bean's roast level and
+    process (each subject to its own switch), brewer kind, and each
+    option's cups, mean rating and taste attributes. A concluded run alone
+    counts as something new. The prompt lets one finished experiment with
+    a clear winner, backed by at least two cups of each option, become a
+    line;
   - `current`: their items with ids, the pending proposals, and the
     workspace's lines (so they aren't repeated).
 - **Answer:** `{ changes: [{ change: "add" | "edit" | "remove", id, text,
@@ -910,7 +953,9 @@ from what they did in one workspace.
   change that names no item, or adds what's already there, is dropped.
   With `apply: "propose"` they become proposals (replacing an older
   proposal for the same item); with `"apply"` they apply, except to items
-  the person wrote. The list is capped at 20 (an add past that is a
+  the person wrote. A run that was sent any `experiments` only proposes,
+  even with `"apply"` (one test is for the person to confirm before it
+  steers advice); a change citing a dislike still applies. The list is capped at 20 (an add past that is a
   proposal) and `through` moves to the job's start.
 - Failures are retried and then dropped: nothing is shown, the next signal
   tries again.
