@@ -437,8 +437,12 @@ export const PROMPT_SECTION_TEXTS: readonly PromptSectionText[] = [
       "what didn't, and which brews these values lean on (this recipe, another recipe or brewer, or similar beans); " +
       "when it was never brewed, say so and what the values start from. At most 600 characters. " +
       "routes are 2-3 different ways to brew it, the main pick first. The second moves a different lever from the " +
-      "main pick, as the brews or the research findings allow (more water against a finer grind for a sour cup); " +
-      "when the main pick keeps a well-rated brew, the second is one change worth exploring. A third only when " +
+      "main pick, as the brews or the research findings allow (more water against a finer grind for a sour, strong " +
+      "cup; less water against a finer grind for a thin one); when the main pick keeps a well-rated brew, the second " +
+      "is one change worth exploring, not more water by default: change the ratio only in the direction the notes or " +
+      "TDS point. Never offer a ratio that works against a fault in the latest same-bean brew's notes (a longer one " +
+      "after a thin or weak cup, a shorter one after a heavy or strong one), even to repeat an earlier well-rated " +
+      "brew. A third only when " +
       "there's another real choice; never routes that differ by a rounding step. " +
       "Each route has a label of a few words, why it suits in plain words (at most 140 characters) and findings, " +
       "the keys of the research findings it follows (the word in parentheses after \"Research finding:\"), empty for " +

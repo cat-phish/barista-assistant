@@ -24,7 +24,7 @@ describe("research settings: mine", () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ research: EMPTY_USER_RESEARCH, version: RESEARCH_VERSION, updated: [], limits: { findings: 20, title: 80, text: 600, source: 300, note: 200, draftText: 4000, drafts: 5 } });
     expect(res.body.builtIn.map((f: { key: string }) => f.key)).toEqual(RESEARCH_FINDINGS.map((f) => f.key));
-    expect(res.body.builtIn[0]).toMatchObject({ key: "leverOrder", title: "Which lever to move", experiment: false, evidence: "peerReviewed", since: "r2" });
+    expect(res.body.builtIn[0]).toMatchObject({ key: "leverOrder", title: "Which lever to move", experiment: false, evidence: "peerReviewed", since: "r3" });
 
     res = await me.agent.put(URL).send({ settings: { sourStrong: { mode: "off", note: "  skews my\tV60 " }, coldBloom: { mode: "on" } }, own: [finding] });
     expect(res.status, JSON.stringify(res.body)).toBe(200);

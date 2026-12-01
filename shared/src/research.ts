@@ -12,7 +12,7 @@
 // finding's `since` to the new version so people are told (§1f).
 import type { PromptKind } from "./aiPrompt.js";
 
-export const RESEARCH_VERSION = "r2";
+export const RESEARCH_VERSION = "r3";
 // "r12" -> 12, for comparing versions.
 export const researchVersionNumber = (v: string): number => Number(v.replace(/^r/, "")) || 0;
 
@@ -55,9 +55,10 @@ export const RESEARCH_FINDINGS: readonly ResearchFinding[] = [
     experiment: false,
     prompts: BOTH,
     source: "strength-water-rest.md",
-    since: "r2",
+    since: "r3",
     text:
-      "Pick levers in this order: the ratio for strength (weak or strong, thin or heavy); the grind, flow and " +
+      "Pick levers in this order: the ratio for strength (weak or thin wants a shorter ratio, less water; strong or " +
+      "heavy a longer one, more water); the grind, flow and " +
       "agitation for extraction (sour and hollow, or bitter and drying); the water temperature last, as a trim " +
       "chosen from the roast and the taste.",
   },

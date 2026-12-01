@@ -10,7 +10,8 @@
     "start": "node dist/worker.js",
     "test": "vitest run",
     "typecheck:tests": "tsc -p tsconfig.test.json",
-    "eval": "tsx src/eval.ts"
+    "eval": "tsx src/eval.ts",
+    "eval:ratio": "tsx src/evalRatio.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

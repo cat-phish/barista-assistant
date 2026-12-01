@@ -927,6 +927,64 @@ What the analysis worker sends to the LLM and what comes back.
     still gets big changes. It should say something like "looks like
     you're pretty close to on track; here are a few things you could
     try", and keep those small.
+  - **Thin body gets a longer ratio** (2026-12-01, daily brews on the
+    test machine). A note of thin body comes back with "Longer ratio"
+    (more water) for the next brew. The research says the opposite:
+    body follows strength (TDS), so thin or weak wants a **shorter**
+    ratio (`docs/research/strength-water-rest.md`; `shared/src/experiments.ts`
+    "a shorter ratio is stronger and heavier"). A longer ratio is only
+    backed for sour **and** strong/heavy/high TDS (Batali et al. 2021,
+    rule at `shared/src/research.ts` ~91); sour and thin is
+    under-extraction (finer, longer contact, more agitation). The one
+    case for more water, that a longer ratio raises EY in pour-over, has
+    no controlled study (`strength-water-rest.md` open questions).
+    Likely cause: the `leverOrder` rule (`shared/src/research.ts` ~60)
+    says "the ratio for strength (weak or strong, thin or heavy)" with
+    no direction, and the only pour-over ratio direction in the prompts
+    is "longer ratio (more water)", so the model carries it over to
+    "thin". Espresso (`shared/src/aiPrompt.ts` ~273) and immersion do
+    state the direction. Likely fix: spell it out in `leverOrder` ("weak
+    or thin wants a shorter ratio, less water; strong or heavy a longer
+    one"), bump `RESEARCH_VERSION`/`PROMPT_VERSION`, add a test. Not yet
+    checked: whether those brews also had sour notes or a high TDS, in
+    which case the line-91 rule fired as written.
+    **Checked on the imported workspace (2026-12-01, `jordbux-12-01-26`,
+    59 brews, 55 Suggest runs):** the brew analyses get it right: after
+    all three recent thin cups they said finer (11-16, EY 17.6%) or a
+    shorter ratio (both 11-29 cups). The longer ratio comes from
+    **Suggest parameters' second route**: 9 of 55 runs offer "Slightly
+    longer ratio" / "Lighter cup" / "A little more water", only 1 offers
+    a shorter one (12-01, after the thin Switch cup, correctly). Three
+    of the nine are backed by a high TDS (11-18, 11-25, 11-27); the rest
+    are "explore a lighter cup" with no fault to fix, citing
+    `leverOrder`. The one tied to a thin cup is 11-16 02:40 (Soup): the
+    alternative route repeats an own 4.5-rated brew at 4.73 vs 4.5,
+    i.e. `ownPattern` outranking the thin note. The 11-30 Zuppa Lunga
+    "Explore a longer ratio" came after the thin 11-29 Zuppa Lunga cup
+    but on a new bag (Kenya Nyeri Igutha AB), and that thin brew wasn't
+    in its request. So the fix is less "thin means longer" and more:
+    (1) state the ratio direction in `leverOrder`, (2) stop the second
+    route defaulting to "a bit more water" as exploration, (3) a
+    same-bag thin note should outweigh repeating an own best brew's
+    longer ratio. **Prompt changed (2026-12-01, `2026-12-a.r3`):** all
+    three in `leverOrder` and `suggestOutput`. **Eval (2026-12-01,
+    `eval/thin-before.json` vs `thin-after.json`, 12 brews from the
+    import, `--suggest`, one run each):** "explore a longer ratio" with
+    no fault to fix went from 2 to 0 (longer-ratio routes overall 5 to
+    4); the one setup after a thin cup that
+    ignored body now shortens the ratio (4.73 to 4.4); the other thin
+    follow-ups lean on a finer grind or the batch's already shorter ratio;
+    longer ratios that remain are each tied to a high TDS or an own
+    5-star cup on the same bag. **Dummy-brew eval (2026-12-01,
+    `worker/src/evalRatio.ts`, workspace `eval-ratio`, 24 setups × 5
+    runs per prompt, `eval/ratio-score.md`):** a plain thin or thin-sour
+    cup never got a longer ratio on either prompt (100%), so "thin means
+    more water" wasn't the bug. The bugs: a 5-star cup with no fault
+    got a longer-ratio route in 80% of setups on the old prompt vs 7% on
+    the new; a thin cup after an earlier 5-star brew at a longer ratio
+    got a longer route 100% on the old vs 7% on the new. Sour-and-strong
+    still gets a longer route (93% both); overall 77% → 98%. Still to
+    do: watch new Suggest runs on the test machine.
 - **Approach:** for each entry, find brews that show it and check it with
   the eval (`docs/api/llm-contract.md` §9, "Evaluating changes"): `run
   --label before`, change `worker/src/prompt.ts` (bump `PROMPT_VERSION`),
@@ -938,7 +996,11 @@ What the analysis worker sends to the LLM and what comes back.
 - **Size:** S per entry, once there are brews to check it on.
 - **Depends on:** nothing. Like 13, the real brews are on the hosted
   instance, so import them for the eval. Pairs with 26 (parameter and
-  recipe suggestions). 16 takes on the two entries so far.
+  recipe suggestions). 16 takes on the first two entries.
+- **Next step (planned 2026-12-01):** import a full copy of the
+  workspace onto the dev machine, then go through the thin-body brews
+  and their analyses, and review the suggestions in general (with 26)
+  against how the brews went.
 - **Open questions:**
   - Should a 5-star brew with no complaints get any change at all, or only
     "keep it" with optional things to try?

@@ -1,3 +1,5 @@
+import { PROMPT_TEXT } from "@barista/shared/aiPrompt";
+import { RESEARCH_FINDINGS } from "@barista/shared/research";
 import { DEFAULT_RESEARCH } from "@barista/shared/researchSettings";
 import { randomUUID } from "node:crypto";
 import type { SuggestionPreview } from "@barista/shared/jobs";
@@ -384,5 +386,15 @@ describe("step temps (docs/api/llm-contract.md §9b)", () => {
     const [day5, day4] = context.brews;
     expect(day5?.stepTempShiftC).toBe(2);
     expect(day4?.stepTempShiftC).toBeNull();
+  });
+});
+
+// Thin body got "Longer ratio" routes (docs/backlog.md item 15): the prompt
+// must say which way the ratio moves for body.
+describe("ratio direction for body (docs/api/llm-contract.md §9)", () => {
+  it("leverOrder and the routes say thin means less water", () => {
+    expect(RESEARCH_FINDINGS.find((f) => f.key === "leverOrder")?.text).toContain("weak or thin wants a shorter ratio");
+    expect(PROMPT_TEXT.suggestOutput).toContain("less water against a finer grind for a thin one");
+    expect(PROMPT_TEXT.suggestOutput).toContain("a longer one after a thin or weak cup");
   });
 });
