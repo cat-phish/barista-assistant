@@ -1,0 +1,13 @@
+#!/bin/sh
+# Pushing testing must add to docs/testing-checklist.md (CLAUDE.md rule 11).
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$remote_ref" = refs/heads/testing ] || continue
+  [ "$local_sha" = "$zero" ] && continue
+  [ "$remote_sha" = "$zero" ] && continue
+  git diff --quiet "$remote_sha" "$local_sha" -- docs/testing-checklist.md 2>/dev/null || continue
+  echo "pre-push: this push of testing doesn't change docs/testing-checklist.md." >&2
+  echo "Add a section for it first (CLAUDE.md rule 11)." >&2
+  exit 1
+done
+exit 0

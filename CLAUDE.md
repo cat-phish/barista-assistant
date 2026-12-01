@@ -103,6 +103,11 @@
     push `testing` only once every suite passes. Nothing checks this
     automatically (the workflows only publish images). If a suite fails, fix
     it on a branch off `dev` rather than pushing anyway.
+    Every push of `testing` also adds a section to
+    `docs/testing-checklist.md` (in the `dev` commit being pushed) with one
+    unticked item per user-visible change, written as what to try on the
+    test server. Don't merge `testing` into `main` while an item it carries
+    is unticked; after the merge, delete those sections.
 12. **Every table column sorts:** a column added to a list table (a view's
     `TABLE`) gets a sort column in the same change, in its header and the
     Sort by dropdown. `useTableColumns` (`frontend/src/lib/tableColumns.ts`)
