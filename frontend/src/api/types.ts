@@ -909,8 +909,109 @@ export interface BrewLog {
   // The Suggest parameters route whose values it used (docs/api/brew-logs.md §6).
   suggestionId: string | null;
   suggestionRoute: number | null;
+  // The experiment it was a cup of, and the option (docs/api/experiments.md §6d);
+  // countsAsBrew: ticked to count as a normal brew too.
+  experimentId: string | null;
+  experimentOption: string | null;
+  experimentCountsAsBrew: boolean;
+  // Taste attributes, 1–5 each, null = not scored (docs/api/brew-logs.md §6).
+  sweetness: number | null;
+  acidity: number | null;
+  body: number | null;
+  bitterness: number | null;
+  clarity: number | null;
   servingCount: number;
   pouredGrams: number;
+}
+
+// Experiments (docs/api/experiments.md §6d): one variable tested at a time.
+// Mirrors @barista/shared/experiments.
+export type ExperimentVariable = 'temperature' | 'ratio' | 'grind' | 'dose' | 'waterProfile' | 'rest' | 'recipe' | 'mixed';
+export type ExperimentMode = 'sideBySide' | 'spread';
+export type ExperimentStatus = 'open' | 'concluded' | 'abandoned';
+export type ExperimentEvidence = 'peerReviewed' | 'expert' | 'anecdotal' | 'openQuestion';
+export type TasteAttribute = 'sweetness' | 'acidity' | 'body' | 'bitterness' | 'clarity';
+export interface ExperimentOption {
+  key: string; // a, b, c, d
+  label: string;
+  tempC?: number;
+  ratio?: number;
+  grindSteps?: number;
+  doseGrams?: number;
+  restDays?: number;
+  recipeId?: string;
+  waterProfileId?: string;
+}
+export interface BuiltInTemplate {
+  key: string;
+  name: string;
+  variable: ExperimentVariable;
+  options: ExperimentOption[];
+  scope: 'any' | 'filter' | 'pourOver' | 'immersion' | 'espresso';
+  modes: ExperimentMode[];
+  evidence: ExperimentEvidence;
+  hold: string;
+  expect: string;
+  researchKeys: string[];
+  source: string;
+}
+export interface ExperimentTemplate {
+  id: string;
+  name: string;
+  variable: ExperimentVariable;
+  options: ExperimentOption[];
+  notes: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+}
+export interface Experiment {
+  id: string;
+  userId: string | null;
+  templateKey: string | null;
+  templateId: string | null;
+  name: string;
+  variable: ExperimentVariable;
+  mode: ExperimentMode;
+  blind: boolean;
+  status: ExperimentStatus;
+  preferredOption: string | null;
+  note: string | null;
+  concludedAt: string | null;
+  createdAt: string;
+  bean: { id: string; roasterName: string; beanName: string; roastDate: string | null } | null;
+  brewer: { id: string; name: string; kind: MethodKind } | null;
+  recipe: { id: string; name: string } | null;
+  grinder: { id: string; name: string } | null;
+  // What every cup holds steady; null = not recorded (or the varied field).
+  baseline: { tempC: number | null; ratio: number | null; doseGrams: number | null; grindSetting: number | null; waterProfile: { id: string; name: string } | null };
+  variationOf: { id: string; name: string } | null;
+  options: ExperimentOption[];
+  brewCount: number;
+}
+export interface ExperimentBrew {
+  id: string;
+  timestamp: string;
+  userId: string | null;
+  experimentOption: string | null;
+  experimentCountsAsBrew: boolean;
+  rating: number | null;
+  sweetness: number | null;
+  acidity: number | null;
+  body: number | null;
+  bitterness: number | null;
+  clarity: number | null;
+  tastingNotes: string | null;
+  actualDoseGrams: number;
+  actualWaterGrams: number | null;
+  actualYieldGrams: number | null;
+  actualTempC: number | null;
+  actualTimeSec: number;
+  actualGrindSetting: number | null;
+  grindRpm: number | null;
+  grinderId: string | null;
+  waterProfileId: string | null;
+  recipeId: string | null;
+  tdsPercent: number | null;
 }
 
 // docs/api/analysis.md §8b: starting values for a brew about to be made.
@@ -1094,7 +1195,8 @@ export interface StatsBrew {
   beanId: string;
   recipeId: string | null;
   brewerId: string | null;
-  experimentId?: string | null; // an experiment's cup ticked to count as a brew too (docs/api/experiments.md §6d)
+  experimentId?: string | null; // an experiment's cup ticked to count as a brew too (docs/api/experiments.md §6d); null once it's deleted
+  experimentOption?: string | null; // set on every experiment cup, kept when its experiment is deleted
   methodId: string | null;
   styleId: string | null;
   brewsLike: RecipeStyle | null;
@@ -1204,7 +1306,7 @@ export interface StatsExperimentCup {
   timestamp: string;
   utcOffsetMinutes: number | null;
   userId: string | null;
-  experimentId: string;
+  experimentId: string | null; // null once the experiment is deleted: its cups stay apart
 }
 export interface StatsData {
   brews: StatsBrew[]; // only those that count as brews

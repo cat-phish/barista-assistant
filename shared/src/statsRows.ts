@@ -50,7 +50,8 @@ export interface StatsBrew {
   beanId: string;
   recipeId: string | null;
   brewerId: string | null;
-  experimentId: string | null; // an experiment's cup ticked to count as a brew too (§6d)
+  experimentId: string | null; // an experiment's cup ticked to count as a brew too (§6d); null once it's deleted
+  experimentOption: string | null; // set on every experiment cup, kept when its experiment is deleted
   methodId: string | null;
   styleId: string | null;
   brewsLike: RecipeStyle | null;
@@ -138,7 +139,7 @@ export interface StatsExperimentCup {
   timestamp: Date;
   utcOffsetMinutes: number | null;
   userId: string | null;
-  experimentId: string;
+  experimentId: string | null; // null once the experiment is deleted: its cups stay apart
 }
 
 export interface StatsResponse {
@@ -169,7 +170,8 @@ function localDate(at: Date, offsetMinutes: number | null): string {
 // experiment's cup, or one ticked to count too. Everything that adds up,
 // compares or learns from brews filters on it; the rest go to recaps as
 // experiment cups.
-export const countsAsBrew = or(isNull(brewLogs.experimentId), eq(brewLogs.experimentCountsAsBrew, true))!;
+// experimentOption marks an experiment's cup, and outlives the experiment (§6d).
+export const countsAsBrew = or(isNull(brewLogs.experimentOption), eq(brewLogs.experimentCountsAsBrew, true))!;
 
 // UTC-12 to UTC+14 (brew-logs.md §6): the widest a local date can stray from UTC.
 const MAX_OFFSET_MS = 14 * 60 * 60 * 1000;
@@ -195,6 +197,7 @@ async function loadBrews(db: Database, workspaceId: string, callerId: string, q:
       recipeId: brewLogs.recipeId,
       brewerId: brewLogs.brewerId,
       experimentId: brewLogs.experimentId,
+      experimentOption: brewLogs.experimentOption,
       experimentCountsAsBrew: brewLogs.experimentCountsAsBrew,
       methodId: brewers.methodId,
       styleId: brewLogs.styleId, // the style it was brewed as (brew-logs.md §6)
@@ -234,8 +237,8 @@ async function loadBrews(db: Database, workspaceId: string, callerId: string, q:
     return (!q.from || d >= q.from) && (!q.to || d <= q.to);
   });
   // The same test as countsAsBrew, on rows already loaded.
-  const experimentCups = inDates.flatMap((r) => (r.experimentId && !r.experimentCountsAsBrew ? [{ id: r.id, timestamp: r.timestamp, utcOffsetMinutes: r.utcOffsetMinutes, userId: r.userId, experimentId: r.experimentId }] : []));
-  const inRange = inDates.filter((r) => !r.experimentId || r.experimentCountsAsBrew).map(({ experimentCountsAsBrew: _counts, ...r }) => r);
+  const experimentCups = inDates.flatMap((r) => (r.experimentOption && !r.experimentCountsAsBrew ? [{ id: r.id, timestamp: r.timestamp, utcOffsetMinutes: r.utcOffsetMinutes, userId: r.userId, experimentId: r.experimentId }] : []));
+  const inRange = inDates.filter((r) => !r.experimentOption || r.experimentCountsAsBrew).map(({ experimentCountsAsBrew: _counts, ...r }) => r);
   const ids = inRange.map((r) => r.id);
   const [tools, problems, guestIds, servings, flavors] = await Promise.all([toolIdsFor(db, ids), problemIdsFor(db, ids), guestIdsFor(db, ids), servingsFor(db, ids), flavorsFor(db, ids)]);
   const brews = inRange.map((r) => ({

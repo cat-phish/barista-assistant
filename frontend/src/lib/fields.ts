@@ -36,6 +36,7 @@ export const FIELDS = [
   brew('problems', 'Problems checklist', 'What went wrong while brewing (Bar setup → Problems)'),
   brew('forWho', 'Who it’s for', 'Brews made for guests (Settings → Guests), so their share isn’t counted as yours'),
   brew('flavors', 'Flavor wheel', 'The coffee’s flavors, picked on a wheel; tasting notes stay'),
+  brew('attributes', 'Taste attributes', 'Sweetness, acidity, body, bitterness and clarity, 1 to 5; experiment cups always show them'),
   brew('steepTemp', 'Steep in fridge or room (cold styles)'),
   brew('dilution', 'Dilution served (cold styles, concentrates)'),
   brew('jarWater', 'Water added to the jar (cold brew batches)', 'For a batch diluted as a whole; usually each glass is diluted when served'),

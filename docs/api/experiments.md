@@ -58,7 +58,7 @@ keep the same), `expect` (what the research says the options tend to do),
 | `darkRoastCooler` | 85 vs 93 °C (expert) |
 | `ratio` | 1:15 vs 1:16.5 |
 | `espressoRatio` | 1:2 vs 1:2.5 |
-| `grind` | one step finer vs one step coarser |
+| `grind` | one step finer, the base grind, one step coarser |
 | `sourCup` | shorter ratio vs finer grind (mixed, open question) |
 | `bloomLength` | 30 vs 90 s (recipes) |
 | `bloomWater` | 2× vs 3× dose (recipes) |
@@ -143,6 +143,9 @@ Its runs stay, with their copied name and options and `templateId` `null`.
   "bean": { "id": "uuid", "roasterName": "Onyx", "beanName": "Southern Weather" },
   "brewer": { "id": "uuid", "name": "V60", "kind": "filter" },
   "recipe": { "id": "uuid", "name": "House V60" },
+  "grinder": { "id": "uuid", "name": "C40" },
+  "baseline": { "tempC": null, "ratio": 16, "doseGrams": 15, "grindSetting": 20, "waterProfile": { "id": "uuid", "name": "Lake" } },
+  "variationOf": null,
   "options": [{ "key": "a", "label": "88 °C", "tempC": 88 }, { "key": "b", "label": "93 °C", "tempC": 93 }],
   "brewCount": 4
 }
@@ -160,7 +163,15 @@ Its runs stay, with their copied name and options and `templateId` `null`.
 - `status`: `open`, `concluded` (with `preferredOption`, or `null` for no
   preference, and `concludedAt`) or `abandoned` (can be reopened).
 - `bean`, `brewer`, `recipe`: what it runs on; `recipe` is the base the
-  options change. Each `null` once deleted.
+  options change. Each `null` once deleted. `bean` also has its `roastDate`,
+  for each cup's days off roast.
+- `grinder` and `baseline`: what every cup holds steady (`tempC`, `ratio`,
+  `doseGrams`, `grindSetting` on that grinder, `waterProfile`), each `null`
+  when not recorded. An option overrides only its own field, so the field
+  the options vary is always `null` here; the base grind stays, as grind
+  steps move from it. Recorded so a variation can run the same test with
+  one of them changed (a grind test at 90 °C instead of 93 °C).
+- `variationOf`: the run this one varies (`null` once that's deleted).
 
 ## `GET /api/workspaces/:workspaceId/experiments`
 
@@ -175,7 +186,9 @@ Its runs stay, with their copied name and options and `templateId` `null`.
   brews, oldest first, each with `id`, `timestamp`, `userId`,
   `experimentOption`, `experimentCountsAsBrew`, `rating`, the five taste attributes (§6),
   `tastingNotes`, `actualDoseGrams`, `actualWaterGrams`, `actualYieldGrams`,
-  `actualTempC`, `actualTimeSec`, `actualGrindSetting` and `tdsPercent`.
+  `actualTempC`, `actualTimeSec`, `actualGrindSetting`, `grindRpm`,
+  `grinderId`, `waterProfileId`, `recipeId` and `tdsPercent`: what each cup
+  was actually brewed at.
 - **Errors:** `404`.
 
 ## `POST /api/workspaces/:workspaceId/experiments`
@@ -183,8 +196,9 @@ Its runs stay, with their copied name and options and `templateId` `null`.
 - **Auth Required:** `true` (role `owner` or `barista`); the experiment is
   the caller's.
 - **Body:**
-  - `templateKey` (a built-in's) or `templateId` (the workspace's): exactly
-    one.
+  - `templateKey` (a built-in's), `templateId` (the workspace's) or
+    `variationOfId` (an experiment in this workspace to vary: its variable,
+    template and modes; name default "<its name>, variation"): exactly one.
   - `options`: the run's, usually the template's as shown, values may be
     changed (90 vs 94 °C); recipe and water options name theirs.
   - `beanId` (required), `recipeId` (optional, nullable: the base recipe),
@@ -192,6 +206,11 @@ Its runs stay, with their copied name and options and `templateId` `null`.
   - `mode`: one the template allows (`400` otherwise); `blind` (default
     `false`, side by side only).
   - `name` (optional): default the template's.
+  - `grinderId` (optional, nullable) and `baseline` (optional): `tempC`
+    (0–100), `ratio`, `doseGrams`, `grindSetting`, `waterProfileId`, each
+    optional and nullable; a field the options vary is dropped. A grinder
+    and `baseline.grindSetting` are required when an option has
+    `grindSteps`.
 - **Success (`201 Created`):** `{ "experiment": { ... } }`
 - **Errors:** `400` (each reference must be in this workspace).
 
@@ -212,10 +231,42 @@ Any of `status`, `preferredOption` (one of its keys, or `null`), `note`
 
 ## `DELETE /api/workspaces/:workspaceId/experiments/:experimentId`
 
-Its brews stay, no longer part of an experiment (`experimentId` and
-`experimentOption` cleared). With brews, the page confirms with the
+Its brews stay in the Journal and stay experiment cups: `experimentId` is
+cleared but `experimentOption` kept, so they're still kept apart from
+normal brews unless ticked to count (deliberately extreme cups shouldn't
+start shaping averages or the AI). With brews, the page confirms with the
 "I understand" checkbox (CLAUDE.md rule 7); abandoning doesn't, as it can
 be reopened.
 
 - **Auth Required:** `true` (its person as `barista`, or an `owner`)
 - **Success (`204 No Content`)**; **Errors:** `403`, `404`.
+
+## The page
+
+Insights → **Experiments** (`views/stats/StatsExperimentsView.vue`): the
+runs, Running / Finished / Abandoned, with **Only mine** on by default
+(`mine=0` when off, CLAUDE.md rule 13), then the templates to start one
+from and **New template**. The Insights filters don't apply.
+
+- **Start** (`/insights/experiments/new?template=` or `?templateId=`): the
+  template's options (values can be changed; recipe and water options pick
+  theirs), the coffee, a base recipe or brewer, **Held steady** (the
+  baseline, filled from the base recipe's targets and the grinder's last
+  setting for it), and side by side (blind optional) or spread out.
+  `?from=<id>` starts a variation, filled in from that run.
+- **A run** (`/insights/experiments/:id`): **Brew A**, **Brew B**… open the
+  brew page at `/brew?experiment=<id>&option=<key>`, which sets the bean and
+  recipe, the baseline, then the option's one change (a grind option steps
+  the base grind by the grinder's usual adjustment), and saves the cup with the
+  experiment, its **Count as a normal brew** box, and the taste attributes,
+  which experiment cups always ask for. Its values aren't remembered for
+  the next brew. Cups are scored on the run page too; blind, they show as
+  "Cup 1, 2…" in a fixed shuffled order until every one is rated. Each cup
+  shows what it was brewed at (temperature, ratio, dose, grind, time, TDS,
+  days off roast). Then the results (cups, mean rating and attributes, and
+  mean temperature, ratio, time and TDS per option), and Conclude with the
+  preferred option, Abandon or Reopen. A finished or abandoned run offers
+  **Make a variation**; the run and its variations link to each other.
+- The Journal marks experiment cups with an **Experiment** badge; a cup's
+  entry links to its experiment and has the **Count as a normal brew** box,
+  also once its experiment is deleted.

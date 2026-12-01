@@ -664,7 +664,8 @@ Recording a brew: what's measured, and how fast it is to log.
 ### 72. Experiments (Insights → Experiments)
 
 - **Status:** in progress: phase 1 built (branch `experiments-data`),
-  phase 2 built (branch `experiments-apart`).
+  phase 2 built (branch `experiments-apart`), phase 3 built (branch
+  `experiments-tab`; a deleted experiment's cups stay apart).
   Numbered last to avoid renumbering; belongs in E.
 - **Why:** people want to learn what they like (hotter or cooler, shorter
   or longer ratio) and what each change does to the cup. Today the brews of

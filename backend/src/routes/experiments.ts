@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireMembership, WRITE_ROLES, type Role } from "../auth/membership.js";
@@ -15,6 +16,7 @@ import {
   experimentOptions,
   experiments,
   experimentTemplates,
+  grinders,
   recipes,
   waterProfiles,
   type MethodKind,
@@ -32,7 +34,7 @@ import {
   type ExperimentStatus,
   type ExperimentVariable,
 } from "@barista/shared/experiments";
-import { decimalSchema, optionalText, updateSchema } from "../validation.js";
+import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from "../validation.js";
 
 // docs/api/experiments.md §6d: templates (what to test) and experiments (a
 // person's run of one, on one bean and brewer). The brews are brew logs
@@ -204,6 +206,7 @@ const createExperimentSchema = z
     // Which template it runs: a built-in's key or the workspace's own.
     templateKey: z.string().max(40).optional(),
     templateId: z.uuid().optional(),
+    variationOfId: z.uuid().optional(), // or a variation of an earlier run
     name: z.string().trim().min(1).max(100).optional(), // default: the template's
     // The run's options: the template's, as tweaked, with recipes and water named.
     options: optionsSchema,
@@ -212,6 +215,18 @@ const createExperimentSchema = z
     recipeId: z.uuid().nullable().optional(),
     mode: z.enum(EXPERIMENT_MODES),
     blind: z.boolean().default(false),
+    // The baseline every cup holds steady (§6d), as brew logs take them.
+    grinderId: z.uuid().nullable().optional(),
+    baseline: z
+      .object({
+        tempC: decimalSchema({ min: 0, max: 100, scale: 1 }).nullable().optional(),
+        ratio: decimalSchema({ min: 0, max: 100, scale: 1, exclusiveMin: true, exclusiveMax: true }).nullable().optional(),
+        doseGrams: decimalSchema({ min: 0, max: 10000, scale: 1, exclusiveMin: true, exclusiveMax: true }).nullable().optional(),
+        grindSetting: grindSettingSchema.nullable().optional(),
+        waterProfileId: z.uuid().nullable().optional(),
+      })
+      .strict()
+      .default({}),
   })
   .strict();
 const updateExperimentSchema = updateSchema({
@@ -236,9 +251,13 @@ export interface ExperimentSummary {
   note: string | null;
   concludedAt: Date | null;
   createdAt: Date;
-  bean: { id: string; roasterName: string; beanName: string } | null;
+  bean: { id: string; roasterName: string; beanName: string; roastDate: Date | null } | null;
   brewer: { id: string; name: string; kind: MethodKind } | null;
   recipe: { id: string; name: string } | null;
+  grinder: { id: string; name: string } | null;
+  // What every cup holds steady; null = not recorded (or the varied field).
+  baseline: { tempC: number | null; ratio: number | null; doseGrams: number | null; grindSetting: number | null; waterProfile: { id: string; name: string } | null };
+  variationOf: { id: string; name: string } | null; // the run it varies, while it exists
   options: ExperimentOption[];
   brewCount: number;
 }
@@ -262,10 +281,16 @@ export interface ExperimentBrew {
   actualTempC: number | null;
   actualTimeSec: number;
   actualGrindSetting: number | null;
+  grindRpm: number | null;
+  grinderId: string | null;
+  waterProfileId: string | null;
+  recipeId: string | null;
   tdsPercent: number | null;
 }
 
 const experimentInWorkspace = (p: ExperimentParams) => and(eq(experiments.id, p.experimentId), eq(experiments.workspaceId, p.workspaceId));
+
+const source = alias(experiments, "variation_source"); // the run a variation varies
 
 async function loadExperiments(where: SQL | undefined): Promise<ExperimentSummary[]> {
   const rows = await db
@@ -291,11 +316,25 @@ async function loadExperiments(where: SQL | undefined): Promise<ExperimentSummar
       brewerKind: brewers.kind,
       recipeId: recipes.id,
       recipeName: recipes.name,
+      roastDate: beans.roastDate,
+      grinderId: grinders.id,
+      grinderName: grinders.name,
+      baseTempC: experiments.baseTempC,
+      baseRatio: experiments.baseRatio,
+      baseDoseGrams: experiments.baseDoseGrams,
+      baseGrindSetting: experiments.baseGrindSetting,
+      waterId: waterProfiles.id,
+      waterName: waterProfiles.name,
+      sourceId: source.id,
+      sourceName: source.name,
     })
     .from(experiments)
     .leftJoin(beans, eq(beans.id, experiments.beanId))
     .leftJoin(brewers, eq(brewers.id, experiments.brewerId))
     .leftJoin(recipes, eq(recipes.id, experiments.recipeId))
+    .leftJoin(grinders, eq(grinders.id, experiments.grinderId))
+    .leftJoin(waterProfiles, eq(waterProfiles.id, experiments.baseWaterProfileId))
+    .leftJoin(source, eq(source.id, experiments.variationOfId))
     .where(where)
     .orderBy(desc(experiments.createdAt));
   if (rows.length === 0) return [];
@@ -307,9 +346,12 @@ async function loadExperiments(where: SQL | undefined): Promise<ExperimentSummar
   const optionsOf = new Map<string, ExperimentOption[]>();
   for (const o of optionRows) optionsOf.set(o.experimentId, [...(optionsOf.get(o.experimentId) ?? []), cleanOption(o)]);
   const countOf = new Map(counts.map((c) => [c.id, Number(c.n)]));
-  return rows.map(({ beanId, roasterName, beanName, brewerId, brewerName, brewerKind, recipeId, recipeName, ...r }) => ({
+  return rows.map(({ beanId, roasterName, beanName, roastDate, brewerId, brewerName, brewerKind, recipeId, recipeName, grinderId, grinderName, baseTempC, baseRatio, baseDoseGrams, baseGrindSetting, waterId, waterName, sourceId, sourceName, ...r }) => ({
     ...r,
-    bean: beanId && roasterName !== null && beanName !== null ? { id: beanId, roasterName, beanName } : null,
+    bean: beanId && roasterName !== null && beanName !== null ? { id: beanId, roasterName, beanName, roastDate } : null,
+    grinder: grinderId && grinderName !== null ? { id: grinderId, name: grinderName } : null,
+    baseline: { tempC: baseTempC, ratio: baseRatio, doseGrams: baseDoseGrams, grindSetting: baseGrindSetting, waterProfile: waterId && waterName !== null ? { id: waterId, name: waterName } : null },
+    variationOf: sourceId && sourceName !== null ? { id: sourceId, name: sourceName } : null,
     brewer: brewerId && brewerName !== null && brewerKind !== null ? { id: brewerId, name: brewerName, kind: brewerKind } : null,
     recipe: recipeId && recipeName !== null ? { id: recipeId, name: recipeName } : null,
     options: optionsOf.get(r.id) ?? [],
@@ -348,7 +390,32 @@ async function runReferences(tx: Tx, workspaceId: string, body: z.infer<typeof c
     const found = await tx.select({ id: waterProfiles.id }).from(waterProfiles).where(and(inArray(waterProfiles.id, waterIds), eq(waterProfiles.workspaceId, workspaceId)));
     if (found.length !== waterIds.length) return "options: waterProfileId not a water profile in this workspace";
   }
+  if (body.grinderId) {
+    const [grinder] = await tx.select({ id: grinders.id }).from(grinders).where(and(eq(grinders.id, body.grinderId), eq(grinders.workspaceId, workspaceId)));
+    if (!grinder) return "grinderId: not a grinder in this workspace";
+  }
+  if (body.baseline.waterProfileId) {
+    const [water] = await tx.select({ id: waterProfiles.id }).from(waterProfiles).where(and(eq(waterProfiles.id, body.baseline.waterProfileId), eq(waterProfiles.workspaceId, workspaceId)));
+    if (!water) return "baseline.waterProfileId: not a water profile in this workspace";
+  }
   return { brewerId };
+}
+
+// The baseline as stored: a field the options vary is dropped (the option
+// sets it), except the base grind that grind steps move from. Grind steps
+// need a grinder and a base grind.
+function baselineColumns(body: z.infer<typeof createExperimentSchema>): Partial<typeof experiments.$inferInsert> | string {
+  const varies = (field: keyof ExperimentOption) => body.options.some((o) => o[field] !== undefined);
+  const b = body.baseline;
+  if (varies("grindSteps") && (!body.grinderId || b.grindSetting == null)) return "grinderId and baseline.grindSetting: needed to step the grind";
+  return {
+    grinderId: body.grinderId ?? null,
+    baseTempC: varies("tempC") ? null : (b.tempC ?? null),
+    baseRatio: varies("ratio") ? null : (b.ratio ?? null),
+    baseDoseGrams: varies("doseGrams") ? null : (b.doseGrams ?? null),
+    baseGrindSetting: b.grindSetting ?? null,
+    baseWaterProfileId: varies("waterProfileId") ? null : (b.waterProfileId ?? null),
+  };
 }
 
 // Mounted at /api/workspaces/:workspaceId/experiments
@@ -399,6 +466,10 @@ experimentsRouter.get("/:experimentId", async (req: Request<ExperimentParams>, r
       actualTempC: brewLogs.actualTempC,
       actualTimeSec: brewLogs.actualTimeSec,
       actualGrindSetting: brewLogs.actualGrindSetting,
+      grindRpm: brewLogs.grindRpm,
+      grinderId: brewLogs.grinderId,
+      waterProfileId: brewLogs.waterProfileId,
+      recipeId: brewLogs.recipeId,
       tdsPercent: brewLogs.tdsPercent,
     })
     .from(brewLogs)
@@ -416,10 +487,23 @@ experimentsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<
 
   const id = randomUUID();
   const error = await db.transaction(async (tx): Promise<string | null> => {
-    // The template: exactly one of a built-in key or the workspace's own.
-    if ((body.templateKey === undefined) === (body.templateId === undefined)) return "send templateKey or templateId";
+    // The template: exactly one of a built-in key, the workspace's own, or
+    // an earlier run to vary (its template, variable and modes).
+    if ([body.templateKey, body.templateId, body.variationOfId].filter((x) => x !== undefined).length !== 1) return "send one of templateKey, templateId or variationOfId";
     let template: { name: string; variable: ExperimentVariable; modes: readonly ExperimentMode[] };
-    if (body.templateKey !== undefined) {
+    let templateKey = body.templateKey ?? null;
+    let templateId = body.templateId ?? null;
+    if (body.variationOfId !== undefined) {
+      const [from] = await tx
+        .select({ name: experiments.name, variable: experiments.variable, templateKey: experiments.templateKey, templateId: experiments.templateId })
+        .from(experiments)
+        .where(and(eq(experiments.id, body.variationOfId), eq(experiments.workspaceId, workspaceId)));
+      if (!from) return "variationOfId: not an experiment in this workspace";
+      const builtIn = BUILT_IN_TEMPLATES.find((t) => t.key === from.templateKey);
+      template = { name: `${from.name}, variation`.slice(0, 100), variable: from.variable, modes: builtIn?.modes ?? EXPERIMENT_MODES };
+      templateKey = from.templateKey;
+      templateId = from.templateId;
+    } else if (body.templateKey !== undefined) {
       const builtIn = BUILT_IN_TEMPLATES.find((t) => t.key === body.templateKey);
       if (!builtIn) return "templateKey: not a built-in template";
       template = builtIn;
@@ -437,12 +521,15 @@ experimentsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<
     if (wrongOptions) return wrongOptions;
     const refs = await runReferences(tx, workspaceId, body);
     if (typeof refs === "string") return refs;
+    const baseline = baselineColumns(body);
+    if (typeof baseline === "string") return baseline;
     await tx.insert(experiments).values({
       id,
       workspaceId,
       userId,
-      templateKey: body.templateKey ?? null,
-      templateId: body.templateId ?? null,
+      templateKey,
+      templateId,
+      variationOfId: body.variationOfId ?? null,
       name: body.name ?? template.name,
       variable: template.variable,
       beanId: body.beanId,
@@ -450,6 +537,7 @@ experimentsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<
       recipeId: body.recipeId ?? null,
       mode: body.mode,
       blind: body.blind,
+      ...baseline,
     });
     await tx.insert(experimentOptions).values(body.options.map((o) => ({ experimentId: id, ...o })));
     return null;
@@ -512,7 +600,8 @@ experimentsRouter.delete("/:experimentId", async (req: Request<ExperimentParams>
     const [existing] = await tx.select({ id: experiments.id, userId: experiments.userId }).from(experiments).where(experimentInWorkspace(req.params)).for("update");
     if (!existing) return 404;
     if (!canModify(role, callerId, existing.userId)) return 403;
-    await tx.update(brewLogs).set({ experimentId: null, experimentOption: null }).where(eq(brewLogs.experimentId, existing.id));
+    // The cups stay experiment cups (experimentOption kept), so they stay out of
+    // the normal brews unless ticked to count (§6d); the FK clears experimentId.
     await tx.delete(experiments).where(eq(experiments.id, existing.id));
     return 204;
   });

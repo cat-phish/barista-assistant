@@ -265,6 +265,24 @@ watch(
 );
 const rating = ref(false);
 const rateError = ref('');
+// An experiment's cup (docs/api/experiments.md §6d): whether it also counts as
+// a normal brew, changeable here too, even once its experiment is deleted.
+const countingError = ref('');
+const counting = ref(false);
+async function setCounts(counts: boolean): Promise<void> {
+  const ws = workspaces.current?.id;
+  if (!ws || !log.value) return;
+  counting.value = true;
+  countingError.value = '';
+  try {
+    log.value = (await brewLogsApi.update(ws, log.value.id, { experimentCountsAsBrew: counts })).brewLog;
+  } catch (err) {
+    countingError.value = errorMessage(err);
+  } finally {
+    counting.value = false;
+  }
+}
+
 const justRated = ref(false);
 async function saveRating(): Promise<void> {
   const ws = workspaces.current?.id;
@@ -365,6 +383,18 @@ const markRows = computed(() => {
           <p class="muted">
             {{ formatWhen(log.timestamp) }}<template v-if="log.drink"> · {{ log.drink.name }}</template><template v-if="log.servingSize !== null && log.servingUnit"> · {{ formatSize({ size: log.servingSize, unit: log.servingUnit }) }}</template><template v-if="log.recipe"> · {{ log.recipe.name }}</template>
           </p>
+          <div v-if="log.experimentOption" class="experiment-note">
+            <p class="muted small">
+              <template v-if="log.experimentId">A cup for <RouterLink :to="{ name: 'experiment', params: { id: log.experimentId } }">an experiment</RouterLink>, option {{ log.experimentOption.toUpperCase() }}.</template>
+              <template v-else>A cup for an experiment that's since been deleted (option {{ log.experimentOption.toUpperCase() }}).</template>
+              {{ log.experimentCountsAsBrew ? 'It counts as a normal brew too.' : "It's kept out of Insights and the AI's history; recaps count it as an experiment." }}
+            </p>
+            <label v-if="canModify" class="checkbox">
+              <input type="checkbox" :checked="log.experimentCountsAsBrew" :disabled="counting" @change="setCounts(($event.target as HTMLInputElement).checked)" />
+              Count as a normal brew
+            </label>
+            <p v-if="countingError" class="form-error" role="alert">{{ countingError }}</p>
+          </div>
           <p v-if="log.steeping" class="steeping-note">
             Steeping since {{ formatWhen(log.timestamp) }}<template v-if="log.steepTemp"> ({{ STEEP_TEMPS[log.steepTemp].toLowerCase() }})</template>.
             <template v-if="steepWindow"> Steep for {{ steepWindow }}.</template> Tap Finish when it's done.
@@ -433,7 +463,7 @@ const markRows = computed(() => {
       <!-- Edit -->
       <form v-else class="card stack" novalidate @submit.prevent="saveEdit">
         <h2>Edit brew</h2>
-        <BrewFields v-model="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="log.recipe?.methodKind ?? null" :brewer-id="log.brewer?.id ?? null" :expected-yield-grams="log.recipe?.expectedYieldGrams ?? null" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="log.recipe?.style?.brewsLike ?? null" :iced="log.actualIceGrams !== null" :saved-flavors="log.flavors" :batch="isBatch && (finishing || !log.steeping)" :batch-estimate-grams="batchEstimate" />
+        <BrewFields v-model="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="log.recipe?.methodKind ?? null" :brewer-id="log.brewer?.id ?? null" :expected-yield-grams="log.recipe?.expectedYieldGrams ?? null" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="log.recipe?.style?.brewsLike ?? null" :iced="log.actualIceGrams !== null" :saved-flavors="log.flavors" :batch="isBatch && (finishing || !log.steeping)" :batch-estimate-grams="batchEstimate" :experiment="!!log.experimentOption" />
         <p v-if="saveError" class="form-error" role="alert">{{ saveError }}</p>
         <div class="buttons">
           <button class="btn btn-secondary" type="button" :disabled="saving" @click="editing = false">Cancel</button>

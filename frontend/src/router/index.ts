@@ -42,6 +42,11 @@ export const router = createRouter({
     { path: '/journal', name: 'journal', component: () => import('../views/JournalView.vue'), meta: { requiresWorkspace: true } },
     { path: '/journal/:id', name: 'journal-entry', component: () => import('../views/JournalEntryView.vue'), props: true, meta: { requiresWorkspace: true } },
     // Insights (Stats in code): one view holding the filters and data, a child route per tab (components/StatsTabs.vue).
+    // Experiments (docs/api/experiments.md §6d): starting one, one run, and the workspace's own templates.
+    { path: '/insights/experiments/new', name: 'experiment-new', component: () => import('../views/ExperimentNewView.vue'), meta: { requiresWorkspace: true, requiresEditor: true } },
+    { path: '/insights/experiments/:id', name: 'experiment', component: () => import('../views/ExperimentView.vue'), props: true, meta: { requiresWorkspace: true } },
+    { path: '/insights/experiments/templates/new', name: 'experiment-template-new', component: () => import('../views/ExperimentTemplateFormView.vue'), meta: { requiresWorkspace: true, requiresEditor: true } },
+    { path: '/insights/experiments/templates/:id/edit', name: 'experiment-template-edit', component: () => import('../views/ExperimentTemplateFormView.vue'), props: true, meta: { requiresWorkspace: true, requiresEditor: true } },
     // Your Year in Coffee (docs/api/recaps.md §11c): full-screen slides, outside the Insights tabs.
     { path: '/insights/year', name: 'stats-year', component: () => import('../views/stats/YearInCoffeeView.vue'), meta: { requiresWorkspace: true } },
     {
@@ -59,6 +64,7 @@ export const router = createRouter({
         { path: 'grinders', name: 'stats-grinders', component: () => import('../views/stats/StatsGrindersView.vue') },
         { path: 'explore', name: 'stats-explore', component: () => import('../views/stats/StatsExploreView.vue') },
         { path: 'recap', name: 'stats-recap', component: () => import('../views/stats/StatsRecapView.vue') },
+        { path: 'experiments', name: 'stats-experiments', component: () => import('../views/stats/StatsExperimentsView.vue') },
         { path: 'chat', name: 'stats-chat', component: () => import('../views/stats/StatsChatView.vue') },
       ],
     },

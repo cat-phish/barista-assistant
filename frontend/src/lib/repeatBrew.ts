@@ -53,6 +53,7 @@ export const REPEAT_FOR_FIELD: Record<BrewFieldKey, RepeatKeep | 'always' | 'res
   'brew.problems': 'result', // what went wrong is noted each brew, never copied
   'brew.forWho': 'forWho',
   'brew.flavors': 'result', // tasted each brew, never copied
+  'brew.attributes': 'result', // tasted each brew, never copied
   'brew.firstDrop': 'result',
   'brew.steepTemp': 'temp', // where it steeps goes with the temperature
   'brew.dilution': 'dilution',

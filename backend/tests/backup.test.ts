@@ -101,6 +101,8 @@ async function populated() {
   const run = (await post("experiments", { templateKey: "bloomLength", beanId: bean, recipeId: recipe, mode: "spread", options: [{ key: "a", label: "30 s bloom", recipeId: recipe }, { key: "b", label: "90 s bloom", recipeId: fridge }] })).experiment.id as string;
   await owner.agent.patch(`${base}/brew-logs/${log}`).send({ experimentId: run, experimentOption: "a", sweetness: 4, clarity: 5 });
   await owner.agent.patch(`${base}/experiments/${run}`).send({ status: "concluded", preferredOption: "a", note: "Short bloom" });
+  // A variation of it, with a grinder and baseline (the self-reference and the new references).
+  await post("experiments", { variationOfId: run, beanId: bean, recipeId: recipe, mode: "spread", grinderId: c40, baseline: { tempC: 90, grindSetting: 20, waterProfileId: water }, options: [{ key: "a", label: "30 s bloom", recipeId: recipe }, { key: "b", label: "90 s bloom", recipeId: fridge }] });
   await post(`brew-logs/${batch}/servings`, { concentrateGrams: 120, diluentGrams: 90, dilutedWith: "milk", rating: 4.5, tastingNotes: "Rich", flavors: ["sweet"], guestId: sam });
   await db.insert(schema.llmAnalyses).values({ id: randomUUID(), brewLogId: log, reasoning: "Fine", suggestedGrindDelta: "finer", suggestedTempDelta: 1, request: SENT });
   await db.insert(schema.parameterSuggestions).values({ id: randomUUID(), beanId: bean, recipeId: recipe, brewerId: v60, grinderId: c40, source: "beanRecipe", maxBrews: 5, status: "done", reasoning: "Stay", batchDoseGrams: 15, batchWaterGrams: 250, grindSetting: 20, tempC: 94, ratio: 16.5, confidence: "low", request: SENT });

@@ -53,7 +53,9 @@ import {
   setupMissing,
   switchPlan,
 } from '../lib/brewChoice';
-import type { Brewer, BrewProblem, Drink, DrinkCategory, Grinder, Guest, Mark, MethodKind, PrepTool, RememberKey, ServingUnit, Vessel, WaterProfile } from '../api/types';
+import type { Brewer, BrewProblem, Drink, DrinkCategory, Experiment, ExperimentOption, Grinder, Guest, Mark, MethodKind, PrepTool, RememberKey, ServingUnit, Vessel, WaterProfile } from '../api/types';
+import { experimentsApi } from '../api/experiments';
+import { optionName, stepGrind } from '../lib/experiments';
 import { METHOD_KINDS } from '../lib/equipment';
 import { grinderCanDo, grinderChoices, grinderStartingPoint, startPointLabel } from '../lib/grinderStart';
 import { convertSize, defaultSize, formatSize, SERVING_UNITS, sizeFactor, type Size } from '../lib/servings';
@@ -79,7 +81,7 @@ import { useAuthStore } from '../stores/auth';
 import { DEFAULT_PREFERENCES } from '../composables/usePreferences';
 import { grinderRetentionText } from '../lib/grinderRetention';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
-import { batchSuffix, beanLabel as pickerLabel, inBrewPicker, restReady, restingUntil } from '../lib/beans';
+import { batchSuffix, beanLabel as pickerLabel, inBrewPicker, restReady, restingUntil, roastAgeDays } from '../lib/beans';
 import { formatDay, formatDoseLine, formatGrams, formatGrind, formatListDay, formatTime, formatWhen } from '../lib/format';
 import { ALTERNATIVE_LABELS, BEAN_FILTER_LABELS, CONFIDENCE_LABELS, chooseGrind, filtersSummary, filtersToSource, findingTitles, heldForRatio, matchesSummary, METHOD_FILTER_LABELS, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, type SuggestFilters, startingParameters, suggestionFitsGrinder, withRoute, type GrindSource, type RouteValues, type StartingParameters } from '../lib/suggest';
 import { useParameterSuggestion } from '../composables/useParameterSuggestion';
@@ -334,6 +336,25 @@ onMounted(async () => {
     if (proposal && !loadError.value) {
       await nextTick();
       await applyProposal(proposal);
+    }
+    void router.replace({ name: 'brew' });
+  }
+  // An experiment's cup (docs/api/experiments.md §6d): /brew?experiment=<id>&option=<key>.
+  const expId = typeof route.query.experiment === 'string' ? route.query.experiment : null;
+  const optionKey = typeof route.query.option === 'string' ? route.query.option : null;
+  if (expId && optionKey && !loadError.value) {
+    try {
+      const { experiment } = await experimentsApi.get(ws, expId);
+      const option = experiment.options.find((o) => o.key === optionKey);
+      if (experiment.userId !== auth.user?.id) experimentError.value = 'Only your own experiments can be brewed for.';
+      else if (experiment.status !== 'open') experimentError.value = 'That experiment is finished. Reopen it to brew for it.';
+      else if (!option) experimentError.value = 'That experiment has no such option.';
+      else {
+        await nextTick();
+        await applyExperiment(experiment, option);
+      }
+    } catch (err) {
+      experimentError.value = `Couldn't load that experiment: ${errorMessage(err)}`;
     }
     void router.replace({ name: 'brew' });
   }
@@ -1149,9 +1170,10 @@ async function startSteep(): Promise<void> {
       ...brewTargets(batch.value, shot.value, plainTarget(values)),
       ...windowValues(),
       ...suggestionLink(),
+      ...experimentLink(),
       steeping: true,
     });
-    rememberBrew(values);
+    if (!experimentCup.value) rememberBrew(values);
     savedLogId.value = brewLog.id;
     steepStarted.value = {
       at: brewLog.timestamp,
@@ -1302,6 +1324,7 @@ async function save(): Promise<void> {
       stepTempShiftC: brewTempShift.value,
       ...windowValues(),
       ...suggestionLink(),
+      ...experimentLink(),
       ...(remind ? { remindToRate: true } : {}),
       // The steps' real times, plus the first drop from the log's field. A time
       // typed shorter than a tap drops that tap.
@@ -1310,7 +1333,7 @@ async function save(): Promise<void> {
         ...(parsed.value.firstDropSec !== null ? [{ kind: 'first_drop' as const, stepOrder: null, atSec: parsed.value.firstDropSec }] : []),
       ],
     });
-    rememberBrew(values);
+    if (!experimentCup.value) rememberBrew(values);
     savedLogId.value = brewLog.id;
     savedUnrated.value = values.rating === null && (values.drinkRating ?? null) === null;
     savedDueAt.value = brewLog.analysisDueAt;
@@ -1363,8 +1386,73 @@ function brewAgain(): void {
   repeatGrind.value = null;
   fromChat.value = null;
   proposalGrind.value = null;
+  experimentCup.value = null;
   void loadRecent(); // the brew just saved is now the latest
   void refreshGrind(); // the brew just saved is now the "last setting"
+}
+
+// An experiment's cup: its bean and recipe (the option's own for a recipe
+// experiment, else the base), then the baseline it holds steady, then the
+// option's one change on top. The cup is saved
+// with the experiment and option, and stays out of Insights and the AI's
+// history unless countsAsBrew is ticked. Its values aren't remembered.
+const experimentCup = ref<{ experiment: Experiment; option: ExperimentOption; missing: string[] } | null>(null);
+const experimentCountsAsBrew = ref(false);
+const experimentError = ref('');
+async function applyExperiment(e: Experiment, o: ExperimentOption): Promise<void> {
+  const missing: string[] = [];
+  repeatFrom.value = null;
+  fromChat.value = null;
+  if (e.bean) {
+    if (beans.value.some((b) => b.id === e.bean!.id && !b.archivedAt)) beanId.value = e.bean.id;
+    else missing.push(`The coffee (${e.bean.roasterName} ${e.bean.beanName}) is archived.`);
+  }
+  await nextTick();
+  const recipeTo = o.recipeId ?? e.recipe?.id ?? null;
+  if (recipeTo) {
+    const plan = switchPlan('recipe', recipeTo, { brewers: brewers.value, recipes: recipes.value, drink: drink.value });
+    if (plan) {
+      what.value = plan.what;
+      await nextTick();
+      item.value = plan.item;
+      await nextTick();
+      brewerId.value = plan.brewerId;
+      await nextTick();
+      recipeId.value = plan.recipeId;
+      await nextTick();
+    } else missing.push("The recipe is gone or archived.");
+  }
+  const b = e.baseline;
+  if (e.grinder) {
+    if (activeGrinders.value.some((g) => g.id === e.grinder!.id)) draft.grinderId = e.grinder.id;
+    else missing.push(`The grinder (${e.grinder.name}) is archived, so the grind isn't set.`);
+  }
+  await nextTick();
+  const tempC = o.tempC ?? b.tempC;
+  if (tempC !== null) draft.temp = tempText(tempC, temperatureUnit.value);
+  const dose = o.doseGrams ?? b.doseGrams;
+  if (dose !== null) {
+    if (shotRecipe.value || filterRecipe.value) lead.value = { field: 'dose', text: formatGrams(dose) };
+    else draft.dose = formatGrams(dose);
+  }
+  const ratio = o.ratio ?? b.ratio;
+  if (ratio !== null) applyRatio(ratio);
+  const water = o.waterProfileId ?? b.waterProfile?.id;
+  if (water) draft.waterProfileId = water;
+  // The grind: the base, moved by the option's steps (after the grinder's own pre-fill).
+  if (b.grindSetting !== null && draft.grinderId === e.grinder?.id) {
+    await refreshGrind();
+    const base = formatGrind(b.grindSetting);
+    draft.grind = o.grindSteps !== undefined ? (stepGrind(base, o.grindSteps, grinder.value) ?? base) : base;
+    draft.rpm = '';
+    grindSource.value = 'none';
+  }
+  experimentCountsAsBrew.value = false;
+  experimentCup.value = { experiment: e, option: o, missing };
+}
+function experimentLink(): { experimentId: string; experimentOption: string; experimentCountsAsBrew: boolean } | Record<string, never> {
+  const c = experimentCup.value;
+  return c ? { experimentId: c.experiment.id, experimentOption: c.option.key, experimentCountsAsBrew: experimentCountsAsBrew.value } : {};
 }
 
 // A chat proposal's next brew: its bean and recipe (switched to as an
@@ -1374,6 +1462,7 @@ const chatProposals = useChatProposalStore();
 const fromChat = ref<{ title: string; missing: string[] } | null>(null);
 async function applyProposal(p: ChatBrewProposal): Promise<void> {
   const missing: string[] = [];
+  experimentCup.value = null;
   if (p.beanId) {
     if (beans.value.some((b) => b.id === p.beanId && !b.archivedAt)) beanId.value = p.beanId;
     else missing.push(`The bean (${p.beanLabel ?? 'unnamed'}) isn't in stock any more.`);
@@ -1439,6 +1528,7 @@ async function applyRepeat(log: BrewLog): Promise<void> {
   repeatError.value = '';
   fromChat.value = null;
   proposalGrind.value = null;
+  experimentCup.value = null;
   const plan = repeatPlan(log, {
     beans: beans.value,
     brewers: brewers.value,
@@ -1569,6 +1659,23 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         </p>
       </section>
       <p v-if="repeatError" class="form-error" role="alert">{{ repeatError }}</p>
+      <p v-if="experimentError" class="form-error" role="alert">{{ experimentError }}</p>
+      <section v-if="experimentCup" class="card stack experiment-cup" aria-live="polite">
+        <p>
+          A cup for <RouterLink :to="{ name: 'experiment', params: { id: experimentCup.experiment.id } }">{{ experimentCup.experiment.name }}</RouterLink>:
+          <strong>{{ optionName(experimentCup.option) }}</strong>. Keep everything else as it is.
+          <template v-for="m in experimentCup.missing" :key="m"> {{ m }}</template>
+        </p>
+        <p v-if="experimentCup.option.restDays !== undefined" class="muted small">
+          Brew it about {{ experimentCup.option.restDays }} days off roast<template v-if="bean && roastAgeDays(bean) !== null">; this coffee is {{ roastAgeDays(bean) }} days off roast today</template>.
+        </p>
+        <label class="checkbox">
+          <input v-model="experimentCountsAsBrew" type="checkbox" />
+          Count as a normal brew
+        </label>
+        <span class="hint">Otherwise it stays out of Insights and the AI's history; recaps count it as an experiment</span>
+        <button type="button" class="btn-link small" @click="experimentCup = null">Not for the experiment</button>
+      </section>
       <p v-if="fromChat" class="muted small" aria-live="polite">
         Filled from AI chat: {{ fromChat.title }}. Check it before you brew.
         <template v-for="m in fromChat.missing" :key="m"> {{ m }}</template>
@@ -2065,7 +2172,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       </section>
       <section class="card">
         <p v-if="stepMarksLine" class="muted small marks-line">{{ stepMarksLine }}</p>
-        <BrewFields v-model="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="recipe?.brewer.kind ?? null" :brewer-id="recipe?.brewer.id ?? null" :expected-yield-grams="expectedYield" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="recipe?.style?.brewsLike ?? null" :iced="recipe?.targetIceGrams != null" :concentrate="recipe?.dilutionRatio != null" :expected-ey="nudgeEy" :expected-time-sec="nudgeTimeSec" :expected-temp-c="nudgeTempC">
+        <BrewFields v-model="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="recipe?.brewer.kind ?? null" :brewer-id="recipe?.brewer.id ?? null" :expected-yield-grams="expectedYield" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="recipe?.style?.brewsLike ?? null" :iced="recipe?.targetIceGrams != null" :concentrate="recipe?.dilutionRatio != null" :expected-ey="nudgeEy" :expected-time-sec="nudgeTimeSec" :expected-temp-c="nudgeTempC" :experiment="!!experimentCup">
           <template #time-note>
             <span v-if="finishOffsetNote" class="hint offset-note" aria-live="polite">
               {{ formatFinishOffset(finishOffsetNote.takenOff) }} offset
@@ -2092,6 +2199,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
     <template v-else>
       <section class="card stack saved">
         <h1>{{ steepStarted ? 'Steeping ✓' : 'Brew saved ✓' }}</h1>
+        <RouterLink v-if="experimentCup" class="btn btn-secondary" :to="{ name: 'experiment', params: { id: experimentCup.experiment.id } }">Back to {{ experimentCup.experiment.name }}</RouterLink>
         <!-- A long cold brew: finished and rated later, from the journal. -->
         <template v-if="steepStarted">
           <p v-if="readyFrom" class="muted">Ready from {{ readyFrom }} ({{ steepStarted.window }}).</p>

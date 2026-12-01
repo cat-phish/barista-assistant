@@ -119,8 +119,8 @@ export function recapFigures(data: StatsData, previous: StatsData | null, period
   };
 }
 
-function experimentFigures(brews: ReadonlyArray<{ experimentId?: string | null }>, apart: readonly unknown[]): RecapFigures['experiments'] {
-  const amongBrews = brews.filter((b) => b.experimentId).length;
+function experimentFigures(brews: ReadonlyArray<{ experimentOption?: string | null }>, apart: readonly unknown[]): RecapFigures['experiments'] {
+  const amongBrews = brews.filter((b) => b.experimentOption).length;
   return amongBrews + apart.length ? { cups: amongBrews + apart.length, amongBrews } : null;
 }
 

@@ -103,7 +103,7 @@ describe("experiments", () => {
   it("refuses what doesn't fit: template, mode, blind, references", async () => {
     const { owner, recipe, start } = await setup();
     expect((await start(owner, { templateKey: "nope" })).body.error).toMatch(/templateKey/);
-    expect((await start(owner, { templateId: "00000000-0000-4000-8000-000000000000" })).body.error).toMatch(/templateKey or templateId/);
+    expect((await start(owner, { templateId: "00000000-0000-4000-8000-000000000000" })).body.error).toMatch(/templateKey, templateId or variationOfId/);
     expect((await start(owner, { templateKey: "rest", options: [{ key: "a", label: "7", restDays: 7 }, { key: "b", label: "14", restDays: 14 }] })).body.error).toMatch(/spread only/);
     expect((await start(owner, { mode: "spread", blind: true })).body.error).toMatch(/blind/);
     const bloom = [{ key: "a", label: "30 s", recipeId: recipe }, { key: "b", label: "90 s" }];
@@ -176,9 +176,9 @@ describe("brews in an experiment (docs/api/brew-logs.md §6)", () => {
     expect((await owner.agent.patch(`${logs}/${a}`).send({ experimentId: null, experimentOption: null })).body.brewLog).toMatchObject({ experimentId: null, experimentOption: null });
     expect((await owner.agent.get(`${base}/experiments/${id}/usage`)).body).toEqual({ brewLogCount: 1 });
     expect((await owner.agent.delete(`${base}/experiments/${id}`)).status).toBe(204);
-    const all = (await owner.agent.get(logs)).body.brewLogs as Array<{ experimentId: string | null; experimentOption: string | null }>;
-    expect(all).toHaveLength(2);
-    expect(all.every((l) => l.experimentId === null && l.experimentOption === null)).toBe(true);
+    // Its cup stays an experiment cup (the option kept); the one moved out doesn't.
+    const all = (await owner.agent.get(logs)).body.brewLogs as Array<{ id: string; experimentId: string | null; experimentOption: string | null }>;
+    expect(all.map((l) => [l.id === a, l.experimentId, l.experimentOption]).sort()).toEqual([[false, null, "b"], [true, null, null]]);
   });
 
   it("only the experiment's own person brews into it", async () => {
@@ -210,5 +210,53 @@ describe("experiment cups kept apart from brews (docs/api/experiments.md §6d)",
 
     // The experiment's finer grind isn't where the next brew starts.
     expect((await owner.agent.get(`${base}/grinders/${c40}/last-setting?recipeId=${recipe}`)).body.lastSetting.grindSetting).toBe(20);
+
+    // Deleted, its cups stay apart: the ticked one still counts, the other doesn't.
+    expect((await owner.agent.delete(`${base}/experiments/${id}`)).status).toBe(204);
+    const after = (await owner.agent.get(`${base}/stats?from=2026-10-01`)).body;
+    expect(after.brews.map((b: { id: string; experimentId: string | null; experimentOption: string | null }) => [b.id, b.experimentId, b.experimentOption])).toEqual([[plain, null, null], [counted, null, "b"]]);
+    expect(after.experimentCups).toEqual([{ id: apart, timestamp: "2026-10-11T08:00:00.000Z", utcOffsetMinutes: null, userId: owner.id, experimentId: null }]);
+    expect((await owner.agent.get(`${base}/grinders/${c40}/last-setting?recipeId=${recipe}`)).body.lastSetting.grindSetting).toBe(20);
+
+    // Its leftover cup can still be ticked to count (the Journal entry).
+    expect((await owner.agent.patch(`${base}/brew-logs/${apart}`).send({ experimentCountsAsBrew: true })).body.brewLog).toMatchObject({ experimentId: null, experimentOption: "a", experimentCountsAsBrew: true });
+    expect((await owner.agent.get(`${base}/stats?from=2026-10-01`)).body.experimentCups).toEqual([]);
+  });
+});
+
+describe("baseline, grinder and variations (docs/api/experiments.md §6d)", () => {
+  it("records the baseline, needs a grinder and base grind to step the grind, and varies a run", async () => {
+    const { owner, ws, base, recipe, start } = await setup();
+    const c40 = (await owner.agent.post(`${base}/grinders`).send({ name: "C40" })).body.grinder.id as string;
+    const water = (await owner.agent.post(`${base}/water-profiles`).send({ name: "Lake" })).body.waterProfile.id as string;
+
+    // The varied field isn't kept as a baseline; the others are.
+    const temp = (await start(owner, { grinderId: c40, baseline: { tempC: 99, ratio: 16, doseGrams: 15, grindSetting: 20, waterProfileId: water } })).body.experiment;
+    expect(temp.grinder).toEqual({ id: c40, name: "C40" });
+    expect(temp.baseline).toEqual({ tempC: null, ratio: 16, doseGrams: 15, grindSetting: 20, waterProfile: { id: water, name: "Lake" } });
+    expect(temp.bean.roastDate === null || typeof temp.bean.roastDate === "string").toBe(true);
+
+    const grind = { templateKey: "grind", options: [{ key: "a", label: "Finer", grindSteps: -1 }, { key: "b", label: "Base", grindSteps: 0 }] };
+    expect((await start(owner, { ...grind, baseline: { grindSetting: 20 } })).body.error).toMatch(/grinderId and baseline.grindSetting/);
+    expect((await start(owner, { ...grind, grinderId: c40 })).body.error).toMatch(/grinderId and baseline.grindSetting/);
+    const other = await newWorkspace(owner);
+    const elsewhere = (await owner.agent.post(`/api/workspaces/${other.id}/grinders`).send({ name: "Ode" })).body.grinder.id as string;
+    expect((await start(owner, { ...grind, grinderId: elsewhere, baseline: { grindSetting: 20 } })).body.error).toMatch(/grinderId: not a grinder/);
+    const run = (await start(owner, { ...grind, grinderId: c40, baseline: { tempC: 93, grindSetting: 20 } })).body.experiment;
+    expect(run.baseline).toMatchObject({ tempC: 93, grindSetting: 20 });
+
+    // A variation: the run's template and variable, its own baseline.
+    const both = { variationOfId: run.id, templateKey: "grind" };
+    expect((await start(owner, both)).body.error).toMatch(/send one of/);
+    const { templateKey: _k, ...noTemplate } = grind;
+    const vary = (body: Record<string, unknown>) => owner.agent.post(`${base}/experiments`).send({ beanId: run.bean.id, recipeId: recipe, mode: "sideBySide", ...noTemplate, ...body });
+    expect((await vary({ variationOfId: "00000000-0000-4000-8000-000000000000", grinderId: c40, baseline: { grindSetting: 20 } })).body.error).toMatch(/variationOfId/);
+    const variation = (await vary({ variationOfId: run.id, grinderId: c40, baseline: { tempC: 90, grindSetting: 20 } })).body.experiment;
+    expect(variation).toMatchObject({ templateKey: "grind", variable: "grind", name: "Grind, variation", variationOf: { id: run.id, name: "Grind" } });
+    expect(variation.baseline.tempC).toBe(90);
+
+    // Deleting the run it varies clears the link.
+    expect((await owner.agent.delete(`${base}/experiments/${run.id}`)).status).toBe(204);
+    expect((await owner.agent.get(`/api/workspaces/${ws.id}/experiments/${variation.id}`)).body.experiment.variationOf).toBeNull();
   });
 });

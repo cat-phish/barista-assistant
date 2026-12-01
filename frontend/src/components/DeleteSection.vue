@@ -15,7 +15,7 @@ const props = defineProps<{
   archived?: boolean;
 }>();
 const router = useRouter();
-const KIND_NAMES: Partial<Record<DeletableKind, string>> = { water: 'water profile', tool: 'prep item', green: 'green coffee' };
+const KIND_NAMES: Partial<Record<DeletableKind, string>> = { water: 'water profile', tool: 'prep item', green: 'green coffee', experimentTemplate: 'template' };
 const open = ref(false);
 
 async function deleted(): Promise<void> {

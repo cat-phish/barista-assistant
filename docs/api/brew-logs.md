@@ -151,14 +151,16 @@ preferences (`docs/backlog.md` items 19–20) will use it.
 for and the option it brewed (`a`–`d`); `null` when none. Sent on create or
 update, both together, both set or both `null`: the experiment must be one
 of this workspace's, the brew's person's own, and have that option, else
-`400`. Deleting the experiment clears both.
+`400`. Deleting the experiment clears only `experimentId`: the kept
+`experimentOption` still marks the brew as an experiment cup, so it stays
+apart as below.
 
 `experimentCountsAsBrew` (default `false`) says whether an experiment's cup
 also counts as a normal brew. Off, it's kept apart: left out of Insights,
 the brew counts in recaps (which count experiment brews separately either
 way), and the AI's brew history, profile and learned preferences. It still
 uses up bean stock and shows in the Journal, marked as an experiment.
-Ignored when `experimentId` is `null`.
+Ignored when `experimentOption` is `null`.
 
 **Taste attributes:** `sweetness`, `acidity`, `body`, `bitterness` and
 `clarity`, whole numbers 1–5 or `null` (not scored), for any brew. An

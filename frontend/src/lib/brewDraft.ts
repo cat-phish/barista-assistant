@@ -1,10 +1,12 @@
 // Editable brew details (log form and journal edit), validated with the same
 // rules as the API (docs/api/brew-logs.md §6). Unit-tested in brewDraft.test.ts.
 import type { BrewLogInput } from '../api/brews';
-import type { BrewLog, DilutionWith, Grinder, Mark, MethodKind, SteepTemp, TemperatureUnit, Vessel } from '../api/types';
+import type { BrewLog, DilutionWith, Grinder, Mark, MethodKind, SteepTemp, TasteAttribute, TemperatureUnit, Vessel } from '../api/types';
 import { formatGrams, formatGrind, formatTime, GRIND_SETTING, parseDecimal, parseTime } from './format';
 import { parseMark } from './marks';
 import { parseTemp, tempText } from './units';
+
+export const noAttributes = (): Record<TasteAttribute, number | null> => ({ sweetness: null, acidity: null, body: null, bitterness: null, clarity: null });
 
 export interface BrewDraft {
   dose: string;
@@ -25,6 +27,7 @@ export interface BrewDraft {
   guestIds: string[]; // named guests (§2d)
   unnamedGuests: number; // 0-50
   flavors: string[]; // the coffee's flavors: keys from the wheel (§6), in wheel order
+  attributes: Record<TasteAttribute, number | null>; // 1–5 each, null = not scored (§6)
   firstDrop: string; // espresso: seconds, e.g. "7.4" ('' = not recorded); from the timer's tap or typed
   grind: string;
   rpm: string; // grinder speed ('' = not recorded); only sent for a variable-speed grinder
@@ -65,7 +68,7 @@ export type BrewDraftErrors = Partial<Record<'dose' | 'water' | 'ice' | 'yieldGr
 export type RpmGrinder = Pick<Grinder, 'variableSpeed' | 'rpmMin' | 'rpmMax'> | null;
 
 export function emptyDraft(): BrewDraft {
-  return { dose: '', water: '', ice: '', yieldGrams: '', vesselId: '', vesselGrams: null, tds: '', temp: '', grinderId: '', waterProfileId: '', toolIds: [], problemIds: [], forGuests: false, forMe: true, guestIds: [], unnamedGuests: 0, flavors: [], firstDrop: '', grind: '', rpm: '', beanIn: '', groundOut: '', steepTemp: '', dilution: '', dilutedWith: '', jarWater: '', time: '', rating: null, notes: '', drinkRating: null, drinkNotes: '' };
+  return { dose: '', water: '', ice: '', yieldGrams: '', vesselId: '', vesselGrams: null, tds: '', temp: '', grinderId: '', waterProfileId: '', toolIds: [], problemIds: [], forGuests: false, forMe: true, guestIds: [], unnamedGuests: 0, flavors: [], attributes: noAttributes(), firstDrop: '', grind: '', rpm: '', beanIn: '', groundOut: '', steepTemp: '', dilution: '', dilutedWith: '', jarWater: '', time: '', rating: null, notes: '', drinkRating: null, drinkNotes: '' };
 }
 
 // temp is text in the person's unit (°C stored); see lib/units.ts.
@@ -91,6 +94,7 @@ export function draftFromLog(log: BrewLog, tempUnit: TemperatureUnit = 'c'): Bre
     guestIds: log.guests.map((g) => g.id),
     unnamedGuests: log.unnamedGuests,
     flavors: log.flavors.map((f) => f.key),
+    attributes: { sweetness: log.sweetness, acidity: log.acidity, body: log.body, bitterness: log.bitterness, clarity: log.clarity },
     firstDrop: firstDropOf(log.marks),
     grind: log.actualGrindSetting === null ? '' : formatGrind(log.actualGrindSetting),
     rpm: log.grindRpm === null ? '' : String(log.grindRpm),
@@ -199,6 +203,7 @@ export function parseBrewDraft(
       guestIds: d.forGuests ? [...d.guestIds] : [],
       unnamedGuests: d.forGuests ? d.unnamedGuests : 0,
       flavors: [...d.flavors],
+      ...d.attributes,
       actualGrindSetting: grind?.ok ? grind.value : null,
       grindRpm: rpm?.ok ? rpm.value : null,
       beanWeightInGrams: beanIn?.ok ? beanIn.value : null,

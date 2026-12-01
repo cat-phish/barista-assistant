@@ -37,6 +37,7 @@ export interface YearRowsBrew {
   recipeId: string | null;
   brewerId: string | null;
   experimentId?: string | null;
+  experimentOption?: string | null; // marks an experiment cup, even once its experiment is deleted
   drinkId: string | null;
   forMe: boolean;
   guestIds: string[];
@@ -72,7 +73,7 @@ export interface YearRowsBean {
 export interface YearRows {
   brews: YearRowsBrew[];
   // Experiment cups kept apart (docs/api/experiments.md §6d); absent in older rows.
-  experimentCups?: Array<{ id: string; timestamp: string; utcOffsetMinutes: number | null; experimentId: string }>;
+  experimentCups?: Array<{ id: string; timestamp: string; utcOffsetMinutes: number | null; experimentId: string | null }>;
   beans: YearRowsBean[];
   lookups: {
     brewers: Array<Named & { groundsRetention: number | null; measured: Array<{ doseGrams: number; waterGrams: number; iceGrams: number | null; yieldGrams: number }> }>;
@@ -323,8 +324,8 @@ export function recapFigures(data: YearRows, previous: YearRows | null, period: 
   };
 }
 
-function experimentFigures(brews: ReadonlyArray<{ experimentId?: string | null }>, apart: readonly unknown[]): RecapFigures["experiments"] {
-  const amongBrews = brews.filter((b) => b.experimentId).length;
+function experimentFigures(brews: ReadonlyArray<{ experimentOption?: string | null }>, apart: readonly unknown[]): RecapFigures["experiments"] {
+  const amongBrews = brews.filter((b) => b.experimentOption).length;
   return amongBrews + apart.length ? { cups: amongBrews + apart.length, amongBrews } : null;
 }
 

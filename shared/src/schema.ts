@@ -1768,6 +1768,15 @@ export const experiments = mysqlTable("experiments", {
   beanId: varchar("bean_id", { length: 36 }).references(() => beans.id, { onDelete: "set null" }),
   brewerId: varchar("brewer_id", { length: 36 }).references(() => brewers.id, { onDelete: "set null" }),
   recipeId: varchar("recipe_id", { length: 36 }).references(() => recipes.id, { onDelete: "set null" }), // the base recipe
+  grinderId: varchar("grinder_id", { length: 36 }).references(() => grinders.id, { onDelete: "set null" }),
+  // The baseline: what every cup holds steady; an option overrides only its
+  // own field. Recorded so a variation can change one of them later.
+  baseTempC: decimal("base_temp_c", { precision: 4, scale: 1, mode: "number" }),
+  baseRatio: decimal("base_ratio", { precision: 4, scale: 1, mode: "number" }), // water (espresso: yield) per gram
+  baseDoseGrams: decimal("base_dose_grams", { precision: 6, scale: 1, mode: "number" }),
+  baseGrindSetting: decimal("base_grind_setting", { precision: 6, scale: 2, mode: "number" }), // on grinderId
+  baseWaterProfileId: varchar("base_water_profile_id", { length: 36 }).references(() => waterProfiles.id, { onDelete: "set null" }),
+  variationOfId: varchar("variation_of_id", { length: 36 }).references((): AnyMySqlColumn => experiments.id, { onDelete: "set null" }), // the run it varies
   mode: varchar("mode", { length: 20 }).$type<ExperimentMode>().notNull(),
   blind: boolean("blind").default(false).notNull(), // side by side: options hidden until every cup is rated
   status: varchar("status", { length: 20 }).$type<ExperimentStatus>().default("open").notNull(),

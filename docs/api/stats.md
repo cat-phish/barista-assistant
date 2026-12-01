@@ -120,14 +120,16 @@ out to keep the reply small.
     empty for any other brew.
   - `flavors`: the coffee's flavors picked on the wheel (§6), by label, for
     Your Year in Coffee's top flavors (recaps.md §11c).
-  - `experimentId`: the experiment (§6d) for an experiment's cup ticked to
-    count as a brew too (`experimentCountsAsBrew`), else `null`.
+  - `experimentId`, `experimentOption`: for an experiment's cup ticked to
+    count as a brew too (`experimentCountsAsBrew`), the experiment (§6d;
+    `null` once deleted) and its option; else both `null`.
   - **Left out:** steeping brews (`steeping: true`). They aren't finished.
     Experiment cups not ticked to count (§6d): those are in
     `experimentCups` instead.
 - **`experimentCups`:** the experiment cups left out of `brews`, oldest
   first, with the same filters and dates: `id`, `timestamp`,
-  `utcOffsetMinutes`, `userId`, `experimentId`. Only recaps count them.
+  `utcOffsetMinutes`, `userId`, `experimentId` (`null` once the experiment
+  is deleted: its cups stay apart). Only recaps count them.
 - **`beans`:** every bean in the workspace, archived ones included, whatever
   the filters are. Bean totals (stock, spend) cover all of them.
   - `freezes`: the bean's freeze periods, oldest first (§4).

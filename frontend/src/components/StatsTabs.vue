@@ -21,6 +21,7 @@ const TABS: Array<{ name: string; text: string; field?: string; chat?: boolean }
   { name: 'stats-grinders', text: 'Grinders', field: 'brew.grinder' },
   { name: 'stats-explore', text: 'Explore' },
   { name: 'stats-recap', text: 'Recap' },
+  { name: 'stats-experiments', text: 'Experiments' },
   { name: 'stats-chat', text: 'Chat', chat: true },
 ];
 

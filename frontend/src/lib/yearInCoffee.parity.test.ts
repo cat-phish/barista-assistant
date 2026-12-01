@@ -54,11 +54,12 @@ for (let i = 0; i < 160; i++) {
       unnamedGuests: i % 17 === 0 ? 2 : 0,
       servings: i % 19 === 0 ? [{ guestId: 'g1', forGuest: true, concentrateGrams: 60 }, { guestId: null, forGuest: false, concentrateGrams: 40 }] : [],
       experimentId: i % 23 === 0 ? 'x1' : null, // an experiment's cup ticked to count as a brew
+      experimentOption: i % 23 === 0 || i % 29 === 0 ? 'a' : null, // i % 29: its experiment since deleted
     }),
   );
 }
 // Experiment cups kept apart from the brews (docs/api/experiments.md §6d).
-const experimentCups = [0, 1, 2, 3, 4, 5].map((i) => ({ id: `x${i}`, timestamp: at(`${2024 + (i % 3)}-03-${10 + i}`, 23), utcOffsetMinutes: i % 2 ? 120 : -300, userId: 'u', experimentId: 'x1' }));
+const experimentCups = [0, 1, 2, 3, 4, 5].map((i) => ({ id: `x${i}`, timestamp: at(`${2024 + (i % 3)}-03-${10 + i}`, 23), utcOffsetMinutes: i % 2 ? 120 : -300, userId: 'u', experimentId: i === 5 ? null : 'x1' })); // the last: its experiment deleted
 const data: StatsData = {
   brews,
   experimentCups,

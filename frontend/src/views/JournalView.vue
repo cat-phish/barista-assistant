@@ -224,6 +224,7 @@ const cardProps = (id: string) =>
             <div class="head">
               <span class="when"><span v-if="selection.selecting" class="tick" aria-hidden="true">{{ selection.has(log.id) ? '☑' : '☐' }}</span>{{ formatWhen(log.timestamp) }}</span>
               <span v-if="log.steeping" class="badge steeping">Steeping</span>
+              <span v-if="log.experimentOption" class="badge" :title="log.experimentCountsAsBrew ? 'An experiment cup, counted as a normal brew too' : 'An experiment cup: kept out of Insights and the AI\'s history'">Experiment</span>
               <span v-else class="right">
                 <span v-if="stock(log)" class="badge stock" :class="{ finished: stock(log)!.finished }">{{ stock(log)!.text }}</span>
                 <span v-if="aiBadge(log)" class="badge ai" :class="aiBadge(log)!.kind" :title="aiBadge(log)!.title">{{ aiBadge(log)!.label }}</span>

@@ -46,6 +46,16 @@ export interface BrewLogInput {
   // The Suggest parameters route whose values it used: both or neither (docs/api/brew-logs.md §6).
   suggestionId?: string | null;
   suggestionRoute?: number | null;
+  // The experiment and option it's a cup of, both or neither (docs/api/experiments.md §6d).
+  experimentId?: string | null;
+  experimentOption?: string | null;
+  experimentCountsAsBrew?: boolean; // also a normal brew
+  // Taste attributes, 1–5 each (docs/api/brew-logs.md §6).
+  sweetness?: number | null;
+  acidity?: number | null;
+  body?: number | null;
+  bitterness?: number | null;
+  clarity?: number | null;
   remindToRate?: boolean; // POST only: Rate later (docs/api/notifications.md §1b)
   steeping?: boolean; // a long cold brew: true when started, false to finish it
   steepTemp?: SteepTemp | null;

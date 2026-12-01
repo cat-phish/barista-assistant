@@ -79,7 +79,7 @@ async function brewsIn(userId: string, period: RecapPeriod, workspaceIds: readon
       rating: brewLogs.rating,
       beanName: beans.beanName,
       brewerName: brewers.name,
-      experimentId: brewLogs.experimentId,
+      experimentOption: brewLogs.experimentOption, // marks a cup, even once its experiment is deleted
       experimentCountsAsBrew: brewLogs.experimentCountsAsBrew,
     })
     .from(brewLogs)
@@ -90,12 +90,12 @@ async function brewsIn(userId: string, period: RecapPeriod, workspaceIds: readon
     // A day either side covers every UTC offset.
     .where(and(eq(brewLogs.userId, userId), inArray(brewLogs.workspaceId, [...workspaceIds]), gte(brewLogs.timestamp, new Date(`${addDays(period.start, -1)}T00:00:00Z`)), lt(brewLogs.timestamp, new Date(`${addDays(period.end, 2)}T00:00:00Z`))));
   return rows
-    .map(({ experimentId, experimentCountsAsBrew, ...r }) => ({
+    .map(({ experimentOption, experimentCountsAsBrew, ...r }) => ({
       ...r,
       rating: r.rating === null ? null : Number(r.rating),
       day: localBrewDate(r.timestamp, r.utcOffsetMinutes, null),
-      experiment: experimentId !== null,
-      counts: experimentId === null || experimentCountsAsBrew,
+      experiment: experimentOption !== null,
+      counts: experimentOption === null || experimentCountsAsBrew,
     }))
     .filter((r) => r.day >= period.start && r.day <= period.end)
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));

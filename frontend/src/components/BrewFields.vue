@@ -15,6 +15,7 @@ import { TEMPERATURE_LABELS, tempText } from '../lib/units';
 import { DEFAULT_PREFERENCES, usePreferences } from '../composables/usePreferences';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import RatingInput from './RatingInput.vue';
+import TasteAttributesInput from './TasteAttributesInput.vue';
 import FlavorWheel from './FlavorWheel.vue';
 import VesselField from './VesselField.vue';
 import NudgeButtons from './NudgeButtons.vue';
@@ -24,6 +25,7 @@ import TimeInput from './TimeInput.vue';
 const draft = defineModel<BrewDraft>({ required: true });
 // Hidden fields (Settings → Fields) that this brew already records stay shown.
 const { show, reveal } = useFieldVisibility();
+const showAttributes = computed(() => props.experiment || show('brew.attributes'));
 reveal({
   'brew.yield': draft.value.yieldGrams,
   'brew.jarWater': draft.value.jarWater,
@@ -37,6 +39,7 @@ reveal({
   'brew.prepTools': draft.value.toolIds,
   'brew.problems': draft.value.problemIds,
   'brew.forWho': draft.value.forGuests,
+  'brew.attributes': Object.values(draft.value.attributes).some((v) => v !== null),
   'brew.flavors': draft.value.flavors,
   'brew.firstDrop': draft.value.firstDrop,
   'brew.steepTemp': draft.value.steepTemp,
@@ -87,6 +90,7 @@ const props = defineProps<{
   expectedEy?: number | null; // extraction % to expect TDS and Brix from; missing = the default
   expectedTimeSec?: number | null; // the recipe's target, else your last brew of it
   expectedTempC?: number | null;
+  experiment?: boolean; // an experiment's cup: its taste attributes are always asked for (docs/api/experiments.md §6d)
 }>();
 
 // Measured yield vs the recipe's estimate, e.g. "+6 g vs expected 220 g".
@@ -425,6 +429,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
       <legend>The brew <span class="muted">(if you tasted it on its own)</span></legend>
       <RatingInput v-model="draft.rating" name="brew-rating" label="Brew rating" />
       <FlavorWheel v-if="show('brew.flavors')" v-model="draft.flavors" :saved="savedFlavors" label="Brew flavors" />
+      <TasteAttributesInput v-if="showAttributes" v-model="draft.attributes" name="brew-taste" />
       <div class="field">
         <label for="brew-notes">Brew notes</label>
         <textarea id="brew-notes" v-model="draft.notes" rows="2" maxlength="5000" placeholder="e.g. Bright, a bit sharp" />
@@ -442,6 +447,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
     <template v-else>
       <RatingInput v-model="draft.rating" />
       <FlavorWheel v-if="show('brew.flavors')" v-model="draft.flavors" :saved="savedFlavors" />
+      <TasteAttributesInput v-if="showAttributes" v-model="draft.attributes" name="brew-taste" />
       <div class="field">
         <label for="brew-notes">Tasting notes</label>
         <textarea id="brew-notes" v-model="draft.notes" rows="3" maxlength="5000" placeholder="e.g. Sour, thin, drained fast" />
