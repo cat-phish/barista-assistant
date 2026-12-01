@@ -179,6 +179,56 @@ Its runs stay, with their copied name and options and `templateId` `null`.
 - **Query:** `mine=1` (only the caller's), `status` (one of the above).
 - **Success (`200 OK`):** `{ "experiments": [ ... ] }`, newest first.
 
+## `GET /api/workspaces/:workspaceId/experiments/results`
+
+Results across finished runs (`concluded`; open and abandoned runs are left
+out), one per template, newest run first. Counted by `experimentResults` in
+`@barista/shared/experiments`, so the AI can read the same tallies.
+
+- **Auth Required:** `true` (any member)
+- **Query:** `mine=1` (only the caller's runs).
+- **Success (`200 OK`):**
+
+```json
+{
+  "results": [
+    {
+      "templateKey": "temperature",
+      "templateId": null,
+      "name": "Water temperature",
+      "variable": "temperature",
+      "runs": 3,
+      "noPreference": 1,
+      "options": [
+        { "label": "88 °C", "option": { "tempC": 88 }, "runs": 3, "wins": 1, "cups": 3, "rating": 4, "attributes": { "sweetness": 4, "acidity": null, "body": null, "bitterness": null, "clarity": null } }
+      ],
+      "by": {
+        "roastLevel": [{ "value": "light", "runs": 1, "noPreference": 0, "options": [ ... ] }],
+        "process": [{ "value": "Washed", ... }],
+        "brewerKind": [{ "value": "filter", ... }]
+      }
+    }
+  ]
+}
+```
+
+- Runs group by `templateKey`, else `templateId`, else (a deleted
+  template's runs) by `name`; `name` is the newest run's.
+- Options match across runs by what they change (`optionValueKey`: the
+  temperature to the whole degree, the ratio, grind steps, dose, rest days,
+  recipe or water profile), not by name, so "93 °C" and "200 °F" count
+  together; `label` is the newest run's name for it and `option` what it
+  changes (the page shows a temperature in the viewer's unit). A run that
+  changed a value ("90 °C") is its own option. Grind steps are counted as
+  steps from each run's base grind, whatever the grinder. Per option: `runs` it was in, `wins`
+  (runs that preferred it), `cups`, and the mean `rating` and taste
+  attributes, to one decimal (`null` with none scored).
+- `noPreference`: runs concluded with no preferred option.
+- `by`: the same tallies per bean roast level, bean process name and
+  brewer kind; `value` is `null` where it isn't set (or the bean or brewer
+  was deleted).
+- **Errors:** `400` (bad query).
+
 ## `GET /api/workspaces/:workspaceId/experiments/:experimentId`
 
 - **Auth Required:** `true` (any member)
@@ -267,6 +317,10 @@ from and **New template**. The Insights filters don't apply.
   mean temperature, ratio, time and TDS per option), and Conclude with the
   preferred option, Abandon or Reopen. A finished or abandoned run offers
   **Make a variation**; the run and its variations link to each other.
+- **Results**, on the tab under the finished runs: per template, each
+  option's wins, cups, mean rating and taste attributes over the finished
+  runs (with the Only mine box), all together or split by roast level,
+  process or brewer kind.
 - The Journal marks experiment cups with an **Experiment** badge; a cup's
   entry links to its experiment and has the **Count as a normal brew** box,
   also once its experiment is deleted.

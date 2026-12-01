@@ -10,6 +10,7 @@ import { isDuplicateEntryError, parseBody, parseQuery, sendError } from "../http
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { addUsageRoute, experimentTemplateUsage, experimentUsage } from "../usage.js";
 import {
+  beanProcesses,
   beans,
   brewers,
   brewLogs,
@@ -26,6 +27,7 @@ import {
   EXPERIMENT_MODES,
   EXPERIMENT_STATUSES,
   EXPERIMENT_VARIABLES,
+  experimentResults,
   OPTION_KEYS,
   optionsError,
   type BuiltInTemplate,
@@ -33,6 +35,7 @@ import {
   type ExperimentOption,
   type ExperimentStatus,
   type ExperimentVariable,
+  type TemplateResult,
 } from "@barista/shared/experiments";
 import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from "../validation.js";
 
@@ -235,6 +238,7 @@ const updateExperimentSchema = updateSchema({
   note: optionalText(5000),
   blind: z.boolean(),
 });
+const resultsQuerySchema = z.object({ mine: z.enum(["0", "1"]).optional() }).strict();
 const listQuerySchema = z.object({ mine: z.enum(["0", "1"]).optional(), status: z.enum(EXPERIMENT_STATUSES).optional() }).strict();
 
 export interface ExperimentSummary {
@@ -436,6 +440,64 @@ experimentsRouter.get("/", async (req: Request<WorkspaceParams>, res: Response<{
     query.status ? eq(experiments.status, query.status) : undefined,
   );
   res.json({ experiments: await loadExperiments(where) });
+});
+
+// Results across finished runs, per template (docs/api/experiments.md
+// "Results"); mine=1 only the caller's runs.
+experimentsRouter.get("/results", async (req: Request<WorkspaceParams>, res: Response<{ results: TemplateResult[] }>) => {
+  const { workspaceId } = req.params;
+  const userId = authedUserId(req);
+  if (!(await requireMembership(res, userId, workspaceId))) return;
+  const query = parseQuery(resultsQuerySchema, req, res);
+  if (!query) return;
+  const runs = await db
+    .select({
+      id: experiments.id,
+      templateKey: experiments.templateKey,
+      templateId: experiments.templateId,
+      name: experiments.name,
+      variable: experiments.variable,
+      preferredOption: experiments.preferredOption,
+      roastLevel: beans.roastLevel,
+      process: beanProcesses.name,
+      brewerKind: brewers.kind,
+    })
+    .from(experiments)
+    .leftJoin(beans, eq(beans.id, experiments.beanId))
+    .leftJoin(beanProcesses, eq(beanProcesses.id, beans.processId))
+    .leftJoin(brewers, eq(brewers.id, experiments.brewerId))
+    .where(and(eq(experiments.workspaceId, workspaceId), eq(experiments.status, "concluded"), query.mine === "1" ? eq(experiments.userId, userId) : undefined))
+    .orderBy(desc(experiments.concludedAt));
+  if (runs.length === 0) {
+    res.json({ results: [] });
+    return;
+  }
+  const ids = runs.map((r) => r.id);
+  const [optionRows, cupRows] = await Promise.all([
+    db.select().from(experimentOptions).where(inArray(experimentOptions.experimentId, ids)).orderBy(asc(experimentOptions.key)),
+    db
+      .select({
+        experimentId: brewLogs.experimentId,
+        option: brewLogs.experimentOption,
+        rating: brewLogs.rating,
+        sweetness: brewLogs.sweetness,
+        acidity: brewLogs.acidity,
+        body: brewLogs.body,
+        bitterness: brewLogs.bitterness,
+        clarity: brewLogs.clarity,
+      })
+      .from(brewLogs)
+      .where(inArray(brewLogs.experimentId, ids)),
+  ]);
+  res.json({
+    results: experimentResults(
+      runs.map((r) => ({
+        ...r,
+        options: optionRows.filter((o) => o.experimentId === r.id).map(cleanOption),
+        cups: cupRows.filter((c) => c.experimentId === r.id),
+      })),
+    ),
+  });
 });
 
 // One experiment with its brews, oldest first.

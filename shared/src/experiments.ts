@@ -293,3 +293,101 @@ export const BUILT_IN_TEMPLATES: readonly BuiltInTemplate[] = [
     source: "strength-water-rest.md",
   },
 ];
+
+// ---- Results across finished runs (docs/api/experiments.md "Results") ------
+
+// One concluded run, as the results read it.
+export interface ResultRun {
+  templateKey: string | null;
+  templateId: string | null;
+  name: string;
+  variable: ExperimentVariable;
+  roastLevel: string | null; // the bean's
+  process: string | null; // the bean's process name
+  brewerKind: string | null;
+  preferredOption: string | null; // an option key, or null for no preference
+  options: readonly ExperimentOption[];
+  cups: ReadonlyArray<{ option: string | null; rating: number | null } & Record<TasteAttribute, number | null>>;
+}
+// One option across runs: options match by what they change (optionValueKey),
+// not by name, so "93 °C" and "200 °F" count together.
+export interface OptionTally {
+  label: string; // the newest run's name for it
+  option: Omit<ExperimentOption, "key" | "label">; // what it changes
+  runs: number; // runs it was in
+  wins: number; // runs that preferred it
+  cups: number;
+  rating: number | null; // mean
+  attributes: Record<TasteAttribute, number | null>; // means
+}
+export interface ResultSlice {
+  runs: number;
+  noPreference: number;
+  options: OptionTally[];
+}
+export const RESULT_SPLITS = ["roastLevel", "process", "brewerKind"] as const;
+export type ResultSplit = (typeof RESULT_SPLITS)[number];
+export interface TemplateResult extends ResultSlice {
+  templateKey: string | null;
+  templateId: string | null;
+  name: string; // the latest run's
+  variable: ExperimentVariable;
+  // The same tallies per bean roast level, process and brewer kind (value null: not set).
+  by: Record<ResultSplit, Array<ResultSlice & { value: string | null }>>;
+}
+
+const meanOf = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
+
+// What an option changes, as a key; temperature to the whole degree.
+export function optionValueKey(o: ExperimentOption): string {
+  return JSON.stringify([o.tempC === undefined ? null : Math.round(o.tempC), o.ratio ?? null, o.grindSteps ?? null, o.doseGrams ?? null, o.restDays ?? null, o.recipeId ?? null, o.waterProfileId ?? null]);
+}
+
+function tally(runs: readonly ResultRun[]): ResultSlice {
+  const byValue = new Map<string, { label: string; option: Omit<ExperimentOption, "key" | "label">; runs: number; wins: number; ratings: number[]; attrs: Record<TasteAttribute, number[]>; cups: number }>();
+  for (const run of runs) {
+    for (const o of run.options) {
+      const { key: _key, label, ...option } = o;
+      const t = byValue.get(optionValueKey(o)) ?? { label, option, runs: 0, wins: 0, ratings: [], attrs: { sweetness: [], acidity: [], body: [], bitterness: [], clarity: [] }, cups: 0 };
+      byValue.set(optionValueKey(o), t);
+      t.runs++;
+      if (run.preferredOption === o.key) t.wins++;
+      for (const c of run.cups.filter((c) => c.option === o.key)) {
+        t.cups++;
+        if (c.rating !== null) t.ratings.push(c.rating);
+        for (const a of TASTE_ATTRIBUTES) if (c[a] !== null) t.attrs[a].push(c[a]!);
+      }
+    }
+  }
+  return {
+    runs: runs.length,
+    noPreference: runs.filter((r) => r.preferredOption === null).length,
+    options: [...byValue.values()].map((t) => ({
+      label: t.label,
+      option: t.option,
+      runs: t.runs,
+      wins: t.wins,
+      cups: t.cups,
+      rating: meanOf(t.ratings),
+      attributes: Object.fromEntries(TASTE_ATTRIBUTES.map((a) => [a, meanOf(t.attrs[a])])) as Record<TasteAttribute, number | null>,
+    })),
+  };
+}
+
+// Runs newest first; one result per template (a deleted custom template's
+// runs group by name), with the same split by roast, process and brewer kind.
+export function experimentResults(runs: readonly ResultRun[]): TemplateResult[] {
+  const groups = new Map<string, ResultRun[]>();
+  for (const r of runs) {
+    const id = r.templateKey ? `key:${r.templateKey}` : r.templateId ? `id:${r.templateId}` : `name:${r.name}`;
+    groups.set(id, [...(groups.get(id) ?? []), r]);
+  }
+  return [...groups.values()].map((list) => {
+    const split = (key: ResultSplit) => {
+      const values = [...new Set(list.map((r) => r[key]))];
+      return values.map((value) => ({ value, ...tally(list.filter((r) => r[key] === value)) }));
+    };
+    const { templateKey, templateId, name, variable } = list[0]!;
+    return { templateKey, templateId, name, variable, ...tally(list), by: { roastLevel: split("roastLevel"), process: split("process"), brewerKind: split("brewerKind") } };
+  });
+}

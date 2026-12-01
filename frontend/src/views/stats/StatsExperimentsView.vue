@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // Insights → Experiments (docs/api/experiments.md §6d): the runs (yours, or
 // everyone's with Only mine off), and the templates to start one from: the
-// built-in ones from the research, and the workspace's own.
+// built-in ones from the research, and the workspace's own; then the
+// results across finished runs.
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { errorMessage } from '../../api/client';
 import { experimentsApi, experimentTemplatesApi } from '../../api/experiments';
 import { membersApi } from '../../api/members';
-import type { BuiltInTemplate, Experiment, ExperimentTemplate } from '../../api/types';
+import type { BuiltInTemplate, Experiment, ExperimentTemplate, TemplateResult } from '../../api/types';
+import ExperimentResults from '../../components/ExperimentResults.vue';
 import { EVIDENCE_LABELS, MODE_LABELS, VARIABLE_LABELS } from '../../lib/experiments';
 import { useAiAvailable } from '../../composables/useAiAvailable';
 import { useAuthStore } from '../../stores/auth';
@@ -29,6 +31,7 @@ const mine = computed({
 });
 
 const experiments = ref<Experiment[]>([]);
+const results = ref<TemplateResult[]>([]);
 const builtIn = ref<BuiltInTemplate[]>([]);
 const templates = ref<ExperimentTemplate[]>([]);
 const names = ref(new Map<string, string>());
@@ -41,8 +44,9 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
-    const [e, t] = await Promise.all([experimentsApi.list(ws, mine.value), experimentTemplatesApi.list(ws)]);
+    const [e, t, r] = await Promise.all([experimentsApi.list(ws, mine.value), experimentTemplatesApi.list(ws), experimentsApi.results(ws, mine.value)]);
     experiments.value = e.experiments;
+    results.value = r.results;
     builtIn.value = t.builtIn;
     templates.value = t.templates.filter((x) => !x.archivedAt);
     if (!mine.value && names.value.size === 0) {
@@ -97,6 +101,7 @@ const optionsText = (t: { options: Array<{ label: string }> }) => t.options.map(
         </ul>
       </div>
     </template>
+    <ExperimentResults v-if="results.length" :results="results" />
     <p v-if="!loading && !error && !experiments.length" class="muted">{{ mine ? 'No experiments of yours yet.' : 'No experiments yet.' }}</p>
 
     <h2>What you can test</h2>

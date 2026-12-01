@@ -1013,6 +1013,30 @@ export interface ExperimentBrew {
   recipeId: string | null;
   tdsPercent: number | null;
 }
+// Results across finished runs, per template (docs/api/experiments.md §6d
+// Results). Options match across runs by what they change, not by name.
+export interface OptionTally {
+  label: string; // the newest run's name for it
+  option: Omit<ExperimentOption, 'key' | 'label'>; // what it changes
+  runs: number;
+  wins: number;
+  cups: number;
+  rating: number | null;
+  attributes: Record<TasteAttribute, number | null>;
+}
+export interface ResultSlice {
+  runs: number;
+  noPreference: number;
+  options: OptionTally[];
+}
+export type ResultSplit = 'roastLevel' | 'process' | 'brewerKind';
+export interface TemplateResult extends ResultSlice {
+  templateKey: string | null;
+  templateId: string | null;
+  name: string;
+  variable: ExperimentVariable;
+  by: Record<ResultSplit, Array<ResultSlice & { value: string | null }>>;
+}
 
 // docs/api/analysis.md §8b: starting values for a brew about to be made.
 // Pending until the AI answers; the values are for the grinder chosen.

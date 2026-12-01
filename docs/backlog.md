@@ -665,7 +665,9 @@ Recording a brew: what's measured, and how fast it is to log.
 
 - **Status:** in progress: phase 1 built (branch `experiments-data`),
   phase 2 built (branch `experiments-apart`), phase 3 built (branch
-  `experiments-tab`; a deleted experiment's cups stay apart).
+  `experiments-tab`; a deleted experiment's cups stay apart), phase 4
+  built (branch `experiments-results`: results across finished runs per
+  template, split by roast, process or brewer kind).
   Numbered last to avoid renumbering; belongs in E.
 - **Why:** people want to learn what they like (hotter or cooler, shorter
   or longer ratio) and what each change does to the cup. Today the brews of

@@ -260,3 +260,40 @@ describe("baseline, grinder and variations (docs/api/experiments.md §6d)", () =
     expect((await owner.agent.get(`/api/workspaces/${ws.id}/experiments/${variation.id}`)).body.experiment.variationOf).toBeNull();
   });
 });
+
+describe("results across runs (docs/api/experiments.md §6d Results)", () => {
+  it("tally finished runs per template by option value: wins, cups, means, split by roast; open runs and others' left out with mine=1", async () => {
+    const { owner, ws, base, bean, start } = await setup();
+    const dark = await newBean(owner, ws.id, { beanName: "Dark one", roastLevel: "dark" });
+    await owner.agent.patch(`${base}/beans/${bean}`).send({ roastLevel: "light" });
+    const run = async (beanId: string, preferred: string | null, cups: Array<[string, number]>, options = temps) => {
+      const id = (await start(owner, { beanId, options })).body.experiment.id as string;
+      for (const [option, rating] of cups) await newBrewLog(owner, ws.id, beanId, { experimentId: id, experimentOption: option, rating, sweetness: rating });
+      expect((await owner.agent.patch(`${base}/experiments/${id}`).send({ status: "concluded", preferredOption: preferred })).status).toBe(200);
+      return id;
+    };
+    await run(bean, "b", [["a", 3], ["b", 4]]);
+    await run(dark, "a", [["a", 5], ["b", 2]]);
+    // Named in °F: matched by value, not name.
+    await run(dark, null, [["a", 4]], [{ key: "a", label: "190 °F", tempC: 87.8 }, { key: "b", label: "200 °F", tempC: 93.3 }]);
+    await start(owner, {}); // open: not counted
+    const barista = await newUser("barista");
+    await addMember(owner, ws.id, barista, "barista");
+    const theirs = (await start(barista, {})).body.experiment.id as string;
+    await barista.agent.patch(`${base}/experiments/${theirs}`).send({ status: "concluded", preferredOption: "a" });
+
+    const mine = (await owner.agent.get(`${base}/experiments/results?mine=1`)).body.results;
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ templateKey: "temperature", runs: 3, noPreference: 1 });
+    expect(mine[0].options).toEqual([
+      { label: "190 °F", option: { tempC: 87.8 }, runs: 3, wins: 1, cups: 3, rating: 4, attributes: { sweetness: 4, acidity: null, body: null, bitterness: null, clarity: null } },
+      { label: "200 °F", option: { tempC: 93.3 }, runs: 3, wins: 1, cups: 2, rating: 3, attributes: { sweetness: 3, acidity: null, body: null, bitterness: null, clarity: null } },
+    ]);
+    const byRoast = Object.fromEntries(mine[0].by.roastLevel.map((s: { value: string; runs: number; options: Array<{ wins: number }> }) => [s.value, [s.runs, s.options.map((o) => o.wins)]]));
+    expect(byRoast).toEqual({ light: [1, [0, 1]], dark: [2, [1, 0]] });
+    expect(mine[0].by.brewerKind).toMatchObject([{ value: "filter", runs: 3 }]);
+
+    expect((await owner.agent.get(`${base}/experiments/results`)).body.results[0].runs).toBe(4);
+    expect((await owner.agent.get(`${base}/experiments/results?mine=2`)).status).toBe(400);
+  });
+});

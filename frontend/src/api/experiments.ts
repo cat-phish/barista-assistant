@@ -1,6 +1,6 @@
 import { api } from './client';
 import type { Usage } from '../lib/deleting';
-import type { BuiltInTemplate, Experiment, ExperimentBrew, ExperimentMode, ExperimentOption, ExperimentStatus, ExperimentTemplate, ExperimentVariable } from './types';
+import type { BuiltInTemplate, Experiment, ExperimentBrew, ExperimentMode, ExperimentOption, ExperimentStatus, ExperimentTemplate, ExperimentVariable, TemplateResult } from './types';
 
 // docs/api/experiments.md §6d. Listing is for any member; changes are for
 // owners and baristas (an experiment only by its person, or an owner).
@@ -51,6 +51,7 @@ export const experimentTemplatesApi = {
 export const experimentsApi = {
   // mine: only the caller's.
   list: (workspaceId: string, mine: boolean) => api.get<{ experiments: Experiment[] }>(`${runs(workspaceId)}${mine ? '?mine=1' : ''}`),
+  results: (workspaceId: string, mine: boolean) => api.get<{ results: TemplateResult[] }>(`${runs(workspaceId)}/results${mine ? '?mine=1' : ''}`),
   get: (workspaceId: string, id: string) => api.get<{ experiment: Experiment; brews: ExperimentBrew[] }>(`${runs(workspaceId)}/${id}`),
   create: (workspaceId: string, input: ExperimentInput) => api.post<{ experiment: Experiment }>(runs(workspaceId), input),
   update: (workspaceId: string, id: string, input: ExperimentChange) => api.patch<{ experiment: Experiment }>(`${runs(workspaceId)}/${id}`, input),
