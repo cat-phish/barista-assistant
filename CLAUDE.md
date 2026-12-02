@@ -109,7 +109,7 @@
     test server, with its commit(s) and date. Don't merge into `main` a
     commit an unticked item needs: merge `testing` only up to just before
     the oldest unticked item, as the checklist explains; after the merge,
-    delete the items it carried.
+    tag it with the date and delete the items it carried.
 12. **Every table column sorts:** a column added to a list table (a view's
     `TABLE`) gets a sort column in the same change, in its header and the
     Sort by dropdown. `useTableColumns` (`frontend/src/lib/tableColumns.ts`)

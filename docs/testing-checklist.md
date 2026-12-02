@@ -19,8 +19,10 @@ goes to `main` (CLAUDE.md rule 11).
   point falls inside a ticked item's range, move it back to just before
   that item's first commit too, so no feature goes half merged. Branch
   there (`git branch release <sha>`), push it and open the PR to `main`
-  from it. After the merge, delete the items it carried, and any section
-  left empty (git history keeps them). Never pick features out of the
+  from it. After the merge, tag the merge commit on `main` with the date
+  (`git tag -a 2026.12.01 <merge sha> -m "..."`, a `.2` suffix for a
+  second one that day) and push the tag. Then delete the items it carried,
+  and any section left empty (git history keeps them). Never pick features out of the
   middle with cherry-pick.
 
 <!-- Sections go below, oldest first. -->
