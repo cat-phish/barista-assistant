@@ -73,11 +73,21 @@ export const useAuthStore = defineStore('auth', () => {
     if (user.value) user.value = { ...user.value, song: null };
   }
 
+  async function uploadChatAvatar(file: File): Promise<void> {
+    const { chatAvatar } = await authApi.uploadChatAvatar(file);
+    if (user.value) user.value = { ...user.value, chatAvatar };
+  }
+
+  async function removeChatAvatar(): Promise<void> {
+    await authApi.removeChatAvatar();
+    if (user.value) user.value = { ...user.value, chatAvatar: null };
+  }
+
   // The server said the session is gone (401 on some request).
   function sessionEnded(): void {
     user.value = null;
     forgetPhotos();
   }
 
-  return { user, checked, fetchMe, login, register, logout, setPreferences, setName, uploadSong, removeSong, sessionEnded };
+  return { user, checked, fetchMe, login, register, logout, setPreferences, setName, uploadSong, removeSong, uploadChatAvatar, removeChatAvatar, sessionEnded };
 });

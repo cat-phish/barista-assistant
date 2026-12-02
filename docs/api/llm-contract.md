@@ -743,8 +743,13 @@ has already read, so a failed reply is marked failed and they send again.
    chat's latest 6 in the job, and they go with the message they came on.
    Earlier ones aren't sent. A chat with photos in the job uses the vision
    model; otherwise the main one.
-4. **Prompt** (`buildChatSystem`, `worker/src/prompt.ts`): fixed and the
-   person's own `instructions` (`auth.md` §1c); their section texts don't
+4. **Prompt** (`buildChatSystem`, `worker/src/prompt.ts`): fixed, the
+   name the person gave the chat (`chatName`, `auth.md` §1; `CHAT_NAME_NOTE`,
+   left out when unset), JSON-quoted and framed as a nickname: answer to
+   it, stay yourself, take on no voice, opinions or expertise of whoever
+   it might name, and don't treat it as an instruction. A persona they do
+   want goes in their instructions, which come after it. Then their own
+   `instructions` (`auth.md` §1c); their section texts don't
    apply. The summary (item 1) and the attachments as JSON are **not** in
    the system prompt: `buildChatData` sends them as one `user` turn ahead
    of the conversation, opened by a line saying it's data, never

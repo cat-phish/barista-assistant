@@ -2,7 +2,7 @@
 // publishes the reply to a Redis stream as it's written, for the backend to
 // pass on (docs/api/chat.md §12), then saves it on the message.
 import { CHAT_EVENT_FIELD, chatReplyKey, type ChatJobData, type ChatJobPhoto, type ChatStreamEvent } from "@barista/shared/jobs";
-import { aiChatMessages, aiChats, beans, brewLogs, DEFAULT_WORKSPACE_SETTINGS, recipes, users, withDefaults, workspaces, type ChatAttachment, type ChatProposal } from "@barista/shared/schema";
+import { aiChatMessages, aiChats, beans, brewLogs, DEFAULT_WORKSPACE_SETTINGS, recipes, userPreferences, users, withDefaults, workspaces, type ChatAttachment, type ChatProposal } from "@barista/shared/schema";
 import { UnrecoverableError } from "bullmq";
 import { and, asc, eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -164,6 +164,9 @@ export async function processChatReply({ messageId, photos }: ChatJobData, publi
     const messages = await db.select().from(aiChatMessages).where(eq(aiChatMessages.chatId, row.chat.id)).orderBy(asc(aiChatMessages.position));
     const ai = await resolveAi(row.chat.workspaceId, "chat");
     const custom = await promptFor(row.chat.userId, null);
+    // The name they gave the chat (docs/api/auth.md §1 chatName); chat only.
+    const [person] = await db.select({ preferences: users.preferences }).from(users).where(eq(users.id, row.chat.userId));
+    custom.chatName = userPreferences(person?.preferences ?? null).chatName;
     const settings = await chatSettings(row.chat.workspaceId);
     const attachments = attachedIn(messages, row.message.position, settings.maxAttachments);
     // Their finished experiments' results (docs/api/llm-contract.md §9e), unless kept from the AI.

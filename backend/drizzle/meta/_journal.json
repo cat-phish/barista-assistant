@@ -1016,6 +1016,13 @@
       "when": 1796082160816,
       "tag": "0144_experiment_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "5",
+      "when": 1796246585774,
+      "tag": "0145_chat_avatar",
+      "breakpoints": true
     }
   ]
 }

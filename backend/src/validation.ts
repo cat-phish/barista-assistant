@@ -5,6 +5,7 @@ import { BEAN_CARRY_KEYS } from "@barista/shared/beanCarry";
 import { CHAT_PERIOD_BREWS_MAX, CHAT_PERIOD_BREWS_MIN } from "@barista/shared/chatPeriod";
 import { ALTITUDE_UNITS, AUTO_ANALYZE_DELAYS, LABEL_WEB_CONTEXTS, MAX_AUTO_ANALYZE_DAILY_CAP, MAX_CHAT_ATTACHMENTS, MAX_REST_DAYS, MAX_REVIEW_BREWS, MAX_SUGGEST_BREWS, NUDGE_KEYS, REMEMBER_KEYS, REPEAT_BUTTON_GROUPS, REPEAT_KEEPS, RATING_STEPS, ROAST_LEVELS, ROAST_SCALES, ROAST_TYPES, type RoastType, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, TEMPERATURE_UNITS, THEMES, VOLUME_UNITS } from "@barista/shared/schema";
 import { AI_DETAILS } from "@barista/shared/aiDetails";
+import { MAX_CHAT_NAME } from "@barista/shared/schema";
 import { ROLES } from "./auth/membership.js";
 
 export const roleSchema = z.enum(ROLES);
@@ -137,6 +138,12 @@ export const preferencesSchema = z
     recapSeen: z.object({ weekly: localDate, monthly: localDate, yearly: localDate, yearInCoffee: localDate }).partial().strict(),
     yearMusic: z.boolean(),
     learnAboutMe: z.boolean(), // docs/api/auth.md §1d
+    // docs/api/auth.md §1: control characters out, spaces collapsed, blank is null.
+    chatName: z
+      .string()
+      .transform((s) => s.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().replace(/\s+/g, " ") || null)
+      .pipe(z.string().max(MAX_CHAT_NAME).nullable())
+      .nullable(),
   })
   .partial()
   .strict()

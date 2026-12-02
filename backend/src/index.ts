@@ -6,6 +6,7 @@ import { closeQueue, syncBackupSchedule, syncBeanRestSchedule, syncRecapSchedule
 import { getBackupSettings } from "./serverSettings.js";
 import { sweepChatPhotos, sweepOrphanPhotos } from "./photos.js";
 import { sweepOrphanSongs } from "./routes/yearSong.js";
+import { sweepOrphanAvatars } from "./routes/chatAvatar.js";
 import { pruneAllChats } from "./chatData.js";
 
 const server = app.listen(config.port, () => {
@@ -19,8 +20,11 @@ prune();
 setInterval(prune, 3600_000).unref();
 
 // Photo files whose rows are gone (docs/api/bean-photos.md §4c).
-Promise.all([sweepOrphanPhotos(), sweepChatPhotos(), sweepOrphanSongs()])
-  .then(([beans, chats, songs]) => beans + chats + songs > 0 && console.log(`Removed ${beans + chats + songs} orphaned photo or song file(s)`))
+Promise.all([sweepOrphanPhotos(), sweepChatPhotos(), sweepOrphanSongs(), sweepOrphanAvatars()])
+  .then((counts) => {
+    const n = counts.reduce((a, b) => a + b, 0);
+    if (n > 0) console.log(`Removed ${n} orphaned photo, song or avatar file(s)`);
+  })
   .catch((err: unknown) => console.error("Photo sweep failed:", err instanceof Error ? err.message : err));
 
 // The backup schedule follows the saved settings (docs/api/server.md §10),

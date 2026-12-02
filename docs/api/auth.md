@@ -166,7 +166,7 @@ units, with defaults filled in. Storage is always grams, °C and metres;
 clients convert what they show and what's typed (roadmap: Units and defaults).
 
 ```json
-{ "volumeUnit": "fl_oz", "showBothVolumes": false, "altitudeUnit": "m", "temperatureUnit": "c", "theme": "system", "rateReminders": true, "rateReminderMinutes": 15, "rateLaterDefault": false, "repeatKeeps": ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], "repeatButtonsBy": "made", "rememberSetup": ["what", "brewer", "recipe", "bean", "grinder", "grind"], "startDelays": {}, "nudgeButtons": ["dose", "water"], "steepReminders": true, "restReminders": true, "restReminderRepeatDays": null, "restingInBrewPickerDefault": true, "greenStockAlerts": true, "showGreenStock": false, "weekStartsOn": 1, "recapBanners": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapBannerDays": 3, "recapPushes": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapNotifyTime": "08:00", "timeZone": null, "recapAutoSummaries": { "weekly": false, "monthly": false, "yearly": false, "yearInCoffee": false }, "recapSeen": {}, "yearMusic": false, "learnAboutMe": true }
+{ "volumeUnit": "fl_oz", "showBothVolumes": false, "altitudeUnit": "m", "temperatureUnit": "c", "theme": "system", "rateReminders": true, "rateReminderMinutes": 15, "rateLaterDefault": false, "repeatKeeps": ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], "repeatButtonsBy": "made", "rememberSetup": ["what", "brewer", "recipe", "bean", "grinder", "grind"], "startDelays": {}, "nudgeButtons": ["dose", "water"], "steepReminders": true, "restReminders": true, "restReminderRepeatDays": null, "restingInBrewPickerDefault": true, "greenStockAlerts": true, "showGreenStock": false, "weekStartsOn": 1, "recapBanners": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapBannerDays": 3, "recapPushes": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapNotifyTime": "08:00", "timeZone": null, "recapAutoSummaries": { "weekly": false, "monthly": false, "yearly": false, "yearInCoffee": false }, "recapSeen": {}, "yearMusic": false, "learnAboutMe": true, "chatName": null }
 ```
 
 - `volumeUnit`: `fl_oz` | `ml`: the brew page's yield estimate, and a new
@@ -313,6 +313,13 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
 - `learnAboutMe` (default `true`): Learn about me (§1d). Off, nothing is
   learned, likes and dislikes are refused (`409`) and hidden, and neither
   their learned list nor their votes go to the AI; the list is kept.
+- `chatName` (default `null`): what the AI chat calls itself, on its
+  replies, in the Markdown export and in the chat's prompt
+  (`llm-contract.md` §9e), as a nickname only: the AI answers to it but
+  doesn't act like anyone it names. Control characters removed, trimmed, inner
+  spaces made one, up to 40 characters (`MAX_CHAT_NAME`); blank is `null`,
+  shown as "AI". Set under Settings → AI chats, with the picture below
+  ("Chat avatar").
 - `repeatButtonsBy` (default `"made"`): what the brew page's quick repeat
   buttons (Settings → Brew setup, "Repeat buttons") count as different
   brews, one button each for the last 3, over every brew
@@ -348,6 +355,45 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
   Merged into what's stored.
 - **Success (`200 OK`):** `{ "preferences": { ...all of them } }`
 - **Errors:** `400` invalid, empty or unknown keys.
+
+## Chat avatar
+
+The picture on the AI chat's replies, one per account, chosen under
+Settings → AI chats. Without one, the reply badge shows the first letters
+of `chatName`, else "AI". Every `user` carries `chatAvatar`:
+`{ "uploadedAt": "ISO" }` or `null`.
+
+- **Storage:** `PHOTO_DIR/avatars/<userId>.webp` and `users.chatAvatarUploadedAt`
+  (schema.md). Not in workspace backups: it's the account's, like the name.
+  Deleting the account deletes it, and files with no account are swept
+  when the backend starts.
+- **Security:** decoded and re-encoded by sharp (`processPhoto`, upright,
+  at most 256 px a side, WebP, no metadata), so only a clean WebP is
+  stored. Served only to its owner, with `nosniff`, `Content-Disposition:
+  inline` and `Content-Security-Policy: sandbox`.
+- **Limits:** 15 MB an upload (`PHOTO_MAX_UPLOAD_BYTES`); 20 uploads per
+  person per hour.
+
+### `PUT /api/auth/me/chat-avatar`
+
+- **Auth Required:** `true`
+- **Body:** the image itself (not JSON), any type sharp reads (JPEG, PNG,
+  WebP, GIF, AVIF, HEIC where built in).
+- **Success (`200 OK`):** `{ "chatAvatar": { "uploadedAt": "ISO" } }`.
+  Replaces any picture before.
+- **Errors:** `413` over 15 MB; `415` not an image; `429` too many uploads.
+
+### `GET /api/auth/me/chat-avatar?v=<uploadedAt>`
+
+- **Auth Required:** `true`
+- **Success (`200 OK`):** the WebP. `v` only makes the URL change with the
+  picture, so it's cached `private, immutable`.
+- **Errors:** `404` none.
+
+### `DELETE /api/auth/me/chat-avatar`
+
+- **Auth Required:** `true`
+- **Success (`204 No Content`)**, also with none.
 
 ## 1c. Your AI prompt
 

@@ -106,7 +106,10 @@ export interface UserPreferences {
   // Learn about me (docs/api/auth.md §1d): off, nothing is learned, the
   // feedback buttons are hidden and their learned list and votes aren't sent.
   learnAboutMe: boolean;
+  // What the AI chat calls itself, in the chat and its prompt (docs/api/auth.md §1); null = "AI".
+  chatName: string | null;
 }
+export const MAX_CHAT_NAME = 40;
 export const DEFAULT_PREFERENCES: UserPreferences = {
   volumeUnit: "fl_oz",
   showBothVolumes: false,
@@ -137,6 +140,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   recapSeen: {},
   yearMusic: false,
   learnAboutMe: true,
+  chatName: null,
 };
 
 // Per workspace, owners edit (docs/api/workspaces.md §2 settings).
@@ -391,6 +395,9 @@ export const users = mysqlTable("users", {
   songBytes: int("song_bytes"),
   songName: varchar("song_name", { length: 100 }),
   songUploadedAt: timestamp("song_uploaded_at"),
+  // The AI chat's picture (docs/api/auth.md §1, "Chat avatar"); the file is
+  // PHOTO_DIR/avatars/<id>.webp. null = none.
+  chatAvatarUploadedAt: timestamp("chat_avatar_uploaded_at"),
   passwordHash: varchar("password_hash", { length: 255 }).notNull(),
   // Embedded in session tokens; bumping it (e.g. on password change) makes
   // every older session invalid.

@@ -20,12 +20,14 @@ import { attachKey, attachRef } from '../../lib/chatAttach';
 import { canSummarize, chatLength, historyTokens } from '../../lib/chatLength';
 import { chatLimitsWarning } from '../../lib/chatLimitsWarning';
 import { chatFileName, chatToMarkdown } from '../../lib/chatMarkdownExport';
+import { chatResponder } from '../../lib/chatResponder';
 import { estimateTokens, tokenWarning } from '../../lib/chatTokens';
 import { proposalRoute, trialRoute } from '../../lib/chatProposal';
 import { formatWhen } from '../../lib/format';
 import { droppedImages, pastedImages } from '../../lib/pastedImages';
 import { useChatHandoverStore } from '../../stores/chatHandover';
 import { useChatProposalStore } from '../../stores/chatProposal';
+import { useAuthStore } from '../../stores/auth';
 import { useWorkspaceStore } from '../../stores/workspace';
 
 const MESSAGE_MAX = 4000;
@@ -34,6 +36,9 @@ const SUGGESTIONS = ['Why did my last two brews taste different?', 'What should 
 
 const workspaces = useWorkspaceStore();
 const { settings } = usePreferences();
+const auth = useAuthStore();
+// The name and picture the person gave the chat (docs/api/auth.md §1).
+const responder = computed(() => chatResponder(auth.user));
 const workspaceId = computed(() => workspaces.current?.id ?? null);
 
 const chats = ref<Chat[]>([]);
@@ -424,7 +429,7 @@ async function exportOther(target: PinnedChatRef, format: ChatExportFormat) {
   if (format === 'zip') saveBlob(chatFileName(target.title, 'zip'), await chatsApi.exportChatZip(target.workspaceId, target.id));
   else if (format === 'md') {
     const pair = await chatsApi.get(target.workspaceId, target.id);
-    saveBlob(chatFileName(target.title, 'md'), new Blob([chatToMarkdown(pair.chat, pair.messages)], { type: 'text/markdown' }));
+    saveBlob(chatFileName(target.title, 'md'), new Blob([chatToMarkdown(pair.chat, pair.messages, responder.value.name)], { type: 'text/markdown' }));
   }
 }
 async function exportAs(format: ChatExportFormat) {
@@ -434,7 +439,7 @@ async function exportAs(format: ChatExportFormat) {
   error.value = '';
   try {
     if (format === 'md') {
-      saveBlob(chatFileName(chat.title, 'md'), new Blob([chatToMarkdown(chat, messages.value)], { type: 'text/markdown' }));
+      saveBlob(chatFileName(chat.title, 'md'), new Blob([chatToMarkdown(chat, messages.value, responder.value.name)], { type: 'text/markdown' }));
     } else if (format === 'zip') {
       saveBlob(chatFileName(chat.title, 'zip'), await chatsApi.exportChatZip(ws, chat.id));
     } else {
@@ -573,7 +578,7 @@ onBeforeUnmount(stopSummaryPoll);
         </div>
         <template v-for="m in messages" :key="m.id">
         <div class="message" :class="m.role">
-          <span v-if="m.role === 'assistant'" class="who" aria-hidden="true">AI</span>
+          <span v-if="m.role === 'assistant'" class="who" aria-hidden="true"><img v-if="responder.avatarUrl" :src="responder.avatarUrl" alt="" width="28" height="28" /><template v-else>{{ responder.badge }}</template></span>
           <div class="bubble">
             <ChatAttachChips :attachments="m.attachments" class="message-chips" />
             <div v-if="m.photos.length" class="photos">
@@ -583,7 +588,7 @@ onBeforeUnmount(stopSummaryPoll);
               <ChatMarkdown v-if="m.role === 'assistant'" :source="m.content" />
               <p v-else class="text">{{ m.content }}</p>
             </template>
-            <span v-if="m.status === 'pending' && !m.content" class="typing" role="status" aria-label="The AI is writing"><span></span><span></span><span></span></span>
+            <span v-if="m.status === 'pending' && !m.content" class="typing" role="status" :aria-label="`${responder.name === 'AI' ? 'The AI' : responder.name} is writing`"><span></span><span></span><span></span></span>
             <div v-if="m.status === 'failed'" class="failed" role="alert">
               <span>{{ m.error ?? 'The reply failed' }}.</span>
               <button v-if="composing" type="button" class="btn-link" @click="retry(m)">Retry</button>
@@ -850,6 +855,12 @@ onBeforeUnmount(stopSummaryPoll);
   color: var(--surface);
   font-size: 0.7rem;
   font-weight: 700;
+  overflow: hidden;
+}
+.who img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .bubble {
   min-width: 0;

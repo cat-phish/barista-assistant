@@ -19,6 +19,11 @@ describe('chatToMarkdown', () => {
     expect(md).toContain('**Steady.**\n\nProposed:\n- **Go finer** (dismissed): It ran fast.');
     expect(md.match(/### AI/g)).toHaveLength(1);
   });
+  it("heads replies with the chat's own name (auth.md §1 chatName)", () => {
+    const md = chatToMarkdown({ title: 'T', createdAt: '2026-11-01T09:00:00Z', updatedAt: '2026-11-01T09:00:00Z', summary: null }, [msg({ role: 'assistant', content: 'Hi' })], 'Bo');
+    expect(md).toContain('### Bo · ');
+    expect(md).not.toContain('### AI');
+  });
   it('names the file after the chat', () => {
     expect(chatFileName('Guji: dial-in?', 'md', new Date('2026-11-09T00:00:00Z'))).toBe('chat-guji-dial-in-2026-11-09.md');
     expect(chatFileName('☕', 'zip', new Date('2026-11-09T00:00:00Z'))).toBe('chat-chat-2026-11-09.zip');

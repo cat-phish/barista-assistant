@@ -10,6 +10,9 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 import SettingsLayout from '../components/SettingsLayout.vue';
 import { saveBlob } from '../lib/backup';
 import { formatBytes } from '../lib/chatSize';
+import { useAiAvailable } from '../composables/useAiAvailable';
+import { chatResponder } from '../lib/chatResponder';
+import { useAuthStore } from '../stores/auth';
 import { useWorkspaceStore } from '../stores/workspace';
 
 const workspaces = useWorkspaceStore();
@@ -50,6 +53,49 @@ async function importChats(e: Event): Promise<void> {
   } finally {
     moving.value = false;
   }
+}
+
+// The chat's name and picture (docs/api/auth.md §1, chatName and "Chat avatar").
+const auth = useAuthStore();
+const aiAvailable = useAiAvailable();
+const responder = computed(() => chatResponder(auth.user));
+const CHAT_NAME_MAX = 40;
+const AVATAR_MAX_MB = 15;
+const chatName = ref(auth.user?.preferences.chatName ?? '');
+const responderBusy = ref(false);
+const responderSaved = ref(false);
+const responderError = ref('');
+const avatarInput = ref<HTMLInputElement | null>(null);
+async function responderStep(step: () => Promise<void>): Promise<void> {
+  responderBusy.value = true;
+  responderSaved.value = false;
+  responderError.value = '';
+  try {
+    await step();
+    responderSaved.value = true;
+  } catch (err) {
+    responderError.value = errorMessage(err);
+  } finally {
+    responderBusy.value = false;
+  }
+}
+async function saveChatName(): Promise<void> {
+  await responderStep(async () => {
+    await auth.setPreferences({ chatName: chatName.value.trim() || null });
+    chatName.value = auth.user?.preferences.chatName ?? '';
+  });
+}
+async function onAvatarFile(e: Event): Promise<void> {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  if (file.size > AVATAR_MAX_MB * 1024 * 1024) {
+    responderSaved.value = false;
+    responderError.value = `That picture is over ${AVATAR_MAX_MB} MB.`;
+    return;
+  }
+  await responderStep(() => auth.uploadChatAvatar(file));
 }
 
 const data = ref<ChatSettings | null>(null);
@@ -141,6 +187,25 @@ const deletingText = computed(() => {
 <template>
   <SettingsLayout title="AI chats">
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+    <section v-if="aiAvailable" class="card stack" aria-labelledby="responder-heading">
+      <h2 id="responder-heading">Who answers</h2>
+      <p class="muted">The name and picture on the AI's replies. Only you see them. The AI answers to the name but doesn't act like anyone it's named after; to change how it answers, use <RouterLink :to="{ name: 'settings-ai-prompt' }">Your AI prompt</RouterLink>.</p>
+      <div class="field">
+        <label for="chat-name">Name</label>
+        <input id="chat-name" v-model="chatName" type="text" :maxlength="CHAT_NAME_MAX" placeholder="AI" autocomplete="off" @input="responderSaved = false" />
+      </div>
+      <div><button class="btn btn-primary" type="button" :disabled="responderBusy" @click="saveChatName">Save</button></div>
+      <span class="label">Picture</span>
+      <div class="avatar-row">
+        <span class="avatar" aria-hidden="true"><img v-if="responder.avatarUrl" :src="responder.avatarUrl" alt="" width="48" height="48" /><template v-else>{{ responder.badge }}</template></span>
+        <button type="button" class="btn btn-secondary" :disabled="responderBusy" @click="avatarInput?.click()">{{ responderBusy ? 'Saving…' : responder.avatarUrl ? 'Replace' : 'Upload a picture' }}</button>
+        <button v-if="responder.avatarUrl" type="button" class="btn btn-secondary" :disabled="responderBusy" @click="responderStep(auth.removeChatAvatar)">Remove</button>
+        <input ref="avatarInput" type="file" accept="image/*" hidden @change="onAvatarFile" />
+      </div>
+      <p v-if="responderError" class="form-error" role="alert">{{ responderError }}</p>
+      <p v-else-if="responderSaved" class="muted" aria-live="polite">Saved.</p>
+      <p v-else class="muted small">Without a picture, the first letters of the name show. Up to {{ AVATAR_MAX_MB }} MB, cropped to a circle.</p>
+    </section>
     <template v-if="data">
       <section class="card stack">
         <h2>What to keep</h2>
@@ -199,5 +264,30 @@ p {
 }
 .moves label {
   cursor: pointer;
+}
+.label {
+  font-weight: 600;
+}
+.avatar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--surface);
+  font-weight: 700;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 </style>

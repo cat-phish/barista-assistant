@@ -36,6 +36,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   recapSeen: {},
   yearMusic: false,
   learnAboutMe: true,
+  chatName: null,
 };
 export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = { recipeRoastLevel: 'light', roastScale: 'names', ratingStep: 'half', hiddenFields: [], aiHidden: [], aiPreferences: [], autoAnalyze: false, autoAnalyzeDelayMinutes: 10, autoAnalyzeDailyCap: null, suggestSource: 'auto', suggestMaxBrews: 5, suggestAlternatives: [], beanReviews: true, beanReviewMaxBrews: 10, beanReviewRatedOnly: true, beanReviewBrewers: 'all', aiChat: true, chatMaxAttachments: 50, chatPeriodMaxBrews: 60, readLabels: true, labelWebLookup: false, labelWebContext: 'high', homeRoasting: false, homeRoasterName: 'Home roast', restDays: { filter: 7, espresso: 14, omni: 10 }, batchAddBeans: false, beanCarryOver: DEFAULT_BEAN_CARRY, timeZone: null };
 

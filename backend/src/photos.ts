@@ -27,11 +27,11 @@ export interface ProcessedPhoto {
 // Upright (EXIF orientation applied), inside PHOTO_MAX_EDGE, WebP. sharp
 // writes no metadata unless asked, so EXIF (GPS, camera…) is dropped.
 // null if it isn't an image sharp can read.
-export async function processPhoto(input: Buffer): Promise<ProcessedPhoto | null> {
+export async function processPhoto(input: Buffer, maxEdge = PHOTO_MAX_EDGE): Promise<ProcessedPhoto | null> {
   try {
     const { data, info } = await sharp(input, { failOn: "error", limitInputPixels: PHOTO_MAX_PIXELS })
       .rotate()
-      .resize({ width: PHOTO_MAX_EDGE, height: PHOTO_MAX_EDGE, fit: "inside", withoutEnlargement: true })
+      .resize({ width: maxEdge, height: maxEdge, fit: "inside", withoutEnlargement: true })
       .webp({ quality: WEBP_QUALITY })
       .toBuffer({ resolveWithObject: true });
     return { data, width: info.width, height: info.height };
@@ -55,6 +55,11 @@ async function writeWhole(dir: string, path: string, data: Buffer): Promise<void
   await writeFile(`${path}.partial`, data);
   await rename(`${path}.partial`, path);
 }
+// The AI chat's picture, one per account (docs/api/auth.md §1, "Chat avatar"),
+// swept by sweepOrphanAvatars in routes/chatAvatar.ts.
+export const AVATAR_DIR = "avatars";
+export const avatarPath = (userId: string) => join(photoDir(), AVATAR_DIR, `${userId}.webp`);
+export const writeAvatarFile = (userId: string, data: Buffer): Promise<void> => writeWhole(join(photoDir(), AVATAR_DIR), avatarPath(userId), data);
 export const writePhotoFile = (workspaceId: string, photoId: string, data: Buffer): Promise<void> => writeWhole(workspaceDir(workspaceId), photoPath(workspaceId, photoId), data);
 export const writeChatPhotoFile = (workspaceId: string, photoId: string, data: Buffer): Promise<void> => writeWhole(chatWorkspaceDir(workspaceId), chatPhotoPath(workspaceId, photoId), data);
 
@@ -88,7 +93,7 @@ export async function sweepOrphanPhotos(): Promise<number> {
   let removed = 0;
   const dirs = await readdir(photoDir(), { withFileTypes: true }).catch(() => []);
   for (const dir of dirs) {
-    if (!dir.isDirectory() || dir.name === CHAT_DIR || dir.name === SONG_DIR) continue;
+    if (!dir.isDirectory() || dir.name === CHAT_DIR || dir.name === SONG_DIR || dir.name === AVATAR_DIR) continue;
     const files = await readdir(join(photoDir(), dir.name));
     for (const file of files) {
       if (known.has(`${dir.name}/${file}`)) continue;

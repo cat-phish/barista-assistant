@@ -45,6 +45,7 @@ export interface UserPreferences {
   recapSeen: Partial<Record<'weekly' | 'monthly' | 'yearly' | 'yearInCoffee', string>>; // the period start last opened or dismissed (yearInCoffee: 1 January)
   yearMusic: boolean; // Your Year in Coffee starts with its music on
   learnAboutMe: boolean; // docs/api/auth.md §1d
+  chatName: string | null; // what the AI chat calls itself; null = "AI"
 }
 export type RecapSwitchKind = 'weekly' | 'monthly' | 'yearly' | 'yearInCoffee';
 export type RecapSwitches = Record<RecapSwitchKind, boolean>;
@@ -79,6 +80,7 @@ export interface User {
   emailVerified: boolean; // confirmed by the mailed link (docs/api/auth.md §1d)
   isAdmin: boolean; // a server admin: sees Settings → Server (docs/api/server.md §10)
   song: SongInfo | null; // your own Year in Coffee song (docs/api/auth.md §1, "Year song")
+  chatAvatar: { uploadedAt: string } | null; // the AI chat's picture (docs/api/auth.md §1, "Chat avatar")
   features: { yearSongUploads: boolean }; // what this server allows
 }
 export interface SongInfo {

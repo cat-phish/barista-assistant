@@ -10,7 +10,7 @@ import { attachedIn, chatTurns, loadAttachments, processChatReply, type ChatPubl
 import { db } from "../src/db.js";
 import { buildChatRequest, streamReply } from "../src/llm.js";
 import { RESEARCH_FINDINGS } from "@barista/shared/research";
-import { CHAT_EXPERIMENTS, CHAT_PROPOSALS, CHAT_SYSTEM } from "../src/prompt.js";
+import { CHAT_EXPERIMENTS, CHAT_NAME_NOTE, CHAT_PROPOSALS, CHAT_SYSTEM } from "../src/prompt.js";
 
 // Real database, fake LLM.
 vi.mock("../src/llm.js", async (importOriginal) => ({ ...(await importOriginal<typeof import("../src/llm.js")>()), streamReply: vi.fn() }));
@@ -110,6 +110,14 @@ describe("buildChatRequest", () => {
     expect(request.messages[0]).toEqual({ role: "system", content: `${CHAT_SYSTEM} The barista's own instructions: Be brief. ${CHAT_PROPOSALS} ${CHAT_EXPERIMENTS}` });
     expect(request.messages[1]).toEqual({ role: "user", content: "Hi" });
   });
+  it("tells the AI the name the person gave it, quoted, and nothing when unset (auth.md §1)", () => {
+    const base = { prompt: { instructions: null, labelInstructions: null, overrides: {} }, note: null };
+    const named = String(buildChatRequest("m", [{ role: "user", content: "Hi" }], { ...base, chatName: 'Bo "the bean"' }).messages[0]!.content);
+    expect(named).toBe(`${CHAT_SYSTEM} ${CHAT_NAME_NOTE('Bo "the bean"')} ${CHAT_PROPOSALS} ${CHAT_EXPERIMENTS}`);
+    expect(named).toContain('They call you "Bo \\"the bean\\"". It\'s only a nickname');
+    const unnamed = String(buildChatRequest("m", [{ role: "user", content: "Hi" }], { ...base, chatName: null }).messages[0]!.content);
+    expect(unnamed).not.toContain("They call you");
+  });
   it("gives the chat the experiment findings, as ideas (llm-contract.md §9e)", () => {
     const system = String(buildChatRequest("m", [{ role: "user", content: "Hi" }]).messages[0]!.content);
     for (const f of RESEARCH_FINDINGS.filter((x) => x.experiment)) expect(system).toContain(f.text);
@@ -172,6 +180,14 @@ describe("processChatReply", () => {
     await processChatReply({ messageId: replyId, photos: [{ messageId: first!.id, base64: "AAA" }] }, publisher);
     expect(stream.mock.calls[0]![1].model).toBe("v");
     expect(await saved()).toMatchObject({ model: "v" });
+  });
+
+  it("tells the AI the name its person gave it (auth.md §1 chatName)", async () => {
+    const [chat] = await db.select({ userId: aiChats.userId }).from(aiChats).where(eq(aiChats.id, chatId));
+    await db.update(users).set({ preferences: { chatName: "Bo" } }).where(eq(users.id, chat!.userId));
+    stream.mockResolvedValueOnce({ refusal: null, usage: null });
+    await processChatReply({ messageId: replyId, photos: [] }, publisher);
+    expect(String(stream.mock.calls[0]![1].messages[0]!.content)).toContain('They call you "Bo". It\'s only a nickname');
   });
 
   it("sends the workspace's number of attachments, the latest", async () => {

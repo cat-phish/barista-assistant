@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `chat_avatar_uploaded_at` timestamp;

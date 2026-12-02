@@ -1,4 +1,4 @@
-import { api } from './client';
+import { api, API_URL } from './client';
 import type { AiPreferences, AiPreferencesSettings, AiPrompt, AiPromptSettings, MyResearch, ResearchPut, SongInfo, User, UserPreferences } from './types';
 
 export const authApi = {
@@ -7,6 +7,10 @@ export const authApi = {
   // Your own Year in Coffee song (§1, "Year song"): the file itself, up to 10 MB.
   uploadSong: (file: File) => api.put<{ song: SongInfo }>(`/api/auth/me/song?name=${encodeURIComponent(file.name.replace(/\.[^.]+$/, ''))}`, file),
   removeSong: () => api.delete('/api/auth/me/song'),
+  // The AI chat's picture (§1, "Chat avatar"): any image, re-encoded by the server.
+  uploadChatAvatar: (file: File) => api.put<{ chatAvatar: { uploadedAt: string } }>('/api/auth/me/chat-avatar', file),
+  removeChatAvatar: () => api.delete('/api/auth/me/chat-avatar'),
+  chatAvatarUrl: (uploadedAt: string) => `${API_URL}/api/auth/me/chat-avatar?v=${encodeURIComponent(uploadedAt)}`,
   login: (email: string, password: string) => api.post<{ user: User }>('/api/auth/login', { email, password }),
   register: (email: string, password: string) => api.post<{ user: User } | { pending: true }>('/api/auth/register', { email, password }),
   // Whether this server takes new accounts (ALLOW_REGISTRATION, §1).
