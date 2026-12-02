@@ -3,7 +3,7 @@
 // journal, to fill setup from (lib/repeatBrew.ts). A native <dialog> like
 // ConfirmDialog: Escape or ✕ closes it. Loads 30 at a time. Only your own
 // brews, always (no Only mine checkbox: someone else's brew is never one to
-// repeat). Bean, recipe and brewer filters fold into one line (FilterBar) so
+// repeat). Brewer, recipe and bean filters fold into one line (FilterBar) so
 // the list keeps the room on a phone.
 import { computed, ref, watch } from 'vue';
 import { brewLogsApi } from '../api/brews';
@@ -31,8 +31,15 @@ const filtered = computed(() => !!(beanFilter.value || recipeFilter.value || bre
 const activeFirst = <T extends { archivedAt: string | null }>(list: T[], name: (x: T) => string): T[] =>
   [...list].sort((a, b) => Number(!!a.archivedAt) - Number(!!b.archivedAt) || name(a).localeCompare(name(b)));
 const beanOptions = computed(() => activeFirst(props.beans, beanLabel));
-const recipeOptions = computed(() => activeFirst(props.recipes, (r) => r.name));
 const brewerOptions = computed(() => activeFirst(props.brewers, (b) => b.name));
+// Recipes under their brewer, so same-named ones on different brewers stay apart;
+// only the chosen brewer's when one is picked.
+const recipeGroups = computed(() =>
+  brewerOptions.value
+    .filter((b) => !brewerFilter.value || b.id === brewerFilter.value)
+    .map((b) => ({ brewer: b, recipes: activeFirst(props.recipes.filter((r) => r.brewer.id === b.id), (r) => r.name) }))
+    .filter((g) => g.recipes.length),
+);
 
 const summary = computed(() => {
   const nameIn = <T extends { id: string }>(list: T[], id: string, name: (x: T) => string) => {
@@ -40,9 +47,9 @@ const summary = computed(() => {
     return found ? name(found) : null;
   };
   const parts = [
-    beanFilter.value && nameIn(props.beans, beanFilter.value, beanLabel),
-    recipeFilter.value && nameIn(props.recipes, recipeFilter.value, (r) => r.name),
     brewerFilter.value && nameIn(props.brewers, brewerFilter.value, (b) => b.name),
+    recipeFilter.value && nameIn(props.recipes, recipeFilter.value, (r) => r.name),
+    beanFilter.value && nameIn(props.beans, beanFilter.value, beanLabel),
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'No filters';
 });
@@ -82,6 +89,11 @@ watch(
   },
   { flush: 'post' },
 );
+// A recipe implies its brewer: picking one sets the brewer, and a brewer it
+// isn't on clears it. Sync, so the loader below sees both in one go.
+const recipeBrewer = (id: string) => props.recipes.find((r) => r.id === id)?.brewer.id ?? '';
+watch(recipeFilter, (id) => { if (id) brewerFilter.value = recipeBrewer(id); }, { flush: 'sync' });
+watch(brewerFilter, (id) => { if (recipeFilter.value && recipeBrewer(recipeFilter.value) !== id) recipeFilter.value = ''; }, { flush: 'sync' });
 watch([beanFilter, recipeFilter, brewerFilter], () => void load(true));
 </script>
 
@@ -94,24 +106,27 @@ watch([beanFilter, recipeFilter, brewerFilter], () => void load(true));
     <FilterBar :summary="summary" describe="Showing">
       <div class="filters">
         <div class="field">
-          <label for="repeat-bean">Bean</label>
-          <select id="repeat-bean" v-model="beanFilter">
-            <option value="">All beans</option>
-            <option v-for="b in beanOptions" :key="b.id" :value="b.id">{{ beanLabel(b) }}</option>
+          <label for="repeat-brewer">Brewer</label>
+          <select id="repeat-brewer" v-model="brewerFilter">
+            <option value="">All brewers</option>
+            <option v-for="m in brewerOptions" :key="m.id" :value="m.id">{{ m.name }}</option>
           </select>
         </div>
         <div class="field">
           <label for="repeat-recipe">Recipe</label>
           <select id="repeat-recipe" v-model="recipeFilter">
             <option value="">All recipes</option>
-            <option v-for="r in recipeOptions" :key="r.id" :value="r.id">{{ r.name }}</option>
+            <!-- Always grouped: swapping option nodes as picking a recipe sets the brewer would lose the selection. -->
+            <optgroup v-for="g in recipeGroups" :key="g.brewer.id" :label="g.brewer.name">
+              <option v-for="r in g.recipes" :key="r.id" :value="r.id">{{ r.name }}</option>
+            </optgroup>
           </select>
         </div>
         <div class="field">
-          <label for="repeat-brewer">Brewer</label>
-          <select id="repeat-brewer" v-model="brewerFilter">
-            <option value="">All brewers</option>
-            <option v-for="m in brewerOptions" :key="m.id" :value="m.id">{{ m.name }}</option>
+          <label for="repeat-bean">Bean</label>
+          <select id="repeat-bean" v-model="beanFilter">
+            <option value="">All beans</option>
+            <option v-for="b in beanOptions" :key="b.id" :value="b.id">{{ beanLabel(b) }}</option>
           </select>
         </div>
       </div>
