@@ -7,12 +7,21 @@ goes to `main` (CLAUDE.md rule 11).
   the date and the `dev` commit range, with one `- [ ]` item per
   user-visible change, written as what to try (where to go, what to do,
   what should happen). Backend-only or docs-only changes need no item.
+  Each item ends with its commit and date, `(<sha>, YYYY-MM-DD)`, or
+  `(<first>..<last>, YYYY-MM-DD)` when it took several; the date is its
+  last commit's. Items go oldest first, by their first commit.
 - **While testing:** tick an item (`- [x]`) once it works. If it doesn't,
   leave it unticked with a note under it; the fix's own push adds a
   "retest" item.
-- **Before merging `testing` into `main`:** every item in the sections
-  being merged is ticked. After the merge, delete those sections (git
-  history keeps them).
+- **Merging into `main`, part by part:** `testing` is one straight line,
+  so `main` can take it up to any commit. Find the oldest unticked item;
+  the merge point is the commit just before its first commit. If that
+  point falls inside a ticked item's range, move it back to just before
+  that item's first commit too, so no feature goes half merged. Branch
+  there (`git branch release <sha>`), push it and open the PR to `main`
+  from it. After the merge, delete the items it carried, and any section
+  left empty (git history keeps them). Never pick features out of the
+  middle with cherry-pick.
 
 <!-- Sections go below, oldest first. -->
 
@@ -20,26 +29,32 @@ goes to `main` (CLAUDE.md rule 11).
 
 The security work and older changes on `testing` aren't listed.
 
+- [ ] Timer: the recipe header goes once the brew starts, and the current
+      step card takes its room. (34e2294, 2026-11-19)
+- [ ] Recipe form and timer: step kettle setting, pour style and rate,
+      notes before and after. (263344f..5d759b8, 2026-11-19)
+- [ ] Settings → AI: a different model, key and provider per feature
+      (analysis, suggest, chat, writing, label, web), workspace and
+      server. (35d5c44, 2026-11-26)
+- [ ] Repeat a brew: a repeat restores the brew's targets, not what was
+      poured. (36f6d45, 2026-11-26)
+- [ ] Repeat a brew: only your own brews; Pick a brew filters by recipe
+      and brewer. (ea37f6d, 2026-11-26)
+- [ ] Weekly recaps: after changing the week start, the old week's
+      summary shows until this week's is written. (68b113d, 2026-11-26)
+- [ ] Suggest parameters: best match, bean history and Only mine.
+      (5dfd1e0, 2026-11-28)
+- [ ] Brew page on a phone: vertical swipes over the scale slider scroll
+      the page. (6a3f961, 2026-11-28)
+- [ ] Insights: Add to chat on chart cards gathers them in a tray across
+      tabs, and they attach to a chat. (1822ff6, 2026-11-30)
+- [ ] Default vessel: set on a recipe and a brewer; a new brew picks
+      repeat > recipe > brewer > remembered. (0de65f6, 2026-11-30)
 - [ ] Experiments tab: create one from a template, run it with a baseline
       and variations, blind-taste, finish, and see results across
       finished runs. Experiment cups stay out of the Journal's brews and
-      recaps count them apart.
+      recaps count them apart. (9aa0baf..f4f73f1, 2026-11-30)
 - [ ] Experiments with an AI model set: the AI parts work; with no model
-      they're hidden.
-- [ ] Suggest parameters: best match, bean history and Only mine; the
-      ratio advice says which way to move for more or less body.
-- [ ] Repeat a brew: only your own brews; Pick a brew filters by recipe
-      and brewer; a repeat restores the brew's targets, not what was
-      poured.
-- [ ] Default vessel: set on a recipe and a brewer; a new brew picks
-      repeat > recipe > brewer > remembered.
-- [ ] Insights: Add to chat on chart cards gathers them in a tray across
-      tabs, and they attach to a chat.
-- [ ] Settings → AI: a different model, key and provider per feature
-      (analysis, suggest, chat, writing, label, web), workspace and server.
-- [ ] Recipe form and timer: step kettle setting, pour style and rate,
-      notes before and after; the recipe header goes once the brew starts.
-- [ ] Brew page on a phone: vertical swipes over the scale slider scroll
-      the page.
-- [ ] Weekly recaps: after changing the week start, the old week's summary
-      shows until this week's is written.
+      they're hidden. (0cebdb8, 2026-11-30)
+- [ ] Suggest parameters: the ratio advice says which way to move for
+      more or less body. (edceb31, 2026-12-01)
