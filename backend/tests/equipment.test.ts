@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brewerId, menuAdd, menuSection, newBean, newUser, newWorkspace, type TestUser } from "./helpers.js";
+import { brewerId, menuAdd, menuSection, newBean, newUser, newWorkspace, type TestUser, addMember } from "./helpers.js";
 
 // Grinder details (§3b), brewers (§3) and brewers on brew logs (§6).
 
@@ -12,22 +12,26 @@ describe("grinder details", () => {
   it("are optional, validated, and the range is a pair", async () => {
     const { owner, ws } = await setup();
     const base = `/api/workspaces/${ws.id}/grinders`;
-    const details = { adjustment: "stepped", settingMin: 0, settingMax: 40, stepSize: 1, burrType: "conical", burrSizeMm: 39, power: "manual" };
+    const details = { adjustment: "stepped", settingMin: 0, settingMax: 40, stepSize: 1, usualAdjustment: 2, burrType: "conical", burrSizeMm: 39, power: "manual" };
     const created = await owner.agent.post(base).send({ name: "C40", ...details });
     expect(created.status).toBe(201);
     expect(created.body.grinder).toMatchObject({ name: "C40", notes: null, ...details, archivedAt: null });
-    expect((await owner.agent.post(base).send({ name: "Plain" })).body.grinder).toMatchObject({ adjustment: null, settingMin: null, power: null });
+    expect((await owner.agent.post(base).send({ name: "Plain" })).body.grinder).toMatchObject({ adjustment: null, settingMin: null, usualAdjustment: null, power: null });
 
     expect((await owner.agent.post(base).send({ name: "A", adjustment: "dial" })).status).toBe(400);
     expect((await owner.agent.post(base).send({ name: "B", settingMin: 0 })).status).toBe(400); // one end
     expect((await owner.agent.post(base).send({ name: "C", settingMin: 10, settingMax: 5 })).status).toBe(400);
     expect((await owner.agent.post(base).send({ name: "D", stepSize: 0 })).status).toBe(400);
+    expect((await owner.agent.post(base).send({ name: "D", usualAdjustment: 0 })).status).toBe(400);
+    expect((await owner.agent.post(base).send({ name: "D", usualAdjustment: 0.125 })).status).toBe(400);
     expect((await owner.agent.post(base).send({ name: "E", burrSizeMm: 5 })).status).toBe(400);
 
     const url = `${base}/${created.body.grinder.id}`;
     expect((await owner.agent.patch(url).send({ settingMax: 30 })).status).toBe(400);
     expect((await owner.agent.patch(url).send({ settingMin: 0.5, settingMax: 30.25 })).body.grinder).toMatchObject({ settingMin: 0.5, settingMax: 30.25 });
     expect((await owner.agent.patch(url).send({ settingMin: null })).body.grinder).toMatchObject({ settingMin: null, settingMax: null, stepSize: 1 });
+    expect((await owner.agent.patch(url).send({ usualAdjustment: 0.5 })).body.grinder).toMatchObject({ usualAdjustment: 0.5 });
+    expect((await owner.agent.patch(url).send({ usualAdjustment: null })).body.grinder).toMatchObject({ usualAdjustment: null });
   });
 });
 
@@ -45,6 +49,9 @@ describe("brewers", () => {
       preinfusion: "none",
       flowControl: "none",
       pressureControl: "none",
+      finishOffsetSec: null,
+      groundsRetention: null,
+      defaultVesselId: null,
       archivedAt: null,
       createdAt: expect.any(String),
     });
@@ -61,10 +68,41 @@ describe("brewers", () => {
     expect((await owner.agent.patch(url).send({ archived: false })).body.brewer.archivedAt).toBeNull();
   });
 
+  it("finish offset: optional whole seconds -60 to 60, nullable (docs/api/brewers.md §3)", async () => {
+    const { owner, ws } = await setup();
+    const base = `/api/workspaces/${ws.id}/brewers`;
+    const oxo = await owner.agent.post(base).send({ name: "OXO", finishOffsetSec: 4 });
+    expect(oxo.status).toBe(201);
+    expect(oxo.body.brewer.finishOffsetSec).toBe(4);
+    const url = `${base}/${oxo.body.brewer.id}`;
+    expect((await owner.agent.patch(url).send({ finishOffsetSec: 60 })).body.brewer.finishOffsetSec).toBe(60);
+    expect((await owner.agent.patch(url).send({ finishOffsetSec: -60 })).body.brewer.finishOffsetSec).toBe(-60);
+    expect((await owner.agent.patch(url).send({ finishOffsetSec: null })).body.brewer.finishOffsetSec).toBeNull();
+    for (const bad of [61, -61, 2.5, "4"]) {
+      expect((await owner.agent.post(base).send({ name: `Bad ${bad}`, finishOffsetSec: bad })).status, JSON.stringify(bad)).toBe(400);
+      expect((await owner.agent.patch(url).send({ finishOffsetSec: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
+  it("grounds retention: optional g/g 0.3-3.5, 2 decimals, nullable (docs/api/brewers.md §3)", async () => {
+    const { owner, ws } = await setup();
+    const base = `/api/workspaces/${ws.id}/brewers`;
+    const oxo = await owner.agent.post(base).send({ name: "OXO", groundsRetention: 1.1 });
+    expect(oxo.status).toBe(201);
+    expect(oxo.body.brewer.groundsRetention).toBe(1.1);
+    const url = `${base}/${oxo.body.brewer.id}`;
+    expect((await owner.agent.patch(url).send({ groundsRetention: 2.25 })).body.brewer.groundsRetention).toBe(2.25);
+    expect((await owner.agent.patch(url).send({ groundsRetention: null })).body.brewer.groundsRetention).toBeNull();
+    for (const bad of [0.2, 3.6, 1.125, "1"]) {
+      expect((await owner.agent.post(base).send({ name: `Bad ${bad}`, groundsRetention: bad })).status, JSON.stringify(bad)).toBe(400);
+      expect((await owner.agent.patch(url).send({ groundsRetention: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
   it("viewers can't change brewers", async () => {
     const { owner, ws } = await setup();
     const viewer = await newUser();
-    await owner.agent.post(`/api/workspaces/${ws.id}/members`).send({ email: viewer.email, role: "viewer" });
+    await addMember(owner, ws.id, viewer, "viewer");
     expect((await viewer.agent.get(`/api/workspaces/${ws.id}/brewers`)).status).toBe(200);
     expect((await viewer.agent.post(`/api/workspaces/${ws.id}/brewers`).send({ name: "M" })).status).toBe(403);
   });

@@ -12,7 +12,10 @@ cookie named `session` with `HttpOnly`, `SameSite=Lax`, `Path=/`, and
 credentials enabled.
 
 Passwords are hashed with `scrypt` (Node `crypto`, random 16-byte salt) and
-compared in constant time.
+compared in constant time. Stored as `scrypt$<N>$<salt>$<hash>` (N = 32768, kept in
+the string so the cost can be raised later; older `scrypt$<salt>$<hash>` values
+still verify at N = 16384). A short list of the most common passwords (e.g.
+`password1`) is refused with 400 on register and change-password.
 
 **Session invalidation:** every authenticated request compares the token's
 `sv` with `users.session_version`. Changing the password increments it, so all
@@ -29,18 +32,28 @@ below is `403`, so a typo doesn't look like a logout.
 - **Auth Required:** `false`
 - **Body:** `{ "email": "a@b.com", "password": "min 8 chars" }`
 - **Success (`201 Created`):** sets the `session` cookie and returns
-  `{ "user": { "id": "uuid", "email": "a@b.com", "preferences": { ... }, "isAdmin": false } }`
-  (`isAdmin`: a server admin, granted on the server; §10)
+  `{ "user": { "id": "uuid", "email": "a@b.com", "name": null, "preferences": { ... }, "emailVerified": false, "isAdmin": false } }`
+  (`isAdmin`: a server admin, granted on the server; §10; `emailVerified`: §1e)
+- **Success with email verification on (`202 Accepted`, §1e):** `{ "pending": true }`,
+  no cookie, and the same reply whether the address is new or taken (SEC-32).
+  A new address gets the confirmation link; a taken one gets a mail saying
+  someone tried to sign up. The person then logs in.
 - **Errors:** `400` invalid body; `403` registration is closed
-  (`ALLOW_REGISTRATION=false`); `409` email already registered.
+  (`ALLOW_REGISTRATION=false`); `409` email already registered (only with
+  verification off, i.e. a server with no mail); `429` too many sign-ups.
+- **Rate limit:** 5 sign-ups per IP per hour (`REGISTER_LIMIT_PER_HOUR`), counted
+  whether or not they succeed; `429` carries `Retry-After`.
 
 ## `GET /api/auth/registration`
 
 - **Auth Required:** `false`
-- **Success (`200 OK`):** `{ "open": true }`: whether this server takes new
-  accounts. `ALLOW_REGISTRATION=false` closes it (e.g. a server open to the
-  internet; §10); existing accounts still log in. The app hides "Create an
-  account" when it's closed.
+- **Success (`200 OK`):** `{ "open": true, "inviteOnly": false, "emailVerification": false }`: whether this
+  server takes new accounts. `ALLOW_REGISTRATION=false` closes it;
+  `ALLOW_REGISTRATION=invite` takes only an email with a pending workspace
+  invite (`403` otherwise on `POST /register`); anything else is open.
+  Existing accounts still log in. The app hides "Create an account" when
+  it's closed and says so when it's invite-only. `emailVerification` says
+  whether §1e is on.
 
 ## `POST /api/auth/login`
 
@@ -50,20 +63,101 @@ below is `403`, so a typo doesn't look like a logout.
   `{ "user": { "id": "uuid", "email": "a@b.com", "preferences": { ... }, "isAdmin": false } }`
 - **Errors:** `400` invalid body; `401` wrong email or password. The message is
   the same for both so it doesn't reveal which emails are registered.
-- **Rate limit:** 10 failed attempts per IP per 15 minutes; successful logins
-  don't count. Further attempts get `429 Too Many Requests` with a
+- **Rate limit:** 10 failed attempts per account (the email, or the signed-in
+  user on password/delete/backup checks) per 15 minutes, and 60 per IP; successful
+  logins don't count. Further attempts get `429 Too Many Requests` with a
   `Retry-After` header (seconds) and `{ "error": "Too many login attempts. Try again later." }`.
   Counters are in-memory, so they reset when the backend restarts.
+  **Behind a tunnel or CDN** in front of Caddy, set `trusted_proxies <ranges>` in
+  the Caddyfile and leave `TRUST_PROXY=1`; otherwise every visitor shares one IP
+  and the per-IP limits here and on sign-up (5/hour) count everyone together.
+  Never raise `TRUST_PROXY` without that.
 
 ## `POST /api/auth/logout`
 
 - **Auth Required:** `false`
-- **Success (`204 No Content`):** clears the `session` cookie.
+- **Success (`204 No Content`):** clears the `session` cookie and revokes that
+  token (its id is kept in Redis until it would expire), so a copy of the cookie
+  stops working; other devices stay signed in. If Redis is down the cookie is
+  still cleared but the token is not revoked.
+
+Every API response carries `X-Content-Type-Options: nosniff`.
 
 ## `GET /api/auth/me`
 
 - **Auth Required:** `true`
-- **Success (`200 OK`):** `{ "user": { "id": "uuid", "email": "a@b.com", "preferences": { ... }, "isAdmin": false } }`
+- **Success (`200 OK`):** `{ "user": { "id": "uuid", "email": "a@b.com", "name": "Jo", "preferences": { ... }, "isAdmin": false, "song": null, "features": { "yearSongUploads": false } } }`.
+  `song` is your Year song (below) or `null`; `features` is what this
+  server allows. Every reply with a `user` has both.
+
+## Name
+
+A person's `name` (`users.name`, up to 100 characters) is what others in
+their workspaces see: who brewed a brew (`brewedBy`, §6), who logged a
+serving (`loggedBy`, §6c), the members list (§2) and Your Year in Coffee's
+bar's year (recaps.md §11c). `null` until set, and then the email shows
+instead, except on Your Year in Coffee, which says "Member 1", "Member 2"…
+and never shows emails. The email stays the login, and the journal CSV
+(backup.md) keeps the email in "Brewed by". Set under Settings → Account.
+Not in a backup, like the rest of the account.
+
+### `PATCH /api/auth/me`
+
+- **Auth Required:** `true`
+- **Body:** `{ "name": "Jo" }` or `{ "name": null }`. Trimmed, inner runs of
+  spaces made one; blank clears it. Other keys are refused.
+- **Success (`200 OK`):** `{ "user": { ... } }`, as `GET /api/auth/me`.
+- **Errors:** `400` invalid body or longer than 100 characters.
+
+## Year song
+
+Your own song for Your Year in Coffee (recaps.md §11c, "Motion and sound"),
+one per account, played instead of the built-in song when there is one. Only where the server
+has `YEAR_SONG_UPLOADS=true` (server.md); off by default.
+
+- **Storage:** `PHOTO_DIR/songs/<userId>` (the name never comes from the
+  upload) and four `users` columns (schema.md). Not in workspace backups:
+  it's the account's, like the name. Deleting the account deletes it, and
+  files with no account are swept when the backend starts.
+- **Limits:** 10 MB a file (`SONG_MAX_BYTES`), so at most 10 MB per
+  account; 10 uploads per person per hour (`SONG_UPLOAD_LIMIT_PER_HOUR`).
+  No length limit: it loops.
+- **Security:**
+  - The type comes from the file's first bytes (`backend/src/audioSniff.ts`):
+    MP3, AAC (ADTS), M4A/MP4 audio, Ogg, WebM, FLAC or WAV. Anything else,
+    whatever its name or `Content-Type`, is `415`.
+  - Served only to its owner, with the saved type, `nosniff`,
+    `Content-Disposition: inline`, `Content-Security-Policy: sandbox` (the
+    backend's; Caddy sends its own CSP on every reply) and `Cache-Control:
+    private, no-store`, so it's only ever played as audio.
+  - Never decoded or re-encoded on the server: only the owner's browser
+    plays it. Its tags (cover art and so on) stay in the file, which only
+    its owner can fetch.
+  - Its name: control characters removed, spaces collapsed, up to 100
+    characters, shown as plain text.
+- **Uploads turned off later:** no uploads, and `GET` is `404`, so the
+  slides play nothing; `DELETE` still works. Files stay until removed or
+  the account is deleted.
+
+### `PUT /api/auth/me/song?name=`
+
+- **Auth Required:** `true`
+- **Body:** the file itself (not JSON). `name`: what to call it (the file
+  name without its extension, from the app).
+- **Success (`200 OK`):** `{ "song": { "name": "Morning tune", "bytes": 123456, "uploadedAt": "ISO" } }`. Replaces any song before.
+- **Errors:** `403` uploads off on this server; `413` over 10 MB; `415` not
+  a song file we play; `429` too many uploads.
+
+### `GET /api/auth/me/song`
+
+- **Auth Required:** `true`
+- **Success (`200 OK`):** the file, headers as above.
+- **Errors:** `404` none, or uploads off.
+
+### `DELETE /api/auth/me/song`
+
+- **Auth Required:** `true`
+- **Success (`204 No Content`)**, also with none or with uploads off.
 
 ## Preferences
 
@@ -72,7 +166,7 @@ units, with defaults filled in. Storage is always grams, °C and metres;
 clients convert what they show and what's typed (roadmap: Units and defaults).
 
 ```json
-{ "volumeUnit": "fl_oz", "showBothVolumes": false, "altitudeUnit": "m", "temperatureUnit": "c", "theme": "system", "rateReminders": true, "rateReminderMinutes": 15, "rateLaterDefault": false, "repeatKeeps": ["size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window"], "rememberSetup": ["what", "brewer", "recipe", "bean", "grinder", "grind"], "startDelays": {}, "steepReminders": true, "restReminders": true, "greenStockAlerts": true }
+{ "volumeUnit": "fl_oz", "showBothVolumes": false, "altitudeUnit": "m", "temperatureUnit": "c", "theme": "system", "rateReminders": true, "rateReminderMinutes": 15, "rateLaterDefault": false, "repeatKeeps": ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], "repeatButtonsBy": "made", "rememberSetup": ["what", "brewer", "recipe", "bean", "grinder", "grind"], "startDelays": {}, "nudgeButtons": ["dose", "water"], "steepReminders": true, "restReminders": true, "restReminderRepeatDays": null, "restingInBrewPickerDefault": true, "greenStockAlerts": true, "showGreenStock": false, "weekStartsOn": 1, "recapBanners": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapBannerDays": 3, "recapPushes": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapNotifyTime": "08:00", "timeZone": null, "recapAutoSummaries": { "weekly": false, "monthly": false, "yearly": false, "yearInCoffee": false }, "recapSeen": {}, "yearMusic": false, "learnAboutMe": true }
 ```
 
 - `volumeUnit`: `fl_oz` | `ml`: the brew page's yield estimate, and a new
@@ -95,33 +189,78 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
   Start counts down before a timed brew; Start now skips it. Long cold
   brews and logging without a timer do not use it. See
   `docs/timer_architecture.md` §3.
+- `nudgeButtons` (default `["dose", "water"]`): the brew-log fields that
+  show -/+ "nudge" buttons under them (Settings → Brew setup, "Nudge
+  buttons"), a list of `NUDGE_KEYS`, each once: `dose`, `water`, `yield`,
+  `brix`, `tds`, `time`, `temp`, `grind`. PATCH replaces the whole list;
+  unknown or repeated keys are refused. A field hidden under Settings →
+  Fields shows no buttons. Dose and water count an empty box as 0. On
+  any other empty field the buttons are greyed where an expected value is
+  known, and the first tap fills it in and applies the step (never below
+  0); with none they stay off until the field has a value:
+  - `yield`: the recipe's expected yield (espresso: target shot weight);
+  - `tds`: EY × dose ÷ beverage weight (the water for immersion styles,
+    else the yield or its expected value), with EY your average for the
+    recipe (at least 2 of your brews with a TDS), else for its method,
+    else 20 % (filter) / 19 % (espresso); `brix`: that TDS (or the one
+    typed) on the Brix curve. Your brews come from `GET …/brew-logs`
+    (`mine=1`), loaded on the brew page only; editing a journal entry uses
+    the default EY;
+  - `time`: the middle of the recipe's finish window, else your last brew
+    of the recipe; `temp`: the recipe's target, else your last brew of it;
+  - `grind`: none (the brew page fills the setting in).
 - `steepReminders` (default `true`): remind when a cold brew's steep window
   opens (§1b).
 - `restReminders` (default `true`): remind, the morning it's ready, when a
-  roast you logged has rested (§1b).
+  bean you set resting (or a home roast you logged) is ready (§1b, "Resting
+  beans").
+- `restReminderRepeatDays` (integer 1–60 or `null`, default `null`): remind
+  again every that many days until the bean is made active; `null` = once.
+  It applies to all your resting beans.
+- `restingInBrewPickerDefault` (default `true`): whether a bean you add
+  resting is offered in the brew picker while it rests
+  (`beans.md` §4 `restInBrewPicker`), unless the form says.
 - `greenStockAlerts` (default `true`): tell when a roast you save takes a
   green coffee below its `lowStockGrams` (§1b).
+- `showGreenStock` (default `false`): when the workspace has home roasting
+  on, the stock row on Beans also shows the green coffee left (the
+  `weightLeftGrams` of green coffees not archived; `beans.md` §4, "Stock").
 - `repeatKeeps`: what repeating a brew copies (Settings → Brew setup, "Copy
   when repeating"), a
   list of `REPEAT_KEEPS`, each once:
+  - `bean`: the brew's bean, or the newest active bag of the same coffee
+    when that one's archived; off, setup keeps the bean it had (remembered,
+    or empty to pick);
+  - `recipe`: the brew's recipe on its brewer; off, the brewer's last
+    recipe, as for a new brew (what you're making and the brewer still come
+    from the brew);
   - `size`: the drink size;
-  - `doseWater`: dose and water, and a flash chilled brew's ice;
+  - `doseWater`: dose and water, and a flash chilled brew's ice: the ones
+    it aimed for (`targetDoseGrams` …, `brew-logs.md` §6), so an overshoot
+    isn't copied, or what was logged on a brew without targets;
   - `temp`;
   - `grinder`;
   - `grind`: the setting and RPM, on the same grinder;
   - `waterProfile`;
+  - `vessel`: what the yield is weighed in (off by default: new brews are
+    weighed directly);
   - `dilution`: the dilution served (cold styles, concentrates); a long brew's `steepTemp`
     goes with `temp`;
   - `window`: the window the brew aimed for (cold styles: a long brew's
     steep window, rapid cold's target finish, brew-logs.md §6);
   - `grinderWeights`;
-  - `notes`: shown on the log form as a reminder, not copied.
+  - `notes`: shown on the log form as a reminder, not copied;
+  - `forWho`: who it was for (brew-logs.md §6, "Who it's for"), leaving out
+    archived guests; off, a repeat is for you alone.
 
-  Default: the first eight. A `PATCH` sends the whole list. The bean, what
-  → brewer → recipe and the prep checklist (the tools that brew used,
+  Default: the first ten and `forWho`. A `PATCH` sends the whole list. What you're
+  making, the brewer and the prep checklist (the tools that brew used,
   rather than the recipe's default prep) always come along; results and
-  ratings never do. `prepTools` was an option until migration 0073, which
-  took it out of saved lists.
+  ratings never do. A note on what couldn't be filled (an archived bean,
+  recipe, grinder, water or vessel) is shown only when its option is on.
+  `prepTools` was an option until migration 0073, which took it out of
+  saved lists. `bean` and `recipe` were always copied until migration 0100
+  made them options and added them to every saved list.
 
   **Parity rule:** the options follow the brew form. Every brew parameter
   (each `brew.*` field in the field registry, `frontend/src/lib/fields.ts`)
@@ -136,6 +275,52 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
   and `applyRepeat`, and into the default only if repeating should copy it
   out of the box. The TypeScript type and `repeatBrew.test.ts` fail until
   it's done.
+- Recaps (Settings → Recaps, recaps.md §11c). Recaps always exist; these
+  say what announces one and whether its summary is written for you:
+  - `recapBanners`, `recapPushes`, `recapAutoSummaries`: each
+    `{ "weekly", "monthly", "yearly", "yearInCoffee": boolean }`, the
+    brew-page banner, the notification (§1b) and the automatic AI summary
+    per kind. Defaults: banners and pushes all `true`, automatic summaries
+    all `false` (a **Write summary** button only). A `PATCH` sends the whole
+    object, every kind.
+  - `weekStartsOn`: 0–6, 0 = Sunday (default `1`, Monday). Weeks in recaps
+    and Insights' weekly charts.
+  - `recapBannerDays` (1–14, default `3`): how many days after the period
+    a banner shows.
+  - `recapNotifyTime` (`HH:MM` on a quarter hour, default `"08:00"`): the
+    notification, on the first day of the new period at that local time
+    (Your Year in Coffee's on 7 December).
+  - `timeZone`: an IANA name (e.g. `Europe/London`), or `null` (default) for
+    each workspace's `timeZone` (§2), else the server's `BREW_TIMEZONE`. The
+    client sends the browser's with each Settings → Recaps change. An
+    unknown name is `400`.
+  - Older keys, still read from what's stored (`migratePreferences` in
+    `@barista/shared/schema`) and dropped on the next save; sending one is
+    `400`: `recaps: false` turns every banner, push and automatic summary
+    off; `recapPeriods: "weekly"` turns the monthly banner and push off
+    (`"monthly"` the weekly ones); `recapBanner: false` / `recapNotify:
+    false` turn every banner / push off; `recapAi: "auto"` turns every
+    automatic summary on.
+  - `recapSeen`: `{ "weekly"?, "monthly"?, "yearly"?, "yearInCoffee"?: "YYYY-MM-DD" }`,
+    the start of the last period whose banner was opened or dismissed
+    (`yearInCoffee`: the year's 1 January).
+    Default `{}`. A `PATCH` sends the whole object.
+  - `yearMusic` (default `false`): Your Year in Coffee starts with its
+    music on (`recaps.md` §11c, "Motion and sound"); its mute button
+    changes it for that viewing only. It plays your own song ("Year
+    song" below) when you have one and the server allows uploads, else the
+    built-in one.
+- `learnAboutMe` (default `true`): Learn about me (§1d). Off, nothing is
+  learned, likes and dislikes are refused (`409`) and hidden, and neither
+  their learned list nor their votes go to the AI; the list is kept.
+- `repeatButtonsBy` (default `"made"`): what the brew page's quick repeat
+  buttons (Settings → Brew setup, "Repeat buttons") count as different
+  brews, one button each for the last 3, over every brew
+  (`brew-logs.md`, `GET …/brew-logs/repeats`):
+  - `made`: the drink, or a plain brew's brewer method;
+  - `brewer`: also the brewer;
+  - `recipe`: also the recipe;
+  - `coffee`: also the coffee (roaster + name, so batches count as one).
 - `rememberSetup`: what the brew page starts a new brew with from the last
   brew (Settings → Brew setup, "Remember from last time"), a list of
   `REMEMBER_KEYS`, each once:
@@ -146,6 +331,8 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
   - `grinder`;
   - `grind`: your last setting and RPM with that grinder and recipe;
   - `waterProfile`;
+  - `vessel`: what the yield is weighed in, or weighed directly (off by
+    default);
   - `prepTools`: the prep checklist, for each brewer;
   - `size`: the drink size, for each drink.
 
@@ -239,6 +426,119 @@ its own text box, an "Edited" mark and "Reset to default" (locked ones
 shown read-only). The switch is on while there are overrides, otherwise
 remembered per viewer in the browser. "Add a note for the AI"
 (`AiNoteField.vue`) sits by Suggest parameters and Get AI suggestion.
+
+## 1e. Email verification
+
+Optional, **off by default** (`EMAIL_VERIFICATION=true` turns it on; it needs
+`SMTP_HOST`, `MAIL_FROM` and `APP_URL`, and the server refuses to start with
+it on and any of them missing). Servers with no mail account leave it off and
+nothing below applies: `users.emailVerifiedAt` stays null, no mail is sent,
+and the endpoints answer `404`.
+
+With it on:
+
+- Registering mails a link to the address; `user.emailVerified` (in every
+  `user` object) is `false` until it's opened. `GET /registration` also
+  returns `emailVerification: true`, so the app can say so.
+- The one thing an unconfirmed address can't do is **accept a workspace
+  invite** (`403`): invites go to an email, and without this anyone could
+  register an address first and claim it. Everything else works as before.
+- The link is `APP_URL/verify-email#<token>`, built from `APP_URL`, never
+  from the request's Host. The token is 256 random bits in the fragment (so it
+  isn't in server logs or a Referer); only its SHA-256 is stored
+  (`email_tokens`, with the address it was sent to), it works once and lasts 24
+  hours, and a new mail cancels the older link. Existing accounts start
+  unconfirmed and can ask for a link.
+
+### `POST /api/auth/verify-email/send`
+- **Auth Required:** `true`. Mails a new link (`204`, also when already
+  confirmed). `404` when verification is off; `429` after 5 an hour.
+
+### `POST /api/auth/verify-email`
+- **Body:** `{ "token": "..." }`. `204` confirms the address the mail went to,
+  if the account still has it. `400 "This link is no longer valid"` for an
+  unknown, used, replaced or expired token (all the same). `404` when off.
+  `429` after 30 tries in 15 minutes per IP.
+
+## 1d. Learned preferences
+
+What the AI has learned each person likes and turns down
+(docs/api/llm-contract.md §9g, docs/backlog.md item 20), like "prefers
+19-20% EY" or "turns down cooler-water ideas", each with how many brews or
+votes back it. It belongs to the person, like Your AI prompt (§1c): the same
+in every workspace, stored as `users.ai_preferences` (`AiPreferences` in
+`@barista/shared/aiPreferences`), so it isn't in workspace backups. A
+workspace's own list (`WorkspaceSettings.aiPreferences`, up to 20 lines of
+up to 200 characters, set by owners in Settings → AI) is in its backups; the
+person's list wins where they conflict.
+
+- **items** (up to 20): `{ id, text, basis, source, updatedAt }`; `text` up to
+  200 characters, `basis` the brews or votes behind it (0 for one the person
+  wrote), `source` `"ai"` or `"person"`.
+- **proposals** (up to 10): changes the AI suggested and the person hasn't
+  accepted or dismissed: `{ id, change: "add" | "edit" | "remove", targetId,
+  text, basis, why, createdAt }` (`targetId` the item an edit or removal is
+  for, `text` null for a removal). Accepting applies it; only items go to the
+  AI.
+- **learn** (`"auto"` default, or `"manual"`): auto updates the list after
+  every like or dislike (§8b "Feedback") and every analysis of their brews
+  (§8); manual only when they press **Update now**.
+- **apply** (`"propose"` default, or `"apply"`): whether the AI's changes wait
+  as proposals or apply right away. Even with apply, a change to an item the
+  person wrote stays a proposal.
+- **through** (workspace id → ISO time): when each workspace's signals were
+  last learned from.
+- **usage** (`{ runs, promptTokens, completionTokens }`): the learning
+  calls made so far, for the average Settings shows.
+
+**Learn about me** (`learnAboutMe`, §1 preferences) switches all of it for
+the person: off, nothing is learned, the Feedback links are hidden and
+votes refused, and only the workspace's lines go to the AI. **A dislike
+counts as accepting:** a change the AI learns from a 👎 applies at once even
+with `propose` (still a proposal for a line the person wrote), so a
+disliked idea stops coming back.
+
+Settings → **Learned preferences** (`SettingsLearnedView.vue`, under
+"You") has the switch, with what it costs (an update sends about
+800–1,500 tokens and gets about 100 back, measured on real brews; the list
+adds about 200–400 to each analysis and suggestion; and the person's own
+average from `usage`) and that it's stored on the server, sent only to a
+hosted AI; then Learn and Changes, Update now, the proposals with
+Accept/Dismiss and the list to edit.
+
+### `GET /api/auth/me/ai-preferences`
+
+- **Auth Required:** `true`
+- **Success (`200 OK`):** `{ "aiPreferences": AiPreferences, "limits": { "items": 20, "text": 200 } }`,
+  with an empty list and the defaults when nothing is stored.
+
+### `PUT /api/auth/me/ai-preferences`
+
+- **Auth Required:** `true`
+- **Body:** `{ "learn": "auto" | "manual", "apply": "propose" | "apply", "items": [{ "id"?: "...", "text": "..." }] }`,
+  replacing the items in that order. An item with an existing id and the
+  same text keeps its basis and source; a changed or new one becomes
+  `source: "person"`. Proposals for removed items are dropped.
+- **Success (`200 OK`):** the same as `GET`.
+- **Errors:** `400` too many, too long or empty text, an unknown id, an
+  unknown body key.
+
+### `POST /api/auth/me/ai-preferences/proposals/:proposalId/accept` and `…/dismiss`
+
+- **Auth Required:** `true`
+- Accept applies the change (an edit or removal whose item is gone just
+  goes); dismiss drops it. Either way the proposal is removed.
+- **Success (`200 OK`):** the same as `GET`. **Errors:** `404` no such
+  proposal; `409` accepting an add with 20 items already.
+
+### `POST /api/workspaces/:workspaceId/ai-preferences/update`
+
+- **Auth Required:** `true`, an owner or barista of the workspace.
+- Queues the learning job (§9g) for the signed-in person in this workspace
+  now, whatever `learn` is. **Success (`202 Accepted`):** `{ "queued": true }`.
+- **Errors:** `403` a viewer; `409` Learn about me is off, the workspace keeps learned preferences
+  from the AI (`learnedPreferences` in `aiHidden`), or no AI is set up
+  (`ai_not_configured`); `503` the queue is down.
 
 ## `POST /api/auth/password`
 

@@ -128,11 +128,41 @@ export function latestThaw(periods: readonly Period[]): string {
 // Whole days between two YYYY-MM-DD dates.
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
-// The day a home-roasted bean is ready, while it's still resting
-// (docs/api/roasts.md §4f), else null.
-export function restingUntil(bean: Pick<Bean, 'roastReadyOn'>, today = localDateInput()): string | null {
-  return bean.roastReadyOn && bean.roastReadyOn > today ? bean.roastReadyOn : null;
+// Resting (docs/api/beans.md §4, "Resting"): the day a resting bean is ready,
+// else null. It stays resting past that day until it's made active.
+export function restingUntil(bean: Pick<Bean, 'restingUntil'>): string | null {
+  return bean.restingUntil;
 }
+// Which tab of Beans a bean is on.
+export type BeanState = 'active' | 'resting' | 'archived';
+export function beanState(bean: Pick<Bean, 'archivedAt' | 'restingUntil'>): BeanState {
+  if (bean.archivedAt !== null) return 'archived';
+  return bean.restingUntil !== null ? 'resting' : 'active';
+}
+// Offered in the brew picker: active, or resting with its box ticked.
+export function inBrewPicker(bean: Pick<Bean, 'archivedAt' | 'restingUntil' | 'restInBrewPicker'>): boolean {
+  const state = beanState(bean);
+  return state === 'active' || (state === 'resting' && bean.restInBrewPicker);
+}
+// The stock on the Beans page (docs/api/beans.md §4, "Stock"): every bean
+// not archived, split into ready (active, frozen or not) and resting, with
+// how much of ready is frozen.
+export function beanStock(beans: Pick<Bean, 'archivedAt' | 'restingUntil' | 'frozen' | 'inventoryWeightGrams'>[]): { total: number; ready: number; resting: number; frozen: number } {
+  const out = { total: 0, ready: 0, resting: 0, frozen: 0 };
+  for (const b of beans) {
+    const state = beanState(b);
+    if (state === 'archived') continue;
+    out.total += b.inventoryWeightGrams;
+    if (state === 'resting') out.resting += b.inventoryWeightGrams;
+    else {
+      out.ready += b.inventoryWeightGrams;
+      if (b.frozen) out.frozen += b.inventoryWeightGrams;
+    }
+  }
+  return out;
+}
+// Resting and its day has come: ready to be made active.
+export const restReady = (bean: Pick<Bean, 'restingUntil'>, today = localDateInput()) => bean.restingUntil !== null && bean.restingUntil <= today;
 
 // How a list shows a bean's roast: the name when the workspace records roast
 // names and the bean has one ("City+"), else the 5-step level ("Medium").
@@ -161,7 +191,7 @@ export function roastAgeDays(bean: Pick<Bean, 'roastDate' | 'freezePeriods'>, to
 // lib/listSort.ts), in the dropdown's order. Unset values sort last either way.
 export type BeanSortColumn =
   | 'name' | 'roaster' | 'added' | 'purchased' | 'roastDate' | 'age' | 'roast'
-  | 'process' | 'variety' | 'frozen' | 'decaf' | 'rating' | 'stock';
+  | 'batch' | 'process' | 'variety' | 'frozen' | 'decaf' | 'rating' | 'stock' | 'ready';
 // processName: the workspace's name for a processId (they're editable,
 // docs/api/bean-processes.md §4b); labels don't depend on it.
 export const beanSortColumns = (processName: (id: string) => string | null = () => null): SortColumns<Bean, BeanSortColumn> => ({
@@ -171,6 +201,8 @@ export const beanSortColumns = (processName: (id: string) => string | null = () 
   purchased: { label: 'Date purchased', value: (b) => b.purchaseDate, asc: 'Oldest first', desc: 'Newest first', firstDir: 'desc' },
   roastDate: { label: 'Roast date', value: (b) => b.roastDate, asc: 'Oldest first', desc: 'Newest first', firstDir: 'desc' },
   age: { label: 'Age', value: (b) => roastAgeDays(b), asc: 'Freshest first', desc: 'Oldest first' },
+  // Numbers in a batch no. compare by value, so 3 comes before 12.
+  batch: { label: 'Batch no.', value: (b) => b.batchNumber?.replace(/\d+/g, (d) => d.padStart(12, '0')) ?? null, asc: 'Lowest first', desc: 'Highest first' },
   roast: { label: 'Roast level', value: roastRank, asc: 'Lightest first', desc: 'Darkest first' },
   process: { label: 'Process', value: (b) => (b.processId ? processName(b.processId) : null), asc: 'A–Z', desc: 'Z–A' },
   variety: { label: 'Variety', value: (b) => b.varieties?.[0] ?? null, asc: 'A–Z', desc: 'Z–A' },
@@ -178,6 +210,8 @@ export const beanSortColumns = (processName: (id: string) => string | null = () 
   decaf: { label: 'Caffeinated / decaf', value: (b) => (b.decaf ? 1 : 0), asc: 'Caffeinated first', desc: 'Decaf first' },
   rating: { label: 'Rating', value: (b) => b.rating, asc: 'Lowest first', desc: 'Highest first', firstDir: 'desc' },
   stock: { label: 'In stock', value: (b) => b.inventoryWeightGrams, asc: 'Least first', desc: 'Most first', firstDir: 'desc' },
+  // Resting beans' ready day (docs/api/beans.md §4); the Resting tab's default.
+  ready: { label: 'Ready on', value: (b) => b.restingUntil, asc: 'Soonest first', desc: 'Latest first' },
 });
 
 // The list's Filter dropdown: these, then each variety and species the

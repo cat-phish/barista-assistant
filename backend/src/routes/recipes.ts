@@ -2,16 +2,19 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
+import { scalesByDefault } from "@barista/shared/brew";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { addUsageRoute, recipeUsage } from "../usage.js";
+import { vesselInWorkspace } from "./vessels.js";
 import {
   brewers,
   ESPRESSO_STEP_TYPES,
   DILUTION_WITH,
   FLOW_UNITS,
+  POUR_STYLES,
   STEEP_TEMPS,
   grinders,
   prepTools,
@@ -63,6 +66,7 @@ const seconds = z.number().int().min(0).max(MAX_SEC);
 const waterGrams = decimalSchema({ min: 0, max: 10000, scale: 2, exclusiveMin: true, exclusiveMax: true });
 const isWaterType = (t: string) => (WATER_STEP_TYPES as readonly string[]).includes(t);
 const isEspressoType = (t: string) => (ESPRESSO_STEP_TYPES as readonly string[]).includes(t);
+const ANY_KIND_TYPES = new Set(["other", "prep"]); // allowed on every method
 // Pressure / flow values allowed per type (docs/api/recipes.md §5); "required" = must have it.
 const PRESSURE: Partial<Record<string, "required" | "optional">> = { pressure: "required", preinfusion: "optional", other: "optional" };
 const FLOW: Partial<Record<string, "required" | "optional">> = { flow: "required", preinfusion: "optional", other: "optional" };
@@ -81,6 +85,15 @@ const stepSchema = z
     pressureEndBar: profileValue,
     flowRate: profileValue,
     flowEndRate: profileValue,
+    // Filter: what to set the kettle to at the step's start (docs/api/recipes.md §5).
+    kettleSetC: decimalSchema({ min: 0, max: 100, scale: 1 }).nullable().optional(),
+    // Water steps only: how to pour and how fast (g/s).
+    pourStyle: z.enum(POUR_STYLES).nullable().optional(),
+    pourRateGs: decimalSchema({ min: 0, max: 50, scale: 1 }).nullable().optional(),
+    noteBefore: optionalText(255),
+    noteAfter: optionalText(255),
+    // Left out: the default for its type (scalesByDefault).
+    scalesWithBatch: z.boolean().optional(),
   })
   .superRefine((step, ctx) => {
     const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
@@ -96,6 +109,17 @@ const stepSchema = z
       if (step[end] != null && step[start] == null) issue(end, `needs ${start} (a ramp goes from one to the other)`);
     }
     if (step.pressureBar != null && step.flowRate != null) issue("flowRate", "a step targets pressure or flow, not both");
+    if (!isWaterType(step.stepType)) {
+      if (step.pourStyle != null) issue("pourStyle", `isn't allowed for a ${step.stepType} step (bloom and pour only)`);
+      if (step.pourRateGs != null) issue("pourRateGs", `isn't allowed for a ${step.stepType} step (bloom and pour only)`);
+    }
+    // Prep: what to do before the timer starts, with an optional countdown.
+    if (step.stepType === "prep") {
+      if (!step.label) issue("label", "is required for a prep step (what to do)");
+      if (step.targetTempC != null) issue("targetTempC", "isn't allowed for a prep step");
+      if (step.advance !== "auto") issue("advance", "must be auto for a prep step (it isn't timed with the brew)");
+      return;
+    }
     if ((step.advance === "auto" || step.advance === "auto_log") && step.durationSec === undefined) {
       issue("durationSec", "is required for a step that moves on by itself (null = until you finish, last step only)");
     }
@@ -107,7 +131,13 @@ const stepsSchema = z
   .max(20)
   .superRefine((steps, ctx) => {
     let lastWater: number | null = null;
+    let brewing = false; // past the prep steps
     steps.forEach((step, i) => {
+      if (step.stepType === "prep") {
+        if (brewing) ctx.addIssue({ code: "custom", path: [i, "stepType"], message: "prep steps go before the brew steps" });
+        return;
+      }
+      brewing = true;
       // Open-ended ("until you finish") only makes sense for the last step.
       if (step.advance === "auto" && step.durationSec === null && i < steps.length - 1) {
         ctx.addIssue({ code: "custom", path: [i, "durationSec"], message: "only the last step can run until you finish" });
@@ -169,10 +199,13 @@ const recipeFields = {
   expectedFinishMaxSec: seconds.nullable().optional(),
   firstDropMinSec: seconds.nullable().optional(),
   firstDropMaxSec: seconds.nullable().optional(),
+  // Seconds off the time at Finish & Save; null = the brewer's (docs/api/recipes.md §5).
+  finishOffsetSec: z.number().int().min(-60).max(60).nullable().optional(),
   flowUnit: z.enum(FLOW_UNITS),
   // Filter only (kindError): pour and wait times × batch factor^this
   // (docs/api/recipes.md §5); null = step times stay the same.
   stepTimeScaling: decimalSchema({ min: 0, max: 1, scale: 2, exclusiveMin: true }).nullable().optional(),
+  stepTempsFollowBrew: z.boolean().optional(),
   targetTempC: decimalSchema({ min: 0, max: 100, scale: 1 }).nullable().optional(),
   // Cold styles (docs/api/recipes.md §5): the steep window in hours (a pair,
   // steepPairIssue), fridge or room, and the serving dilution.
@@ -186,6 +219,8 @@ const recipeFields = {
   styleId: z.uuid().nullable().optional(),
   // Preselected when brewing this recipe (docs/api/recipes.md §5).
   defaultGrinderId: z.uuid().nullable().optional(),
+  // Weighed in for a new brew of it, over the brewer's (docs/api/recipes.md §5).
+  defaultVesselId: z.uuid().nullable().optional(),
   grindSettings: grindSettingsSchema,
   prepToolIds: prepToolIdsSchema,
   steps: stepsSchema,
@@ -211,6 +246,7 @@ interface RecipeParams extends WorkspaceParams {
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 const FINISH_DEFAULT_SPREAD_SEC = 15;
+const ESPRESSO_FINISH_DEFAULT_SPREAD_SEC = 3; // a shot's window is closer
 const FIRST_DROP_DEFAULT_SPREAD_SEC = 3;
 
 // Time windows are pairs (docs/api/recipes.md §5): one end alone gets the other
@@ -238,13 +274,18 @@ type WindowFields = Partial<
 >;
 
 // Both windows from a request body, as recipe columns, or the first error.
-function windows(body: {
-  expectedFinishMinSec?: number | null;
-  expectedFinishMaxSec?: number | null;
-  firstDropMinSec?: number | null;
-  firstDropMaxSec?: number | null;
-}): WindowFields | { error: string } {
-  const finish = timeWindow(body.expectedFinishMinSec, body.expectedFinishMaxSec, FINISH_DEFAULT_SPREAD_SEC, {
+// The finish window's default spread depends on the brewer's kind (§5).
+function windows(
+  body: {
+    expectedFinishMinSec?: number | null;
+    expectedFinishMaxSec?: number | null;
+    firstDropMinSec?: number | null;
+    firstDropMaxSec?: number | null;
+  },
+  kind: MethodKind
+): WindowFields | { error: string } {
+  const spread = kind === "espresso" ? ESPRESSO_FINISH_DEFAULT_SPREAD_SEC : FINISH_DEFAULT_SPREAD_SEC;
+  const finish = timeWindow(body.expectedFinishMinSec, body.expectedFinishMaxSec, spread, {
     min: "expectedFinishMinSec",
     max: "expectedFinishMaxSec",
   });
@@ -291,6 +332,7 @@ interface KindCheck {
     targetWaterGrams?: number | null;
     pressureBar?: number | null;
     flowRate?: number | null;
+    kettleSetC?: number | null;
   }>;
 }
 function kindError(kind: MethodKind, r: KindCheck): string | null {
@@ -300,11 +342,13 @@ function kindError(kind: MethodKind, r: KindCheck): string | null {
     if (r.stepTimeScaling !== null) return "stepTimeScaling: must be null for an espresso recipe";
     if (r.expectedYieldGrams === null) return "expectedYieldGrams: is required for an espresso recipe (the target shot weight)";
     const i = r.steps.findIndex((step) => !isEspressoType(step.stepType) || step.targetWaterGrams != null);
-    if (i >= 0) return `steps.${i}: espresso steps are pre-infusion, soak, pressure, flow or other, without pour-to targets`;
+    if (i >= 0) return `steps.${i}: espresso steps are pre-infusion, soak, pressure, flow, other or prep, without pour-to targets`;
+    const k = r.steps.findIndex((step) => step.kettleSetC != null);
+    if (k >= 0) return `steps.${k}: kettleSetC is for filter recipes`;
     if (r.steps.filter((step) => step.advance === "first_drop").length > 1) return "steps: at most one step can end at first drop";
     return null;
   }
-  const p = r.steps.findIndex((step) => (isEspressoType(step.stepType) && step.stepType !== "other") || step.pressureBar != null || step.flowRate != null);
+  const p = r.steps.findIndex((step) => (isEspressoType(step.stepType) && !ANY_KIND_TYPES.has(step.stepType)) || step.pressureBar != null || step.flowRate != null);
   if (p >= 0) return `steps.${p}: pre-infusion, soak, pressure and flow steps are for espresso recipes`;
   const d = r.steps.findIndex((step) => step.advance === "first_drop");
   if (d >= 0) return `steps.${d}: only espresso steps can end at first drop`;
@@ -373,6 +417,12 @@ async function insertSteps(tx: Tx, recipeId: string, steps: z.infer<typeof steps
       pressureEndBar: step.pressureEndBar ?? null,
       flowRate: step.flowRate ?? null,
       flowEndRate: step.flowEndRate ?? null,
+      kettleSetC: step.kettleSetC ?? null,
+      pourStyle: step.pourStyle ?? null,
+      pourRateGs: step.pourRateGs ?? null,
+      noteBefore: step.noteBefore ?? null,
+      noteAfter: step.noteAfter ?? null,
+      scalesWithBatch: step.stepType === "prep" ? false : (step.scalesWithBatch ?? scalesByDefault(step.stepType)), // prep is off the clock
     }))
   );
 }
@@ -400,8 +450,10 @@ async function loadRecipes(workspaceId: string, recipeId?: string): Promise<Reci
       expectedFinishMaxSec: recipes.expectedFinishMaxSec,
       firstDropMinSec: recipes.firstDropMinSec,
       firstDropMaxSec: recipes.firstDropMaxSec,
+      finishOffsetSec: recipes.finishOffsetSec,
       flowUnit: recipes.flowUnit,
       stepTimeScaling: recipes.stepTimeScaling,
+      stepTempsFollowBrew: recipes.stepTempsFollowBrew,
       style: { id: recipeStyles.id, name: recipeStyles.name, brewsLike: recipeStyles.brewsLike },
       targetTempC: recipes.targetTempC,
       steepMinHours: recipes.steepMinHours,
@@ -410,6 +462,7 @@ async function loadRecipes(workspaceId: string, recipeId?: string): Promise<Reci
       dilutionRatio: recipes.dilutionRatio,
       dilutionWith: recipes.dilutionWith,
       defaultGrinderId: recipes.defaultGrinderId,
+      defaultVesselId: recipes.defaultVesselId,
       archivedAt: recipes.archivedAt,
       createdAt: recipes.createdAt,
     })
@@ -480,17 +533,14 @@ recipesRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Reci
   if (!body) return;
 
   const { steps, grindSettings, prepToolIds, expectedFinishMinSec, expectedFinishMaxSec, firstDropMinSec, firstDropMaxSec, ...rest } = body;
-  const window = windows(body);
-  if ("error" in window) {
-    sendError(res, 400, window.error);
-    return;
-  }
-  const recipeFields = { ...rest, ...window };
   const recipeId = randomUUID();
 
   const error = await db.transaction(async (tx) => {
     const kind = await methodKindInWorkspace(tx, body.brewerId, workspaceId);
     if (!kind) return "brewerId: not a brewer in this workspace";
+    const window = windows(body, kind);
+    if ("error" in window) return window.error;
+    const recipeFields = { ...rest, ...window };
     const wrongForKind = kindError(kind, {
       targetWaterGrams: recipeFields.targetWaterGrams ?? null,
       targetIceGrams: recipeFields.targetIceGrams ?? null,
@@ -507,6 +557,9 @@ recipesRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Reci
     }
     if (body.defaultGrinderId && !(await grindersInWorkspace(tx, [body.defaultGrinderId], workspaceId))) {
       return "defaultGrinderId: not a grinder in this workspace";
+    }
+    if (body.defaultVesselId && !(await vesselInWorkspace(tx, body.defaultVesselId, workspaceId))) {
+      return "defaultVesselId: not a vessel in this workspace";
     }
     if (!(await prepToolsInWorkspace(tx, prepToolIds, workspaceId))) return "prepToolIds: must be prep tools of this workspace";
     await tx.insert(recipes).values({ id: recipeId, workspaceId, ...recipeFields });
@@ -549,12 +602,6 @@ recipesRouter.patch("/:recipeId", async (req: Request<RecipeParams>, res: Respon
   }
 
   const { steps, grindSettings, prepToolIds, expectedFinishMinSec, expectedFinishMaxSec, firstDropMinSec, firstDropMaxSec, ...rest } = body;
-  const window = windows(body);
-  if ("error" in window) {
-    sendError(res, 400, window.error);
-    return;
-  }
-  const recipeFields = { ...rest, ...window };
 
   const outcome = await db.transaction(async (tx) => {
     const [existing] = await tx
@@ -572,8 +619,11 @@ recipesRouter.patch("/:recipeId", async (req: Request<RecipeParams>, res: Respon
       .for("update");
     if (!existing) return { status: 404, error: "Recipe not found" } as const;
 
-    const kind = await methodKindInWorkspace(tx, recipeFields.brewerId ?? existing.brewerId, workspaceId);
+    const kind = await methodKindInWorkspace(tx, rest.brewerId ?? existing.brewerId, workspaceId);
     if (!kind) return { status: 400, error: "brewerId: not a brewer in this workspace" } as const;
+    const window = windows(body, kind);
+    if ("error" in window) return { status: 400, error: window.error } as const;
+    const recipeFields = { ...rest, ...window };
     // Kind rules apply to the recipe as it will be after this change (fields
     // not sent keep their current values).
     const after = { ...existing, ...recipeFields };
@@ -592,6 +642,7 @@ recipesRouter.patch("/:recipeId", async (req: Request<RecipeParams>, res: Respon
             targetWaterGrams: recipeSteps.targetWaterGrams,
             pressureBar: recipeSteps.pressureBar,
             flowRate: recipeSteps.flowRate,
+            kettleSetC: recipeSteps.kettleSetC,
           })
           .from(recipeSteps)
           .where(eq(recipeSteps.recipeId, recipeId))),
@@ -608,6 +659,9 @@ recipesRouter.patch("/:recipeId", async (req: Request<RecipeParams>, res: Respon
     }
     if (recipeFields.defaultGrinderId && !(await grindersInWorkspace(tx, [recipeFields.defaultGrinderId], workspaceId))) {
       return { status: 400, error: "defaultGrinderId: not a grinder in this workspace" } as const;
+    }
+    if (recipeFields.defaultVesselId && !(await vesselInWorkspace(tx, recipeFields.defaultVesselId, workspaceId))) {
+      return { status: 400, error: "defaultVesselId: not a vessel in this workspace" } as const;
     }
     if (prepToolIds && !(await prepToolsInWorkspace(tx, prepToolIds, workspaceId))) {
       return { status: 400, error: "prepToolIds: must be prep tools of this workspace" } as const;

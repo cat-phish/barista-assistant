@@ -5,12 +5,20 @@ are in `schema.md`, `api/` (index in `api/README.md`) and `timer_architecture.md
 work is in `roadmap.md`.
 
 ## Accounts & workspaces
-- **Accounts:** email + password; the session is an httpOnly cookie.
+- **Accounts:** email + password; the session is an httpOnly cookie. A
+  **name** (Settings → Account) is what others see on brews and servings
+  and in the members list; without one they see the email. Logging in
+  stays by email.
 - **Notifications:** each person sets up where their reminders go (Settings
   → Notifications): ntfy, Gotify, Pushover, Discord, Telegram, Slack or any
   webhook, each with its own on/off and a **Send test**.
 - **Workspaces:** shared spaces (e.g. a household or café) with roles: owner,
   barista (can log and edit), viewer (read-only).
+- **Workspace time zone:** Settings → Defaults lets owners set the
+  workspace's time zone, overriding the server's `BREW_TIMEZONE`. Older brews
+  logged without their device's time use it (roast age for the AI, times in
+  reminders), and so do recap notifications for members who haven't set
+  their own.
 - **Field visibility:** Settings → Fields lets owners hide the optional brew,
   bean and recipe fields the bar doesn't use, for everyone. Hidden fields
   keep what's recorded (shown again when editing something that has a value)
@@ -36,17 +44,24 @@ work is in `roadmap.md`.
   workspaces page, as a **new** workspace they own: every brew becomes
   theirs, the public menu starts off, members are invited again.
 - **Export and import by list:** each list page (beans, recipes, drinks,
-  ingredients, brewers, grinders, water, prep items, the journal; brew
-  problems in Settings → Lists) exports the items picked in "Select to
+  ingredients, brewers, grinders, water, vessels, prep items, brew problems,
+  the journal) exports the items picked in "Select to
   export…" and imports into that list with "Import…". Settings → Data
   exports whole lists, several at once, and imports several at once. What
   items need comes along (a recipe's brewer and grinders, a drink's
   ingredients, a brew's bean). An import previews what's new and what's
   already here by name, and either uses what's here or adds copies
   ("House V60 (2)"); the same brew is never imported twice. Owners only.
+- **Cut-off table text:** list tables keep each cell to one line. Hover a
+  cell that's cut off for its full text; tap a row (on a phone too) and
+  its cells show in full while it's open.
 - **Spreadsheets (CSV):** the journal (one row per brew, names instead of
-  IDs, with the worked-out ratio and extraction) or the beans, from
+  IDs, with the worked-out ratio and extraction, and who it was for) or the beans, from
   Settings → Data. Owners only.
+- **Guests:** Settings → Guests keeps the people you brew for besides
+  yourself (a partner, friends, café regulars): a name and notes, archived
+  when they stop coming (history keeps them). Owners and baristas edit it.
+  Not linked to accounts yet: that waits for an invite the member accepts.
 - **Scheduled server backups:** server admins (granted on the server with
   `npm run admin -- grant <email>`) get
   Settings → Server → Backups: a dump of the whole database every day or
@@ -55,6 +70,9 @@ work is in `roadmap.md`.
   to restore one.
 
 ## Beans
+- **Rating** with the brews' average beside it, and a **Review** of the coffee
+  overall, apart from Notes; **Suggest with AI** drafts it, with a suggested
+  rating, from the brews you pick.
 - Roaster, coffee name, process, **roast level** (light → dark, optional),
   roast date and stock. Optionally the **roast weight loss** (%), which
   tells the AI how developed the roast is.
@@ -70,7 +88,10 @@ work is in `roadmap.md`.
   differently from one you have ("Proud Mary" for "Proud Mary Coffee
   Roasters" or the other way round, a typo, extra words) gets "You have:
   X · Use", as you type. A new bean of a coffee
-  you've had offers **Start from your last bag**, like Duplicate.
+  you've had offers **Start from your last bag**, like Duplicate. The
+  website field suggests the web addresses your beans have and their home
+  pages, the roaster's first; with nothing typed it offers the roaster's
+  site.
 - **Freezing:** freeze/thaw periods pause the bean's roast age, so "days off
   roast" stays meaningful for frozen coffee.
 - **Photos:** up to 6 per bean (the bag, the label), taken with the phone's
@@ -100,7 +121,7 @@ work is in `roadmap.md`.
   (`docs/api/bean-label.md` §4d)
 
 ## Bar setup
-One **Bar setup** section with tabs: Brewers, Grinders, Water, Prep and Menu.
+One **Bar setup** section with tabs: Brewers, Grinders, Water, Vessels, Prep, Problems, Notes and Menu.
 Brewers and Grinders are tables like Recipes: filter brewers by type (pour
 over, immersion, espresso) and grinders by hand or electric, with a **Show
 archived** checkbox when there are archived ones (where Restore is); sort by
@@ -111,6 +132,27 @@ recipes, drinks, ingredients and prep items): it says what
 would be unlinked or removed and asks for "I understand" first.
 Adding and editing a brewer, grinder, ingredient or prep item happen on their own page
 (the **Add** button sits at the top of each list, like Recipes and Drinks).
+- **Notes:** what you look up again and again but isn't a brew, bean or
+  recipe: a descaling routine, how much cleaning powder for a full tank, a
+  burr-cleaning routine. A note has a title and blocks in any order:
+  **text** formatted like chat replies (bold, lists, headings, tables), and
+  **calculators**. A calculator has inputs (Water in tank: 1.8 L) and
+  results worked out by formula (Descaler powder = `water * per_litre`, 36
+  g); a new one starts blank with one input, or from a template (amount
+  per volume, ratio, dilution).
+  Anyone can type into a calculator's inputs: it's remembered on that
+  device and doesn't change the note. Search titles, text and calculators;
+  **Pin** keeps a note at the top for everyone. Notes are in backups and
+  export by list; the AI never sees them.
+- **Vessels:** carafes, mugs and cups, each a name and a weight. On the brew
+  log, **Weighed** beside the yield or shot weight says how it was weighed:
+  directly, or in a vessel. Pick a vessel and the box takes the total, and
+  the vessel's weight comes off to make the yield. Past brews keep the weight
+  they were saved with if a vessel is re-weighed. A recipe or brewer can set
+  a default vessel. A new brew takes, first to last: a repeated brew's
+  vessel (if Repeat brews keeps it), the recipe's default, the brewer's, the
+  last one used (if remembered), else directly. Remembering or repeating the
+  vessel are settings, off by default.
 - **Grinders:** per workspace, with optional details: stepped/stepless,
   setting range and step size, burr type and size, hand/electric, and
   variable speed with an RPM range. The range and step let the AI talk in
@@ -137,9 +179,14 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   and brewers ticked on its page (a paper filter sandwich for Espresso and
   the Oxo Rapid Brewer, not the V60); the list shows which.
 
-Brew problems (Settings → Lists) also support drag reordering, handle arrow
-keys and ↑/↓ buttons, including archived entries. Both checklists save their
-order immediately and restore it if saving fails.
+- **Problems:** what can go wrong while brewing, the brew log's checklist,
+  on its own Bar setup tab next to Prep and working the same way: reorder
+  on the list, name, **offered for**, Archive/Restore and Delete on each
+  problem's page ("Paper taste" for filter and the Oxo Rapid Brewer, not a
+  moka pot).
+
+Both checklists save their order immediately and restore it if saving
+fails.
 
 ## Recipes
 - **Style** (optional): how the recipe brews, from its brewer's method:
@@ -155,9 +202,11 @@ order immediately and restore it if saving fails.
   starting points included) to adapt it, e.g. for a second espresso machine,
   which is preselected when there is one.
 - Dose, water (live coffee:water ratio), temperature, target finish window.
-- **Expected yield** fills in automatically from a light-roast estimate
-  (grounds keep ≈ 2 g of water per g of coffee). Typing your own number
-  keeps it; "Use estimate" switches back.
+- **Expected yield** fills in automatically from an estimate: the brewer's
+  grounds retention (typed on the brewer, or learned from your measured brews
+  with it), else a light-roast default (grounds keep ≈ 2 g of water per g of
+  coffee). Typing your own number keeps it; "Use estimate" switches back, and
+  a saved yield that your brews with the brewer clearly beat says so.
 - **Steps** run one after another, each with a time and how it moves on:
   **automatically**, **automatically with a "Log it" button** (to record when
   you really did it), or **when you tap Next** (the time is a guide; e.g. a
@@ -167,7 +216,11 @@ order immediately and restore it if saving fails.
   to start and end ("Starts at 0:30 · Ends at 1:15", ≈ after a step that
   waits for a tap), and a line under the steps shows where they end against
   the target finish window ("Steps end at 3:15 · Target finish 3:00–3:30",
-  in the warning colour when outside it). Drag to reorder, or insert between
+  in the warning colour when outside it), with the target finish (shot
+  time) box right under it to fix a mismatch; the form also warns when the
+  window ends before the steps do, espresso included. Typing one end alone
+  gives the other ±15 s (±3 s for an espresso shot). Drag to reorder, or
+  insert between
   steps. The last step can run until you finish.
 - **Step times that scale with the batch** (not espresso or long steeps):
   ticked, pour and wait steps take longer for a bigger batch and less for a
@@ -175,6 +228,12 @@ order immediately and restore it if saving fails.
   1 is linear). Its hint shows what a double and a half batch's 1:00 step
   takes. The target finish window moves by what the steps gain or lose.
   Hideable under Settings → Fields.
+- **Prep steps** (**Add prep step**, any method): what to do before the timer
+  starts, such as rinsing the filter or warming the cup, with an optional
+  countdown. They sit above the other steps and don't count toward the brew
+  time. The timer page walks through them before Start, one card each with
+  **Done**; a timed one has its own countdown that beeps at 0 and doesn't
+  start the brew clock.
 - **Grind starting points** per grinder, and an optional **default grinder**
   that's selected for you when you brew the recipe (otherwise the last
   grinder you used).
@@ -217,9 +276,10 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
   reorder, delete (its drinks become uncategorised). They group drinks under
   "What are you making?" when brewing, after the brew methods, and filter
   the drinks list. The public menu has its own sections.
-- **Drinks list:** a table (Name, Category, Brewer, Added), filtered by
-  category and sorted by name (variants stay under their parent) or date
-  added, from the headers or the Sort menu; tap a row for its recipe,
+- **Drinks list:** a table (Name, Category, Method, Added), filtered by
+  category and sorted by name (variants stay under their parent), category
+  (in the categories' order), method or date added, from the headers or the
+  Sort menu; tap a row for its recipe,
   ingredients, size and actions. The filter and sort are remembered.
 
 ## Brewing
@@ -251,10 +311,14 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
   their own keep one rating and notes.
 - **Setup:** three cards. **What you're brewing** picks the bean, recipe and
   grinder; **AI suggestion** (Suggest parameters) sits above the batch, so a
-  suggested ratio shows up right below it; **Batch and starting point**
+  suggested ratio shows up right below it. It can offer up to three
+  routes (say, more water or a finer grind), each with why and the research
+  it follows; a route's grind, temperature and ratio go into the brew only
+  when its **Use these values** is tapped, and the brew remembers which
+  route it came from; **Dismiss** drops it; **Batch and starting point**
   holds the batch, temperature, grind and the rest, shown from the start
   (not only once a bean is picked). The grind pre-fills from your last brew
-  of that recipe on that grinder, else the AI suggestion, else the recipe's
+  of that recipe on that grinder, else the AI suggestion (once used), else the recipe's
   starting point. Start and Log stay disabled until the bean and the batch
   are set, with a line saying what's still missing ("Choose a bean.",
   "Enter a size.").
@@ -296,11 +360,12 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
   instead. The dose and the ratio move the shot weight; typing the shot
   weight keeps the dose and changes the ratio. The brew records its recipe's
   brewer, so the espresso machine comes with the recipe.
-- **Repeat a brew:** setup can be filled from an earlier brew: quick
+- **Repeat a brew:** setup can be filled from an earlier brew of your own: quick
   buttons for the latest brew of each of the last 3 things you made (a drink,
   or a plain brew of a method; each shows its recipe, bean and date),
-  **Pick a brew…** for any other, and **Brew
-  again** on every journal entry. It fills the bean (the newest bag of the
+  **Pick a brew…** for any other (filter by bean, recipe or brewer; only
+  your own brews, in both), and **Brew
+  again** on your own journal entries. It fills the bean (the newest bag of the
   same coffee if that one is archived), what you're making, brewer, recipe,
   drink size, dose and water (espresso: the dose, at the recipe's ratio),
   temperature, grinder, grind and RPM, and the water, and always ticks the
@@ -308,8 +373,10 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
   results, ratings and notes start blank, and anything archived since is
   skipped and named. The timer starts when you press Start.
   **Settings → Brew setup** (per person) chooses what's copied: each of
-  those but the prep, plus beans in / grounds out, and the earlier tasting
-  notes shown as a reminder on the log form.
+  those but what you're making, the brewer and the prep, plus beans in /
+  grounds out, and the earlier tasting notes shown as a reminder on the log
+  form. With the bean off, setup keeps the bean it had (to repeat with the
+  bag you just opened); with the recipe off, the brewer's last recipe.
 - **Rate later:** the log form has a **Rate later** box. Tick it and save
   without a rating, and a reminder ("How was it? Rate your brew") arrives
   after your delay (15 min by default), unless you've rated it by then.
@@ -318,6 +385,10 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
   - Settings → Notifications sets the delay and whether the box starts
     ticked. Turning reminders off hides the box; with no service on it's
     greyed out.
+- **For a guest:** the log form's **For a guest** box opens who it's for:
+  **Me** (on by default) plus named guests and a count of unnamed ones. The
+  journal entry and card say "For Me and Sam". Ticking it unticks Rate
+  later. A brew field (Settings → Fields) and a repeat option.
 - **Abandoning a brew:** during the timer or before the log is saved,
   leaving the page, reloading, or tapping **Brew** again asks "Abandon this
   brew?" first; abandoning goes back to setup with your choices kept. After
@@ -339,6 +410,8 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
     option (Settings → Brew setup).
   - All three ask on setup whether it's steeping in the fridge or at room
     temperature (the recipe's, for cold brew and Kyoto drip).
+  - Each serving of a batch says **who drank it** (Me, a guest or another
+    guest), starting from who the batch was for.
   - All three ask for the dilution served. The AI judges them as served,
     and knows a concentrate's TDS runs high.
 - **Iced, brewed hot:** two ways.
@@ -366,22 +439,30 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
   time and an optional **first drop** you can type in if you didn't tap.
 - **Yield estimate:** water − retention × dose. Retention comes from your
   measured brews of this bean with this recipe (median), else the recipe's
-  expected yield adjusted for the bean's roast, else a roast-level default.
+  expected yield adjusted for the bean's roast, else the brewer's grounds
+  retention (typed on the brewer, else the median of your measured brews with
+  it, any bean or recipe), else a roast-level default. A pressed brewer (OXO,
+  AeroPress) keeps about 1 g/g where a drip cone keeps 2+, so the brewer's
+  figure matters. When the recipe's yield is the source but your brews with
+  the brewer point well away from it, the brew page suggests updating the
+  recipe.
   Fluid ounces assume brewed coffee weighs about 1 g per ml.
 - **Finish & Save** is available throughout; the screen stays awake.
 - **Log:** dose, water, measured yield, temperature, grind, time, rating and
   tasting notes; can also be logged without the timer.
 - **Problems:** a checklist on the log form and journal edit of what went
   wrong while brewing (slow drawdown, channeling, a gushing shot, an untared
-  scale…), for the recipe's method plus the all-method ones. The list is
-  editable in Settings → Lists → Brew problems (add, rename, reorder, set
-  the method, archive or delete). The journal shows them, the AI reads them
+  scale…), the ones offered for the recipe's method or brewer. The list is
+  editable in Bar setup → Problems (add, rename, reorder, choose where it's
+  offered, archive or delete). The journal shows them, the AI reads them
   as the clearest clues, and Repeat brews never copies them.
 - **Flavor wheel:** the coffee's flavors, picked on a wheel next to the
   rating (fruity → berry → blueberry, nine categories including off flavors
   like papery or rubber). Tap a segment to zoom in, tap the centre to pick
-  it; outer flavors pick at once. Picks show as chips; a search box and a
-  plain list do the same without the wheel. Tasting notes stay alongside.
+  it; outer flavors pick at once. Segments that open more have an arrow at
+  their edge, and holding one picks it without zooming in. Picks show as
+  chips; a search box and a plain list do the same without the wheel.
+  Tasting notes stay alongside.
   The journal shows them as coloured chips, the AI reads them with the
   tasting, Repeat brews never copies them, and Settings → Fields can hide
   the wheel. Owners can replace the built-in wheel with their own JSON file
@@ -392,6 +473,27 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
 ## Journal & AI
 - **Journal:** every brew, newest first, filterable by bean; entries can be
   edited or deleted.
+- **Who drank it (Insights):** a brew's volume and caffeine are split
+  among who it was for, equally, or by the concentrate poured when a cold
+  brew batch has logged servings (only logged servings count). Volume
+  drunk and caffeine are your share; **Volume brewed** is the whole lot,
+  and **Brewed for guests** the guests' share. The Brews tab's **Who drank
+  it** chart lists each drinker's brews, volume and caffeine. Brews,
+  ratings and the best brew stay with whoever logged it.
+- **Recaps:** Insights → Recap shows a week or month at a glance: brews and
+  days brewed, average rating, the best cups, caffeine and volume (your share),
+  brewed for others (and who), coffee used, beans brewed, bought and finished, new recipes, and the most brewed recipe
+  and brewer, each next to the period before. It's yours by default, or
+  everyone's in the workspace, and steps back through earlier weeks and
+  months. Under Settings → Recaps: weekly, monthly or both, the day weeks
+  start (Insights' weekly charts follow it), and switches for the brew-page
+  banner, the notification and the AI summary. The banner at the top of a
+  new brew says when a weekly or monthly recap you brewed in is ready, and
+  goes once you open it, dismiss it, or after the days you choose (3 by
+  default). Turned off, a recap still shows when you ask for it. With AI, a
+  recap can have a short AI summary (how it went, what changed, one thing
+  to try): written when you ask, or automatically when the week or month
+  ends, or never; it leaves out what Settings → AI hides.
 - **AI analysis:** after a brew, ask for a suggestion; a background worker
   asks the LLM for grind and temperature changes with reasoning, plus one
   next step and how confident it is. For espresso it can also change the

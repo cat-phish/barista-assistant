@@ -92,7 +92,7 @@ export default defineConfig({
     *   HTTPS for `localhost` and `APP_HOST` (the LAN IP or name) from
         Caddy's own CA; `default_sni` answers phones that connect by IP
         (they send no server name). Each device trusts the CA root once,
-        from `http://<address>/ca.crt`; the CA lives in the `caddy_data`
+        from `http://<address>:42070/ca.crt`; the CA lives in the `caddy_data`
         volume, so it survives rebuilds.
     *   Port 80 serves `/ca.crt` and redirects everything else to HTTPS.
     *   `/api/*` goes to the backend (with `X-Forwarded-For`, for
@@ -112,6 +112,18 @@ export default defineConfig({
 > recipe's steps as a checklist and saves the brew as steeping; it's
 > finished later from the journal (docs/api/brew-logs.md §6). Rapid cold brew
 > uses the timer as below.
+
+> **Prep steps** (`prep`, docs/api/recipes.md §5) aren't timed with the
+> brew. The timer page shows them before Start in the same Previous /
+> Current / Up next cards (`BrewTimer.vue`, `prepSteps`): "Prep 1 of 2",
+> the label, and **Done**; a timed one also has **Start 2:00**, a countdown
+> that beeps and vibrates at 0 (the start delay's cue) and moves on. After
+> the last, Current says "Ready" and Up next is the first brew step. Start
+> skips any prep left; the clock stays 0:00 and nothing is saved. The brew
+> clock gets only the steps after
+> them (with step time scaling and step temps applied to those only), and
+> its step marks are shifted past them (`afterPrep`,
+> `lib/marks.ts`) so they keep the recipe's `stepOrder`.
 *   **Delta-Timestamp Calculation:** Never increment a counter inside `setInterval`. Store `startTime = Date.now() - elapsedMs` and compute `elapsedMs = Date.now() - startTime` inside a `requestAnimationFrame` loop.
 *   **Start delay:** Settings → Brew setup → Timer start sets the person's
     `startDelays` to 0 / 3 / 5 separately for Filter, Espresso, Stovetop
@@ -140,19 +152,22 @@ export default defineConfig({
     *   A last step with no duration runs until **Finish & Save**; after a timed last step the card shows "All steps done".
     *   **Hold** (`auto` and `auto_log` steps with a duration, while running): for a pour or a drawdown running slow. The step's countdown stops at what was left and the small line says "Held · +0:12"; the brew clock keeps running, and so does the target finish window, so a held brew can finish late. **Resume** carries on with the time left; **Next** ends the step now. A step can be held more than once ("left · held 0:12" after); later steps move by the time held, and the progress bar leaves it out. Recorded as `step_hold` / `step_resume` marks (and a `step_end` for Next), so the schedule stays a function of the steps, the time and the marks. No pause for the whole brew: the coffee is still brewing. The Previous card adds "held 0:12", the log form "Pour held 0:12", and the journal "Step 2 held".
     *   The schedule is a pure function, `brewSchedule(steps, t, marks)` in `lib/steps.ts`, unit-tested.
-*   **Layout, top to bottom:** header, the step cards, the buttons (Start / Finish & Save / First drop), then the clock. Steps come first because they say what to do; before the start there are no cards, so it's the buttons and the clock.
-*   **Cards:** **Previous** → **Current** → **Up next**, the same structure for every step so the layout doesn't jump. Current shows a label line ("Step 2 of 4 · Pour · 93 °C"), a big line, a small line and a progress bar:
-    *   Big, left: the instruction ("Pour to 150 g (+100)", "9 bar", "9 → 6 bar", "4 → 2 g/s", "Pump off"), or the step's name when it has none. The name goes on the small line under it.
+*   **Layout, top to bottom:** header, the step cards, the buttons (Start / Finish & Save / First drop), then the clock. Steps come first because they say what to do; before the start the cards preview step 1, or show the prep steps; with no steps it's the buttons and the clock.
+*   **Cards:** **Previous** → **Current** → **Up next**, the same structure for every step so the layout doesn't jump. Current shows a label line ("Step 2 of 4 · Pour", with the step's temperature when the big line doesn't say it), a big line, a small line and a progress bar:
+    *   Big, left: the instruction ("Pour to 150 g (+100) at 93 °C", "9 bar", "9 → 6 bar", "4 → 2 g/s", "Pump off"); a step with a kettle setting (`kettleSetC`) and nothing else to do, "Set kettle to 92 °C"; or the step's name when it has neither. The name goes on the small line under it.
+    *   Around the big line (`docs/api/recipes.md` §5): the step's `noteBefore` above it ("Open switch"); under the small line, a highlighted "Set kettle to 92 °C" row when the step pours and also sets the kettle, the pour style row ("Laminar · ~3 g/s"), then "Then: Close switch" (`noteAfter`). Prep cards show their notes and kettle setting the same way. The kettle setting is not the pour temp: a kettle lags, so it's set ahead of the pours, and it moves with the step temps when they follow the brew.
     *   Big, right: a countdown ("0:20", small "left"; for a tap step's guide "left (guide)", then "Tap Next"), or "At first drop" / "Until done".
-    *   Previous / Up next are one line each with the instruction in bold ("Pour · **Pour to 210 g (+150)** · 0:30 · at 1:23").
+    *   Previous / Up next are one line each with the instruction in bold, the pour style after it ("Pour · **Pour to 210 g (+150) at 93 °C · Laminar** · 0:30 · at 1:23"); Up next starts with the step's note before ("Open switch → Pour · …").
+    *   When the next step has a temperature that differs from the one in force (the latest step's, else the brew's), Up next adds a highlighted "Next step 93 °C (now 85 °C)"; when the next step sets the kettle, "Next: set kettle to 92 °C" (both joined with " · "). A recipe with any such change or kettle setting keeps that space on every step, so the cards don't jump.
     *   Progress runs from the step's start to its planned end (the guide for tap steps, the first-drop window's end for first-drop steps).
     *   Steps you're doing get the warm brand-tint background; waiting steps (`wait`, `soak`) are plain white.
     *   If the espresso brewer (the recipe's) can't control what a step asks for (pressure/flow `none`), the card adds "Your machine can't set pressure", and the step still runs on time.
 *   **Espresso** adds a **First drop** button under Finish & Save while running (whether or not a step waits for it). After the tap it shows the time and "early / in the window / late" against the recipe's window, with a way to re-record. With no steps the shot timer is just the clock and this button.
-*   **Target finish window** (recipe's `expectedFinishMinSec`–`expectedFinishMaxSec`, if set) under the clock: "Target 2:45–3:15 · in 0:40" before the window, "· in the window" inside it, "· 0:12 over" after it. Espresso headers show "18 g → 36 g".
+*   **Target finish window** (the brew's, set on setup: the recipe's `expectedFinishMinSec`–`expectedFinishMaxSec` for the batch unless changed, docs/api/brew-logs.md §6) under the clock: "Target 2:45–3:15 · in 0:40" before the window, "· in the window" inside it, "· 0:12 over" after it. Espresso headers show "18 g → 36 g".
 *   **Finish & Save** is available from the start. It emits the elapsed seconds and the marks; the log form has a **First drop** field (espresso), filled from the tap or typed in afterwards, and blank = not recorded.
-*   **Scaled batches:** brew setup can scale the recipe (dose, water or yield; `docs/roadmap.md` phase 1). The timer receives the scaled steps: pour targets × (batch water / recipe water), rounded to whole grams; durations unchanged. The header shows the batch dose.
-*   **Layout:** **Cancel brew** (in `BrewView`) → recipe header → clock with the target-finish note → **Start / Finish & Save** (→ **First drop** for espresso) → Previous → Current → Up next. Everything stays on screen on a phone (390×844) without scrolling.
+*   **Finish offset** (the recipe's `finishOffsetSec`, else its brewer's; `docs/api/brewers.md` §3): for brews that end while your hands are busy (an OXO pressed until the hiss). The button reads "Finish & Save · −4 s" (or "· +3 s" for a negative offset, which adds time for someone who taps early). The timer still emits the time as tapped, and `BrewView` takes the offset off it (`lib/finishOffset.ts`), never going back past the last mark or below 0. Under Total time the log form then says "−4 s offset" ("+3 s" for a negative one) with Undo beside it until the time is changed by hand. Undo puts back the tapped time. The tapped time is kept only until the brew is saved or left.
+*   **Scaled batches:** brew setup can scale the recipe (dose, water or yield; `docs/roadmap.md` phase 1). The timer receives the scaled steps: pour targets × (batch water / recipe water), rounded to whole grams; durations unchanged unless the recipe has `stepTimeScaling` (steps with `scalesWithBatch` then follow the batch, `docs/api/recipes.md` §5). With **Step temps follow** ticked, it also receives step temps moved by the brew's change of water temp. The header shows the batch dose.
+*   **Layout:** **Cancel brew** (in `BrewView`) → recipe header (only before Start: once the countdown or the brew starts it goes, and the current card takes its room, with a bigger big line and countdown) → clock with the target-finish note → **Start / Finish & Save** (→ **First drop** for espresso) → Previous → Current → Up next. Everything stays on screen on a phone (390×844) without scrolling.
 
 ### Reference Component Implementation (`frontend/src/components/PourOverTimer.vue`)
 

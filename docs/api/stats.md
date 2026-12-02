@@ -16,7 +16,7 @@ out to keep the reply small.
 
 | Param | Meaning |
 |---|---|
-| `from`, `to` | `YYYY-MM-DD`, inclusive, compared with the brew's **local** date: `timestamp` shifted by `utcOffsetMinutes` (UTC when that's `null`, as in the CSV export). `from` ≤ `to`. |
+| `from`, `to` | `YYYY-MM-DD`, inclusive, compared with the brew's **local** date: `timestamp` shifted by `utcOffsetMinutes`; a brew logged without one is dated by the workspace's time zone (CLAUDE.md rule 16), and the response fills its `utcOffsetMinutes` with that zone's offset at that moment, so the browser counts it the same way. `from` ≤ `to`. |
 | `beanId`, `recipeId`, `brewerId` | only brews of that bean, recipe or brewer |
 | `mine` | `1`: only the caller's own brews |
 
@@ -56,7 +56,12 @@ out to keep the reply small.
       "tempC": 94,
       "tdsPercent": 1.38,
       "rating": 4,
-      "drinkRating": null
+      "drinkRating": null,
+      "forMe": true,
+      "guestIds": ["uuid"],
+      "unnamedGuests": 0,
+      "servings": [],
+      "flavors": ["Lemon", "Sweet"]
     }
   ],
   "beans": [
@@ -86,15 +91,16 @@ out to keep the reply small.
     }
   ],
   "lookups": {
-    "brewers": [{ "id": "uuid", "name": "V60", "methodId": "uuid" }],
+    "brewers": [{ "id": "uuid", "name": "V60", "methodId": "uuid", "groundsRetention": null, "measured": [{ "doseGrams": 15, "waterGrams": 250, "iceGrams": null, "yieldGrams": 218 }] }],
     "methods": [{ "id": "uuid", "name": "Pour over" }],
     "styles": [{ "id": "uuid", "name": "Pour over", "brewsLike": "pour_over" }],
-    "recipes": [{ "id": "uuid", "name": "Daily V60", "expectedFinishMinSec": 165, "expectedFinishMaxSec": 195 }],
+    "recipes": [{ "id": "uuid", "name": "Daily V60", "expectedFinishMinSec": 165, "expectedFinishMaxSec": 195, "createdAt": "2026-10-03T10:00:00.000Z" }],
     "grinders": [{ "id": "uuid", "name": "Comandante C40" }],
     "tools": [{ "id": "uuid", "name": "WDT" }],
     "problems": [{ "id": "uuid", "name": "Channeling" }],
     "processes": [{ "id": "uuid", "name": "Washed" }],
-    "drinks": [{ "id": "uuid", "name": "Latte" }]
+    "drinks": [{ "id": "uuid", "name": "Latte" }],
+    "guests": [{ "id": "uuid", "name": "Sam" }]
   }
 }
 ```
@@ -102,18 +108,40 @@ out to keep the reply small.
 - **`brews`:** the matching brews, oldest first. Each field is the log's
   own (§6), renamed without the `actual` prefix. In addition:
   - `methodId`: the brewer's method (§3e).
-  - `styleId` and `brewsLike`: the recipe's style (§5e). Extraction yield
+  - `styleId` and `brewsLike`: the style it was brewed as (§5e; the log's
+    own `style`, §6, kept when the recipe changes). Extraction yield
     needs `brewsLike`.
   - `drinkServingSize` and `drinkServingUnit`: the drink's default size
     (§5c), used when the brew didn't record its own.
+  - `forMe`, `guestIds` and `unnamedGuests`: who it was for (§6, "Who
+    it's for"; guests, §2d).
+  - `servings`: a cold brew batch's servings, oldest first, as
+    `{ guestId, forGuest, concentrateGrams }` (§6c, "Who drank it");
+    empty for any other brew.
+  - `flavors`: the coffee's flavors picked on the wheel (§6), by label, for
+    Your Year in Coffee's top flavors (recaps.md §11c).
+  - `experimentId`, `experimentOption`: for an experiment's cup ticked to
+    count as a brew too (`experimentCountsAsBrew`), the experiment (§6d;
+    `null` once deleted) and its option; else both `null`.
   - **Left out:** steeping brews (`steeping: true`). They aren't finished.
+    Experiment cups not ticked to count (§6d): those are in
+    `experimentCups` instead.
+- **`experimentCups`:** the experiment cups left out of `brews`, oldest
+  first, with the same filters and dates: `id`, `timestamp`,
+  `utcOffsetMinutes`, `userId`, `experimentId` (`null` once the experiment
+  is deleted: its cups stay apart). Only recaps count them.
 - **`beans`:** every bean in the workspace, archived ones included, whatever
   the filters are. Bean totals (stock, spend) cover all of them.
   - `freezes`: the bean's freeze periods, oldest first (§4).
   - `photoCount`: how many photos the bean has (§4c).
-- **`lookups`:** names for every id the rows use. A recipe also has its
-  finish window (§5); a brew's own window (rapid cold, §6) wins over it. Archived and hidden ones
-  are included, so history keeps its names.
+- **`lookups`:** names for every id the rows use. A brewer also has its
+  typed `groundsRetention` (§3) and `measured`: its latest 20 brews with a
+  water weight and a measured yield, newest first, whatever the filters,
+  for the retention it's learned from (as the brew page works it out). A recipe also has its
+  finish window (§5); a brew's own window (rapid cold, §6) wins over it; and
+  `createdAt`, for a recap's new recipes (`recaps.md`). Archived and hidden ones
+  are included, so history keeps its names; `guests` too (named by `guestIds`
+and servings).
 - **Errors:** `400` an invalid query (a bad date, `from` after `to`, or an
   id that isn't a UUID); `404` the caller isn't a member.
 
@@ -125,11 +153,29 @@ Recorded here because the numbers aren't stored anywhere:
   1. a drink's serving size: the brew's own, else the drink's default;
   2. the measured yield;
   3. the estimated yield: water + ice − retention × dose, where retention
-     is the bean's roast-level figure (`frontend/src/lib/scale.ts`).
+     is the brewer's grounds retention (typed on the brewer, else the median
+     of its `measured` brews), else the bean's roast-level figure
+     (`frontend/src/lib/scale.ts`). So a pressed brew (OXO, AeroPress) isn't
+     counted about 1 g per g of coffee short.
 
   A brew served diluted (`dilutionRatio`, served 1 : ratio) counts the
   diluted volume, yield × (1 + ratio). 1 g counts as 1 ml. Totals that
   include an estimate are shown with "≈".
+- **Who drank it** (`frontend/src/lib/shares.ts`, backlog 67): each brew
+  splits among its drinkers. A batch with servings splits by the
+  concentrate poured to each (a serving not for a guest is whoever logged
+  it's), logged servings only: what wasn't logged goes to no one in
+  particular, so one glass logged for Sam makes the batch all Sam's; any other brew splits equally among whoever it was for, you
+  (`forMe`) and each named or unnamed guest. Whoever logged the brew is
+  "you": with Only mine off, every member's share together.
+  - **Volume brewed** is every brew's whole volume. **Volume drunk** (the
+    tile, the Brews chart, Explore) and **caffeine** count your share only;
+    Caffeine/Brew divides by the brews you had a share of.
+  - **Brewed for guests:** the guests' share of the volume, and how many
+    brews had one. The Brews tab's **Who drank it** chart gives each
+    drinker's brews, volume and caffeine.
+  - Brews, ratings, best brew and coffee used stay whole, with whoever
+    logged it.
 - **Coffee used:** the sum of `doseGrams`. Logging a brew doesn't change a
   bean's stock (§6).
 - **Caffeine** (`frontend/src/lib/caffeine.ts`), also shown on a brew's
@@ -141,8 +187,9 @@ Recorded here because the numbers aren't stored anywhere:
   - Decaf: × 0.03.
   - Share extracted: 0.8 for espresso (the brew with no `waterGrams`), else
     0.9.
-  - A brew counts its whole dose, on the day it's logged: the log doesn't say
-    how much of a batch was drunk.
+  - A brew counts its whole dose times your share of it ("Who drank it"
+    below), on the day it's logged: a batch's servings split it but don't
+    say how much of it was drunk, or when.
   - Caffeine/Day divides the total by the calendar days in the period, quiet
     days included: from the period's start (the first brew when open) to its
     end, never past today.
@@ -155,6 +202,9 @@ Recorded here because the numbers aren't stored anywhere:
   bean counts on its `purchaseDate`, else on the date it was added.
 - **Country:** a blend's list ("Colombia, Ethiopia") counts toward each
   country.
+- **Weeks:** charts grouped by week start on the person's `weekStartsOn`
+  (Settings → Recaps, auth.md §1; Monday by default), the same weeks as a
+  recap (recaps.md §11c).
 
 ## 11b. Added charts
 

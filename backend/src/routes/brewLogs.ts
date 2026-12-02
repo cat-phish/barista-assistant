@@ -1,6 +1,10 @@
+import { zoneOffsetMinutes } from "@barista/shared/localDate";
+import { workspaceZone } from "../zone.js";
 import type { RecipeStyleSummary } from "./recipes.js";
+import { experimentError } from "./experiments.js";
+import { OPTION_KEYS } from "@barista/shared/experiments";
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -17,11 +21,15 @@ import {
   drinks,
   grinders,
   waterProfiles,
+  vessels,
   prepTools,
   brewLogTools,
   brewProblems,
   brewLogProblems,
+  brewLogGuests,
+  guests,
   brewLogFlavors,
+  brewServings,
   llmAnalyses,
   analysisRequests,
   recipes,
@@ -36,14 +44,19 @@ import {
   type MethodKind,
   type Recipe,
   recipeStyles,
+  REPEAT_BUTTON_GROUPS,
+  type RepeatButtonGroup,
+  MAX_SUGGESTED_ROUTES,
+  parameterSuggestions,
 } from "@barista/shared/schema";
-import { LEXICON_KEY, LEXICON_LIMITS, resolvePicks, type FlavorPick } from "@barista/shared/flavors";
-import { lexiconsFor, workspaceLexicon } from "../flavorLexicon.js";
+import { LEXICON_KEY, LEXICON_LIMITS, type FlavorPick } from "@barista/shared/flavors";
+import { flavorPicks, resolveSaved, type SavedPick } from "../flavorPicks.js";
 import { decimalSchema, grindSettingSchema, optionalText, ratingSchema, updateSchema } from "../validation.js";
 import { ANALYSIS_COLUMNS, type AnalysisRow } from "../aiRequest.js";
 import { remindToRate, remindWhenSteeped, type ReminderOutcome } from "../reminders.js";
 import { autoAnalyzeOnEdited, autoAnalyzeOnSave } from "../autoAnalyze.js";
 import { cancelWaitingAnalysis } from "../queue.js";
+import { recipeCopy } from "../recipeCopy.js";
 
 // docs/api/brew-logs.md §6: first_drop (espresso), step_end (a step's real end),
 // step_hold / step_resume (a step held on the timer).
@@ -53,31 +66,42 @@ export interface Mark {
   atSec: number;
 }
 
-export interface BrewLogDetails extends BrewLog {
-  // decaf and species: for the caffeine estimate (docs/api/stats.md §11).
-  bean: Pick<Bean, "id" | "roasterName" | "beanName" | "batchNumber" | "decaf" | "species">;
+// The log as clients see it: recipeCopy is the AI's, not returned (§6, "Recipe copy").
+export interface BrewLogDetails extends Omit<BrewLog, "recipeCopy"> {
+  // decaf and species: for the caffeine estimate (docs/api/stats.md §11);
+  // roastLevel: for a yield estimate when none was measured.
+  bean: Pick<Bean, "id" | "roasterName" | "beanName" | "batchNumber" | "decaf" | "species" | "roastLevel">;
   // style: the recipe's (docs/api/recipe-styles.md §5e), for how extraction yield is worked out.
   recipe: (Pick<Recipe, "id" | "name" | "expectedYieldGrams"> & { methodKind: MethodKind; style: RecipeStyleSummary | null }) | null;
   grinder: { id: string; name: string } | null; // archived grinders included
   waterProfile: { id: string; name: string } | null; // archived profiles included
+  vessel: { id: string; name: string } | null; // what it was weighed in; archived included
   // The brewer it was made with (the recipe's at the time); archived included.
   brewer: { id: string; name: string; kind: MethodKind } | null;
+  // The style it was brewed as (set from the recipe and kept, like brewer).
+  style: RecipeStyleSummary | null;
   // The drink it was for; hasIngredients = the shot and the drink are tasted apart.
   drink: { id: string; name: string; hasIngredients: boolean } | null;
   marks: Mark[]; // when things actually happened, earliest first
   tools: Array<{ id: string; name: string }>; // prep tools used, in checklist order
-  problems: Array<{ id: string; name: string; methodKind: MethodKind | null }>; // what went wrong, in checklist order
+  problems: Array<{ id: string; name: string }>; // what went wrong, in checklist order
+  // The named guests it was for, by name; archived included (§6, "Who it's for").
+  guests: Array<{ id: string; name: string }>;
   // Picked on the flavor wheel, in its order; label: the wheel's now, else
   // the one saved when picked (docs/api/brew-logs.md §6).
   flavors: FlavorPick[];
   // Null when the brewer deleted their account (the log is kept).
-  brewedBy: { id: string; email: string } | null;
+  brewedBy: { id: string; email: string; name: string | null } | null;
   // Where its AI suggestion stands (docs/api/analysis.md §8): analyzed at
   // least once; an automatic analysis due then; why the last one failed or
   // was skipped.
   analyzed: boolean;
   analysisDueAt: Date | null;
   analysisError: string | null;
+  // A long cold brew batch's servings (docs/api/brew-servings.md §6c): how
+  // many, and the concentrate they took. 0 for any other brew.
+  servingCount: number;
+  pouredGrams: number;
 }
 
 export interface BrewLogListResponse {
@@ -133,6 +157,8 @@ function holdsError(marks: ReadonlyArray<{ kind: MarkKind; stepOrder?: number | 
   return null;
 }
 
+const attributeSchema = z.number().int().min(1).max(5).nullable().optional();
+
 const brewLogFields = {
   beanId: z.uuid(),
   recipeId: z.uuid().nullable().optional(),
@@ -156,11 +182,21 @@ const brewLogFields = {
   actualWaterGrams: decimalSchema({ min: 0, max: 10000, scale: 2, exclusiveMin: true, exclusiveMax: true }).nullable().optional(),
   // Flash chilled: ice in the server; null for espresso, and no TDS with it (iceError).
   actualIceGrams: decimalSchema({ min: 0, max: 10000, scale: 2, exclusiveMin: true, exclusiveMax: true }).nullable().optional(),
+  // What the brew aimed for (the batch before any overshoot); a repeat
+  // restores these. Water and ice null for espresso (espressoError).
+  targetDoseGrams: decimalSchema({ min: 0, max: 1000, scale: 2, exclusiveMin: true, exclusiveMax: true }).nullable().optional(),
+  targetWaterGrams: decimalSchema({ min: 0, max: 10000, scale: 2, exclusiveMin: true, exclusiveMax: true }).nullable().optional(),
+  targetIceGrams: decimalSchema({ min: 0, max: 10000, scale: 2, exclusiveMin: true, exclusiveMax: true }).nullable().optional(),
   // Measured beverage weight (optional, except for espresso; docs/api/brew-logs.md §6).
   actualYieldGrams: decimalSchema({ min: 0, max: 10000, scale: 2, exclusiveMin: true, exclusiveMax: true }).nullable().optional(),
+  // What the yield was weighed in, and the weight subtracted (vesselError).
+  vesselId: z.uuid().nullable().optional(),
+  vesselWeightGrams: decimalSchema({ min: 0, max: 10000, scale: 2, exclusiveMin: true, exclusiveMax: true }).nullable().optional(),
   // Refractometer reading, % (docs/api/brew-logs.md §6). Espresso runs to ~12%.
   tdsPercent: decimalSchema({ min: 0, max: 30, scale: 2, exclusiveMin: true }).nullable().optional(),
   actualTempC: decimalSchema({ min: 0, max: 100, scale: 1 }).nullable().optional(),
+  // How far this brew moved the recipe's step temps (docs/api/brew-logs.md §6).
+  stepTempShiftC: decimalSchema({ min: -100, max: 100, scale: 1 }).nullable().optional(),
   // The number on the grinder's dial (docs/api/brew-logs.md §6).
   actualGrindSetting: grindSettingSchema.nullable().optional(),
   // Grinder speed: only with a variable-speed grinder (rpmError).
@@ -175,12 +211,28 @@ const brewLogFields = {
   steepTemp: z.enum(STEEP_TEMPS).nullable().optional(),
   dilutionRatio: decimalSchema({ min: 0, max: 10, scale: 1, exclusiveMin: true }).nullable().optional(),
   dilutedWith: z.enum(DILUTION_WITH).nullable().optional(),
+  // Water added to a cold brew batch's jar (§6c); null = none.
+  jarWaterGrams: decimalSchema({ min: 0, max: 10000, scale: 1, exclusiveMax: true }).nullable().optional(),
   // The coffee tasted on its own (for a milk drink, only if tasted straight).
   rating: ratingSchema.nullable().optional(),
   tastingNotes: optionalText(5000),
   // The finished drink: only for a brew made for a drink (drinkOnlyError).
   drinkRating: ratingSchema.nullable().optional(),
   drinkTastingNotes: optionalText(5000),
+  // The Suggest parameters route whose values it used: both or neither,
+  // sent together (suggestionError).
+  suggestionId: z.uuid().nullable().optional(),
+  suggestionRoute: z.number().int().min(0).max(MAX_SUGGESTED_ROUTES - 1).nullable().optional(),
+  // The experiment and option it brewed: both or neither (experimentError, §6d).
+  experimentId: z.uuid().nullable().optional(),
+  experimentOption: z.enum(OPTION_KEYS).nullable().optional(),
+  experimentCountsAsBrew: z.boolean().optional(), // also a normal brew (§6d)
+  // Taste attributes, 1–5 each (TASTE_ATTRIBUTES).
+  sweetness: attributeSchema,
+  acidity: attributeSchema,
+  body: attributeSchema,
+  bitterness: attributeSchema,
+  clarity: attributeSchema,
   // Timer marks: one first_drop (espresso), one step_end per step, and
   // step_hold / step_resume pairs (holdsError).
   marks: z
@@ -219,6 +271,15 @@ const brewLogFields = {
     .max(100)
     .refine((ids) => new Set(ids).size === ids.length, "each problem once")
     .optional(),
+  // Who it's for (§6, "Who it's for"): you, named guests (docs/api/guests.md
+  // §2d; PATCH replaces the list) and unnamed ones. Someone, always (forError).
+  forMe: z.boolean().optional(),
+  guestIds: z
+    .array(z.uuid())
+    .max(50)
+    .refine((ids) => new Set(ids).size === ids.length, "each guest once")
+    .optional(),
+  unnamedGuests: z.int().min(0).max(50).optional(),
   // The coffee's flavors: keys from the workspace's wheel (checked in the
   // transaction, flavorPicks), any ring; PATCH replaces the list.
   flavors: z
@@ -256,12 +317,41 @@ function windowPairIssue(body: WindowBody, ctx: z.RefinementCtx): void {
 const createBrewLogSchema = z.object({ ...brewLogFields, ...windowFields, remindToRate: z.boolean().optional() }).strict().superRefine(windowPairIssue);
 const updateBrewLogSchema = updateSchema(brewLogFields);
 
-const listQuerySchema = z.object({
-  beanId: z.uuid().optional(),
-  recipeId: z.uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-  offset: z.coerce.number().int().min(0).default(0),
-});
+// The Journal's status filter (docs/api/brew-logs.md §6, GET list).
+const BREW_LOG_STATUSES = ["steeping", "unrated", "unanalyzed"] as const;
+type BrewLogStatus = (typeof BREW_LOG_STATUSES)[number];
+function statusCondition(status: BrewLogStatus): SQL {
+  if (status === "steeping") return eq(brewLogs.steeping, true);
+  const finished = eq(brewLogs.steeping, false);
+  if (status === "unrated") return and(finished, isNull(brewLogs.rating), isNull(brewLogs.drinkRating))!;
+  return and(finished, sql`NOT EXISTS (SELECT 1 FROM ${llmAnalyses} la WHERE la.brew_log_id = ${brewLogs.id})`)!;
+}
+
+// from/to: the brew's own local date, as Insights counts it (stats.md).
+const listQuerySchema = z
+  .object({
+    beanId: z.uuid().optional(),
+    recipeId: z.uuid().optional(),
+    brewerId: z.uuid().optional(),
+    mine: z.literal("1").optional(),
+    styleId: z.uuid().optional(),
+    status: z.enum(BREW_LOG_STATUSES).optional(),
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    offset: z.coerce.number().int().min(0).default(0),
+  })
+  .refine((q) => !q.from || !q.to || q.from <= q.to, { message: "from: can't be after to", path: ["from"] });
+const DAY_MS = 24 * 60 * 60 * 1000;
+// The brew's local time on or after a day's start. A brew without its own
+// offset uses the workspace zone's at that boundary, which is right for
+// every brew near it (CLAUDE.md rule 16). As a UTC string, the way drizzle
+// writes the column; a Date here would go to mysql2 as local time.
+const localFrom = (day: number, zone: string | null) => {
+  const start = new Date(day).toISOString().slice(0, 19).replace("T", " ");
+  const fallback = zoneOffsetMinutes(zone, new Date(day));
+  return sql`${brewLogs.timestamp} >= ${start} - INTERVAL COALESCE(${brewLogs.utcOffsetMinutes}, ${fallback}) MINUTE`;
+};
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -272,6 +362,8 @@ function espressoError(
   log: {
     actualWaterGrams: number | null;
     actualIceGrams: number | null;
+    targetWaterGrams: number | null;
+    targetIceGrams: number | null;
     actualYieldGrams: number | null;
     actualTimeSec: number;
     marks: ReadonlyArray<{ kind: MarkKind; atSec: number }>;
@@ -282,6 +374,8 @@ function espressoError(
   if (kind === "espresso") {
     if (log.actualWaterGrams !== null) return "actualWaterGrams: must be null for an espresso brew";
     if (log.actualIceGrams !== null) return "actualIceGrams: must be null for an espresso brew";
+    if (log.targetWaterGrams !== null) return "targetWaterGrams: must be null for an espresso brew";
+    if (log.targetIceGrams !== null) return "targetIceGrams: must be null for an espresso brew";
     if (log.actualYieldGrams === null) return "actualYieldGrams: is required for an espresso brew (the shot weight)";
     return null;
   }
@@ -292,6 +386,15 @@ function espressoError(
 // A brew made onto ice takes no TDS reading (docs/api/brew-logs.md §6).
 function iceError(log: { actualIceGrams?: number | null; tdsPercent?: number | null }): string | null {
   return (log.actualIceGrams ?? null) !== null && (log.tdsPercent ?? null) !== null ? "tdsPercent: not taken for a brew made onto ice (actualIceGrams)" : null;
+}
+
+// A vessel is both its id and the weight subtracted, and only with a yield to
+// have subtracted it from (docs/api/brew-logs.md §6).
+function vesselError(log: { vesselId?: string | null; vesselWeightGrams?: number | null; actualYieldGrams?: number | null }): string | null {
+  const vessel = log.vesselId ?? null;
+  const weight = log.vesselWeightGrams ?? null;
+  if ((vessel === null) !== (weight === null)) return "send both vesselId and vesselWeightGrams, or neither";
+  return vessel !== null && (log.actualYieldGrams ?? null) === null ? "vesselId: needs actualYieldGrams" : null;
 }
 
 // A size is both its number and unit; it and the drink's tasting are only for
@@ -331,6 +434,11 @@ async function rpmError(tx: Tx, grinderId: string | null, grindRpm: number | nul
 
 // What comes out of the grinder can't weigh more than what went in
 // (docs/api/brew-logs.md §6).
+// A brew is for someone: you, or at least one guest (§6, "Who it's for").
+function forError(log: { forMe: boolean; guestCount: number; unnamedGuests: number }): string | null {
+  return log.forMe || log.guestCount + log.unnamedGuests > 0 ? null : "forMe: a brew is for you or at least one guest";
+}
+
 function weightsError(log: { beanWeightInGrams?: number | null; groundWeightOutGrams?: number | null }): string | null {
   const into = log.beanWeightInGrams ?? null;
   const out = log.groundWeightOutGrams ?? null;
@@ -351,10 +459,10 @@ async function drinkError(tx: Tx, drinkId: string | null, recipeId: string | nul
 }
 
 // The recipe's brewer and its kind: a log records the brewer it was made with.
-async function recipeBrewer(tx: Tx, recipeId: string | null | undefined): Promise<{ brewerId: string; kind: MethodKind } | null> {
+async function recipeBrewer(tx: Tx, recipeId: string | null | undefined): Promise<{ brewerId: string; kind: MethodKind; styleId: string | null } | null> {
   if (!recipeId) return null;
   const [row] = await tx
-    .select({ brewerId: brewers.id, kind: brewers.kind })
+    .select({ brewerId: brewers.id, kind: brewers.kind, styleId: recipes.styleId })
     .from(recipes)
     .innerJoin(brewers, eq(recipes.brewerId, brewers.id))
     .where(eq(recipes.id, recipeId));
@@ -371,6 +479,27 @@ async function recipeSteepWindow(tx: Tx, recipeId: string | null | undefined): P
   return r && r.min !== null && r.max !== null ? { steepMinHours: r.min, steepMaxHours: r.max } : {};
 }
 
+// The suggestion a brew used (docs/api/brew-logs.md §6): one of this
+// workspace's, finished, with that route (one from before routes has only 0).
+async function suggestionError(tx: Tx, workspaceId: string, body: { suggestionId?: string | null; suggestionRoute?: number | null }): Promise<string | null> {
+  const hasId = "suggestionId" in body;
+  if (hasId !== "suggestionRoute" in body) return "send suggestionId and suggestionRoute together";
+  if (!hasId) return null;
+  const id = body.suggestionId ?? null;
+  const route = body.suggestionRoute ?? null;
+  if ((id === null) !== (route === null)) return "send both suggestionId and suggestionRoute, or neither";
+  if (id === null || route === null) return null;
+  const [found] = await tx
+    .select({ status: parameterSuggestions.status, routes: parameterSuggestions.routes })
+    .from(parameterSuggestions)
+    .innerJoin(beans, eq(parameterSuggestions.beanId, beans.id))
+    .where(and(eq(parameterSuggestions.id, id), eq(beans.workspaceId, workspaceId)));
+  if (!found) return "suggestionId: not a suggestion in this workspace";
+  if (found.status !== "done") return "suggestionId: that suggestion has no values";
+  if (route >= (found.routes?.length ?? 1)) return "suggestionRoute: the suggestion has no such route";
+  return null;
+}
+
 async function referencesInWorkspace(
   tx: Tx,
   workspaceId: string,
@@ -379,9 +508,11 @@ async function referencesInWorkspace(
     recipeId?: string | null;
     grinderId?: string | null;
     waterProfileId?: string | null;
+    vesselId?: string | null;
     drinkId?: string | null;
     toolIds?: string[];
     problemIds?: string[];
+    guestIds?: string[];
   }
 ): Promise<string | null> {
   if (refs.drinkId) {
@@ -435,6 +566,15 @@ async function referencesInWorkspace(
       .for("update");
     if (found.length !== refs.problemIds.length) return "problemIds: not all problems in this workspace";
   }
+  if (refs.guestIds && refs.guestIds.length > 0) {
+    // Archived guests are accepted, like tools.
+    const found = await tx
+      .select({ id: guests.id })
+      .from(guests)
+      .where(and(inArray(guests.id, refs.guestIds), eq(guests.workspaceId, workspaceId)))
+      .for("update");
+    if (found.length !== refs.guestIds.length) return "guestIds: not all guests in this workspace";
+  }
   if (refs.waterProfileId) {
     // Archived profiles are accepted, like grinders.
     const [profile] = await tx
@@ -444,11 +584,22 @@ async function referencesInWorkspace(
       .for("update");
     if (!profile) return "waterProfileId: not a water profile in this workspace";
   }
+  if (refs.vesselId) {
+    // Archived vessels are accepted, like grinders.
+    const [vessel] = await tx
+      .select({ id: vessels.id })
+      .from(vessels)
+      .where(and(eq(vessels.id, refs.vesselId), eq(vessels.workspaceId, workspaceId)))
+      .for("update");
+    if (!vessel) return "vesselId: not a vessel in this workspace";
+  }
   return null;
 }
 
 // The log's own brewer, joined apart from the recipe's (which gives its kind).
 const logBrewers = alias(brewers, "log_brewer");
+// …and its own style (brewLogs.styleId), kept when the recipe changes.
+const logStyles = alias(recipeStyles, "log_style");
 
 export async function loadBrewLogs(where: SQL | undefined, limit = 1, offset = 0): Promise<BrewLogDetails[]> {
   const rows = await db
@@ -469,9 +620,15 @@ export async function loadBrewLogs(where: SQL | undefined, limit = 1, offset = 0
       actualDoseGrams: brewLogs.actualDoseGrams,
       actualWaterGrams: brewLogs.actualWaterGrams,
       actualIceGrams: brewLogs.actualIceGrams,
+      targetDoseGrams: brewLogs.targetDoseGrams,
+      targetWaterGrams: brewLogs.targetWaterGrams,
+      targetIceGrams: brewLogs.targetIceGrams,
       actualYieldGrams: brewLogs.actualYieldGrams,
+      vesselId: brewLogs.vesselId,
+      vesselWeightGrams: brewLogs.vesselWeightGrams,
       tdsPercent: brewLogs.tdsPercent,
       actualTempC: brewLogs.actualTempC,
+      stepTempShiftC: brewLogs.stepTempShiftC,
       actualGrindSetting: brewLogs.actualGrindSetting,
       grindRpm: brewLogs.grindRpm,
       beanWeightInGrams: brewLogs.beanWeightInGrams,
@@ -481,6 +638,7 @@ export async function loadBrewLogs(where: SQL | undefined, limit = 1, offset = 0
       steepTemp: brewLogs.steepTemp,
       dilutionRatio: brewLogs.dilutionRatio,
       dilutedWith: brewLogs.dilutedWith,
+      jarWaterGrams: brewLogs.jarWaterGrams,
       steepMinHours: brewLogs.steepMinHours,
       steepMaxHours: brewLogs.steepMaxHours,
       expectedFinishMinSec: brewLogs.expectedFinishMinSec,
@@ -489,20 +647,36 @@ export async function loadBrewLogs(where: SQL | undefined, limit = 1, offset = 0
       tastingNotes: brewLogs.tastingNotes,
       drinkRating: brewLogs.drinkRating,
       drinkTastingNotes: brewLogs.drinkTastingNotes,
-      bean: { id: beans.id, roasterName: beans.roasterName, beanName: beans.beanName, batchNumber: beans.batchNumber, decaf: beans.decaf, species: beans.species },
+      batchFinishedAt: brewLogs.batchFinishedAt,
+      suggestionId: brewLogs.suggestionId,
+      suggestionRoute: brewLogs.suggestionRoute,
+      experimentId: brewLogs.experimentId,
+      experimentOption: brewLogs.experimentOption,
+      experimentCountsAsBrew: brewLogs.experimentCountsAsBrew,
+      sweetness: brewLogs.sweetness,
+      acidity: brewLogs.acidity,
+      body: brewLogs.body,
+      bitterness: brewLogs.bitterness,
+      clarity: brewLogs.clarity,
+      forMe: brewLogs.forMe,
+      unnamedGuests: brewLogs.unnamedGuests,
+      bean: { id: beans.id, roasterName: beans.roasterName, beanName: beans.beanName, batchNumber: beans.batchNumber, decaf: beans.decaf, species: beans.species, roastLevel: beans.roastLevel },
       recipe: { id: recipes.id, name: recipes.name, expectedYieldGrams: recipes.expectedYieldGrams },
       // Separate columns: a nested object spanning two left joins isn't nulled as a whole.
       recipeMethodKind: brewers.kind,
-      styleId: recipeStyles.id,
-      styleName: recipeStyles.name,
-      styleBrewsLike: recipeStyles.brewsLike,
+      recipeStyleId: recipeStyles.id,
+      recipeStyleName: recipeStyles.name,
+      recipeStyleBrewsLike: recipeStyles.brewsLike,
+      styleId: brewLogs.styleId,
+      style: { id: logStyles.id, name: logStyles.name, brewsLike: logStyles.brewsLike },
       grinder: { id: grinders.id, name: grinders.name },
       waterProfile: { id: waterProfiles.id, name: waterProfiles.name },
+      vessel: { id: vessels.id, name: vessels.name },
       brewer: { id: logBrewers.id, name: logBrewers.name, kind: logBrewers.kind },
       drink: { id: drinks.id, name: drinks.name },
       // Separate column, like recipeMethodKind: whether the drink has ingredients.
       drinkHasIngredients: sql<number>`EXISTS (SELECT 1 FROM ${drinkIngredients} di WHERE di.drink_id = ${brewLogs.drinkId})`,
-      brewedBy: { id: users.id, email: users.email },
+      brewedBy: { id: users.id, email: users.email, name: users.name },
       analyzedFlag: sql<number>`EXISTS (SELECT 1 FROM ${llmAnalyses} la WHERE la.brew_log_id = ${brewLogs.id})`,
       analysisDueAt: analysisRequests.dueAt,
       analysisError: analysisRequests.error,
@@ -514,7 +688,9 @@ export async function loadBrewLogs(where: SQL | undefined, limit = 1, offset = 0
     .leftJoin(recipeStyles, eq(recipes.styleId, recipeStyles.id))
     .leftJoin(grinders, eq(brewLogs.grinderId, grinders.id))
     .leftJoin(waterProfiles, eq(brewLogs.waterProfileId, waterProfiles.id))
+    .leftJoin(vessels, eq(brewLogs.vesselId, vessels.id))
     .leftJoin(logBrewers, eq(brewLogs.brewerId, logBrewers.id))
+    .leftJoin(logStyles, eq(brewLogs.styleId, logStyles.id))
     .leftJoin(drinks, eq(brewLogs.drinkId, drinks.id))
     // Left join: logs of deleted accounts (userId null) must still be listed.
     .leftJoin(users, eq(brewLogs.userId, users.id))
@@ -524,9 +700,9 @@ export async function loadBrewLogs(where: SQL | undefined, limit = 1, offset = 0
     .limit(limit)
     .offset(offset);
   const ids = rows.map((r) => r.id);
-  const [marks, tools, problems, flavors] = await Promise.all([marksFor(ids), toolsFor(ids), problemsFor(ids), flavorsFor(rows)]);
+  const [marks, tools, problems, guestsOf, flavors, poured] = await Promise.all([marksFor(ids), toolsFor(ids), problemsFor(ids), guestsFor(ids), flavorsFor(rows), servingTotals(ids)]);
   // A recipe always has a method (inner FK), so its kind is set whenever recipe is.
-  return rows.map(({ recipeMethodKind, styleId, styleName, styleBrewsLike, recipe, drink, drinkHasIngredients, analyzedFlag, ...row }) => ({
+  return rows.map(({ recipeMethodKind, recipeStyleId: styleId, recipeStyleName: styleName, recipeStyleBrewsLike: styleBrewsLike, recipe, drink, drinkHasIngredients, analyzedFlag, ...row }) => ({
     ...row,
     analyzed: Number(analyzedFlag) === 1,
     recipe:
@@ -537,8 +713,23 @@ export async function loadBrewLogs(where: SQL | undefined, limit = 1, offset = 0
     marks: marks.get(row.id) ?? [],
     tools: tools.get(row.id) ?? [],
     problems: problems.get(row.id) ?? [],
+    guests: guestsOf.get(row.id) ?? [],
     flavors: flavors.get(row.id) ?? [],
+    servingCount: poured.get(row.id)?.count ?? 0,
+    pouredGrams: poured.get(row.id)?.grams ?? 0,
   }));
+}
+
+async function servingTotals(brewLogIds: string[]): Promise<Map<string, { count: number; grams: number }>> {
+  const out = new Map<string, { count: number; grams: number }>();
+  if (brewLogIds.length === 0) return out;
+  const rows = await db
+    .select({ brewLogId: brewServings.brewLogId, n: count(), grams: sql<string>`SUM(${brewServings.concentrateGrams})` })
+    .from(brewServings)
+    .where(inArray(brewServings.brewLogId, brewLogIds))
+    .groupBy(brewServings.brewLogId);
+  for (const r of rows) out.set(r.brewLogId, { count: Number(r.n), grams: Math.round(Number(r.grams) * 10) / 10 });
+  return out;
 }
 
 async function toolsFor(brewLogIds: string[]): Promise<Map<string, BrewLogDetails["tools"]>> {
@@ -563,7 +754,7 @@ async function problemsFor(brewLogIds: string[]): Promise<Map<string, BrewLogDet
   const byLog = new Map<string, BrewLogDetails["problems"]>();
   if (brewLogIds.length === 0) return byLog;
   const rows = await db
-    .select({ brewLogId: brewLogProblems.brewLogId, id: brewProblems.id, name: brewProblems.name, methodKind: brewProblems.methodKind })
+    .select({ brewLogId: brewLogProblems.brewLogId, id: brewProblems.id, name: brewProblems.name })
     .from(brewLogProblems)
     .innerJoin(brewProblems, eq(brewLogProblems.problemId, brewProblems.id))
     .where(inArray(brewLogProblems.brewLogId, brewLogIds))
@@ -578,44 +769,39 @@ async function insertProblems(tx: Tx, brewLogId: string, problemIds: readonly st
 }
 
 // In each workspace's wheel order, whatever order they were picked in.
-async function flavorsFor(logs: ReadonlyArray<{ id: string; workspaceId: string }>): Promise<Map<string, FlavorPick[]>> {
-  const byLog = new Map<string, FlavorPick[]>();
-  if (logs.length === 0) return byLog;
-  const rows = await db.select().from(brewLogFlavors).where(inArray(brewLogFlavors.brewLogId, logs.map((l) => l.id)));
-  if (rows.length === 0) return byLog;
-  const lexicons = await lexiconsFor(logs.map((l) => l.workspaceId));
-  const saved = new Map<string, FlavorPick[]>();
-  for (const { brewLogId, flavorKey, label } of rows) saved.set(brewLogId, [...(saved.get(brewLogId) ?? []), { key: flavorKey, label }]);
-  for (const { id, workspaceId } of logs) {
-    const picks = saved.get(id);
-    if (picks) byLog.set(id, resolvePicks(lexicons.get(workspaceId)!, picks));
-  }
+async function guestsFor(brewLogIds: string[]): Promise<Map<string, BrewLogDetails["guests"]>> {
+  const byLog = new Map<string, BrewLogDetails["guests"]>();
+  if (brewLogIds.length === 0) return byLog;
+  const rows = await db
+    .select({ brewLogId: brewLogGuests.brewLogId, id: guests.id, name: guests.name })
+    .from(brewLogGuests)
+    .innerJoin(guests, eq(brewLogGuests.guestId, guests.id))
+    .where(inArray(brewLogGuests.brewLogId, brewLogIds))
+    .orderBy(asc(guests.name));
+  for (const { brewLogId, ...guest } of rows) byLog.set(brewLogId, [...(byLog.get(brewLogId) ?? []), guest]);
   return byLog;
 }
 
-// The keys sent, with their labels: each must be on the workspace's wheel,
-// or (editing) already on this brew, kept with its saved label after the
-// wheel changed (docs/api/flavor-lexicon.md §2c).
-async function flavorPicks(tx: Tx, workspaceId: string, keys: readonly string[], brewLogId: string | null): Promise<FlavorPick[] | string> {
-  if (keys.length === 0) return [];
-  const { lexicon } = await workspaceLexicon(workspaceId, tx);
-  const labels = new Map(lexicon.flavors.map((f) => [f.key, f.label] as const));
-  if (brewLogId) {
-    const had = await tx.select().from(brewLogFlavors).where(eq(brewLogFlavors.brewLogId, brewLogId));
-    for (const { flavorKey, label } of had) if (!labels.has(flavorKey)) labels.set(flavorKey, label);
-  }
-  const picks: FlavorPick[] = [];
-  for (const key of keys) {
-    const label = labels.get(key);
-    if (label === undefined) return `flavors: "${key}" isn't on this workspace's flavor wheel`;
-    picks.push({ key, label });
-  }
-  return picks;
+async function insertGuests(tx: Tx, brewLogId: string, guestIds: readonly string[]): Promise<void> {
+  if (guestIds.length === 0) return;
+  await tx.insert(brewLogGuests).values(guestIds.map((guestId) => ({ brewLogId, guestId })));
+}
+
+async function flavorsFor(logs: ReadonlyArray<{ id: string; workspaceId: string }>): Promise<Map<string, FlavorPick[]>> {
+  if (logs.length === 0) return new Map();
+  const rows = await db.select().from(brewLogFlavors).where(inArray(brewLogFlavors.brewLogId, logs.map((l) => l.id)));
+  return resolveSaved(logs, rows.map(({ brewLogId, ...r }) => ({ ownerId: brewLogId, ...r })));
+}
+
+// Editing keeps picks the wheel no longer has (flavorPicks).
+async function savedPicks(tx: Tx, brewLogId: string): Promise<SavedPick[]> {
+  const rows = await tx.select().from(brewLogFlavors).where(eq(brewLogFlavors.brewLogId, brewLogId));
+  return rows.map(({ brewLogId: ownerId, ...r }) => ({ ownerId, ...r }));
 }
 
 async function insertFlavors(tx: Tx, brewLogId: string, picks: readonly FlavorPick[]): Promise<void> {
   if (picks.length === 0) return;
-  await tx.insert(brewLogFlavors).values(picks.map(({ key, label }) => ({ brewLogId, flavorKey: key, label })));
+  await tx.insert(brewLogFlavors).values(picks.map(({ key, label, place }) => ({ brewLogId, flavorKey: key, label, place: place ?? null })));
 }
 
 async function marksFor(brewLogIds: string[]): Promise<Map<string, BrewLogDetails["marks"]>> {
@@ -655,7 +841,8 @@ brewLogsRouter.use(requireAuth);
 
 brewLogsRouter.get("/", async (req: Request<WorkspaceParams>, res: Response<BrewLogListResponse>) => {
   const { workspaceId } = req.params;
-  if (!(await requireMembership(res, authedUserId(req), workspaceId))) return;
+  const userId = authedUserId(req);
+  if (!(await requireMembership(res, userId, workspaceId))) return;
 
   const query = parseQuery(listQuerySchema, req, res);
   if (!query) return;
@@ -663,6 +850,14 @@ brewLogsRouter.get("/", async (req: Request<WorkspaceParams>, res: Response<Brew
   const conditions: SQL[] = [eq(brewLogs.workspaceId, workspaceId)];
   if (query.beanId) conditions.push(eq(brewLogs.beanId, query.beanId));
   if (query.recipeId) conditions.push(eq(brewLogs.recipeId, query.recipeId));
+  if (query.brewerId) conditions.push(eq(brewLogs.brewerId, query.brewerId));
+  if (query.mine) conditions.push(eq(brewLogs.userId, userId));
+  // The style it was brewed as, kept when the recipe changes (§6).
+  if (query.styleId) conditions.push(eq(brewLogs.styleId, query.styleId));
+  if (query.status) conditions.push(statusCondition(query.status));
+  const zone = query.from || query.to ? await workspaceZone(workspaceId) : null;
+  if (query.from) conditions.push(localFrom(Date.parse(query.from), zone));
+  if (query.to) conditions.push(not(localFrom(Date.parse(query.to) + DAY_MS, zone)));
   const where = and(...conditions);
 
   const [rows, [totals]] = await Promise.all([
@@ -671,6 +866,54 @@ brewLogsRouter.get("/", async (req: Request<WorkspaceParams>, res: Response<Brew
   ]);
 
   res.json({ brewLogs: rows, total: totals?.total ?? 0 });
+});
+
+// The newest brew of each of the last n different things brewed, over the
+// caller's own brews (docs/api/brew-logs.md, GET …/brew-logs/repeats).
+const repeatsQuerySchema = z.object({
+  by: z.enum(REPEAT_BUTTON_GROUPS).default("made"),
+  n: z.coerce.number().int().min(1).max(6).default(3),
+});
+// What makes two brews different, per `by`. COALESCE keeps CONCAT from
+// going NULL on a missing part.
+function repeatGroupKey(by: RepeatButtonGroup): SQL {
+  const made = sql`CASE WHEN ${brewLogs.drinkId} IS NOT NULL THEN CONCAT('drink:', ${brewLogs.drinkId})
+    WHEN ${brewers.id} IS NOT NULL THEN CONCAT('plain:', COALESCE(${brewers.methodId}, ${brewers.kind}))
+    ELSE 'none' END`;
+  if (by === "made") return made;
+  const brewer = sql`CONCAT(COALESCE(CONCAT('drink:', ${brewLogs.drinkId}), 'plain'), '|', COALESCE(${brewLogs.brewerId}, ''))`;
+  if (by === "brewer") return brewer;
+  const recipe = sql`CONCAT(${brewer}, '|', COALESCE(${brewLogs.recipeId}, ''))`;
+  if (by === "recipe") return recipe;
+  return sql`CONCAT(${recipe}, '|', LOWER(TRIM(${beans.roasterName})), '|', LOWER(TRIM(${beans.beanName})))`;
+}
+
+brewLogsRouter.get("/repeats", async (req: Request<WorkspaceParams>, res: Response<{ brewLogs: BrewLogDetails[] }>) => {
+  const { workspaceId } = req.params;
+  const userId = authedUserId(req);
+  if (!(await requireMembership(res, userId, workspaceId))) return;
+  const query = parseQuery(repeatsQuerySchema, req, res);
+  if (!query) return;
+
+  const ranked = db
+    .select({
+      id: brewLogs.id,
+      timestamp: brewLogs.timestamp,
+      rn: sql<number>`ROW_NUMBER() OVER (PARTITION BY ${repeatGroupKey(query.by)} ORDER BY ${brewLogs.timestamp} DESC, ${brewLogs.id} DESC)`.as("rn"),
+    })
+    .from(brewLogs)
+    .leftJoin(brewers, eq(brewers.id, brewLogs.brewerId))
+    .leftJoin(beans, eq(beans.id, brewLogs.beanId))
+    .where(and(eq(brewLogs.workspaceId, workspaceId), eq(brewLogs.userId, userId)))
+    .as("ranked");
+  const picked = await db
+    .select({ id: ranked.id })
+    .from(ranked)
+    .where(eq(ranked.rn, 1))
+    .orderBy(desc(ranked.timestamp), desc(ranked.id))
+    .limit(query.n);
+  const ids = picked.map((r) => r.id);
+  res.json({ brewLogs: ids.length ? await loadBrewLogs(inArray(brewLogs.id, ids), query.n) : [] });
 });
 
 brewLogsRouter.get(
@@ -705,13 +948,17 @@ brewLogsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Cre
 
   const id = randomUUID();
   const refError = await db.transaction(async (tx) => {
-    const error = await referencesInWorkspace(tx, workspaceId, body);
+    const error = (await referencesInWorkspace(tx, workspaceId, body)) ?? (await suggestionError(tx, workspaceId, body)) ?? (await experimentError(tx, workspaceId, userId, body));
     if (error) return error;
-    const { marks = [], toolIds = [], problemIds = [], flavors = [], remindToRate: _remind, ...fields } = body;
+    const { marks = [], toolIds = [], problemIds = [], guestIds = [], flavors = [], remindToRate: _remind, ...fields } = body;
+    const wrongFor = forError({ forMe: fields.forMe ?? true, guestCount: guestIds.length, unnamedGuests: fields.unnamedGuests ?? 0 });
+    if (wrongFor) return wrongFor;
     const brewer = await recipeBrewer(tx, fields.recipeId);
     const wrongForKind = espressoError(brewer?.kind ?? null, {
       actualWaterGrams: fields.actualWaterGrams ?? null,
       actualIceGrams: fields.actualIceGrams ?? null,
+      targetWaterGrams: fields.targetWaterGrams ?? null,
+      targetIceGrams: fields.targetIceGrams ?? null,
       actualYieldGrams: fields.actualYieldGrams ?? null,
       actualTimeSec: fields.actualTimeSec,
       marks,
@@ -719,20 +966,25 @@ brewLogsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Cre
     if (wrongForKind) return wrongForKind;
     const wrongForIce = iceError(fields);
     if (wrongForIce) return wrongForIce;
+    const wrongVessel = vesselError(fields);
+    if (wrongVessel) return wrongVessel;
     const wrongForDrink = (await drinkError(tx, fields.drinkId ?? null, fields.recipeId ?? null)) ?? drinkOnlyError(fields);
     if (wrongForDrink) return wrongForDrink;
     const wrongRpm = await rpmError(tx, fields.grinderId ?? null, fields.grindRpm ?? null, true);
     if (wrongRpm) return wrongRpm;
     const wrongWeights = weightsError(fields);
     if (wrongWeights) return wrongWeights;
-    const picks = await flavorPicks(tx, workspaceId, flavors, null);
+    const picks = await flavorPicks(tx, workspaceId, flavors);
     if (typeof picks === "string") return picks;
     // A steep started without a window takes its recipe's (older clients).
     const steepWindow = fields.steeping && fields.steepMinHours === undefined && fields.steepMaxHours === undefined ? await recipeSteepWindow(tx, fields.recipeId) : {};
-    await tx.insert(brewLogs).values({ id, workspaceId, userId, ...fields, ...steepWindow, brewerId: brewer?.brewerId ?? null });
+    // The recipe as brewed, for the AI (§6, "Recipe copy").
+    const copy = await recipeCopy(tx, fields.recipeId);
+    await tx.insert(brewLogs).values({ id, workspaceId, userId, ...fields, ...steepWindow, brewerId: brewer?.brewerId ?? null, styleId: brewer?.styleId ?? null, recipeCopy: copy });
     await insertMarks(tx, id, marks);
     await insertTools(tx, id, toolIds);
     await insertProblems(tx, id, problemIds);
+    await insertGuests(tx, id, guestIds);
     await insertFlavors(tx, id, picks);
     return null;
   });
@@ -774,7 +1026,11 @@ brewLogsRouter.patch(
           groundWeightOutGrams: brewLogs.groundWeightOutGrams,
           actualWaterGrams: brewLogs.actualWaterGrams,
           actualIceGrams: brewLogs.actualIceGrams,
+          targetWaterGrams: brewLogs.targetWaterGrams,
+          targetIceGrams: brewLogs.targetIceGrams,
           actualYieldGrams: brewLogs.actualYieldGrams,
+          vesselId: brewLogs.vesselId,
+          vesselWeightGrams: brewLogs.vesselWeightGrams,
           tdsPercent: brewLogs.tdsPercent,
           drinkId: brewLogs.drinkId,
           servingSize: brewLogs.servingSize,
@@ -784,6 +1040,8 @@ brewLogsRouter.patch(
           actualTimeSec: brewLogs.actualTimeSec,
           rating: brewLogs.rating,
           steeping: brewLogs.steeping,
+          forMe: brewLogs.forMe,
+          unnamedGuests: brewLogs.unnamedGuests,
         })
         .from(brewLogs)
         .where(logInWorkspace(req.params))
@@ -791,21 +1049,33 @@ brewLogsRouter.patch(
       if (!log) return { status: "not_found" } as const;
       if (!canModify(role, callerId, log.userId)) return { status: "forbidden" } as const;
 
-      const error = await referencesInWorkspace(tx, workspaceId, body);
+      const error = (await referencesInWorkspace(tx, workspaceId, body)) ?? (await suggestionError(tx, workspaceId, body)) ?? (await experimentError(tx, workspaceId, log.userId, body));
       if (error) return { status: "bad_ref", error } as const;
 
       // Only when the change touches it, so old logs whose recipe later moved
       // to another brewer can still be edited (docs/api/brew-logs.md §6).
-      const { marks, toolIds, problemIds, flavors, ...fields } = body;
-      // A new recipe brings its brewer; the old brewer stays otherwise.
-      const brewerUpdate = "recipeId" in body ? { brewerId: (await recipeBrewer(tx, fields.recipeId))?.brewerId ?? null } : {};
-      const touched = ["recipeId", "actualWaterGrams", "actualIceGrams", "actualYieldGrams", "marks", "actualTimeSec"];
+      const { marks, toolIds, problemIds, guestIds, flavors, ...fields } = body;
+      // A recipeId sent brings its brewer; the old brewer stays otherwise. Only
+      // a different recipe takes a fresh copy, so re-sending the same one
+      // keeps the recipe as brewed (§6, "Recipe copy").
+      const newRecipe = "recipeId" in body && (fields.recipeId ?? null) !== log.recipeId;
+      const brewerUpdate = {
+        ...("recipeId" in body ? await (async () => {
+          const r = await recipeBrewer(tx, fields.recipeId);
+          // The style as brewed is kept unless the recipe really changes (§6).
+          return { brewerId: r?.brewerId ?? null, ...(newRecipe ? { styleId: r?.styleId ?? null } : {}) };
+        })() : {}),
+        ...(newRecipe ? { recipeCopy: await recipeCopy(tx, fields.recipeId) } : {}),
+      };
+      const touched = ["recipeId", "actualWaterGrams", "actualIceGrams", "targetWaterGrams", "targetIceGrams", "actualYieldGrams", "marks", "actualTimeSec"];
       if (touched.some((key) => key in body)) {
         const after = { ...log, ...fields };
         const kind = (await recipeBrewer(tx, after.recipeId))?.kind ?? null;
         const wrongForKind = espressoError(kind, {
           actualWaterGrams: after.actualWaterGrams ?? null,
           actualIceGrams: after.actualIceGrams ?? null,
+          targetWaterGrams: after.targetWaterGrams ?? null,
+          targetIceGrams: after.targetIceGrams ?? null,
           actualYieldGrams: after.actualYieldGrams ?? null,
           actualTimeSec: after.actualTimeSec,
           marks:
@@ -817,6 +1087,10 @@ brewLogsRouter.patch(
       if ("actualIceGrams" in body || "tdsPercent" in body) {
         const wrongForIce = iceError({ ...log, ...fields });
         if (wrongForIce) return { status: "bad_ref", error: wrongForIce } as const;
+      }
+      if ("vesselId" in body || "vesselWeightGrams" in body || "actualYieldGrams" in body) {
+        const wrongVessel = vesselError({ ...log, ...fields });
+        if (wrongVessel) return { status: "bad_ref", error: wrongVessel } as const;
       }
 
       if ("drinkId" in body || "recipeId" in body) {
@@ -839,7 +1113,12 @@ brewLogsRouter.patch(
         const wrongWeights = weightsError({ ...log, ...fields });
         if (wrongWeights) return { status: "bad_ref", error: wrongWeights } as const;
       }
-      const picks = flavors ? await flavorPicks(tx, workspaceId, flavors, brewLogId) : null;
+      if ("forMe" in body || "unnamedGuests" in body || guestIds) {
+        const guestCount = guestIds?.length ?? (await tx.select({ n: count() }).from(brewLogGuests).where(eq(brewLogGuests.brewLogId, brewLogId)))[0]?.n ?? 0;
+        const wrongFor = forError({ ...log, ...fields, guestCount });
+        if (wrongFor) return { status: "bad_ref", error: wrongFor } as const;
+      }
+      const picks = flavors ? await flavorPicks(tx, workspaceId, flavors, await savedPicks(tx, brewLogId)) : null;
       if (typeof picks === "string") return { status: "bad_ref", error: picks } as const;
       if (Object.keys(fields).length > 0) await tx.update(brewLogs).set({ ...fields, ...brewerUpdate }).where(eq(brewLogs.id, brewLogId));
       // A sent list replaces the old one entirely.
@@ -854,6 +1133,10 @@ brewLogsRouter.patch(
       if (problemIds) {
         await tx.delete(brewLogProblems).where(eq(brewLogProblems.brewLogId, brewLogId));
         await insertProblems(tx, brewLogId, problemIds);
+      }
+      if (guestIds) {
+        await tx.delete(brewLogGuests).where(eq(brewLogGuests.brewLogId, brewLogId));
+        await insertGuests(tx, brewLogId, guestIds);
       }
       if (picks) {
         await tx.delete(brewLogFlavors).where(eq(brewLogFlavors.brewLogId, brewLogId));

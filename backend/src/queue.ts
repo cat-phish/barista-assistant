@@ -1,4 +1,9 @@
 import {
+  LEARN_DELAY_MS,
+  PREFERENCES_JOB,
+  PREFERENCES_QUEUE,
+  preferencesJobId,
+  type PreferencesJobData,
   BREW_ANALYSIS_JOB,
   BREW_ANALYSIS_QUEUE,
   brewAnalysisJobId,
@@ -7,13 +12,22 @@ import {
   REMINDER_QUEUE,
   STEEP_REMINDER_JOB,
   steepReminderJobId,
-  REST_REMINDER_JOB,
-  restReminderJobId,
   GREEN_LOW_JOB,
+  RECAP_SUMMARY_JOB,
+  RECAP_SUMMARY_QUEUE,
+  recapSummaryJobId,
+  type RecapSummaryJobData,
+  RECAP_TICK_JOB,
+  BEAN_REST_TICK_JOB,
+  BEAN_REST_TICK_PATTERN,
+  BEAN_REST_TICK_SCHEDULER,
+  type BeanRestTickJobData,
+  RECAP_TICK_PATTERN,
+  RECAP_TICK_SCHEDULER,
   type BrewAnalysisJobData,
   type GreenLowJobData,
+  type RecapTickJobData,
   type RateReminderJobData,
-  type RestReminderJobData,
   type SteepReminderJobData,
   backupCron,
   DB_BACKUP_JOB,
@@ -24,20 +38,40 @@ import {
   PARAMETER_SUGGESTION_QUEUE,
   type ParameterSuggestionJobData,
   AI_PREVIEW_JOB,
+  AI_CHECK_JOB,
+  AI_CHECK_QUEUE,
   AI_PREVIEW_QUEUE,
+  type AiCheckJobData,
+  type AiCheckResult,
   type AiPreviewJobData,
+  BEAN_REVIEW_JOB,
+  BEAN_REVIEW_QUEUE,
+  CHAT_JOB,
+  CHAT_QUEUE,
+  CHAT_SUMMARY_JOB,
+  chatJobId,
+  chatSummaryJobId,
+  type ChatJobData,
+  type ChatSummaryJobData,
+  type ChatJobPhoto,
   LABEL_READ_JOB,
   LABEL_READ_QUEUE,
   type LabelReadResult,
   type LabelReadJobData,
+  type BeanReviewJobData,
+  type BeanReviewResult,
+  RESEARCH_DRAFT_JOB,
+  RESEARCH_DRAFT_QUEUE,
+  type ResearchDraftJobData,
+  type ResearchDraftResult,
 } from "@barista/shared/jobs";
 import type { AiRequest, BackupSettings } from "@barista/shared/schema";
 import { Queue, QueueEvents } from "bullmq";
 import { Redis } from "ioredis";
-import { backupTimezone, config, labelReadTimeoutMs, labelWebTimeoutMs, previewTimeoutMs } from "./config.js";
+import { backupTimezone, beanReviewTimeoutMs, config, labelReadTimeoutMs, labelWebTimeoutMs, previewTimeoutMs, researchDraftTimeoutMs } from "./config.js";
 
 // Producer side of the brew-analysis queue (docs/api/llm-contract.md §9).
-const connection = new Redis(config.redis.url, {
+export const connection = new Redis(config.redis.url, {
   maxRetriesPerRequest: 1,
   ...(config.redis.password ? { password: config.redis.password } : {}),
 });
@@ -150,6 +184,24 @@ export async function enqueueParameterSuggestion(suggestionId: string): Promise<
   );
 }
 
+// Learning preferences (docs/api/llm-contract.md §9g): one job per person
+// and workspace; while one waits, more signals join it. Not shown, so
+// failures are just dropped after the retries.
+export const preferencesQueue = new Queue<PreferencesJobData>(PREFERENCES_QUEUE, { connection });
+preferencesQueue.on("error", () => undefined);
+export async function enqueueLearnPreferences(data: PreferencesJobData, delayMs = LEARN_DELAY_MS): Promise<void> {
+  await withTimeout(() =>
+    preferencesQueue.add(PREFERENCES_JOB, data, {
+      jobId: preferencesJobId(data.userId, data.workspaceId),
+      delay: delayMs,
+      attempts: 2,
+      backoff: { type: "exponential", delay: 10_000 },
+      removeOnComplete: true,
+      removeOnFail: true,
+    })
+  );
+}
+
 // Previews (docs/api/analysis.md §8d): the worker builds what would be sent
 // and the request waits for it. Finished jobs stay a minute, so the answer
 // can still be read if it came before the wait began.
@@ -159,7 +211,17 @@ aiPreviewQueue.on("error", (err: Error) => {
   if (err.message !== lastPreviewError) console.error("AI preview queue error:", err.message);
   lastPreviewError = err.message;
 });
-export class JobTimeoutError extends Error {}
+// removedBeforeStart: the job was still waiting and was taken off the queue,
+// so no AI call was made for it (SEC-05: only then is the budget given back).
+export class JobTimeoutError extends Error {
+  constructor(
+    message: string,
+    readonly removedBeforeStart = false,
+  ) {
+    super(message);
+  }
+}
+const NOT_STARTED = new Set(["waiting", "wait", "delayed", "prioritized", "waiting-children"]);
 
 // Waiting for a job's answer needs a blocking connection of its own, and a
 // QueueEvents per queue; made on first use.
@@ -186,8 +248,13 @@ async function addAndWait<D, R>(queue: Queue<D, R>, name: string, data: D, timeo
     return (await job.waitUntilFinished(events, timeoutMs)) as R;
   } catch (err) {
     if (err instanceof Error && /timed out/i.test(err.message)) {
-      await job.remove().catch(() => undefined); // nobody's waiting for it any more
-      throw new JobTimeoutError(err.message);
+      // Nobody's waiting for it any more. An active job is locked and can't be removed.
+      const state = await job.getState().catch(() => "unknown");
+      const removed = await job.remove().then(
+        () => true,
+        () => false,
+      );
+      throw new JobTimeoutError(err.message, removed && NOT_STARTED.has(state));
     }
     throw err;
   }
@@ -209,6 +276,57 @@ export function readBeanLabel(data: LabelReadJobData): Promise<LabelReadResult> 
   return addAndWait(labelReadQueue, LABEL_READ_JOB, data, data.lookUp ? labelWebTimeoutMs() : labelReadTimeoutMs());
 }
 
+// A draft of a bean's Review (docs/api/analysis.md §8e): the same, an AI call
+// the request waits for.
+export const beanReviewQueue = new Queue<BeanReviewJobData, BeanReviewResult | null>(BEAN_REVIEW_QUEUE, { connection });
+let lastBeanReviewError = "";
+beanReviewQueue.on("error", (err: Error) => {
+  if (err.message !== lastBeanReviewError) console.error("Bean review queue error:", err.message);
+  lastBeanReviewError = err.message;
+});
+export function requestBeanReview(data: BeanReviewJobData): Promise<BeanReviewResult | null> {
+  return addAndWait(beanReviewQueue, BEAN_REVIEW_JOB, data, beanReviewTimeoutMs());
+}
+
+// Research drafts from text (docs/api/research.md §1f, "Drafts"): the same,
+// an AI call the request waits for; nothing stored.
+export const researchDraftQueue = new Queue<ResearchDraftJobData, ResearchDraftResult>(RESEARCH_DRAFT_QUEUE, { connection });
+let lastResearchDraftError = "";
+researchDraftQueue.on("error", (err: Error) => {
+  if (err.message !== lastResearchDraftError) console.error("Research draft queue error:", err.message);
+  lastResearchDraftError = err.message;
+});
+export function requestResearchDrafts(data: ResearchDraftJobData): Promise<ResearchDraftResult> {
+  return addAndWait(researchDraftQueue, RESEARCH_DRAFT_JOB, data, researchDraftTimeoutMs());
+}
+
+// A chat reply (docs/api/llm-contract.md §9e): one attempt, since a retry
+// would repeat text the person has already read.
+export const chatQueue = new Queue<ChatJobData | ChatSummaryJobData>(CHAT_QUEUE, { connection });
+let lastChatError = "";
+chatQueue.on("error", (err: Error) => {
+  if (err.message !== lastChatError) console.error("Chat queue error:", err.message);
+  lastChatError = err.message;
+});
+// Summarize and continue (docs/api/chat.md §12, "Long chats").
+export async function enqueueChatSummary(chatId: string, through: number): Promise<void> {
+  await withTimeout(() => chatQueue.add(CHAT_SUMMARY_JOB, { chatId }, { jobId: chatSummaryJobId(chatId, through), removeOnComplete: true, removeOnFail: true }));
+}
+export async function enqueueChatReply(messageId: string, photos: ChatJobPhoto[]): Promise<void> {
+  await withTimeout(() => chatQueue.add(CHAT_JOB, { messageId, photos }, { jobId: chatJobId(messageId), removeOnComplete: true, removeOnFail: true }));
+}
+
+// Settings' model list and Test (docs/api/workspaces.md §2d).
+export const aiCheckQueue = new Queue<AiCheckJobData, AiCheckResult>(AI_CHECK_QUEUE, { connection });
+let lastAiCheckError = "";
+aiCheckQueue.on("error", (err: Error) => {
+  if (err.message !== lastAiCheckError) console.error("AI check queue error:", err.message);
+  lastAiCheckError = err.message;
+});
+export function checkAi(data: AiCheckJobData): Promise<AiCheckResult> {
+  return addAndWait(aiCheckQueue, AI_CHECK_JOB, data, labelReadTimeoutMs());
+}
+
 // Same timeout as the analysis; the caller treats failure as "no reminder".
 export function enqueueRateReminder(data: RateReminderJobData, delayMs: number): Promise<void> {
   return enqueueReminder(RATE_REMINDER_JOB, rateReminderJobId(data.brewLogId), data, delayMs);
@@ -217,26 +335,12 @@ export function enqueueSteepReminder(data: SteepReminderJobData, delayMs: number
   return enqueueReminder(STEEP_REMINDER_JOB, steepReminderJobId(data.brewLogId), data, delayMs);
 }
 
-// A roast's rest reminder: replaces one still waiting, so an edited roast
-// reminds on its new ready day.
-export async function enqueueRestReminder(data: RestReminderJobData, delayMs: number): Promise<void> {
-  await cancelRestReminder(data.roastId);
-  await enqueueReminder(REST_REMINDER_JOB, restReminderJobId(data.roastId), data, delayMs);
-}
-// A deleted roast, or one that's no longer resting.
-export function cancelRestReminder(roastId: string): Promise<void> {
-  return withTimeout(() => removeWaiting(restReminderJobId(roastId)));
-}
-async function removeWaiting(jobId: string): Promise<void> {
-  const job = await reminderQueue.getJob(jobId);
-  if (job && (await job.isDelayed())) await job.remove();
-}
 // Sent right away; each crossing below the threshold is its own job.
 export function enqueueGreenLow(data: GreenLowJobData): Promise<void> {
   return enqueueReminder(GREEN_LOW_JOB, undefined, data, 0);
 }
 
-type ReminderJobData = RateReminderJobData | SteepReminderJobData | RestReminderJobData | GreenLowJobData;
+type ReminderJobData = RateReminderJobData | SteepReminderJobData | GreenLowJobData | RecapTickJobData | BeanRestTickJobData;
 async function enqueueReminder(name: string, jobId: string | undefined, data: ReminderJobData, delayMs: number): Promise<void> {
   await withTimeout(() =>
     reminderQueue.add(name, data, {
@@ -247,6 +351,34 @@ async function enqueueReminder(name: string, jobId: string | undefined, data: Re
       removeOnComplete: true,
       removeOnFail: true,
     })
+  );
+}
+
+// A recap's AI summary (docs/api/llm-contract.md §9f): its row already
+// pending; retried once.
+export const recapSummaryQueue = new Queue<RecapSummaryJobData>(RECAP_SUMMARY_QUEUE, { connection });
+let lastRecapSummaryError = "";
+recapSummaryQueue.on("error", (err: Error) => {
+  if (err.message !== lastRecapSummaryError) console.error("Recap summary queue error:", err.message);
+  lastRecapSummaryError = err.message;
+});
+export async function enqueueRecapSummary(recapId: string): Promise<void> {
+  await withTimeout(() =>
+    recapSummaryQueue.add(RECAP_SUMMARY_JOB, { recapId }, { jobId: recapSummaryJobId(recapId), attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: true, removeOnFail: true })
+  );
+}
+
+// The recap tick (docs/api/notifications.md §1b, "Recaps"): every quarter
+// hour, for whoever's recap time has come. Set (or reset) at start-up.
+export async function syncRecapSchedule(): Promise<void> {
+  await withTimeout(() =>
+    reminderQueue.upsertJobScheduler(RECAP_TICK_SCHEDULER, { pattern: RECAP_TICK_PATTERN }, { name: RECAP_TICK_JOB, data: {}, opts: { removeOnComplete: true, removeOnFail: 20 } })
+  );
+}
+// Resting beans' reminders (docs/api/notifications.md §1b): the same kind of tick.
+export async function syncBeanRestSchedule(): Promise<void> {
+  await withTimeout(() =>
+    reminderQueue.upsertJobScheduler(BEAN_REST_TICK_SCHEDULER, { pattern: BEAN_REST_TICK_PATTERN }, { name: BEAN_REST_TICK_JOB, data: {}, opts: { removeOnComplete: true, removeOnFail: 20 } })
   );
 }
 
@@ -286,7 +418,7 @@ export async function enqueueBackupNow(): Promise<void> {
 }
 
 export async function closeQueue(): Promise<void> {
-  await Promise.all([brewAnalysisQueue.close(), reminderQueue.close(), maintenanceQueue.close(), parameterSuggestionQueue.close(), aiPreviewQueue.close(), labelReadQueue.close(), ...[...queueEvents.values()].map((e) => e.close())]);
+  await Promise.all([brewAnalysisQueue.close(), reminderQueue.close(), recapSummaryQueue.close(), maintenanceQueue.close(), parameterSuggestionQueue.close(), preferencesQueue.close(), aiPreviewQueue.close(), labelReadQueue.close(), chatQueue.close(), ...[...queueEvents.values()].map((e) => e.close())]);
   connection.disconnect();
   waitConnection?.disconnect();
 }

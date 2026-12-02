@@ -13,6 +13,9 @@ const COUNTED: Array<[table: string, one: string, many: string]> = [
   ['brewers', 'brewer', 'brewers'],
   ['grinders', 'grinder', 'grinders'],
   ['water_profiles', 'water profile', 'water profiles'],
+  ['vessels', 'vessel', 'vessels'],
+  ['guests', 'guest', 'guests'],
+  ['notes', 'note', 'notes'],
   ['menu_items', 'menu item', 'menu items'],
   ['bean_photos', 'photo', 'photos'],
 ];
@@ -70,9 +73,11 @@ export const COMES_ALONG: Record<ListName, string | null> = {
   brewers: 'each brewer’s method',
   grinders: null,
   water_profiles: null,
+  vessels: null,
   prep_tools: 'the brewers each is offered for, with their methods',
   brew_problems: null,
-  brew_logs: 'each brew’s bean, recipe, grinder, water, drink, prep items and problems',
+  notes: null,
+  brew_logs: 'each brew’s bean, recipe, grinder, water, vessel, drink, prep items, problems and guests',
 };
 
 // The "add as a copy" example, from the file's own items: "Test Bean (2)"
@@ -81,7 +86,7 @@ export function copyExample(file: BackupFile, lists: readonly ListName[]): strin
   for (const list of lists) {
     if (list === 'brew_logs') continue;
     const first = file.tables[list]?.[0] as Record<string, unknown> | undefined;
-    const name = first?.[list === 'beans' ? 'beanName' : 'name'];
+    const name = first?.[list === 'beans' ? 'beanName' : list === 'notes' ? 'title' : 'name'];
     if (typeof name === 'string' && name) return `${name} (2)`;
   }
   return 'Name (2)';
@@ -117,8 +122,10 @@ export const LIST_LABELS: Record<ListName, string> = {
   brewers: 'Brewers',
   grinders: 'Grinders',
   water_profiles: 'Water profiles',
+  vessels: 'Vessels',
   prep_tools: 'Prep',
   brew_problems: 'Brew problems',
+  notes: 'Notes',
   brew_logs: 'Journal (brews)',
 };
 const TABLE_LABELS: Record<string, string> = {
@@ -127,7 +134,9 @@ const TABLE_LABELS: Record<string, string> = {
   bean_processes: 'Bean processes',
   recipe_styles: 'Recipe styles',
   drink_categories: 'Drink categories',
+  menu_other_items: 'Other menu items',
   menu_sections: 'Menu sections',
+  guests: 'Guests',
   bean_freezes: 'freeze periods',
   recipe_steps: 'recipe steps',
   recipe_grind_settings: 'grind starting points',
@@ -136,11 +145,14 @@ const TABLE_LABELS: Record<string, string> = {
   menu_items: 'menu items',
   brew_log_marks: 'timer marks',
   prep_tool_brewers: 'prep item brewers',
+  brew_problem_brewers: 'problem brewers',
   brew_log_tools: 'prep ticks',
   brew_log_problems: 'problem ticks',
+  brew_log_guests: 'guests brewed for',
   brew_log_flavors: 'flavor picks',
   llm_analyses: 'AI suggestions',
   parameter_suggestions: 'suggested parameters',
+  recaps: 'recap summaries',
 };
 export const tableLabel = (table: string): string => TABLE_LABELS[table] ?? table.replace(/_/g, ' ');
 

@@ -2,7 +2,8 @@
 // backup.json (the usual file, with bean_photos rows) and photos/<id>.webp
 // for each row. Without the zip, a JSON file has no photos.
 import { readFile } from "node:fs/promises";
-import { unzipSync, zipSync, type Zippable } from "fflate";
+import { zipSync, type Zippable } from "fflate";
+import { unzipBounded } from "./safeUnzip.js";
 import { buildBackup, type BackupFile, type BackupOptions, type BackupRow } from "./backup.js";
 import { photoPath } from "./photos.js";
 
@@ -25,6 +26,15 @@ export async function buildBackupZip(workspaceId: string, options: Omit<BackupOp
     entries[`photos/${row.id as string}.webp`] = [data, { level: 0 }]; // WebP is compressed already
   }
   file.tables.bean_photos = rows;
+  // The menu logos (docs/api/menu.md §7b) beside them; one is left out if its file is.
+  const logoIds: string[] = [];
+  for (const id of file.workspace.menuLogoIds ?? []) {
+    const logo = await readFile(photoPath(workspaceId, id)).catch(() => null);
+    if (!logo) continue;
+    logoIds.push(id);
+    entries[`photos/${id}.webp`] = [logo, { level: 0 }];
+  }
+  file.workspace.menuLogoIds = logoIds;
   entries[ZIP_BACKUP_JSON] = new TextEncoder().encode(JSON.stringify(file));
   return { file, zip: zipSync(entries) };
 }
@@ -33,15 +43,15 @@ export type ReadZip = { ok: true; backup: unknown; photos: Map<string, Buffer> }
 
 // Only backup.json and photos/<id>.webp are read; anything else, or larger
 // than they can be, is skipped before it's unpacked.
-export function readBackupZip(data: Buffer): ReadZip {
+export async function readBackupZip(data: Buffer): Promise<ReadZip> {
   let files: Record<string, Uint8Array>;
   try {
-    files = unzipSync(data, {
-      filter: (f) =>
-        (f.name === ZIP_BACKUP_JSON && f.originalSize <= MAX_JSON_BYTES) || (PHOTO_ENTRY.test(f.name) && f.originalSize <= MAX_PHOTO_BYTES),
-    });
-  } catch {
-    return { ok: false, error: "Not a zip file that can be read" };
+    files = await unzipBounded(
+      data,
+      (f) => (f.name === ZIP_BACKUP_JSON && f.originalSize <= MAX_JSON_BYTES) || (PHOTO_ENTRY.test(f.name) && f.originalSize <= MAX_PHOTO_BYTES),
+    );
+  } catch (err) {
+    return { ok: false, error: err instanceof Error && err.message.startsWith("Not a zip") ? err.message : "The zip is too large or malformed to restore" };
   }
   const json = files[ZIP_BACKUP_JSON];
   if (!json) return { ok: false, error: `The zip has no ${ZIP_BACKUP_JSON}` };
@@ -54,7 +64,7 @@ export function readBackupZip(data: Buffer): ReadZip {
   const photos = new Map<string, Buffer>();
   for (const [name, bytes] of Object.entries(files)) {
     const id = PHOTO_ENTRY.exec(name)?.[1];
-    if (id) photos.set(id, Buffer.from(bytes));
+    if (id) photos.set(id, Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes));
   }
   return { ok: true, backup, photos };
 }

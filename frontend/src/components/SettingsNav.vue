@@ -15,20 +15,27 @@ const auth = useAuthStore();
     <RouterLink :to="{ name: 'settings-preferences' }" active-class="active">Preferences</RouterLink>
     <RouterLink :to="{ name: 'settings-brew-setup' }" active-class="active">Brew setup</RouterLink>
     <RouterLink :to="{ name: 'settings-ai-prompt' }" active-class="active">Your AI prompt</RouterLink>
+    <RouterLink :to="{ name: 'settings-ai-preferences' }" active-class="active">Learned preferences</RouterLink>
+    <RouterLink :to="{ name: 'settings-chats' }" active-class="active">AI chats</RouterLink>
+    <RouterLink :to="{ name: 'settings-recaps' }" active-class="active">Recaps</RouterLink>
     <RouterLink :to="{ name: 'settings-notifications' }" active-class="active">Notifications</RouterLink>
     <template v-if="workspaces.current">
       <h2 :title="workspaces.current.name">{{ workspaces.current.name }}</h2>
       <RouterLink :to="{ name: 'settings-workspace' }" active-class="active">Workspace</RouterLink>
       <RouterLink :to="{ name: 'settings-members' }" active-class="active">Members</RouterLink>
+      <RouterLink :to="{ name: 'settings-guests' }" active-class="active">Guests</RouterLink>
       <RouterLink :to="{ name: 'settings-defaults' }" active-class="active">Defaults</RouterLink>
       <RouterLink :to="{ name: 'settings-fields' }" active-class="active">Fields</RouterLink>
       <RouterLink :to="{ name: 'settings-ai' }" active-class="active">AI</RouterLink>
+      <RouterLink :to="{ name: 'settings-research' }" active-class="active" class="sub">Research</RouterLink>
       <RouterLink :to="{ name: 'settings-lists' }" active-class="active">Lists</RouterLink>
       <RouterLink :to="{ name: 'settings-data' }" active-class="active">Data</RouterLink>
     </template>
     <template v-if="auth.user?.isAdmin">
       <h2>Server</h2>
-      <RouterLink :to="{ name: 'settings-server' }" active-class="active">Backups</RouterLink>
+      <RouterLink :to="{ name: 'settings-server' }" active-class="" exact-active-class="active">Backups</RouterLink>
+      <RouterLink :to="{ name: 'settings-server-ai' }" active-class="active">AI</RouterLink>
+      <RouterLink :to="{ name: 'settings-server-chats' }" active-class="active">AI chats</RouterLink>
     </template>
   </nav>
 </template>
@@ -63,6 +70,10 @@ a {
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
+}
+a.sub {
+  padding-left: var(--space-4);
+  font-weight: 500;
 }
 a:hover {
   background: var(--brand-tint);

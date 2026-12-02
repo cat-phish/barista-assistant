@@ -43,6 +43,33 @@ recipe. The public menu shows a brewer's plain brew only where the menu
 builder (§7b) places it, under the item's name (e.g. "Espresso" for a Linea
 Mini).
 
+**Finish offset** (`finishOffsetSec`, optional, nullable, whole seconds −60 to
+60): for a brewer whose brew ends while your hands are still busy, such as
+pressing an OXO until the hiss. The timer takes it off the time when Finish &
+Save is tapped, never going back past the last mark or below 0. A negative
+offset adds the seconds instead, for someone who taps early. A recipe can set its own (§5).
+`null` = none. The log form says how much came off (or was added) and can undo it until the
+brew is saved; the time as tapped isn't stored.
+
+**Grounds retention** (`groundsRetention`, optional, nullable, g per g of
+coffee, 0.3–3.5 with ≤ 2 decimals): how much water the spent grounds keep,
+for the brew page's and recipe form's yield estimate (`water − retention ×
+dose`). A pressed brewer (OXO, AeroPress) squeezes most of it out and keeps
+about 1 g/g; a drip cone keeps 2 or more. `null` = learned: the median of
+the measured brews with this brewer (any bean or recipe), and the roast-level
+default until there are some. The brewer form shows the learned figure and
+can save it. Where it sits among the other sources: `docs/features.md`,
+"Yield estimate". Not sent to the AI.
+
+**Default vessel** (`defaultVesselId`, optional, nullable): a vessel (§3g) in
+this workspace, archived allowed; `400` "defaultVesselId: not a vessel in
+this workspace". Deleting the vessel sets it back to `null`.
+What a new brew is weighed in, highest first: a repeated brew's vessel
+(when Repeat brews keeps it, `repeatKeeps` `vessel`, even if that brew was
+weighed directly), the recipe's `defaultVesselId` (§5), the brewer's, the
+vessel last used (when Brew setup remembers it), else directly. Archived
+vessels are skipped.
+
 Archiving works like grinders (§3b): archived brewers leave the pickers, and
 past brews keep showing them. `createdAt` (read-only) is when the brewer was added.
 
@@ -57,6 +84,9 @@ past brews keep showing them. `createdAt` (read-only) is when the brewer was add
   "preinfusion": "manual",
   "flowControl": "manual",
   "pressureControl": "none",
+  "finishOffsetSec": null,
+  "groundsRetention": null,
+  "defaultVesselId": null,
   "archivedAt": null,
   "createdAt": "2026-10-18T09:00:00.000Z"
 }
@@ -76,7 +106,8 @@ past brews keep showing them. `createdAt` (read-only) is when the brewer was add
   brewer's `kind` is its behaviour. Older clients may send `kind` instead
   (that kind's built-in method; default `filter`); a `kind` sent with a
   `methodId` must match its behaviour (`400`). Optional: `notes`
-  (≤ 255) and the capabilities (default `none`). Blank text becomes `null`.
+  (≤ 255), `finishOffsetSec`, `groundsRetention` and `defaultVesselId` (default `null`) and the capabilities
+  (default `none`). Blank text becomes `null`.
   Unknown fields are rejected, including the removed `categoryId`,
   `menuName`, `description` and `showOnPublicMenu`.
 - **Success (`201 Created`):** `{ "brewer": { ...brewer } }`

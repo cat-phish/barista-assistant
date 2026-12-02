@@ -4,6 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
+import { AI_COST, spendAi } from "../aiConfig.js";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
@@ -86,6 +87,7 @@ async function labelContext(
     sendError(res, 403, "Looking beans up on the web is turned off for this workspace (Settings → AI)");
     return null;
   }
+  if (!(await spendAi(res, workspaceId, authedUserId(req), web ? AI_COST.labelWeb : AI_COST.label))) return null;
   const processes = (
     await db
       .select({ name: beanProcesses.name })
@@ -129,7 +131,7 @@ beanLabelRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<La
     images.push(photo.data.toString("base64"));
   }
   try {
-    res.json(await readBeanLabel({ images, processes: context.processes, requestedBy: authedUserId(req) }));
+    res.json(await readBeanLabel({ images, processes: context.processes, requestedBy: authedUserId(req), workspaceId: req.params.workspaceId }));
   } catch (err) {
     sendJobError(res, err, "label");
   }
@@ -148,6 +150,7 @@ beanLabelRouter.post("/web", async (req: Request<WorkspaceParams>, res: Response
       images: [],
       processes: context.processes,
       requestedBy: authedUserId(req),
+      workspaceId: req.params.workspaceId,
       lookUp,
       webContext: context.settings.labelWebContext,
     });

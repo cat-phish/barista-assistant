@@ -1,12 +1,19 @@
 import { api } from './client';
-import type { AiPrompt, AiPromptSettings, User, UserPreferences } from './types';
+import type { AiPreferences, AiPreferencesSettings, AiPrompt, AiPromptSettings, MyResearch, ResearchPut, SongInfo, User, UserPreferences } from './types';
 
 export const authApi = {
   me: () => api.get<{ user: User }>('/api/auth/me'),
+  setName: (name: string | null) => api.patch<{ user: User }>('/api/auth/me', { name }),
+  // Your own Year in Coffee song (§1, "Year song"): the file itself, up to 10 MB.
+  uploadSong: (file: File) => api.put<{ song: SongInfo }>(`/api/auth/me/song?name=${encodeURIComponent(file.name.replace(/\.[^.]+$/, ''))}`, file),
+  removeSong: () => api.delete('/api/auth/me/song'),
   login: (email: string, password: string) => api.post<{ user: User }>('/api/auth/login', { email, password }),
-  register: (email: string, password: string) => api.post<{ user: User }>('/api/auth/register', { email, password }),
+  register: (email: string, password: string) => api.post<{ user: User } | { pending: true }>('/api/auth/register', { email, password }),
   // Whether this server takes new accounts (ALLOW_REGISTRATION, §1).
-  registration: () => api.get<{ open: boolean }>('/api/auth/registration'),
+  registration: () => api.get<{ open: boolean; inviteOnly: boolean; emailVerification: boolean }>('/api/auth/registration'),
+  // §1e, only on servers with EMAIL_VERIFICATION on: mail me a link / redeem the link's token.
+  sendVerification: () => api.post<void>('/api/auth/verify-email/send'),
+  verifyEmail: (token: string) => api.post<void>('/api/auth/verify-email', { token }),
   logout: () => api.post<void>('/api/auth/logout'),
   // Any subset; the response is the whole set, defaults filled in.
   setPreferences: (changes: Partial<UserPreferences>) => api.patch<{ preferences: UserPreferences }>('/api/auth/me/preferences', changes),
@@ -17,4 +24,14 @@ export const authApi = {
   // Your own AI prompt (§1c), with the default sections to show.
   aiPrompt: () => api.get<AiPromptSettings>('/api/auth/me/ai-prompt'),
   setAiPrompt: (prompt: AiPrompt) => api.put<AiPromptSettings>('/api/auth/me/ai-prompt', prompt),
+  // Learned preferences (docs/api/auth.md §1d).
+  aiPreferences: () => api.get<AiPreferencesSettings>('/api/auth/me/ai-preferences'),
+  setAiPreferences: (body: { learn: AiPreferences['learn']; apply: AiPreferences['apply']; items: Array<{ id?: string; text: string }> }) =>
+    api.put<AiPreferencesSettings>('/api/auth/me/ai-preferences', body),
+  answerProposal: (id: string, action: 'accept' | 'dismiss') => api.post<AiPreferencesSettings>(`/api/auth/me/ai-preferences/proposals/${encodeURIComponent(id)}/${action}`),
+  // Research settings (docs/api/research.md §1f): yours.
+  research: () => api.get<MyResearch>('/api/auth/me/research'),
+  setResearch: (body: ResearchPut) => api.put<MyResearch>('/api/auth/me/research', body),
+  researchSeen: () => api.post<MyResearch>('/api/auth/me/research/seen'),
+  learnNow: (workspaceId: string) => api.post<{ queued: true }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/ai-preferences/update`),
 };

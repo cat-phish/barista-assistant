@@ -24,8 +24,25 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = (await authApi.login(email, password)).user;
   }
 
-  async function register(email: string, password: string): Promise<void> {
-    user.value = (await authApi.register(email, password)).user;
+  // true: signed in; false: the server wants the email confirmed first and
+  // answers the same for a taken address (docs/api/auth.md §1, 202).
+  async function register(email: string, password: string): Promise<boolean> {
+    const res = await authApi.register(email, password);
+    if ('user' in res) {
+      user.value = res.user;
+      return true;
+    }
+    return false;
+  }
+
+  // SEC-38: bean photos are cached for a year by the service worker; the next
+  // person on this browser mustn't get the last one's.
+  function forgetPhotos(): void {
+    try {
+      void globalThis.caches?.delete('bean-photos').catch(() => undefined);
+    } catch {
+      // no Cache API here
+    }
   }
 
   async function logout(): Promise<void> {
@@ -33,6 +50,7 @@ export const useAuthStore = defineStore('auth', () => {
       await authApi.logout();
     } finally {
       user.value = null;
+      forgetPhotos();
     }
   }
 
@@ -41,10 +59,25 @@ export const useAuthStore = defineStore('auth', () => {
     if (user.value) user.value = { ...user.value, preferences };
   }
 
+  async function setName(name: string | null): Promise<void> {
+    user.value = (await authApi.setName(name)).user;
+  }
+
+  async function uploadSong(file: File): Promise<void> {
+    const { song } = await authApi.uploadSong(file);
+    if (user.value) user.value = { ...user.value, song };
+  }
+
+  async function removeSong(): Promise<void> {
+    await authApi.removeSong();
+    if (user.value) user.value = { ...user.value, song: null };
+  }
+
   // The server said the session is gone (401 on some request).
   function sessionEnded(): void {
     user.value = null;
+    forgetPhotos();
   }
 
-  return { user, checked, fetchMe, login, register, logout, setPreferences, sessionEnded };
+  return { user, checked, fetchMe, login, register, logout, setPreferences, setName, uploadSong, removeSong, sessionEnded };
 });

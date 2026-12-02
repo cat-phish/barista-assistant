@@ -603,6 +603,419 @@
       "when": 1793340572915,
       "tag": "0085_flavor_lexicons",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "5",
+      "when": 1793418448438,
+      "tag": "0086_flavor_place",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "5",
+      "when": 1793421468869,
+      "tag": "0087_bean_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "5",
+      "when": 1793470795125,
+      "tag": "0088_vessels",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "5",
+      "when": 1793476576025,
+      "tag": "0089_step_scales_with_batch",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "5",
+      "when": 1793480372494,
+      "tag": "0090_step_temps_follow",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "5",
+      "when": 1793565084720,
+      "tag": "0091_workspace_ai_configs",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "5",
+      "when": 1793581645388,
+      "tag": "0092_ai_chats",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "5",
+      "when": 1793584874875,
+      "tag": "0093_chat_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "5",
+      "when": 1793586188785,
+      "tag": "0094_chat_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "5",
+      "when": 1793587221476,
+      "tag": "0095_chat_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "5",
+      "when": 1793688353319,
+      "tag": "0096_chat_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "5",
+      "when": 1793725981824,
+      "tag": "0097_push_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "5",
+      "when": 1793986891890,
+      "tag": "0098_problems_offered",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "5",
+      "when": 1793986902020,
+      "tag": "0099_problems_drop_method_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "5",
+      "when": 1793991217209,
+      "tag": "0100_repeat_bean_recipe",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "5",
+      "when": 1794011368196,
+      "tag": "0101_menu_display",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "5",
+      "when": 1794012867937,
+      "tag": "0102_menu_branding_sizes",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "5",
+      "when": 1794018507059,
+      "tag": "0103_menu_logo_list",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "5",
+      "when": 1794018512871,
+      "tag": "0104_drop_menu_logo_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "5",
+      "when": 1794118742367,
+      "tag": "0105_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "5",
+      "when": 1794121228331,
+      "tag": "0106_note_blocks",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "5",
+      "when": 1794121229158,
+      "tag": "0107_drop_note_body",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "5",
+      "when": 1794167934185,
+      "tag": "0108_finish_offset",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "5",
+      "when": 1794178784074,
+      "tag": "0109_brew_recipe_copy",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "5",
+      "when": 1794193538139,
+      "tag": "0110_grinder_usual_adjustment",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "5",
+      "when": 1794207362875,
+      "tag": "0111_brewer_grounds_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "5",
+      "when": 1794214582565,
+      "tag": "0112_recaps",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "5",
+      "when": 1794216159290,
+      "tag": "0113_recap_highlights",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "5",
+      "when": 1794262562725,
+      "tag": "0114_chat_summary",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "5",
+      "when": 1794263969211,
+      "tag": "0115_chat_summary_requested",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "5",
+      "when": 1794267473832,
+      "tag": "0116_chat_pins",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "5",
+      "when": 1794281045428,
+      "tag": "0117_brew_servings",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "5",
+      "when": 1794282329972,
+      "tag": "0118_brew_style",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "5",
+      "when": 1794284821990,
+      "tag": "0119_jar_water",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "5",
+      "when": 1794371797622,
+      "tag": "0120_menu_other_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "5",
+      "when": 1794452667442,
+      "tag": "0121_bean_resting",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "5",
+      "when": 1794780104383,
+      "tag": "0122_workspace_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "5",
+      "when": 1794780602008,
+      "tag": "0123_email_verification",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "5",
+      "when": 1794780662008,
+      "tag": "0124_suggestion_routes",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "5",
+      "when": 1794780722008,
+      "tag": "0125_suggestion_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "5",
+      "when": 1794780782008,
+      "tag": "0126_learned_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "5",
+      "when": 1794780842008,
+      "tag": "0127_analysis_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "5",
+      "when": 1794797834868,
+      "tag": "0128_research_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "5",
+      "when": 1794940542445,
+      "tag": "0129_guests",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "5",
+      "when": 1794941816079,
+      "tag": "0130_brew_guests",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "5",
+      "when": 1794943256253,
+      "tag": "0131_serving_for",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "5",
+      "when": 1794951683304,
+      "tag": "0132_user_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "5",
+      "when": 1794963680341,
+      "tag": "0133_year_song",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "5",
+      "when": 1794991311541,
+      "tag": "0134_year_in_coffee_frozen",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "5",
+      "when": 1795119138223,
+      "tag": "0135_step_kettle_pour_note",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "5",
+      "when": 1795227635864,
+      "tag": "0136_grinder_starting_points",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "5",
+      "when": 1795726129728,
+      "tag": "0137_ai_feature_overrides",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "5",
+      "when": 1795731509321,
+      "tag": "0138_brew_log_targets",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "5",
+      "when": 1795896874045,
+      "tag": "0139_suggest_best_match",
+      "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "5",
+      "when": 1795897978353,
+      "tag": "0140_suggest_only_mine",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "5",
+      "when": 1796070686408,
+      "tag": "0141_default_vessel",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "5",
+      "when": 1796074600739,
+      "tag": "0142_experiments",
+      "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "5",
+      "when": 1796075620193,
+      "tag": "0143_experiment_counts_as_brew",
+      "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "5",
+      "when": 1796082160816,
+      "tag": "0144_experiment_baseline",
+      "breakpoints": true
     }
   ]
 }

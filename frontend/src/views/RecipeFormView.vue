@@ -9,27 +9,36 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError, errorMessage } from '../api/client';
 import { grindersApi } from '../api/grinders';
+import { vesselsApi } from '../api/vessels';
+import { vesselChoices } from '../lib/vessels';
 import { brewersApi } from '../api/brewers';
 import { prepToolsApi } from '../api/prepTools';
+import type { ChatProposalRecipe } from '../api/chats';
 import { recipesApi, type RecipeInput } from '../api/recipes';
-import type { Brewer, DilutionWith, FlowUnit, Grinder, MethodKind, PrepTool, Recipe, RecipeStyleItem, SteepTemp } from '../api/types';
+import type { Brewer, DilutionWith, FlowUnit, Grinder, MethodKind, PrepTool, Recipe, RecipeStyleItem, SteepTemp, Vessel } from '../api/types';
 import { DILUTION_WITH, isColdStyle, isLongStyle, STEEP_TEMPS } from '../lib/coldBrew';
 import AppHeader from '../components/AppHeader.vue';
 import DeleteSection from '../components/DeleteSection.vue';
 import { formatGrams, formatGrind, formatRatio, formatTime, GRIND_SETTING, parseDecimal, parseTime, type Parsed } from '../lib/format';
+import { parseFinishOffset } from '../lib/finishOffset';
 import { VueDraggable } from 'vue-draggable-plus';
 import {
   ADVANCE,
   advancesFor,
   FIRST_DROP_DEFAULT_SPREAD_SEC,
+  finishSpread,
   FLOW_UNITS,
   formatFinishWindow,
   insertStepAfter,
   moveStep,
   newStepKey,
   parseFinishWindow,
+  isPrep,
   parseSteps,
+  isWaterStep,
   pourAmounts,
+  POUR_STYLES,
+  proposedStepDrafts,
   recipeWarnings,
   stepDraft,
   stepRules,
@@ -39,14 +48,18 @@ import {
   stepTypesFor,
   type StepDraft,
 } from '../lib/steps';
+import { useChatProposalStore } from '../stores/chatProposal';
 import { useWorkspaceStore } from '../stores/workspace';
-import { DEFAULT_STEP_TIME_SCALING, estimateYield, ratioWater, ROAST_LEVELS, scaledTime, STEP_TIME_SCALING } from '../lib/scale';
+import { brewerRetention, DEFAULT_STEP_TIME_SCALING, estimateYield, ratioWater, ROAST_LEVELS, scaledTime, scalesByDefault, STEP_TIME_SCALING, yieldMismatch, type MeasuredBrew } from '../lib/scale';
+import { loadBrewerMeasured } from '../lib/brewerRetention';
 import { parseTemp, tempText, TEMPERATURE_LABELS } from '../lib/units';
 import { usePreferences } from '../composables/usePreferences';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
-import { METHOD_KINDS, pickCopyBrewer } from '../lib/equipment';
+import { METHOD_KINDS } from '../lib/equipment';
+import { grinderCanDo, grinderStartingPoint } from '../lib/grinderStart';
 import { offeredFor, toolsFor } from '../lib/prepTools';
 import { recipeStylesApi } from '../api/recipeStyles';
+import TimeInput from '../components/TimeInput.vue';
 
 const props = defineProps<{ id?: string }>(); // set when editing (route param)
 const NEW_METHOD = '__new__';
@@ -65,6 +78,7 @@ const methods = ref<Brewer[]>([]);
 // Active brewers, plus the recipe's own even if it's since been archived.
 const brewerOptions = computed(() => methods.value.filter((m) => !m.archivedAt || m.id === brewerId.value));
 const grinders = ref<Grinder[]>([]);
+const vessels = ref<Vessel[]>([]);
 const name = ref('');
 const brewerId = ref('');
 const dose = ref('');
@@ -75,15 +89,17 @@ const water = ref('');
 const flashChilled = ref(false);
 const ice = ref('');
 const expectedYield = ref('');
-// Expected yield follows a light-roast estimate until typed over.
+// Expected yield follows the estimate (the brewer's grounds retention, else a
+// light-roast default) until typed over.
 const yieldCustom = ref(false);
 const finishFrom = ref('');
 const finishTo = ref('');
 const firstDropFrom = ref(''); // espresso only
 const firstDropTo = ref('');
+const finishOffset = ref(''); // seconds off (negative: added) at Finish & Save; blank = the brewer's (lib/finishOffset.ts)
 const flowUnit = ref<FlowUnit>('g_s'); // espresso flow steps
-// Filter: pour and wait times scale with the batch (lib/scale.ts
-// scaleStepTimes), × factor^timeScaling; unticked, they stay.
+// Filter: the times of the steps ticked to scale follow the batch (lib/scale.ts
+// scaleStepTimes), × factor^timeScaling; unticked, they all stay.
 const scaleTimes = ref(false);
 const timeScaling = ref('');
 watch(scaleTimes, (on) => {
@@ -99,6 +115,7 @@ const steepTemp = ref<SteepTemp | ''>('');
 const dilutionRatio = ref('');
 const dilutionWith = ref<DilutionWith | ''>('');
 const defaultGrinderId = ref(''); // '' = none: brewing uses the last grinder
+const defaultVesselId = ref(''); // '' = none: the brewer's default, else the last one if remembered
 const grindRows = ref<Array<{ grinderId: string; setting: string }>>([]);
 const steps = ref<StepDraft[]>([]);
 
@@ -116,6 +133,7 @@ const submitted = ref(false);
 
 // The chosen brewer's kind decides the fields (docs/api/recipes.md §5).
 const kind = computed<MethodKind | null>(() => methods.value.find((m) => m.id === brewerId.value)?.kind ?? null);
+const brewerOffset = computed(() => methods.value.find((m) => m.id === brewerId.value)?.finishOffsetSec ?? null);
 const espresso = computed(() => kind.value === 'espresso');
 // The workspace's styles for the brewer's method: the visible ones, plus the
 // recipe's own if it's hidden. A style that no longer fits is cleared.
@@ -136,6 +154,10 @@ const iced = computed(() => !espresso.value && !coldStyle.value && flashChilled.
 // Step times scale on any timed recipe but espresso (a long steep's steps are a checklist).
 const timesScalable = computed(() => kind.value !== null && !espresso.value && !longStyle.value);
 const timesScale = computed(() => timesScalable.value && scaleTimes.value);
+// Step temps can follow the brew's water temp when there's a target to move
+// from and a step temp to move (docs/api/recipes.md §5).
+const stepTempsFollow = ref(false);
+const tempsFollowable = computed(() => !longStyle.value && !!temp.value.trim() && steps.value.some((d) => d.temp.trim()));
 
 const grams = { scale: 2, min: 0, max: 10000, exclusiveMin: true, exclusiveMax: true } as const;
 const STEEP_HOURS = { scale: 1, min: 0.5, max: 72 } as const;
@@ -148,17 +170,23 @@ const parsed = computed(() => ({
     : espresso.value
       ? ({ ok: false, error: 'Enter the target shot weight' } as const)
       : null,
-  finish: parseFinishWindow(finishFrom.value, finishTo.value),
+  finish: parseFinishWindow(finishFrom.value, finishTo.value, finishSpread(kind.value)),
   firstDrop: espresso.value ? parseFinishWindow(firstDropFrom.value, firstDropTo.value, FIRST_DROP_DEFAULT_SPREAD_SEC) : ({ ok: true, value: null } as const),
+  finishOffset: longStyle.value ? ({ ok: true, value: null } as const) : parseFinishOffset(finishOffset.value),
   temp: temp.value.trim() ? parseTemp(temp.value, temperatureUnit.value) : null,
   steepMin: steepFrom.value.trim() ? parseDecimal(steepFrom.value, STEEP_HOURS) : null,
   steepMax: steepTo.value.trim() ? parseDecimal(steepTo.value, STEEP_HOURS) : null,
   dilution: dilutionRatio.value.trim() ? parseDecimal(dilutionRatio.value, { scale: 1, min: 0, max: 10, exclusiveMin: true }) : null,
   timeScaling: timesScale.value ? parseDecimal(timeScaling.value, STEP_TIME_SCALING) : null,
 }));
-// A long style's steps are a checklist: no times, each waits for you.
+// A long style's steps are a checklist: no times, each waits for you. Prep
+// steps keep their countdown.
 const stepsParsed = computed(() =>
-  parseSteps(longStyle.value ? steps.value.map((d) => ({ ...d, advance: 'tap' as const, duration: '' })) : steps.value, kind.value, temperatureUnit.value),
+  parseSteps(
+    longStyle.value ? steps.value.map((d) => (isPrep(d) ? d : { ...d, advance: 'tap' as const, duration: '' })) : steps.value,
+    kind.value,
+    temperatureUnit.value,
+  ),
 );
 // "+X g" next to each pour-to, from whatever has been typed so far (even if
 // another field in that row still has an error).
@@ -194,6 +222,7 @@ const fieldErrors = computed(() => {
     expectedYield: p.expectedYield && !p.expectedYield.ok ? p.expectedYield.error : '',
     finish: p.finish.ok ? '' : p.finish.error,
     firstDrop: p.firstDrop.ok ? '' : p.firstDrop.error,
+    finishOffset: p.finishOffset.ok ? '' : p.finishOffset.error,
     temp: p.temp && !p.temp.ok ? p.temp.error : '',
     steep: steepError(p.steepMin, p.steepMax),
     dilution: p.dilution && !p.dilution.ok && !iced.value ? p.dilution.error : '',
@@ -218,7 +247,7 @@ const valid = computed(
 const timeScalingHint = computed(() => {
   const p = parsed.value.timeScaling;
   if (!p?.ok) return '';
-  return `A double batch’s 1:00 pour or wait takes ${formatTime(scaledTime(60, 2, p.value))}, a half batch’s ${formatTime(scaledTime(60, 0.5, p.value))}. 1 scales them fully; less, gentler.`;
+  return `A double batch’s 1:00 step takes ${formatTime(scaledTime(60, 2, p.value))}, a half batch’s ${formatTime(scaledTime(60, 0.5, p.value))}. 1 scales them fully; less, gentler.`;
 });
 // The ice typed (flash chilled), 0 without; the ratio and the yield count it.
 const iceGrams = computed(() => (parsed.value.ice?.ok ? parsed.value.ice.value : 0));
@@ -230,37 +259,77 @@ const ratio = computed(() => {
   const out = espresso.value ? (p.expectedYield?.ok ? p.expectedYield.value : null) : liquid.value;
   return out === null ? null : formatRatio(p.dose.value, out);
 });
+// The brewer's measured brews (any bean or recipe), by brewer, for its learned
+// grounds retention (docs/api/brewers.md §3). Loaded before a saved recipe is
+// filled in, so its yield is judged against the brewer's estimate.
+const brewerMeasured = ref<Record<string, MeasuredBrew[]>>({});
+async function ensureBrewerMeasured(id: string): Promise<void> {
+  const ws = workspaces.current?.id;
+  if (!ws || !id || id === NEW_METHOD || brewerMeasured.value[id]) return;
+  const list = await loadBrewerMeasured(ws, id);
+  brewerMeasured.value = { ...brewerMeasured.value, [id]: list };
+}
+watch(brewerId, (id) => void ensureBrewerMeasured(id));
+// What the grounds keep: the brewer's figure, else the recipe roast's default.
+const estimateRetention = computed(() => {
+  const b = methods.value.find((m) => m.id === brewerId.value);
+  const fromBrewer = b ? brewerRetention({ typed: b.groundsRetention, measured: brewerMeasured.value[b.id] ?? [] }) : null;
+  return fromBrewer ? { ...fromBrewer, brewerName: b?.name ?? '' } : null;
+});
+const estimateSource = computed(() => {
+  const e = estimateRetention.value;
+  if (!e) return `for a ${ROAST_LEVELS[recipeRoastLevel.value].label.toLowerCase()} roast`;
+  if (e.source.kind === 'brewerTyped') return `from the ${e.brewerName}'s grounds retention (${formatGrams(Math.round(e.retention * 100) / 100)} g per g)`;
+  return `from ${e.source.count === 1 ? 'your measured brew' : `${e.source.count} of your measured brews`} with the ${e.brewerName} (${formatGrams(Math.round(e.retention * 100) / 100)} g per g kept)`;
+});
 // Filter only: espresso's yield is a target, not an estimate.
 const yieldEstimate = computed(() =>
   !espresso.value && parsed.value.dose.ok && liquid.value !== null
-    ? estimateYield(parsed.value.dose.value, liquid.value, ROAST_LEVELS[recipeRoastLevel.value].retention)
+    ? estimateYield(parsed.value.dose.value, liquid.value, estimateRetention.value?.retention ?? ROAST_LEVELS[recipeRoastLevel.value].retention)
     : null,
 );
 const expectedYieldValue = computed(() => (parsed.value.expectedYield?.ok ? parsed.value.expectedYield.value : null));
+// A typed yield the brewer's own figure clearly disagrees with: say why.
+const yieldOffNote = computed(() => {
+  const est = yieldEstimate.value;
+  const typed = expectedYieldValue.value;
+  if (!yieldCustom.value || !estimateRetention.value || est === null || typed === null || !yieldMismatch(typed, est)) return '';
+  return `${typed < est ? 'Low' : 'High'} for the ${estimateRetention.value.brewerName}: estimated ${estimateSource.value}.`;
+});
 watch(yieldEstimate, (est) => {
   if (!yieldCustom.value) expectedYield.value = est === null ? '' : formatGrams(est);
 }, { immediate: true });
 watch(yieldCustom, (custom) => {
   if (!custom) expectedYield.value = yieldEstimate.value === null ? '' : formatGrams(yieldEstimate.value);
 });
-// Pour checks don't apply to espresso (no water).
+// Espresso has no water to pour to; its shot time is checked like filter's.
 const warnings = computed(() =>
-  espresso.value
-    ? []
-    : recipeWarnings({
-        waterGrams: parsed.value.water.ok ? parsed.value.water.value : null,
-        finishMaxSec: parsed.value.finish.ok ? (parsed.value.finish.value?.max ?? null) : null,
-        steps: stepsParsed.value.steps,
-      }),
+  recipeWarnings({
+    waterGrams: !espresso.value && parsed.value.water.ok ? parsed.value.water.value : null,
+    finishMaxSec: parsed.value.finish.ok ? (parsed.value.finish.value?.max ?? null) : null,
+    steps: stepsParsed.value.steps,
+  }),
 );
 
-// Grinder choices for a row: active grinders, plus whatever this row already uses.
+// Grinders for this recipe's method: active ones that can grind for it
+// (docs/api/grinders.md §3b), plus whatever a row or the default already uses.
+const usableGrinder = (g: Grinder) => !g.archivedAt && grinderCanDo(g, kind.value);
+// Grinder choices for a row: usable grinders, plus whatever this row already uses.
 function grinderOptions(rowIndex: number): Grinder[] {
   const used = new Set(grindRows.value.filter((_, i) => i !== rowIndex).map((r) => r.grinderId));
   const current = grindRows.value[rowIndex]?.grinderId;
-  return grinders.value.filter((g) => (!g.archivedAt || g.id === current) && !used.has(g.id));
+  return grinders.value.filter((g) => (usableGrinder(g) || g.id === current) && !used.has(g.id));
 }
-const canAddGrindRow = computed(() => grinders.value.some((g) => !g.archivedAt && !grindRows.value.some((r) => r.grinderId === g.id)));
+const canAddGrindRow = computed(() => grinders.value.some((g) => usableGrinder(g) && !grindRows.value.some((r) => r.grinderId === g.id)));
+const defaultGrinderChoices = computed(() => grinders.value.filter((g) => usableGrinder(g) || g.id === defaultGrinderId.value));
+// A row with no setting yet starts at the grinder's own starting point for
+// this method or style; a typed setting is never replaced.
+function fillGrindFromGrinder(row: { grinderId: string; setting: string }): void {
+  if (row.setting.trim()) return;
+  const g = grinders.value.find((x) => x.id === row.grinderId);
+  const start = g ? grinderStartingPoint(g, kind.value, brewsLike.value) : null;
+  if (start) row.setting = formatGrind(start.setting);
+}
 
 // Duplicating: the original's name, for the heading.
 const copyOf = ref<string | null>(null);
@@ -295,13 +364,16 @@ function fill(recipe: Recipe): void {
   finishTo.value = recipe.expectedFinishMaxSec === null ? '' : formatTime(recipe.expectedFinishMaxSec);
   firstDropFrom.value = recipe.firstDropMinSec === null ? '' : formatTime(recipe.firstDropMinSec);
   firstDropTo.value = recipe.firstDropMaxSec === null ? '' : formatTime(recipe.firstDropMaxSec);
+  finishOffset.value = recipe.finishOffsetSec === null ? '' : String(recipe.finishOffsetSec);
   temp.value = tempText(recipe.targetTempC, temperatureUnit.value);
   defaultGrinderId.value = recipe.defaultGrinderId ?? '';
+  defaultVesselId.value = recipe.defaultVesselId ?? '';
   grindRows.value = recipe.grindSettings.map((g) => ({ grinderId: g.grinderId, setting: formatGrind(g.setting) }));
   prepToolIds.value = [...recipe.prepToolIds];
   flowUnit.value = recipe.flowUnit;
   scaleTimes.value = recipe.stepTimeScaling !== null;
   timeScaling.value = recipe.stepTimeScaling === null ? '' : String(recipe.stepTimeScaling);
+  stepTempsFollow.value = recipe.stepTempsFollowBrew;
   style.value = recipe.style?.id ?? '';
   steepFrom.value = recipe.steepMinHours === null ? '' : String(recipe.steepMinHours);
   steepTo.value = recipe.steepMaxHours === null ? '' : String(recipe.steepMaxHours);
@@ -316,29 +388,75 @@ function fill(recipe: Recipe): void {
     'recipe.temp': recipe.targetTempC,
     'recipe.finishWindow': recipe.expectedFinishMinSec,
     'recipe.firstDropWindow': recipe.firstDropMinSec,
+    'recipe.finishOffset': recipe.finishOffsetSec,
     'recipe.defaultGrinder': recipe.defaultGrinderId,
+    'recipe.defaultVessel': recipe.defaultVesselId,
     'recipe.grindSettings': recipe.grindSettings,
     'recipe.prepTools': recipe.prepToolIds,
     'recipe.flowUnit': recipe.flowUnit !== 'g_s',
     'recipe.stepTimeScaling': recipe.stepTimeScaling,
     'recipe.stepTemp': recipe.steps.some((s) => s.targetTempC !== null),
+    'recipe.stepTempsFollowBrew': recipe.stepTempsFollowBrew,
     'recipe.steepWindow': recipe.steepMinHours,
     'recipe.steepTemp': recipe.steepTemp,
     'recipe.dilution': recipe.dilutionRatio,
   });
 }
 
+// A chat proposal (docs/api/chat.md §12, "Proposals"), handed over by its
+// card with ?proposal: its values over the recipe's (or a new one's). Saving
+// is still yours; a reload loses it.
+const chatProposals = useChatProposalStore();
+// ?trial=<recipe id>, or empty for a new recipe: a chat experiment card's
+// "Try as an experiment", which goes on to start one after saving.
+const trial = computed(() => (typeof route.query.trial === 'string' ? route.query.trial : null));
+const fromChat = ref<{ title: string; note: string } | null>(null);
+// Returns the steps that kept the recipe's kettle settings, pour style or notes.
+function applyProposal(v: ChatProposalRecipe): number[] {
+  const grams = (n: number | null | undefined) => (n == null ? '' : formatGrams(n));
+  if (v.name !== undefined) name.value = v.name;
+  if (v.targetDoseGrams !== undefined) dose.value = formatGrams(v.targetDoseGrams);
+  if (v.targetWaterGrams !== undefined) water.value = grams(v.targetWaterGrams);
+  if (v.targetIceGrams !== undefined) {
+    ice.value = grams(v.targetIceGrams);
+    flashChilled.value = v.targetIceGrams !== null;
+  }
+  if (v.expectedYieldGrams !== undefined) {
+    expectedYield.value = grams(v.expectedYieldGrams);
+    yieldCustom.value = v.expectedYieldGrams !== null;
+  }
+  if (v.targetTempC !== undefined) temp.value = tempText(v.targetTempC, temperatureUnit.value);
+  if (v.expectedFinishMinSec !== undefined) finishFrom.value = v.expectedFinishMinSec === null ? '' : formatTime(v.expectedFinishMinSec);
+  if (v.expectedFinishMaxSec !== undefined) finishTo.value = v.expectedFinishMaxSec === null ? '' : formatTime(v.expectedFinishMaxSec);
+  let kept: number[] = [];
+  if (v.steps !== undefined) {
+    const merged = proposedStepDrafts(v.steps, steps.value, temperatureUnit.value, newStepKey);
+    steps.value = merged.drafts;
+    kept = merged.kept;
+  }
+  reveal({
+    'recipe.ice': v.targetIceGrams,
+    'recipe.expectedYield': v.expectedYieldGrams,
+    'recipe.temp': v.targetTempC,
+    'recipe.finishWindow': v.expectedFinishMinSec ?? v.expectedFinishMaxSec,
+    'recipe.stepTemp': v.steps?.some((x) => x.targetTempC !== null),
+  });
+  return kept;
+}
+
 onMounted(async () => {
   const ws = workspaces.current?.id;
   if (!ws) return;
   try {
-    const [methodList, grinderList, recipeList, styleList, toolList] = await Promise.all([
+    const [methodList, grinderList, recipeList, styleList, toolList, vesselList] = await Promise.all([
       brewersApi.list(ws),
       grindersApi.list(ws),
       editing.value || route.query.from ? recipesApi.list(ws) : Promise.resolve(null),
       recipeStylesApi.list(ws),
       prepToolsApi.list(ws).catch(() => ({ tools: [] })), // without it, no default prep
+      vesselsApi.list(ws).catch(() => ({ vessels: [] })), // without it, no default vessel
     ]);
+    vessels.value = vesselList.vessels;
     styles.value = styleList.styles;
     prepTools.value = toolList.tools;
     methods.value = methodList.brewers;
@@ -350,21 +468,49 @@ onMounted(async () => {
         return;
       }
       saved.value = { name: recipe.name, archived: !!recipe.archivedAt };
+      await ensureBrewerMeasured(recipe.brewer.id);
       fill(recipe);
+      const change = route.query.proposal !== undefined ? chatProposals.take('recipeChange') : null;
+      if (change && change.recipeId === recipe.id) {
+        await nextTick();
+        const kept = applyProposal(change.changes);
+        // Matched by type and order: worth a look when steps were added or removed.
+        const keptNote = kept.length ? ` Step${kept.length > 1 ? 's' : ''} ${kept.join(', ')} kept ${kept.length > 1 ? 'their' : 'its'} kettle setting, pour style or notes from the recipe: check they're on the right steps.` : '';
+        fromChat.value = { title: change.title, note: `Only what it changes is filled in; the rest is the recipe as saved.${keptNote}` };
+      }
       return;
     }
-    // Duplicate: a copy of that recipe, starting on another brewer of the same
-    // kind if there is one (e.g. a second espresso machine).
+    // Duplicate: a copy of that recipe, on the same brewer.
     const from = recipeList?.recipes.find((r) => r.id === route.query.from);
     if (from) {
+      await ensureBrewerMeasured(from.brewer.id);
       fill(from);
       name.value = `${from.name} (copy)`;
-      brewerId.value = pickCopyBrewer(methods.value, from.brewer);
       copyOf.value = from.name;
+      // Try as an experiment (docs/api/chat.md §12): the card's change on a
+      // copy, so the recipe itself stays as it is to brew against.
+      const change = trial.value !== null && route.query.proposal !== undefined ? chatProposals.take('recipeChange') : null;
+      if (change && change.recipeId === from.id) {
+        await nextTick();
+        applyProposal(change.changes);
+        name.value = `${from.name}, trial`;
+        fromChat.value = { title: change.title, note: 'A copy with its change, to try against the recipe as it is. Saving starts the experiment.' };
+      }
     }
     // From brew setup's "add a recipe" for a brewer that has none.
     const brewer = methods.value.find((m) => m.id === route.query.brewer && !m.archivedAt);
     if (!from && brewer) brewerId.value = brewer.id;
+    const proposed = route.query.proposal !== undefined ? chatProposals.take('newRecipe') : null;
+    if (proposed) {
+      const on = methods.value.find((m) => m.id === proposed.brewerId && !m.archivedAt);
+      if (on) brewerId.value = on.id;
+      await nextTick();
+      applyProposal(proposed.recipe);
+      fromChat.value = {
+        title: proposed.title,
+        note: on ? '' : proposed.brewerLabel ? `${proposed.brewerLabel} is gone or archived: choose a brewer.` : 'Choose the brewer it\'s for.',
+      };
+    }
   } catch (err) {
     error.value = errorMessage(err);
   } finally {
@@ -399,8 +545,10 @@ async function addMethod(): Promise<void> {
 }
 
 function addGrindRow(): void {
-  const next = grinders.value.find((g) => !g.archivedAt && !grindRows.value.some((r) => r.grinderId === g.id));
-  grindRows.value.push({ grinderId: next?.id ?? '', setting: '' });
+  const next = grinders.value.find((g) => usableGrinder(g) && !grindRows.value.some((r) => r.grinderId === g.id));
+  const row = { grinderId: next?.id ?? '', setting: '' };
+  fillGrindFromGrinder(row);
+  grindRows.value.push(row);
 }
 
 // New steps at the end. Pour over: a 30 s bloom first (2-3x the dose in
@@ -408,7 +556,7 @@ function addGrindRow(): void {
 // first drop first, then a 10 s soak.
 function addStep(): void {
   const key = newStepKey();
-  const first = steps.value.length === 0;
+  const first = !steps.value.some((d) => !isPrep(d));
   if (espresso.value) {
     steps.value.push(
       first
@@ -426,25 +574,35 @@ function addStep(): void {
   );
 }
 
+// A prep step (before the timer starts) goes after the other prep steps, at the top.
+async function addPrepStep(): Promise<void> {
+  const at = steps.value.findIndex((d) => !isPrep(d));
+  const index = at < 0 ? steps.value.length : at;
+  steps.value.splice(index, 0, stepDraft(newStepKey(), { stepType: 'prep' }));
+  await nextTick();
+  document.getElementById(`step-label-${index}`)?.focus();
+}
+
 // The rows' times as typed so far: when each starts and ends, and where the
 // steps end against the target finish window (docs/api/recipes.md §5).
 const timed = computed(() =>
   steps.value.map((d) => {
     const t = d.duration.trim() ? parseTime(d.duration) : null;
-    return { durationSec: t?.ok ? t.value : null, advance: d.advance };
+    return { stepType: d.stepType, durationSec: t?.ok ? t.value : null, advance: d.advance };
   }),
 );
 const stepsTotal = computed(() =>
   longStyle.value ? null : stepsTotalLine(timed.value, parsed.value.finish.ok ? parsed.value.finish.value : null),
 );
-// The time field means a length, or only a guide for steps that wait.
+// The time field means a length, a guide for steps that wait, or a prep countdown.
 function timeLabel(step: StepDraft): string {
+  if (isPrep(step)) return 'Countdown';
   return step.advance === 'tap' || step.advance === 'first_drop' ? 'About' : 'Time';
 }
-// A step's time is needed unless it's a guide (tap, first drop) or the last
-// auto step ("until done").
+// A step's time is needed unless it's a guide (tap, first drop), the last
+// auto step ("until done") or a prep step.
 function timeRequired(step: StepDraft, i: number): boolean {
-  return !(step.advance === 'tap' || step.advance === 'first_drop' || (step.advance === 'auto' && i === steps.value.length - 1));
+  return !(isPrep(step) || step.advance === 'tap' || step.advance === 'first_drop' || (step.advance === 'auto' && i === steps.value.length - 1));
 }
 
 // "+ Add step here" between steps (nothing needs re-timing: steps run back to back).
@@ -489,7 +647,7 @@ const finishHint = computed(() => {
   const w = parsed.value.finish;
   if (!w.ok || !w.value) return '';
   const oneEnd = !finishFrom.value.trim() || !finishTo.value.trim();
-  return oneEnd ? `Saved as ${formatFinishWindow(w.value.min, w.value.max)} (±15 s)` : '';
+  return oneEnd ? `Saved as ${formatFinishWindow(w.value.min, w.value.max)} (±${finishSpread(kind.value)} s)` : '';
 });
 const firstDropHint = computed(() => {
   const w = parsed.value.firstDrop;
@@ -514,6 +672,8 @@ async function save(): Promise<void> {
     expectedFinishMaxSec: p.finish.ok ? (p.finish.value?.max ?? null) : null,
     firstDropMinSec: p.firstDrop.ok ? (p.firstDrop.value?.min ?? null) : null,
     firstDropMaxSec: p.firstDrop.ok ? (p.firstDrop.value?.max ?? null) : null,
+    // No timer for a long steep, so no offset (parsed as null there).
+    finishOffsetSec: p.finishOffset.ok ? p.finishOffset.value : null,
     // A long steep has no water temperature or finish in minutes, but a window in hours.
     ...(longStyle.value ? { targetTempC: null, expectedFinishMinSec: null, expectedFinishMaxSec: null } : { targetTempC: p.temp?.ok ? p.temp.value : null }),
     steepMinHours: longStyle.value && p.steepMin?.ok ? p.steepMin.value : null,
@@ -522,6 +682,7 @@ async function save(): Promise<void> {
     dilutionRatio: dilutable.value && !iced.value && p.dilution?.ok ? p.dilution.value : null,
     dilutionWith: dilutable.value && !iced.value && p.dilution?.ok ? dilutionWith.value || null : null,
     defaultGrinderId: defaultGrinderId.value || null,
+    defaultVesselId: defaultVesselId.value || null,
     prepToolIds: prepToolIds.value,
     // grindErrors has checked every row parses.
     grindSettings: grindRows.value.map((r) => {
@@ -530,6 +691,7 @@ async function save(): Promise<void> {
     }),
     flowUnit: flowUnit.value,
     stepTimeScaling: p.timeScaling?.ok ? p.timeScaling.value : null,
+    stepTempsFollowBrew: tempsFollowable.value && stepTempsFollow.value,
     styleId: style.value || null,
     steps: stepsParsed.value.steps,
   };
@@ -537,7 +699,14 @@ async function save(): Promise<void> {
   error.value = '';
   try {
     if (props.id) await recipesApi.update(ws, props.id, input);
-    else await recipesApi.create(ws, input);
+    else {
+      const { recipe } = await recipesApi.create(ws, input);
+      // Try as an experiment: on to starting it, the recipe against this one.
+      if (trial.value !== null) {
+        await router.push({ name: 'experiment-new', query: { template: 'twoRecipes', ...(trial.value ? { recipeA: trial.value } : {}), recipeB: recipe.id } });
+        return;
+      }
+    }
     await router.push({ name: 'recipes' });
   } catch (err) {
     error.value = errorMessage(err);
@@ -553,6 +722,9 @@ async function save(): Promise<void> {
     <div class="page-header">
       <h1>{{ editing ? 'Edit recipe' : copyOf ? 'Duplicate recipe' : 'Add recipe' }}</h1>
     </div>
+    <p v-if="fromChat" class="muted" aria-live="polite">
+      Filled from AI chat: {{ fromChat.title }}. Check it, then save. {{ fromChat.note }}
+    </p>
     <p v-if="loading" class="muted" aria-live="polite">Loading…</p>
 
     <form v-else class="stack" novalidate @submit.prevent="save">
@@ -633,10 +805,11 @@ async function save(): Promise<void> {
             <label for="expected-yield">Expected yield (g)</label>
             <input id="expected-yield" v-model="expectedYield" inputmode="decimal" placeholder="e.g. 220" :aria-invalid="submitted && !!fieldErrors.expectedYield" @input="yieldCustom = true" />
             <span v-if="submitted && fieldErrors.expectedYield" class="field-error">{{ fieldErrors.expectedYield }}</span>
-            <span v-else-if="!yieldCustom && yieldEstimate !== null" class="muted small">Estimated for a {{ ROAST_LEVELS[recipeRoastLevel].label.toLowerCase() }} roast</span>
-            <button v-else-if="yieldCustom && yieldEstimate !== null && expectedYieldValue !== yieldEstimate" class="btn-link small yield-reset" type="button" @click="yieldCustom = false">
-              Use estimate ({{ formatGrams(yieldEstimate) }} g)
-            </button>
+            <span v-else-if="!yieldCustom && yieldEstimate !== null" class="muted small">Estimated {{ estimateSource }}</span>
+            <template v-else-if="yieldCustom && yieldEstimate !== null && expectedYieldValue !== yieldEstimate">
+              <span v-if="yieldOffNote" class="note small">{{ yieldOffNote }}</span>
+              <button class="btn-link small yield-reset" type="button" @click="yieldCustom = false">Use estimate ({{ formatGrams(yieldEstimate) }} g)</button>
+            </template>
           </div>
           <div v-if="show('recipe.temp') && !longStyle" class="field">
             <label for="temp">Water temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
@@ -687,39 +860,41 @@ async function save(): Promise<void> {
           <span v-else-if="coldStyle" class="hint">Parts added per part of concentrate, e.g. 1 for half and half. Leave empty if it's served as it is.</span>
           <span v-else class="hint">For a concentrate, e.g. brewed hot and poured over ice: parts added per part brewed (0.7 for 105 g of ice onto 150 g). Its TDS is taken before diluting. Leave empty if it's served as it is; brewed straight onto ice is Flash chilled, above.</span>
         </fieldset>
-        <fieldset v-if="show('recipe.finishWindow') && !longStyle" class="finish">
-          <legend>{{ espresso ? 'Target shot time' : 'Target finish' }}</legend>
-          <div class="finish-row">
-            <div class="field">
-              <label for="finish-from">From</label>
-              <input id="finish-from" v-model="finishFrom" inputmode="numeric" placeholder="m:ss" :aria-invalid="submitted && !!fieldErrors.finish" />
-            </div>
-            <span class="dash" aria-hidden="true">–</span>
-            <div class="field">
-              <label for="finish-to">To</label>
-              <input id="finish-to" v-model="finishTo" inputmode="numeric" placeholder="m:ss" :aria-invalid="submitted && !!fieldErrors.finish" />
-            </div>
-          </div>
-          <!-- Shown live once both ends are filled: a backwards range is unambiguous. -->
-          <span v-if="fieldErrors.finish && (submitted || (finishFrom.trim() && finishTo.trim()))" class="field-error">{{ fieldErrors.finish }}</span>
-          <span v-else-if="finishHint" class="hint">{{ finishHint }}</span>
-        </fieldset>
         <fieldset v-if="espresso && show('recipe.firstDropWindow')" class="finish">
           <legend>First drop</legend>
           <div class="finish-row">
             <div class="field">
               <label for="drop-from">From</label>
-              <input id="drop-from" v-model="firstDropFrom" inputmode="numeric" placeholder="m:ss" :aria-invalid="submitted && !!fieldErrors.firstDrop" />
+              <TimeInput id="drop-from" v-model="firstDropFrom" placeholder="m:ss" :aria-invalid="submitted && !!fieldErrors.firstDrop" />
             </div>
             <span class="dash" aria-hidden="true">–</span>
             <div class="field">
               <label for="drop-to">To</label>
-              <input id="drop-to" v-model="firstDropTo" inputmode="numeric" placeholder="m:ss" :aria-invalid="submitted && !!fieldErrors.firstDrop" />
+              <TimeInput id="drop-to" v-model="firstDropTo" placeholder="m:ss" :aria-invalid="submitted && !!fieldErrors.firstDrop" />
             </div>
           </div>
           <span v-if="fieldErrors.firstDrop && (submitted || (firstDropFrom.trim() && firstDropTo.trim()))" class="field-error">{{ fieldErrors.firstDrop }}</span>
           <span v-else-if="firstDropHint" class="hint">{{ firstDropHint }}</span>
         </fieldset>
+        <div v-if="show('recipe.finishOffset') && !longStyle" class="field finish-offset">
+          <label for="finish-offset">Finish offset (s)</label>
+          <input id="finish-offset" v-model="finishOffset" maxlength="3" :placeholder="brewerOffset !== null ? `Brewer's: ${brewerOffset}` : 'e.g. 4'" :aria-invalid="!!fieldErrors.finishOffset" />
+          <span v-if="fieldErrors.finishOffset" class="field-error">{{ fieldErrors.finishOffset }}</span>
+          <span v-else class="hint">Seconds taken off the time when you tap Finish &amp; Save, for a brew that ends while your hands are busy; a negative number adds them. Blank uses the brewer's; 0 turns it off for this recipe.</span>
+        </div>
+      </section>
+
+      <section v-if="show('recipe.defaultVessel') && vessels.length" class="card stack">
+        <div class="field">
+          <label for="default-vessel">Default vessel</label>
+          <select id="default-vessel" v-model="defaultVesselId">
+            <option value="">None: use the brewer's</option>
+            <option v-for="v in vesselChoices(vessels, defaultVesselId)" :key="v.id" :value="v.id">
+              {{ v.name }}{{ v.archivedAt ? ' (archived)' : '' }}
+            </option>
+          </select>
+          <span class="hint">What a new brew of this recipe is weighed in, over the brewer's default. Repeating a brew that keeps its vessel uses that one instead.</span>
+        </div>
       </section>
 
       <section v-if="show('recipe.defaultGrinder') || show('recipe.grindSettings')" class="card stack">
@@ -736,7 +911,7 @@ async function save(): Promise<void> {
           <label for="default-grinder">Default grinder</label>
           <select id="default-grinder" v-model="defaultGrinderId">
             <option value="">None: use the last grinder</option>
-            <option v-for="g in grinders.filter((x) => !x.archivedAt || x.id === defaultGrinderId)" :key="g.id" :value="g.id">
+            <option v-for="g in defaultGrinderChoices" :key="g.id" :value="g.id">
               {{ g.name }}{{ g.archivedAt ? ' (archived)' : '' }}
             </option>
           </select>
@@ -746,7 +921,7 @@ async function save(): Promise<void> {
           <li v-for="(row, i) in grindRows" :key="i" class="grind-row">
             <div class="field">
               <label :for="`grind-grinder-${i}`" class="visually-hidden">Grinder {{ i + 1 }}</label>
-              <select :id="`grind-grinder-${i}`" v-model="row.grinderId">
+              <select :id="`grind-grinder-${i}`" v-model="row.grinderId" @change="fillGrindFromGrinder(row)">
                 <option value="" disabled>Grinder…</option>
                 <option v-for="g in grinderOptions(i)" :key="g.id" :value="g.id">{{ g.name }}{{ g.archivedAt ? ' (archived)' : '' }}</option>
               </select>
@@ -782,7 +957,8 @@ async function save(): Promise<void> {
           <h2>{{ espresso ? 'Shot profile' : 'Recipe steps' }}</h2>
           <span v-if="longStyle" class="muted small">A checklist for starting and finishing the steep (no timer): stir, cover, filter twice…</span>
           <span v-else class="muted small">
-            Steps run one after another. Each moves on by itself after its time, or waits for your tap{{ espresso ? ' or the first drop' : '' }}.
+            Steps run one after another. Each moves on by itself after its time, or waits for your tap{{ espresso ? ' or the first drop' : '' }}. Prep
+            steps (rinse, preheat) come first, before the timer starts.
           </span>
         </div>
         <div v-if="espresso && show('recipe.flowUnit')" class="field flow-unit">
@@ -804,6 +980,10 @@ async function save(): Promise<void> {
             <span v-else id="time-scaling-hint" class="hint">{{ timeScalingHint || 'Above 0, up to 1' }}</span>
           </div>
         </template>
+        <label v-if="tempsFollowable && show('recipe.stepTempsFollowBrew')" class="checkbox">
+          <input v-model="stepTempsFollow" type="checkbox" />
+          Step temps follow the brew’s water temp
+        </label>
         <p v-if="steps.length === 0" class="muted">
           {{ espresso ? 'No steps: the shot timer just times the shot and records the first drop.' : 'No steps: the timer works as a stopwatch.' }}
         </p>
@@ -835,22 +1015,32 @@ async function save(): Promise<void> {
             <div class="step-fields">
               <div class="field full">
                 <label :for="`step-type-${i}`">Type<span class="req" aria-hidden="true">*</span></label>
-                <select :id="`step-type-${i}`" aria-required="true" v-model="step.stepType">
+                <select :id="`step-type-${i}`" aria-required="true" v-model="step.stepType" @change="step.scalesWithBatch = scalesByDefault(step.stepType)">
                   <option v-for="t in stepTypesFor(kind)" :key="t" :value="t">{{ STEP_TYPES[t].label }}</option>
                   <option v-if="!stepTypesFor(kind).includes(step.stepType)" :value="step.stepType" disabled>{{ STEP_TYPES[step.stepType].label }}</option>
                 </select>
               </div>
-              <div v-if="!longStyle" class="field">
-                <label :for="`step-time-${i}`">{{ timeLabel(step) }}<span v-if="timeRequired(step, i)" class="req" aria-hidden="true">*</span></label>
-                <input :id="`step-time-${i}`" :aria-required="timeRequired(step, i)" v-model="step.duration" inputmode="numeric" :placeholder="step.advance === 'auto' && i === steps.length - 1 ? 'until done' : 'm:ss'" />
+              <div v-if="show('recipe.stepNotes')" class="field full">
+                <label :for="`step-before-${i}`">Before</label>
+                <input :id="`step-before-${i}`" v-model="step.noteBefore" maxlength="255" placeholder="e.g. Open switch" />
               </div>
-              <div v-if="!longStyle" class="field">
+              <div v-if="!longStyle || isPrep(step)" class="field">
+                <label :for="`step-time-${i}`">{{ timeLabel(step) }}<span v-if="timeRequired(step, i)" class="req" aria-hidden="true">*</span></label>
+                <TimeInput
+                  :id="`step-time-${i}`"
+                  :aria-required="timeRequired(step, i)"
+                  v-model="step.duration"
+                  :placeholder="isPrep(step) ? 'none' : step.advance === 'auto' && i === steps.length - 1 ? 'until done' : 'm:ss'"
+                />
+              </div>
+              <div v-if="!longStyle && !isPrep(step)" class="field">
                 <label :for="`step-advance-${i}`">Moves on</label>
                 <select :id="`step-advance-${i}`" v-model="step.advance">
                   <option v-for="a in advancesFor(kind)" :key="a" :value="a">{{ ADVANCE[a].label }}</option>
                 </select>
               </div>
-              <p v-if="!longStyle" class="step-when muted full">
+              <p v-if="isPrep(step)" class="step-when muted full">Before the timer starts: shown on the timer page before Start. A countdown is optional</p>
+              <p v-else-if="!longStyle" class="step-when muted full">
                 <template v-for="(part, k) in stepTimeParts(timed, i)" :key="k"><span v-if="k" class="time-dot"> · </span>{{ part }}</template>
                 · {{ ADVANCE[step.advance].hint }}
               </p>
@@ -858,10 +1048,8 @@ async function save(): Promise<void> {
                 <label :for="`step-water-${i}`">
                   Pour to (g)<span v-if="stepRules(step.stepType, kind).water === 'required'" class="req" aria-hidden="true">*</span>
                 </label>
-                <div class="pour-row">
-                  <input :id="`step-water-${i}`" :aria-required="stepRules(step.stepType, kind).water === 'required'" v-model="step.water" inputmode="decimal" />
-                  <span v-if="amounts[i] != null" class="amount" :aria-label="`adds ${amounts[i]} grams`">+{{ formatGrams(amounts[i]!) }} g</span>
-                </div>
+                <input :id="`step-water-${i}`" :aria-required="stepRules(step.stepType, kind).water === 'required'" v-model="step.water" inputmode="decimal" />
+                <p v-if="amounts[i] != null" class="amount" :aria-label="`adds ${amounts[i]} grams`">+{{ formatGrams(amounts[i]!) }} g</p>
               </div>
               <template v-if="stepRules(step.stepType, kind).pressure !== 'none'">
                 <div class="field">
@@ -884,12 +1072,43 @@ async function save(): Promise<void> {
                 </div>
               </template>
               <div class="field">
-                <label :for="`step-label-${i}`">Label</label>
-                <input :id="`step-label-${i}`" v-model="step.label" maxlength="255" :placeholder="STEP_TYPES[step.stepType].label" />
+                <label :for="`step-label-${i}`">{{ isPrep(step) ? 'What to do' : 'Label' }}<span v-if="isPrep(step)" class="req" aria-hidden="true">*</span></label>
+                <input
+                  :id="`step-label-${i}`"
+                  v-model="step.label"
+                  maxlength="255"
+                  :aria-required="isPrep(step)"
+                  :placeholder="isPrep(step) ? 'e.g. Rinse the filter' : STEP_TYPES[step.stepType].label"
+                />
               </div>
-              <div v-if="show('recipe.stepTemp')" class="field">
-                <label :for="`step-temp-${i}`">Temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
+              <div v-if="show('recipe.stepTemp') && !isPrep(step)" class="field">
+                <label :for="`step-temp-${i}`">Pour temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
                 <input :id="`step-temp-${i}`" v-model="step.temp" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? 'e.g. 199' : 'e.g. 93'" />
+              </div>
+              <div v-if="show('recipe.stepKettleSet') && kind !== 'espresso'" class="field">
+                <label :for="`step-kettle-${i}`">Set kettle to ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
+                <input :id="`step-kettle-${i}`" v-model="step.kettle" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? 'e.g. 198' : 'e.g. 92'" />
+              </div>
+              <template v-if="show('recipe.pourStyle') && isWaterStep(step.stepType)">
+                <div class="field">
+                  <label :for="`step-pour-style-${i}`">Pour style</label>
+                  <select :id="`step-pour-style-${i}`" v-model="step.pourStyle">
+                    <option value="">—</option>
+                    <option v-for="(name, key) in POUR_STYLES" :key="key" :value="key">{{ name }}</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label :for="`step-pour-rate-${i}`">Pour rate (g/s)</label>
+                  <input :id="`step-pour-rate-${i}`" v-model="step.pourRate" inputmode="decimal" placeholder="e.g. 3" />
+                </div>
+              </template>
+              <label v-if="timesScale && !isPrep(step)" class="checkbox full">
+                <input v-model="step.scalesWithBatch" type="checkbox" />
+                Scales with the batch
+              </label>
+              <div v-if="show('recipe.stepNotes')" class="field full">
+                <label :for="`step-after-${i}`">After</label>
+                <input :id="`step-after-${i}`" v-model="step.noteAfter" maxlength="255" placeholder="e.g. Close switch" />
               </div>
               <span v-if="stepsParsed.errors[i]" class="field-error full">{{ stepsParsed.errors[i] }}</span>
             </div>
@@ -910,7 +1129,28 @@ async function save(): Promise<void> {
         <p v-if="stepsTotal" class="steps-total" :class="{ outside: stepsTotal.outside }" aria-live="polite">
           <template v-for="(part, k) in stepsTotal.parts" :key="k"><span v-if="k" class="time-dot"> · </span>{{ part }}</template>
         </p>
-        <button class="btn btn-secondary" type="button" :disabled="steps.length >= 20" @click="addStep">Add step</button>
+        <div class="add-steps">
+          <button class="btn btn-secondary" type="button" :disabled="steps.length >= 20" @click="addStep">Add step</button>
+          <button class="btn btn-secondary" type="button" :disabled="steps.length >= 20" @click="addPrepStep">Add prep step</button>
+        </div>
+        <!-- Under the steps, by the line comparing them, so a mismatch is fixed here (docs/api/recipes.md §5). -->
+        <fieldset v-if="show('recipe.finishWindow') && !longStyle" class="finish">
+          <legend>{{ espresso ? 'Target shot time' : 'Target finish' }}</legend>
+          <div class="finish-row">
+            <div class="field">
+              <label for="finish-from">From</label>
+              <TimeInput id="finish-from" v-model="finishFrom" placeholder="m:ss" :aria-invalid="submitted && !!fieldErrors.finish" />
+            </div>
+            <span class="dash" aria-hidden="true">–</span>
+            <div class="field">
+              <label for="finish-to">To</label>
+              <TimeInput id="finish-to" v-model="finishTo" placeholder="m:ss" :aria-invalid="submitted && !!fieldErrors.finish" />
+            </div>
+          </div>
+          <!-- Shown live once both ends are filled: a backwards range is unambiguous. -->
+          <span v-if="fieldErrors.finish && (submitted || (finishFrom.trim() && finishTo.trim()))" class="field-error">{{ fieldErrors.finish }}</span>
+          <span v-else-if="finishHint" class="hint">{{ finishHint }}</span>
+        </fieldset>
       </section>
 
       <ul v-if="warnings.length" class="warnings" aria-live="polite">
@@ -1071,6 +1311,11 @@ p {
 .steps-total.outside {
   color: var(--warning);
 }
+.add-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 .full {
   grid-column: 1 / -1;
 }
@@ -1101,6 +1346,9 @@ p {
   opacity: 0.4;
   background: var(--brand-tint);
   border-radius: var(--radius);
+}
+.finish-offset input {
+  max-width: 8rem;
 }
 .finish {
   border: none;
@@ -1150,16 +1398,9 @@ p {
 .pour-to {
   grid-column: 1 / -1;
 }
-.pour-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.pour-row input {
-  flex: 1;
-}
 .amount {
-  flex-shrink: 0;
+  margin: 0;
+  font-size: 0.85rem;
   font-weight: 600;
   color: var(--brand);
   font-variant-numeric: tabular-nums;

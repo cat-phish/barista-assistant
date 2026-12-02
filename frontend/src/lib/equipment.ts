@@ -1,7 +1,8 @@
 // Labels and one-line summaries for equipment (docs/api/README.md §3, §3b).
 import type { BrewerInput } from '../api/brewers';
-import type { Brewer, BurrType, Grinder, GrinderAdjustment, GrinderDetails, GrinderPower, MachineCapabilities, MethodKind, Preinfusion, ProfileControl, RecipeStyle } from '../api/types';
+import type { Brewer, BurrType, Grinder, GrinderAdjustment, GrinderDetails, GrinderPower, GrinderStartingPoint, MachineCapabilities, MethodKind, Preinfusion, ProfileControl, RecipeStyle } from '../api/types';
 import { formatGrams, parseDecimal } from './format';
+import { parseFinishOffset } from './finishOffset';
 
 // The brew method (docs/api/brewers.md §3): how brewers are grouped, and it
 // decides recipe fields, steps, the timer, and which drinks a brewer can make.
@@ -51,16 +52,20 @@ export const PROFILE_CONTROLS: Record<ProfileControl, { label: string; hint: str
   programmable: { label: 'Programmable', hint: 'Saved profiles' },
 };
 
-// "Stepped · 0–40, 1 per step · Conical 39 mm · Hand grinder"
+// "Stepped · 0–40, 1 per step, usually 2 · Conical 39 mm · Hand grinder"
 export function grinderSummary(g: Grinder): string {
   const parts: string[] = [];
   if (g.adjustment) parts.push(g.adjustment === 'stepped' ? 'Stepped' : 'Stepless');
-  if (g.settingMin !== null && g.settingMax !== null) {
-    parts.push(`${formatGrams(g.settingMin)}–${formatGrams(g.settingMax)}${g.stepSize !== null ? `, ${formatGrams(g.stepSize)} per step` : ''}`);
-  } else if (g.stepSize !== null) parts.push(`${formatGrams(g.stepSize)} per step`);
+  const dial = [
+    g.settingMin !== null && g.settingMax !== null ? `${formatGrams(g.settingMin)}–${formatGrams(g.settingMax)}` : '',
+    g.stepSize !== null ? `${formatGrams(g.stepSize)} per step` : '',
+    g.usualAdjustment !== null ? `usually ${formatGrams(g.usualAdjustment)}` : '',
+  ].filter(Boolean);
+  if (dial.length) parts.push(dial.join(', '));
   if (g.burrType || g.burrSizeMm !== null) parts.push([g.burrType ? BURR_TYPES[g.burrType] : 'Burrs', g.burrSizeMm !== null ? `${g.burrSizeMm} mm` : ''].filter(Boolean).join(' '));
   if (g.power) parts.push(GRINDER_POWER[g.power]);
   if (g.variableSpeed) parts.push(g.rpmMin !== null && g.rpmMax !== null ? `Variable speed ${g.rpmMin}–${g.rpmMax} RPM` : 'Variable speed');
+  if (g.unavailableMethods?.length) parts.push(`Not for ${g.unavailableMethods.map((k) => METHOD_KINDS[k].label.toLowerCase()).join(', ')}`);
   return parts.join(' · ');
 }
 
@@ -82,14 +87,22 @@ export interface GrinderForm {
   settingMin: string;
   settingMax: string;
   stepSize: string;
+  usualAdjustment: string;
   burrType: BurrType | '';
   burrSizeMm: string;
   power: GrinderPower | '';
   variableSpeed: boolean;
   rpmMin: string;
   rpmMax: string;
+  startingSetting: string;
+  // Method or style starting points; target is "espresso" or "filter/cold_brew"
+  // (lib/grinderStart.ts startKey).
+  startRows: Array<{ target: string; setting: string }>;
+  unavailableMethods: MethodKind[];
 }
-export type GrinderFormErrors = Partial<Record<'name' | 'range' | 'stepSize' | 'burrSizeMm' | 'rpm', string>>;
+export type GrinderFormErrors = Partial<Record<'name' | 'range' | 'stepSize' | 'usualAdjustment' | 'burrSizeMm' | 'rpm' | 'startingSetting', string>> & {
+  startRows?: Record<number, string>; // by row index
+};
 
 export function grinderForm(g?: Grinder): GrinderForm {
   const num = (n: number | null | undefined) => (n == null ? '' : formatGrams(n));
@@ -100,12 +113,16 @@ export function grinderForm(g?: Grinder): GrinderForm {
     settingMin: num(g?.settingMin),
     settingMax: num(g?.settingMax),
     stepSize: num(g?.stepSize),
+    usualAdjustment: num(g?.usualAdjustment),
     burrType: g?.burrType ?? '',
     burrSizeMm: g?.burrSizeMm == null ? '' : String(g.burrSizeMm),
     power: g?.power ?? '',
     variableSpeed: g?.variableSpeed ?? false,
     rpmMin: g?.rpmMin == null ? '' : String(g.rpmMin),
     rpmMax: g?.rpmMax == null ? '' : String(g.rpmMax),
+    startingSetting: num(g?.startingSetting),
+    startRows: (g?.startingPoints ?? []).map((p) => ({ target: p.style ? `${p.method}/${p.style}` : p.method, setting: formatGrams(p.setting) })),
+    unavailableMethods: [...(g?.unavailableMethods ?? [])],
   };
 }
 
@@ -117,12 +134,14 @@ export function parseGrinderForm(f: GrinderForm): { errors: GrinderFormErrors; v
   const min = optional(f.settingMin, setting);
   const max = optional(f.settingMax, setting);
   const step = optional(f.stepSize, { scale: 2, min: 0, max: 1000, exclusiveMin: true, exclusiveMax: true });
+  const usual = optional(f.usualAdjustment, { scale: 2, min: 0, max: 10000, exclusiveMin: true, exclusiveMax: true });
   const burr = optional(f.burrSizeMm, { scale: 0, min: 10, max: 200 });
   if (min && !min.ok) errors.range = `From: ${min.error}`;
   else if (max && !max.ok) errors.range = `To: ${max.error}`;
   else if (!min !== !max) errors.range = 'Enter both ends of the range, or neither';
   else if (min?.ok && max?.ok && min.value >= max.value) errors.range = '"To" must be more than "from"';
   if (step && !step.ok) errors.stepSize = step.error;
+  if (usual && !usual.ok) errors.usualAdjustment = usual.error;
   if (burr && !burr.ok) errors.burrSizeMm = burr.error;
   // The speed range only counts for a variable-speed grinder.
   const rpm = { scale: 0, min: 50, max: 5000 };
@@ -132,6 +151,22 @@ export function parseGrinderForm(f: GrinderForm): { errors: GrinderFormErrors; v
   else if (rpmMax && !rpmMax.ok) errors.rpm = `To: ${rpmMax.error}`;
   else if (!rpmMin !== !rpmMax) errors.rpm = 'Enter both ends of the range, or neither';
   else if (rpmMin?.ok && rpmMax?.ok && rpmMin.value >= rpmMax.value) errors.rpm = '"To" must be more than "from"';
+  // Starting points, on the dial like a grind setting.
+  const starting = optional(f.startingSetting, setting);
+  if (starting && !starting.ok) errors.startingSetting = starting.error;
+  const rowErrors: Record<number, string> = {};
+  const points: GrinderStartingPoint[] = [];
+  f.startRows.forEach((row, i) => {
+    const [method, style] = row.target.split('/') as [MethodKind | '', RecipeStyle | undefined];
+    const value = parseDecimal(row.setting, setting);
+    if (!method) rowErrors[i] = 'Choose a method or style';
+    else if (f.startRows.findIndex((o) => o.target === row.target) !== i) rowErrors[i] = 'Already listed';
+    else if (f.unavailableMethods.includes(method)) rowErrors[i] = `Marked as not for ${METHOD_KINDS[method].label.toLowerCase()} below`;
+    else if (!row.setting.trim()) rowErrors[i] = 'Enter a setting';
+    else if (!value.ok) rowErrors[i] = value.error;
+    else points.push({ method, style: style ?? null, setting: value.value });
+  });
+  if (Object.keys(rowErrors).length) errors.startRows = rowErrors;
   if (Object.keys(errors).length) return { errors, values: null };
   return {
     errors,
@@ -142,21 +177,18 @@ export function parseGrinderForm(f: GrinderForm): { errors: GrinderFormErrors; v
       settingMin: min?.ok ? min.value : null,
       settingMax: max?.ok ? max.value : null,
       stepSize: step?.ok ? step.value : null,
+      usualAdjustment: usual?.ok ? usual.value : null,
       burrType: f.burrType || null,
       burrSizeMm: burr?.ok ? burr.value : null,
       power: f.power || null,
       variableSpeed: f.variableSpeed,
       rpmMin: rpmMin?.ok ? rpmMin.value : null,
       rpmMax: rpmMax?.ok ? rpmMax.value : null,
+      startingSetting: starting?.ok ? starting.value : null,
+      startingPoints: points.length ? points : null,
+      unavailableMethods: f.unavailableMethods.length ? METHOD_ORDER.filter((k) => f.unavailableMethods.includes(k)) : null,
     },
   };
-}
-
-// The brewer a duplicated recipe starts on: another active brewer of the same
-// kind (e.g. a second espresso machine), else the original's.
-export function pickCopyBrewer(brewers: Brewer[], original: Pick<Brewer, 'id' | 'kind'>): string {
-  const other = brewers.find((b) => !b.archivedAt && b.kind === original.kind && b.id !== original.id);
-  return other?.id ?? original.id;
 }
 
 // Grinder table cells (null when not set): "Hand" / "Electric",
@@ -181,6 +213,16 @@ export interface BrewerForm extends MachineCapabilities {
   methodId: string; // the workspace's method (docs/api/brewer-methods.md §3e); '' = by kind
   kind: MethodKind; // follows the method's behaviour (BrewerFields keeps it in step)
   notes: string;
+  finishOffset: string; // seconds, blank = none (lib/finishOffset.ts)
+  groundsRetention: string; // g/g, blank = learned (parseGroundsRetention)
+  defaultVesselId: string; // '' = none
+}
+
+// The brewer's grounds retention (docs/api/brewers.md §3): g of water per g
+// of coffee, 0.3–3.5, ≤ 2 decimals; blank = learned from its brews (null).
+export const GROUNDS_RETENTION = { scale: 2, min: 0.3, max: 3.5 } as const;
+export function parseGroundsRetention(text: string): { ok: true; value: number | null } | { ok: false; error: string } {
+  return text.trim() ? parseDecimal(text, GROUNDS_RETENTION) : { ok: true, value: null };
 }
 
 export function brewerForm(m?: Brewer): BrewerForm {
@@ -189,18 +231,28 @@ export function brewerForm(m?: Brewer): BrewerForm {
     methodId: m?.methodId ?? '',
     kind: m?.kind ?? 'filter',
     notes: m?.notes ?? '',
+    finishOffset: m?.finishOffsetSec == null ? '' : String(m.finishOffsetSec),
+    groundsRetention: m?.groundsRetention == null ? '' : formatGrams(m.groundsRetention),
+    defaultVesselId: m?.defaultVesselId ?? '',
     preinfusion: m?.preinfusion ?? 'none',
     flowControl: m?.flowControl ?? 'none',
     pressureControl: m?.pressureControl ?? 'none',
   };
 }
+// The form saves only once the offset and the retention parse (BrewerFormView).
 export function brewerInput(f: BrewerForm): BrewerInput & { name: string } {
   const espresso = f.kind === 'espresso';
+  const offset = parseFinishOffset(f.finishOffset);
+  const retention = parseGroundsRetention(f.groundsRetention);
   return {
     name: f.name.trim(),
     // The method decides the kind on the server; without one, the kind's built-in method.
     ...(f.methodId ? { methodId: f.methodId } : { kind: f.kind }),
     notes: f.notes.trim() || null,
+    finishOffsetSec: offset.ok ? offset.value : null,
+    // Espresso's yield is the shot weight, measured: no estimate to feed.
+    groundsRetention: !espresso && retention.ok ? retention.value : null,
+    defaultVesselId: f.defaultVesselId || null,
     // Capabilities only mean something for espresso.
     preinfusion: espresso ? f.preinfusion : 'none',
     flowControl: espresso ? f.flowControl : 'none',

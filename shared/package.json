@@ -13,21 +13,85 @@
       "types": "./dist/jobs.d.ts",
       "default": "./dist/jobs.js"
     },
+    "./aiConfig": {
+      "types": "./dist/aiConfig.d.ts",
+      "default": "./dist/aiConfig.js"
+    },
+    "./secrets": {
+      "types": "./dist/secrets.d.ts",
+      "default": "./dist/secrets.js"
+    },
     "./env": {
       "types": "./dist/env.d.ts",
       "default": "./dist/env.js"
+    },
+    "./outbound": {
+      "types": "./dist/outbound.d.ts",
+      "default": "./dist/outbound.js"
     },
     "./notify": {
       "types": "./dist/notify.d.ts",
       "default": "./dist/notify.js"
     },
+    "./webPush": {
+      "types": "./dist/webPush.d.ts",
+      "default": "./dist/webPush.js"
+    },
     "./brew": {
       "types": "./dist/brew.d.ts",
       "default": "./dist/brew.js"
     },
+    "./brewHistory": {
+      "types": "./dist/brewHistory.d.ts",
+      "default": "./dist/brewHistory.js"
+    },
+    "./recapPeriods": {
+      "types": "./dist/recapPeriods.d.ts",
+      "default": "./dist/recapPeriods.js"
+    },
+    "./recipeChecks": {
+      "types": "./dist/recipeChecks.d.ts",
+      "default": "./dist/recipeChecks.js"
+    },
+    "./beanCarry": {
+      "types": "./dist/beanCarry.d.ts",
+      "default": "./dist/beanCarry.js"
+    },
     "./aiDetails": {
       "types": "./dist/aiDetails.d.ts",
       "default": "./dist/aiDetails.js"
+    },
+    "./aiPreferences": {
+      "types": "./dist/aiPreferences.d.ts",
+      "default": "./dist/aiPreferences.js"
+    },
+    "./brewProfile": {
+      "types": "./dist/brewProfile.d.ts",
+      "default": "./dist/brewProfile.js"
+    },
+    "./research": {
+      "types": "./dist/research.d.ts",
+      "default": "./dist/research.js"
+    },
+    "./experiments": {
+      "types": "./dist/experiments.d.ts",
+      "default": "./dist/experiments.js"
+    },
+    "./zone": {
+      "types": "./dist/zone.d.ts",
+      "default": "./dist/zone.js"
+    },
+    "./localDate": {
+      "types": "./dist/localDate.d.ts",
+      "default": "./dist/localDate.js"
+    },
+    "./experimentRuns": {
+      "types": "./dist/experimentRuns.d.ts",
+      "default": "./dist/experimentRuns.js"
+    },
+    "./researchSettings": {
+      "types": "./dist/researchSettings.d.ts",
+      "default": "./dist/researchSettings.js"
     },
     "./aiPrompt": {
       "types": "./dist/aiPrompt.d.ts",
@@ -36,6 +100,30 @@
     "./flavors": {
       "types": "./dist/flavors.d.ts",
       "default": "./dist/flavors.js"
+    },
+    "./roastAge": {
+      "types": "./dist/roastAge.d.ts",
+      "default": "./dist/roastAge.js"
+    },
+    "./recipeCopy": {
+      "types": "./dist/recipeCopy.d.ts",
+      "default": "./dist/recipeCopy.js"
+    },
+    "./chatPeriod": {
+      "types": "./dist/chatPeriod.d.ts",
+      "default": "./dist/chatPeriod.js"
+    },
+    "./yearInCoffee": {
+      "types": "./dist/yearInCoffee.d.ts",
+      "default": "./dist/yearInCoffee.js"
+    },
+    "./statsRows": {
+      "types": "./dist/statsRows.d.ts",
+      "default": "./dist/statsRows.js"
+    },
+    "./yearFreeze": {
+      "types": "./dist/yearFreeze.d.ts",
+      "default": "./dist/yearFreeze.js"
     }
   },
   "scripts": {
@@ -44,9 +132,11 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
+    "@types/web-push": "^3.6.4",
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "drizzle-orm": "^0.45.4"
+    "drizzle-orm": "^0.45.4",
+    "web-push": "^3.6.7"
   }
 }

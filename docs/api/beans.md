@@ -19,17 +19,47 @@
   (boolean): `true` while a period is open (`thawedOn: null`). `frozen` is
   worked out from the periods, not stored, so the two always agree; clients
   read it instead of looking at the order of the periods. It also includes
-  `photos`, cover first (`[{ id, width, height }]`, `bean-photos.md` §4c),
-  and `roastReadyOn`: for a bean a home roast made (§4f), the day that roast
-  has rested (`YYYY-MM-DD`, its local roast date + `restDays`), else `null`.
-  Until then clients show it as **Resting until …** in Beans and the brew
-  picker; it can still be brewed.
+  `photos`, cover first (`[{ id, width, height }]`, `bean-photos.md` §4c).
 
-  The list includes archived beans: `archivedAt` is when the bean was
-  archived, or `null` while it's active. `createdAt` is when it was added
+  The list includes resting and archived beans: `archivedAt` is when the
+  bean was archived, or `null` while it's not; `restingUntil` is set while
+  it rests (see **Resting** below). `createdAt` is when it was added
   (beans from before migration 0031 have that migration's time). Clients
-  show active and archived beans apart, and leave archived ones out of the
-  brew picker; past brews and the AI keep them.
+  show active, resting and archived beans apart (the **Active**, **Resting**
+  and **Archived** tabs), and leave archived ones out of the brew picker;
+  past brews and the AI keep them.
+
+**Resting:** a bean that's aging before it's ready to brew, e.g. a fresh
+roast. Freezing stops aging, so a frozen bean is always active.
+- `restingUntil` (`YYYY-MM-DD` or `null`): the day it's ready; `null` = not
+  resting. It doesn't become active by itself: someone makes it active
+  (`PATCH` `restingUntil: null`), or freezes it (`POST …/freeze`), which
+  also ends the rest. From that day its reminders go out
+  (`notifications.md` §1b, "Resting beans").
+- `restInBrewPicker` (boolean): offered in the brew picker while resting,
+  marked **Resting until …**; otherwise left out of it until it's active.
+  Left out on `POST`, the adder's `restingInBrewPickerDefault`
+  (`auth.md` §1) for a resting bean, else `false`.
+- Read-only: `restingBy`, who set the current ready day (they get the
+  reminders; `null` when not resting or once they're deleted), and
+  `restLastRemindedOn`, the local day the last reminder went (`null` until
+  the first).
+- Rules: an archived bean can't rest (`400`), nor a frozen one (`409`, thaw
+  it first); archiving ends a rest. A new `restingUntil` makes the editor
+  `restingBy` and starts the reminders over; sending the day it already has
+  changes nothing.
+- A home roast (§4f) adds its bean resting until its local roast date +
+  the roast's rest days, unless that's not after today or it's added as
+  active.
+- On the public menu (§7) a resting bean shows like an active one.
+
+**Stock** (frontend): the Active and Resting tabs show one row for every
+bean not archived: **Stock** (the total of `inventoryWeightGrams`), split
+into **Ready** (active, with the frozen part in brackets after a ❄,
+shown when there is one) and **Resting**. With
+home roasting on and the viewer's `showGreenStock` (`auth.md` §1),
+**Green** adds the `weightLeftGrams` of green coffees not archived
+(`green-coffees.md`).
 
   The bean form suggests roaster, coffee, producer and supplier names from
   this list, archived beans included (no separate names endpoint).
@@ -74,7 +104,8 @@ is no age.
     "purchaseDate": "2026-10-05",
     "greenSupplier": "Covoya",
     "batchNumber": "3",
-    "rating": 4
+    "rating": 4,
+    "review": "Juicy on the V60, thin as espresso."
   }
   ```
   `roasterName` and `beanName` are required (trimmed, 1–255 chars).
@@ -125,7 +156,9 @@ is no age.
     them, a list of 1–20 names, each trimmed and 1–100 chars
     (`["SL28", "SL34"]`, `["Pink Bourbon"]`). Each is kept once, ignoring
     case (the first spelling wins). Clients suggest common varieties and the
-    workspace's own while typing.
+    workspace's own while typing, and rewrite a known variety written another
+    way ("SL-28", "Ruiru-11") to the suggested spelling when it's added
+    (client only; the API stores what it's sent).
   - `species`: a list of `COFFEE_SPECIES` (`arabica`, `robusta`, `liberica`,
     `excelsa`, `eugenioides`); a blend may have several. Stored once each,
     in that order.
@@ -142,13 +175,26 @@ is no age.
   - `batchNumber`: which roast of this coffee, free text, ≤50 chars (`"3"`,
     `"R-12"`). Home roasters roast a little at a time and log each batch as
     its own bean. Clients show it after the bean's name ("· Batch 3"), and
-    copying a bean suggests the next whole number. Not on the public menu.
+    copying a bean suggests the next whole number. The beans table has a **Batch**
+    column, sorted with numbers by value (3 before 12). Not on the public menu.
   - `rating`: the bean overall, 0.5–5 in steps of 0.5 (as a brew's,
     `docs/api/brew-logs.md` §6).
+  - `review`: what the coffee was like overall, ≤2000 chars (`notes` hold the
+    facts: "Roaster suggests 1:16"). Not on the public menu, and not sent to
+    the brew analysis or Suggest parameters.
 - **Success (`201 Created`):** `{ "bean": { ...bean } }`
 - **Errors:** `400` invalid body, a price without its currency (or the
   reverse), or a `roastLevel` that contradicts the detailed level; `403`
   viewer.
+
+  > **Frontend (batch add):** with the workspace's `batchAddBeans` on
+  > (`workspaces.md` §2), Add bean has **Add several batches**: the same
+  > form, with a **Carry over** box by each field (and on Photos), starting
+  > from `beanCarryOver`. **Next batch** saves the bean (this `POST`, then
+  > its photos) and starts the next with the ticked fields kept, the rest
+  > blank and the batch number moved on; the ticks stay as set. **Done**
+  > saves the last one; once some are saved, **Finish** leaves without
+  > saving the one open.
 
 ## `PATCH /api/workspaces/:workspaceId/beans/:beanId`
 
@@ -161,15 +207,44 @@ is no age.
   sets `archivedAt` to now (unchanged if already archived); `false` restores
   the bean. It can go with other fields, e.g.
   `{ "archived": true, "rating": 4 }` when a bean is rated as it's archived.
-  Archived beans leave the public menu (§7).
+  Archived beans leave the public menu (§7). `archived: true` ends a rest
+  (**Resting** above).
+
+  > **Frontend (Resting):** an active, unfrozen bean has **Rest…** (the
+  > ready day and the brew picker box); a resting one has **Make active…**,
+  > which asks **Make active** or **Freeze and make active** (`POST …/freeze`).
+  > The bean form has a **Resting** box with the same two fields.
 
   > **Frontend (rating prompt):** archiving a bean with no `rating` first asks
-  > for one (stars, **Rate and archive** or **Skip rating**). Archived beans
-  > that are still unrated are listed on the Archived tab with a **Rate**
-  > button until they're rated.
+  > for one (stars, **Rate and archive** or **Skip rating**) and offers the
+  > Review, with **Suggest with AI** (`analysis.md` §8e), saved either way.
+  > Archived beans that are still unrated are listed on the Archived tab with
+  > a **Rate** button until they're rated.
 - **Success (`200 OK`):** `{ "bean": { ...bean } }`
-- **Errors:** `400` invalid or empty body; `403` viewer; `404` bean not in this
-  workspace.
+- **Errors:** `400` invalid or empty body, or resting an archived bean;
+  `403` viewer; `404` bean not in this workspace; `409` resting a frozen
+  bean.
+
+## `GET /api/workspaces/:workspaceId/beans/:beanId/brew-summary`
+
+How this bag's brews went, for the hint where a bean is rated and the
+brewers offered for a review draft (`analysis.md` §8e).
+
+- **Auth Required:** `true` (any member)
+- **Success (`200 OK`):**
+  ```json
+  {
+    "brewCount": 14,
+    "ratedCount": 12,
+    "averageRating": 3.83,
+    "brewers": [{ "id": "uuid", "name": "V60", "brewCount": 9 }]
+  }
+  ```
+  Brews still steeping aren't counted. `averageRating` is the coffee's own
+  `rating` (not `drinkRating`), to 2 decimals, `null` with nothing rated.
+  `brewers`, by name, are those used, archived ones too; a brew with no
+  brewer counts towards `brewCount` only.
+- **Errors:** `404` not a bean in this workspace.
 
 ## `DELETE /api/workspaces/:workspaceId/beans/:beanId`
 
@@ -196,7 +271,8 @@ The schema cascades a bean's deletion to its `brew_logs` and their
 
 ## `POST /api/workspaces/:workspaceId/beans/:beanId/freeze`
 
-Starts a freeze period.
+Starts a freeze period. A frozen bean is active, so this ends a rest
+(**Resting** above).
 
 - **Auth Required:** `true` (role `owner` or `barista`)
 - **Body:** `{ "date": "2026-10-15" }` (optional; defaults to the server's

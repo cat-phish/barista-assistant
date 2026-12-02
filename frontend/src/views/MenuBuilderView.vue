@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The menu builder (docs/api/menu.md §7b), one tab of Bar setup: the public
 // menu's sections and items, arranged by hand. Items are a drink, a brewer's
-// plain brew, or the beans block; each can be renamed, described, priced and
-// marked unavailable for the menu. Sections and items move by dragging their
+// plain brew, the beans block, or one of the menu's other items (a pastry,
+// "ask about our decaf", kept in their own list); each can be renamed,
+// described, priced and marked unavailable for the menu. Sections and items move by dragging their
 // ⠿ handle (items between sections too) or with ↑/↓; the add picker adds
 // several at once. Preview shows the menu as guests see it (§7).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -13,10 +14,11 @@ import { errorMessage } from '../api/client';
 import { drinkCategoriesApi } from '../api/drinkCategories';
 import { drinksApi } from '../api/drinks';
 import { menuApi, type NewMenuItem } from '../api/menu';
-import type { BeanMenuField, Brewer, Drink, DrinkCategory, Menu, MenuItem, MenuSection, PublicMenu, BrewerMethod } from '../api/types';
+import type { BeanBatchMode, BeanMenuField, MenuSize, Brewer, Drink, DrinkCategory, Menu, MenuItem, MenuSection, PublicMenu, BrewerMethod } from '../api/types';
 import AppHeader from '../components/AppHeader.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import MenuAddDialog from '../components/MenuAddDialog.vue';
+import MenuOtherItemsDialog from '../components/MenuOtherItemsDialog.vue';
 import MenuPreview from '../components/MenuPreview.vue';
 import SetupTabs from '../components/SetupTabs.vue';
 import { parseDecimal } from '../lib/format';
@@ -26,7 +28,7 @@ import { BEAN_MENU_FIELDS } from '../lib/publicMenu';
 import { useWorkspaceStore } from '../stores/workspace';
 
 const workspaces = useWorkspaceStore();
-const menu = ref<Menu>({ title: null, currency: null, sections: [] });
+const menu = ref<Menu>({ title: null, currency: null, showMethod: true, showIngredients: false, accentColor: null, tagline: null, logoId: null, logoIds: [], sections: [], otherItems: [] });
 const drinks = ref<Drink[]>([]);
 const categories = ref<DrinkCategory[]>([]);
 const preview = ref<PublicMenu | null>(null);
@@ -193,7 +195,26 @@ function itemTitle(i: MenuItem): string {
   return i.name ?? i.source?.name ?? '(deleted)';
 }
 const formatPrice = (price: number) => `${price.toFixed(2)}${menu.value.currency ? ` ${menu.value.currency}` : ''}`;
+const formatSizes = (sizes: MenuSize[]) => sizes.map((x) => (x.price === null ? x.label : `${x.label} ${formatPrice(x.price)}`)).join(' · ');
 const setAvailable = (i: MenuItem, available: boolean) => run((ws) => menuApi.updateItem(ws, i.id, { available }));
+// What drinks and brews show under them by default; each item can override it.
+const setDisplay = (display: { showMethod?: boolean; showIngredients?: boolean }) => run((ws) => menuApi.setDisplay(ws, display));
+// An item's override as a select value: '' = the menu's default.
+type Override = '' | 'show' | 'hide';
+const toOverride = (v: boolean | null): Override => (v === null ? '' : v ? 'show' : 'hide');
+const fromOverride = (v: Override): boolean | null => (v === '' ? null : v === 'show');
+const defaultLabel = (on: boolean) => `Menu default (${on ? 'shown' : 'hidden'})`;
+
+// Other items: their own list, in a dialog (docs/api/menu.md §7b).
+const otherItemsOpen = ref(false);
+function otherItemsChanged(m: Menu): void {
+  menu.value = m;
+}
+// From the add picker: close it, manage the list, then pick again.
+function manageOtherItems(): void {
+  addTarget.value = null;
+  otherItemsOpen.value = true;
+}
 
 // Add picker (several at once, one request).
 const addTarget = ref<MenuSection | null>(null);
@@ -214,14 +235,43 @@ const itemDescription = ref('');
 const itemPrice = ref('');
 const itemSection = ref('');
 const itemAvailable = ref(true);
+// Several sizes, each with its own price, instead of one price (docs/api/menu.md §7b).
+const MAX_SIZES = 6;
+const itemHasSizes = ref(false);
+const itemSizes = ref<Array<{ label: string; price: string }>>([]);
+function toggleSizes(): void {
+  itemHasSizes.value = !itemHasSizes.value;
+  if (itemHasSizes.value && itemSizes.value.length === 0) itemSizes.value = [{ label: '', price: itemPrice.value }, { label: '', price: '' }];
+}
+const parsePrice = (v: string) => (v.trim() ? parseDecimal(v, { scale: 2, min: 0, max: 1_000_000, exclusiveMax: true }) : null);
 // The beans block: which details guests see per bean (null on the API = all).
 const ALL_BEAN_FIELDS = Object.keys(BEAN_MENU_FIELDS) as BeanMenuField[];
 const itemBeanFields = ref<BeanMenuField[]>([]);
+const itemBeanBatches = ref<BeanBatchMode>('each');
+const itemShowMethod = ref<Override>('');
+const itemShowIngredients = ref<Override>('');
 const itemError = ref('');
 const confirmItemDelete = ref(false);
 const sectionOf = (item: MenuItem) => menu.value.sections.find((s) => s.items.some((i) => i.id === item.id)) ?? null;
-const priceParsed = computed(() => (itemPrice.value.trim() ? parseDecimal(itemPrice.value, { scale: 2, min: 0, max: 1_000_000, exclusiveMax: true }) : null));
+const priceParsed = computed(() => (itemHasSizes.value ? null : parsePrice(itemPrice.value)));
+// The sizes as the API takes them, or the first problem with them.
+const sizesParsed = computed((): { ok: true; sizes: MenuSize[] } | { ok: false; error: string } => {
+  const sizes: MenuSize[] = [];
+  for (const row of itemSizes.value) {
+    const label = row.label.trim();
+    if (!label) return { ok: false, error: 'Name each size, e.g. 12 oz.' };
+    if (sizes.some((x) => x.label.toLowerCase() === label.toLowerCase())) return { ok: false, error: `${label} is there twice.` };
+    const price = parsePrice(row.price);
+    if (price && !price.ok) return { ok: false, error: `${label}: ${price.error}` };
+    sizes.push({ label, price: price?.ok ? price.value : null });
+  }
+  return sizes.length ? { ok: true, sizes } : { ok: false, error: 'Add a size, or turn off sizes.' };
+});
 const itemProblem = computed(() => {
+  if (itemHasSizes.value && itemTarget.value?.itemType !== 'beans') {
+    if (!sizesParsed.value.ok) return sizesParsed.value.error;
+    if (sizesParsed.value.sizes.some((x) => x.price !== null) && !menu.value.currency) return 'Set the menu currency in Settings → Workspace before adding prices.';
+  }
   if (priceParsed.value && !priceParsed.value.ok) return priceParsed.value.error;
   if (priceParsed.value && !menu.value.currency) return 'Set the menu currency in Settings → Workspace before adding prices.';
   const target = menu.value.sections.find((s) => s.id === itemSection.value);
@@ -239,7 +289,12 @@ function editItem(i: MenuItem): void {
   itemPrice.value = i.price === null ? '' : i.price.toFixed(2);
   itemSection.value = sectionOf(i)?.id ?? '';
   itemAvailable.value = i.available;
+  itemHasSizes.value = !!i.sizes;
+  itemSizes.value = (i.sizes ?? []).map((x) => ({ label: x.label, price: x.price === null ? '' : x.price.toFixed(2) }));
   itemBeanFields.value = i.beanFields ?? [...ALL_BEAN_FIELDS];
+  itemBeanBatches.value = i.beanBatches ?? 'each';
+  itemShowMethod.value = toOverride(i.showMethod);
+  itemShowIngredients.value = toOverride(i.showIngredients);
   itemError.value = '';
   confirmItemDelete.value = false;
 }
@@ -252,8 +307,16 @@ async function saveItem(): Promise<void> {
   const beanFields = ALL_BEAN_FIELDS.filter((f) => itemBeanFields.value.includes(f));
   const input =
     i.itemType === 'beans'
-      ? { beanFields: beanFields.length === ALL_BEAN_FIELDS.length ? null : beanFields }
-      : { name: itemName.value.trim() || null, description: itemDescription.value.trim() || null, price, available: itemAvailable.value };
+      ? { beanFields: beanFields.length === ALL_BEAN_FIELDS.length ? null : beanFields, beanBatches: itemBeanBatches.value === 'each' ? null : itemBeanBatches.value }
+      : {
+          name: itemName.value.trim() || null,
+          description: itemDescription.value.trim() || null,
+          price: itemHasSizes.value ? null : price,
+          sizes: itemHasSizes.value && sizesParsed.value.ok ? sizesParsed.value.sizes : null,
+          available: itemAvailable.value,
+          ...(i.itemType === 'other' ? {} : { showMethod: fromOverride(itemShowMethod.value) }),
+          ...(i.itemType === 'drink' ? { showIngredients: fromOverride(itemShowIngredients.value) } : {}),
+        };
   const saved = await run((ws) => menuApi.updateItem(ws, i.id, input), onError);
   if (!saved) return;
   // Moved: to the end of the chosen section.
@@ -275,12 +338,12 @@ async function deleteItem(): Promise<void> {
 
 <template>
   <AppHeader />
-  <main class="page">
+  <main class="page wide">
     <div class="page-header">
       <h1>Bar setup</h1>
     </div>
     <SetupTabs />
-    <p class="muted intro">The public menu, arranged by hand: name your sections, then add drinks, plain brews and your beans in the order guests should see them.</p>
+    <p class="muted intro">The public menu, arranged by hand: name your sections, then add drinks, plain brews, your beans and other items in the order guests should see them.</p>
     <p v-if="loading" class="muted" aria-live="polite">Loading the menu…</p>
     <p v-else-if="error" class="form-error" role="alert">{{ error }}</p>
 
@@ -289,6 +352,27 @@ async function deleteItem(): Promise<void> {
         Public menu is <strong>{{ publicOn ? 'on' : 'off' }}</strong>. Its switch, link, QR code, title and currency are in
         <RouterLink :to="{ name: 'settings-workspace' }">Settings → Workspace</RouterLink>.
       </p>
+
+      <fieldset class="card display">
+        <legend>Under each drink and brew</legend>
+        <label class="checkbox">
+          <input type="checkbox" :checked="menu.showMethod" :disabled="busy || !workspaces.canEdit" @change="setDisplay({ showMethod: !menu.showMethod })" />
+          How it's made (Filter, Espresso)
+        </label>
+        <label class="checkbox">
+          <input type="checkbox" :checked="menu.showIngredients" :disabled="busy || !workspaces.canEdit" @change="setDisplay({ showIngredients: !menu.showIngredients })" />
+          Ingredients
+        </label>
+        <p class="muted small">Each item can show or hide these on its own: Edit it.</p>
+      </fieldset>
+
+      <div class="card other-items">
+        <p class="muted small">
+          <strong>Other items</strong>: things that aren't a drink or brewer, like a pastry or "ask about our decaf"
+          ({{ menu.otherItems.length }}).
+        </p>
+        <button class="btn btn-secondary" type="button" @click="otherItemsOpen = true">{{ workspaces.canEdit ? 'Manage other items' : 'See other items' }}</button>
+      </div>
 
       <div class="view-toggle" role="group" aria-label="Show">
         <button v-for="v in (['edit', 'preview', 'both'] as const)" :key="v" type="button" class="btn" :class="view === v ? 'btn-primary' : 'btn-secondary'" :aria-pressed="view === v" @click="view = v">
@@ -337,6 +421,7 @@ async function deleteItem(): Promise<void> {
               <span v-if="i.source?.archived" class="field-error">This brewer is archived, so it's left off the public menu.</span>
             </div>
             <span v-if="i.price !== null" class="price" title="Shown next to its name">{{ formatPrice(i.price) }}</span>
+            <span v-else-if="i.sizes" class="price small" title="A price per size">{{ formatSizes(i.sizes) }}</span>
             <label v-if="workspaces.canEdit && i.itemType !== 'beans'" class="checkbox small" title="Unavailable items stay on the menu, struck through">
               <input type="checkbox" :checked="i.available" :disabled="busy" @change="setAvailable(i, !i.available)" />
               Available
@@ -385,7 +470,10 @@ async function deleteItem(): Promise<void> {
     :error="addError"
     @cancel="addTarget = null"
     @add="confirmAdd"
+    @manage-other="manageOtherItems"
   />
+
+  <MenuOtherItemsDialog :open="otherItemsOpen" :items="menu.otherItems" @close="otherItemsOpen = false" @changed="otherItemsChanged" />
 
   <ConfirmDialog :open="itemTarget !== null" :title="itemTarget ? `Edit ${itemTitle(itemTarget)}` : ''" @cancel="itemTarget = null">
     <form id="menu-item-form" class="stack" @submit.prevent="saveItem">
@@ -399,23 +487,66 @@ async function deleteItem(): Promise<void> {
           <label for="item-description">Description</label>
           <input id="item-description" v-model="itemDescription" maxlength="500" :placeholder="itemTarget?.source?.description ?? 'e.g. Double shot, steamed oat milk'" />
         </div>
-        <div class="field">
+        <div v-if="!itemHasSizes" class="field">
           <label for="item-price">Price <span v-if="menu.currency" class="muted">({{ menu.currency }})</span></label>
           <input id="item-price" v-model="itemPrice" inputmode="decimal" placeholder="e.g. 5.50" />
         </div>
+        <fieldset v-else class="bean-fields">
+          <legend>Sizes <span v-if="menu.currency" class="muted">({{ menu.currency }})</span></legend>
+          <div v-for="(row, ri) in itemSizes" :key="ri" class="size-row">
+            <input v-model="row.label" maxlength="30" :aria-label="`Size ${ri + 1}`" placeholder="e.g. 12 oz" />
+            <input v-model="row.price" inputmode="decimal" :aria-label="`Price for size ${ri + 1}`" placeholder="Price" class="size-price" />
+            <button class="btn-link" type="button" :aria-label="`Remove size ${ri + 1}`" @click="itemSizes.splice(ri, 1)">✕</button>
+          </div>
+          <button v-if="itemSizes.length < MAX_SIZES" class="btn-link" type="button" @click="itemSizes.push({ label: '', price: '' })">+ Add a size</button>
+        </fieldset>
+        <label class="checkbox">
+          <input :checked="itemHasSizes" type="checkbox" @change="toggleSizes" />
+          Comes in several sizes, each with its own price
+        </label>
         <label class="checkbox">
           <input v-model="itemAvailable" type="checkbox" />
           Available (unavailable items stay on the menu, marked as such)
         </label>
+        <div v-if="itemTarget?.itemType !== 'other'" class="field">
+          <label for="item-show-method">How it's made ({{ itemTarget?.source?.method ?? 'Filter, Espresso' }})</label>
+          <select id="item-show-method" v-model="itemShowMethod">
+            <option value="">{{ defaultLabel(menu.showMethod) }}</option>
+            <option value="show">Show</option>
+            <option value="hide">Hide</option>
+          </select>
+        </div>
+        <div v-if="itemTarget?.itemType === 'drink'" class="field">
+          <label for="item-show-ingredients">Ingredients</label>
+          <select id="item-show-ingredients" v-model="itemShowIngredients">
+            <option value="">{{ defaultLabel(menu.showIngredients) }}</option>
+            <option value="show">Show</option>
+            <option value="hide">Hide</option>
+          </select>
+        </div>
       </template>
-      <fieldset v-else class="bean-fields">
-        <legend>Show for each bean</legend>
-        <p class="muted small">The roaster and bean name always show. Beans only appear if "Show on the public menu" is on for them.</p>
-        <label v-for="(label, key) in BEAN_MENU_FIELDS" :key="key" class="checkbox">
-          <input v-model="itemBeanFields" type="checkbox" :value="key" />
-          {{ label }}
-        </label>
-      </fieldset>
+      <template v-else>
+        <fieldset class="bean-fields">
+          <legend>Show for each bean</legend>
+          <p class="muted small">The roaster and bean name always show. Beans only appear if "Show on the public menu" is on for them.</p>
+          <label v-for="(label, key) in BEAN_MENU_FIELDS" :key="key" class="checkbox">
+            <input v-model="itemBeanFields" type="checkbox" :value="key" />
+            {{ label }}
+          </label>
+        </fieldset>
+        <fieldset class="bean-fields">
+          <legend>The same coffee more than once</legend>
+          <p class="muted small">Beans with the same roaster and name, such as two batches.</p>
+          <label class="checkbox">
+            <input v-model="itemBeanBatches" type="radio" value="each" />
+            List each, with what tells them apart (batch number, days off roast…)
+          </label>
+          <label class="checkbox">
+            <input v-model="itemBeanBatches" type="radio" value="once" />
+            Show once: the freshest that isn't frozen
+          </label>
+        </fieldset>
+      </template>
       <div class="field">
         <label for="item-section">Section<span class="req" aria-hidden="true">*</span></label>
         <select id="item-section" aria-required="true" v-model="itemSection">
@@ -423,7 +554,7 @@ async function deleteItem(): Promise<void> {
         </select>
       </div>
       <p v-if="itemProblem" class="field-error">{{ itemProblem }}</p>
-      <p v-if="confirmItemDelete" class="form-error" role="alert">Remove it from the menu? The {{ itemTarget?.itemType === 'beans' ? 'beans' : itemTarget?.itemType }} itself stays.</p>
+      <p v-if="confirmItemDelete" class="form-error" role="alert">Remove it from the menu? The {{ itemTarget?.itemType === 'beans' ? 'beans' : itemTarget?.itemType === 'other' ? 'other item' : itemTarget?.itemType }} itself stays.</p>
       <p v-if="itemError" class="form-error" role="alert">{{ itemError }}</p>
     </form>
     <template #actions>
@@ -450,7 +581,7 @@ async function deleteItem(): Promise<void> {
         <input id="section-description" v-model="sectionDescription" maxlength="500" placeholder="e.g. Made with our house espresso" />
       </div>
       <p v-if="confirmSectionDelete" class="form-error" role="alert">
-        Delete {{ sectionTarget?.name }} and its {{ sectionTarget?.items.length }} item{{ sectionTarget?.items.length === 1 ? '' : 's' }} from the menu? The drinks and brewers themselves stay.
+        Delete {{ sectionTarget?.name }} and its {{ sectionTarget?.items.length }} item{{ sectionTarget?.items.length === 1 ? '' : 's' }} from the menu? The drinks, brewers and other items themselves stay.
       </p>
       <p v-if="sectionError" class="form-error" role="alert">{{ sectionError }}</p>
     </form>
@@ -469,6 +600,16 @@ async function deleteItem(): Promise<void> {
 </template>
 
 <style scoped>
+.other-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.other-items p {
+  flex: 1 1 16rem;
+}
 p {
   margin: 0;
 }
@@ -572,6 +713,29 @@ h2 {
 }
 .drag-ghost {
   opacity: 0.4;
+}
+.display {
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.display legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: var(--space-1);
+}
+.size-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.size-row input:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.size-price {
+  width: 6rem;
 }
 .view-toggle {
   display: flex;

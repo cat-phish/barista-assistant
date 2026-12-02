@@ -7,11 +7,16 @@ Each person sets up where their reminders go: one **channel** per service,
 each with its own on/off. Today they deliver **rate-later reminders**: a
 brew saved with "Rate later" (§6 `remindToRate`) gets a reminder after the
 person's delay, unless it has been rated by then; **steep reminders** for
-cold brews; and, for home roasting, **rest reminders** and **low green
-stock** notices.
+cold brews; **resting beans** that are ready; and, for home roasting,
+**low green stock** notices.
 
 Channels belong to a person, not a workspace: they're under
 `/api/auth/me/…` like preferences (§1), and nobody else can see them.
+
+Besides the services below, the installed app itself can receive them as
+native notifications: **Web Push**, one subscription per device (see
+"Web Push" below). Wherever this page says "an enabled channel", an
+enabled Web Push device counts too, while the server has Web Push set up.
 
 ## Services
 
@@ -54,11 +59,28 @@ retyping it.
 { "kind": "ntfy", "enabled": true, "config": { "server": "https://ntfy.sh", "topic": "my-coffee", "token": "••••1234" }, "createdAt": "…" }
 ```
 
+## Where requests may go
+
+A saved server or webhook URL (ntfy, Gotify, Discord, Slack, webhook) and a
+Web Push endpoint are checked on save (`400`) and again on every send, after
+resolving the name, so the server can't be aimed at its own network:
+
+- **Always refused:** loopback, link-local (including the cloud metadata
+  address `169.254.169.254`), unspecified and multicast addresses, IPv4 hidden
+  in IPv6 forms, and this stack's own service names (`localhost`, `redis`,
+  `db`, `backend`, `worker`, `frontend`).
+- **Refused unless `ALLOW_PRIVATE_WEBHOOKS=true`** (default `false`, set in
+  `.env`): private addresses (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7),
+  `host.docker.internal`, names without a dot and `.local`/`.lan`/`.internal`
+  names. The error says so, and the Notifications settings page shows it under
+  the form.
+
 ## `GET /api/auth/me/notifications`
 
 - **Auth Required:** `true`
-- **Success (`200 OK`):** `{ "channels": [ ...channel ] }`: the caller's own,
-  in `NOTIFICATION_KINDS` order. `[]` when none are set up.
+- **Success (`200 OK`):** `{ "channels": [ ...channel ], "pushDevices": [ ...device ] }`:
+  the caller's own channels, in `NOTIFICATION_KINDS` order, and their Web
+  Push devices, oldest first. `[]` when none are set up.
 
 ## `PUT /api/auth/me/notifications/:kind`
 
@@ -88,6 +110,85 @@ Sends "Test from Barista-Assistant" through the saved channel, enabled or not.
   or couldn't be reached. `error` says which, e.g. `"The service answered
   401 Unauthorized"`, `"The service couldn't reach it (…)"` or `"no answer
   within 10 s"`.
+
+## Web Push
+
+The app (installed or in the browser) subscribes the device it's running
+on, and reminders arrive as the device's own notifications. Tapping one
+opens its link in the app. Each device is its own entry, with its own
+on/off; every enabled one is notified.
+
+- **Server setup:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (or
+  `VAPID_PRIVATE_KEY_FILE`) and `VAPID_SUBJECT` (a `mailto:` address or an
+  `https://` URL the push services can contact) on both backend and worker,
+  all three or none. `npx web-push generate-vapid-keys` makes a key pair.
+  Without them Web Push is off: the key route answers 404, and devices
+  already saved are kept but not sent to. New keys silence every device until it
+  subscribes again: a client whose subscription was made with other keys
+  offers to subscribe again, and drops that device's old entry.
+- **Where it works:** Chrome, Edge, Firefox and Safari on desktop, and
+  Android; on iPhone and iPad (iOS 16.4+) only from the app added to the
+  Home Screen, never a Safari tab. It needs HTTPS with a certificate the
+  device trusts. Clients show why when the device can't subscribe, and
+  still list the devices already saved.
+- **Sending:** the server `POST`s an encrypted payload
+  `{ "title", "message", "url" }` (as for the services above; `url` may be
+  `null`) to the device's push service (Google, Mozilla, Apple, …), with a
+  1-day TTL and a 10 s timeout. A push service answering `404` or `410`
+  means the subscription is gone (the app was uninstalled, or permission
+  withdrawn): the device is removed.
+- **Device object** (the endpoint itself isn't returned; `endpointHash`,
+  its SHA-256 in hex, lets a client recognise its own subscription):
+
+```json
+{ "id": "…", "label": "Android · Chrome", "enabled": true, "endpointHash": "3f2a…", "createdAt": "…" }
+```
+
+### `GET /api/auth/me/notifications/push/key`
+
+- **Auth Required:** `true`
+- **Success (`200 OK`):** `{ "publicKey": "BO…" }`, the VAPID public key
+  for `pushManager.subscribe({ applicationServerKey })`.
+- **Errors:** `404` Web Push isn't set up on this server.
+
+### `POST /api/auth/me/notifications/push`
+
+Saves this device's subscription (from `PushSubscription.toJSON()`).
+
+- **Auth Required:** `true`
+- **Body:** `{ "endpoint": "https://…", "keys": { "p256dh": "…", "auth": "…" }, "label": "Android · Chrome" }`:
+  `endpoint` an `https` URL (≤ 1000), keys as base64url (≤ 200), `label`
+  1–60 characters.
+- **Success (`200 OK`):** `{ "device": { ...device } }`. The same endpoint
+  sent again by the same person updates that device (keys and label,
+  switched on).
+- **Errors:** `400` invalid body; `404` Web Push isn't set up; `409` the
+  endpoint is registered to another account (SEC-05): that person removes
+  the device first, e.g. on a shared browser, before the next one signs in.
+
+### `PATCH /api/auth/me/notifications/push/:id`
+
+- **Auth Required:** `true`
+- **Body:** `{ "enabled": false }`
+- **Success (`200 OK`):** `{ "device": { ...device } }`
+- **Errors:** `400` invalid body; `404` not one of the caller's devices.
+
+### `DELETE /api/auth/me/notifications/push/:id`
+
+- **Auth Required:** `true`
+- **Success (`204 No Content`)**
+- **Errors:** `404` not one of the caller's devices.
+
+### `POST /api/auth/me/notifications/push/:id/test`
+
+Sends "Test from Barista-Assistant" to the device, enabled or not.
+
+- **Auth Required:** `true`
+- **Success (`204 No Content`)**: the push service accepted it.
+- **Errors:** `404` not one of the caller's devices, or Web Push isn't set
+  up; `410` the subscription is gone and the device was removed; `502` the
+  push service refused it or couldn't be reached (`error` says which, as
+  for the services above).
 
 ## Steep reminders
 
@@ -142,26 +243,32 @@ Sends "Test from Barista-Assistant" through the saved channel, enabled or not.
   - Saving with it ticked and no rating sends `remindToRate`.
   - Clients don't offer the AI analysis until the brew is rated.
 
-## Rest reminders
+## Resting beans
 
-- **Preference:** `restReminders` (boolean, default `true`).
-- **Queuing:** saving a roast (§4f) that's still resting queues a delayed
-  job on the same queue (job `rest-done`, id `rest-<roastId>`, data
-  `{ roastId, userId }`) for **8:00 local time on its ready day** (its local
-  roast date + `restDays`, in the roast's `utcOffsetMinutes`, UTC when
-  that's unknown). It goes to whoever logged the roast, only with
-  `restReminders` on and an enabled channel. The reply's `restReminder`
-  is `queued`, `off` or `unavailable`, and is left out when it's ready
-  already.
-- **Moving:** an edit to `roastedAt`, `utcOffsetMinutes` or `restDays`
-  replaces the waiting job with one for the new day (or drops it when it's
-  ready now); deleting the roast drops it.
-- **Sending:** skipped if the roast was deleted, isn't ready yet (moved
-  later), or rest reminders were turned off. Otherwise:
-  - title "Your roast is ready to brew";
-  - message "Ethiopia Guji · batch 3 · roasted 20 Oct" (the local roast
-    day);
-  - link `<APP_URL>/roast/roasts/<roastId>`.
+- **Preferences:** `restReminders` (boolean, default `true`) and
+  `restReminderRepeatDays` (1–60 or `null`, default `null`), auth.md §1.
+- **Scheduling:** a BullMQ job scheduler on the reminder queue
+  (`bean-rest-tick`, cron `*/15 * * * *`), set when the backend starts. Each
+  tick (`worker/src/beanRest.ts`) finds the resting beans (`beans.md` §4,
+  "Resting"; not archived) whose `restingBy` is still a member, and works
+  out that person's local day and time: their `timeZone`, else the
+  workspace's, else `BREW_TIMEZONE`, else UTC.
+- **Due:** from **8:00** on or after its `restingUntil` day, with
+  `restReminders` on: the first time (`restLastRemindedOn` is `null`), then,
+  with `restReminderRepeatDays` set, every that many days after the last
+  one, until the bean is made active, frozen or archived. A new ready day
+  starts over.
+- **What's sent:** one notification per person and workspace for the beans
+  due then; each bean's `restLastRemindedOn` becomes that local day.
+  - title "Your beans are ready to brew" ("3 beans are ready to brew" for
+    several);
+  - message "Onyx · Geometry" (roaster · bean · batch), or "3 beans:
+    Geometry, Guji (batch 3), …";
+  - link `<APP_URL>/beans/resting`.
+- With no enabled channel nothing is marked, so adding one later still
+  reminds; if every channel fails, the next tick tries again.
+- Before migration 0121 a home roast queued a one-off `rest-done` job; any
+  still waiting are skipped.
 
 ## Low green stock
 
@@ -179,3 +286,60 @@ Sends "Test from Barista-Assistant" through the saved channel, enabled or not.
   - link `<APP_URL>/roast/green`.
 - **In the app:** the Green tab marks it Low or None left, and the roast's
   page says so too (§4f).
+
+## Recaps
+
+Weekly, monthly and yearly recaps, and Your Year in Coffee (recaps.md §11c).
+
+- **Preferences:** `recapPushes` and `recapAutoSummaries` (per kind),
+  `weekStartsOn`, `recapNotifyTime` (default `"08:00"`) and `timeZone`
+  (auth.md §1).
+- **Scheduling:** a BullMQ job scheduler on the reminder queue
+  (`recap-tick`, cron `*/15 * * * *`), set when the backend starts. Each
+  tick (`worker/src/recaps.ts`) finds the people with a kind's push or
+  automatic summary on whose local time (their `timeZone`, else the workspace's `timeZone`
+  (§2), else `BREW_TIMEZONE`, else UTC; a person's workspaces in different
+  zones are checked in each) has
+  reached `recapNotifyTime` on the **first day** of a new week, month or
+  year, for each such kind.
+- **What's sent:** for the period just ended, one notification per
+  workspace the person brewed in (and still belongs to); none for a period
+  without their brews. A brew's day is its local date, as Insights counts
+  it (§11).
+  - title "Your week in coffee" / "Your month in coffee" / "Your year in
+    coffee";
+  - message "2–8 Nov · 12 brews · avg 3.9 · best 4.5, Kenya Nyeri on the
+    V60" (the coffee rating; the best is the newest of the top rated),
+    starting with the workspace's name when more than one is sent;
+  - link `<APP_URL>/insights/recap?kind=weekly&start=2026-11-02&ws=<id>`,
+    which switches to that workspace.
+  - On 1 January, with both pushes on and brews in both, the month and the
+    year go as one per workspace: title "Your month and year in coffee",
+    message "Your monthly and yearly recaps are ready.", linking to the
+    year. A week ending that day still goes on its own.
+- **AI summary first:** with that kind's `recapAutoSummaries` on and AI in
+  the workspace, the summary (llm-contract.md §9f) is written on the row
+  before sending, once per row; a failure is recorded there and doesn't
+  stop the notification. With the push off it's written all the same and
+  the row is claimed with nothing sent.
+- **Once only:** a `recaps` row (scope `mine`) claims each send through its
+  `notified_at`. A send that fails on every channel, or finds no enabled
+  channel, gives the claim back, so a later tick that day tries again. Only
+  that day: after a server outage covering it, the banner and Insights →
+  Recap still have the recap, but no notification comes.
+- **Your Year in Coffee** (`processYearInCoffeePush` in
+  `worker/src/yearFreeze.ts`, on the same tick after the freeze): on
+  **7 December** at `recapNotifyTime`, with `recapPushes.yearInCoffee` on,
+  one per workspace whose frozen `mine` copy has brews: title "Your 2026 in
+  coffee", message "Your Year in Coffee is ready: 340 brews from 1 January
+  to 6 December." (the workspace's name first when more than one), link
+  `<APP_URL>/insights/year?year=2026&ws=<id>`. The copy's row claims it
+  through `notified_at` the same way; only that day (the banner stays
+  through December).
+
+## Test sends are limited
+
+"Send a test" (`POST /api/auth/me/notifications/:kind/test` and
+`/push/:id/test`) is limited to 10 per person per hour
+(`TEST_SEND_LIMIT_PER_HOUR`); the 11th answers 429. Each one makes the server
+call a URL the person chose.

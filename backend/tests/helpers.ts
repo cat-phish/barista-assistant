@@ -34,8 +34,13 @@ export async function newWorkspace(owner: TestUser, slug = `ws-${++counter}`): P
 }
 
 export async function addMember(owner: TestUser, workspaceId: string, user: TestUser, role: string): Promise<void> {
+  // Invite, then the person accepts (docs/api/workspaces.md §2 "Invites").
   const res = await owner.agent.post(`/api/workspaces/${workspaceId}/members`).send({ email: user.email, role });
-  expect(res.status).toBe(201);
+  expect(res.status).toBe(202);
+  const mine = await user.agent.get("/api/invites");
+  const invite = (mine.body.invites as Array<{ id: string; workspace: { slug: string } }>).at(-1);
+  if (!invite) throw new Error("No invite arrived");
+  expect((await user.agent.post(`/api/invites/${invite.id}/accept`)).status).toBe(200);
 }
 
 export async function brewerId(user: TestUser, workspaceId: string, name: string): Promise<string> {
@@ -72,6 +77,13 @@ export async function menuSection(user: TestUser, workspaceId: string, name: str
 export async function menuAdd(user: TestUser, workspaceId: string, sectionId: string, item: Record<string, unknown>): Promise<void> {
   const res = await user.agent.post(`/api/workspaces/${workspaceId}/menu/sections/${sectionId}/items`).send(item);
   expect(res.status).toBe(201);
+}
+
+// An other item (docs/api/menu.md §7b), returning its id.
+export async function menuOtherItem(user: TestUser, workspaceId: string, name: string, description?: string): Promise<string> {
+  const res = await user.agent.post(`/api/workspaces/${workspaceId}/menu/other-items`).send({ name, description });
+  expect(res.status).toBe(201);
+  return (res.body.otherItems as Array<{ id: string; name: string }>).find((o) => o.name === name)!.id;
 }
 
 // Turns the menu on with a "Coffee" section holding the beans block.

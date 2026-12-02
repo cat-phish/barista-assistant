@@ -34,9 +34,9 @@ new kind needs):
 | `targetWaterGrams` | required | must be absent/`null` |
 | `targetIceGrams` | optional (flash chilled) | must be absent/`null` |
 | `expectedYieldGrams` | optional estimate | **required**: target shot weight; ratio is dose:yield (18 g → 36 g = 1:2) |
-| finish window | total brew time | total shot time |
+| finish window | total brew time (one end alone: ±15 s) | total shot time (one end alone: ±3 s) |
 | `firstDropMinSec`/`MaxSec` | must be absent/`null` | optional window (pair, ±3 s default) |
-| step types | `bloom` `pour` `swirl` `stir` `wait` `press` `other` | `preinfusion` `soak` `pressure` `flow` `other` (`ESPRESSO_STEP_TYPES`) |
+| step types | `prep` `bloom` `pour` `swirl` `stir` `wait` `press` `other` | `prep` `preinfusion` `soak` `pressure` `flow` `other` (`ESPRESSO_STEP_TYPES`) |
 | step `advance` | `auto`, `auto_log`, `tap` | also `first_drop` (at most one step) |
 | `flowUnit` | ignored (default `g_s`) | `g_s` or `ml_s` for flow steps |
 | `stepTimeScaling` | optional | must be absent/`null` |
@@ -46,7 +46,10 @@ Recipes are grinder-neutral: instead of one grind setting they carry
 uses one only when there's no actual setting from your last brew with that
 grinder and recipe (§3b `last-setting`). A recipe can name a
 **`defaultGrinderId`**: the grinder the brew flow preselects for it (instead
-of the last grinder used), if that grinder isn't archived.
+of the last grinder used), if that grinder isn't archived. A
+**`defaultVesselId`** is the vessel (§3g) a new brew of it is weighed in,
+over the brewer's own (§3, "Default vessel", which has the full order); a
+repeated brew that keeps its vessel wins over both.
 
 **Default prep** (`prepToolIds`): prep tools (§3d) brew setup ticks when the
 recipe is chosen, the active ones still offered for its brewer. A repeat
@@ -80,21 +83,55 @@ card. Waiting is an explicit `wait` (pour over) or `soak` (espresso) step.
 | `pressure` | Espresso: hold or ramp pressure | `pressureBar` required, `pressureEndBar` optional (ramp) |
 | `flow` | Espresso: hold or ramp flow | `flowRate` required, `flowEndRate` optional (ramp) |
 | `other` | Anything else; give it a `label` | pour-over: `targetWaterGrams` optional; espresso: pressure or flow optional |
+| `prep` | Done **before the timer starts** (rinse the filter, preheat, warm the cup) | `label` required; `durationSec` optional (a countdown on the brew page, `null` = none); `advance` must be `auto`; no other values |
+
+**Prep steps** come before every other step (a prep step after a brew step
+is `400`). They're off the brew's clock: the timer runs only the steps after
+them and starts at the first one, planned times and the finish window leave
+them out, and the timer page shows them before Start, one card each, where
+a timed one has its own countdown. `stepOrder` still counts
+them, so a step mark (`step_end`, `step_hold`, `step_resume`; §6) names the
+recipe's step: with two prep steps, the timer's first step is `stepOrder` 3.
+A prep step's `scalesWithBatch` is always `false`.
 
 - `targetWaterGrams`: the cumulative scale weight to **pour to** by the step's
   end (> 0, < 10000, max 2 decimals; never decreasing across steps). Clients
   show the per-step amount next to it.
 - **Step times with the batch** (`stepTimeScaling`, filter only, nullable,
   above 0 up to 1, 2 decimals): when a brew scales the batch (water ÷ the
-  recipe's water = the factor), `pour` and `wait` steps take
+  recipe's water = the factor), steps with `scalesWithBatch` take
   `durationSec × factor ^ stepTimeScaling`, to the second; other steps keep
-  their time, and open-ended ones stay open. 1 is linear; 0.5 (what clients
+  their time, and open-ended ones stay open. A step's `scalesWithBatch`
+  (boolean, any type) defaults by type when left out: true for `bloom`,
+  `pour`, `wait` and `press`, false for the rest (`scalesByDefault`). It's
+  stored whether or not the recipe scales; espresso ignores it. 1 is linear; 0.5 (what clients
   offer first) makes a double batch's 1:00 pour 1:25. The target finish
   window moves by the seconds the steps gained or lost (both ends, never
   below 0). `null` (the default): step times stay the same. Clients and the
   worker (§9) work it out the same way; nothing scaled is stored.
-- `targetTempC` (any step, optional, 0–100, 1 decimal): e.g. bloom at 85 °C,
-  pour at 93 °C.
+- `targetTempC` (any step, optional, 0–100, 1 decimal): the water's temp as
+  it's poured, e.g. bloom at 85 °C, pour at 93 °C.
+- `kettleSetC` (filter steps, prep included, optional, 0–100, 1 decimal):
+  what to set the kettle to at the step's start. A kettle lags, so the
+  setting runs ahead of the pours: set 92 °C after an 86 °C bloom to pour
+  the second bloom at ~89 °C. Moves with the step temps (below). `400` on an
+  espresso recipe. Migration 0135 moved each wait step's `targetTempC`
+  (which the timer showed as "Set kettle to") here.
+- `pourStyle` (bloom and pour steps, optional): `center`, `spiral`,
+  `pulse`, `laminar` (gentle, close to the bed) or `high_flow` (fast, to
+  stir the bed); `pourRateGs` (bloom and pour steps, optional, 0–50 g/s, 1
+  decimal) how fast. `400` on other step types.
+- `noteBefore` / `noteAfter` (any step, optional, up to 255 characters):
+  what to do before and after the step's main line, e.g. "Open switch" /
+  pour to 145 g / "Close switch". The timer shows them above and below it.
+- **Step temps with the brew** (`stepTempsFollowBrew`, boolean, default
+  `false`): the brew page loads it and can change it for one brew. When it's
+  on and the brew's water temp differs from the recipe's `targetTempC`, each
+  step's temp (and `kettleSetC`) moves by the same degrees, within 0–100: recipe 94 °C with
+  bloom 85 and pour 93, brewed at 96 °C, gives bloom 87 and pour 95. Steps
+  with no temp stay without one. Clients offer it only with a `targetTempC`
+  and a step temp. The brew keeps the shift as `stepTempShiftC`
+  (`brew-logs.md` §6); the recipe doesn't change.
 - `pressureBar`/`pressureEndBar` (0–20 bar, 1 decimal) and
   `flowRate`/`flowEndRate` (0–20 in the recipe's `flowUnit`, 1 decimal): an end
   value needs a start value and makes a ramp ("9 → 6 bar"). They're
@@ -117,11 +154,14 @@ card. Waiting is an explicit `wait` (pour over) or `soak` (espresso) step.
   "expectedFinishMaxSec": 195,
   "firstDropMinSec": null,
   "firstDropMaxSec": null,
+  "finishOffsetSec": null,
   "flowUnit": "g_s",
   "stepTimeScaling": null,
+  "stepTempsFollowBrew": false,
   "style": { "id": "uuid", "name": "Pour over", "brewsLike": "pour_over" },
   "targetTempC": 94,
   "defaultGrinderId": "uuid",
+  "defaultVesselId": null,
   "archivedAt": null,
   "createdAt": "2026-10-19T08:00:00.000Z",
   "grindSettings": [
@@ -129,9 +169,9 @@ card. Waiting is an explicit `wait` (pour over) or `soak` (espresso) step.
   ],
   "prepToolIds": ["uuid", "uuid"],
   "steps": [
-    { "id": "uuid", "stepOrder": 1, "stepType": "bloom", "label": null, "durationSec": 45, "advance": "tap", "targetWaterGrams": 45, "targetTempC": 85, "pressureBar": null, "pressureEndBar": null, "flowRate": null, "flowEndRate": null },
-    { "id": "uuid", "stepOrder": 2, "stepType": "pour", "label": "Main pour", "durationSec": 45, "advance": "auto", "targetWaterGrams": 250, "targetTempC": 93, "pressureBar": null, "pressureEndBar": null, "flowRate": null, "flowEndRate": null },
-    { "id": "uuid", "stepOrder": 3, "stepType": "wait", "label": "Drawdown", "durationSec": null, "advance": "auto", "targetWaterGrams": null, "targetTempC": null, "pressureBar": null, "pressureEndBar": null, "flowRate": null, "flowEndRate": null }
+    { "id": "uuid", "stepOrder": 1, "stepType": "bloom", "label": null, "durationSec": 45, "advance": "tap", "targetWaterGrams": 45, "targetTempC": 85, "pressureBar": null, "pressureEndBar": null, "flowRate": null, "flowEndRate": null, "scalesWithBatch": true },
+    { "id": "uuid", "stepOrder": 2, "stepType": "pour", "label": "Main pour", "durationSec": 45, "advance": "auto", "targetWaterGrams": 250, "targetTempC": 93, "pressureBar": null, "pressureEndBar": null, "flowRate": null, "flowEndRate": null, "scalesWithBatch": true },
+    { "id": "uuid", "stepOrder": 3, "stepType": "wait", "label": "Drawdown", "durationSec": null, "advance": "auto", "targetWaterGrams": null, "targetTempC": null, "pressureBar": null, "pressureEndBar": null, "flowRate": null, "flowEndRate": null, "scalesWithBatch": true }
   ]
 }
 ```
@@ -203,14 +243,24 @@ Creates a recipe, its grind starting points and its steps in one transaction.
     same pair rules as the finish window below but with a **±3 s** default.
   - Target finish window: `expectedFinishMinSec` and `expectedFinishMaxSec`
     (integers 0–86400, optional, nullable, min ≤ max). If only one is given,
-    the other defaults to it **±15 s**: min 165 → max 180; max 195 → min 180
-    (never below 0). So a stored window always has both ends, or neither.
+    the other defaults to it **±15 s** (**±3 s** for espresso, a shot's
+    window being closer): min 165 → max 180; max 195 → min 180 (never below
+    0). The kind is the recipe's brewer after the request. So a stored
+    window always has both ends, or neither.
+  - `finishOffsetSec` (optional, nullable, whole seconds −60 to 60): taken
+    off the brew time when Finish & Save is tapped (negative: added),
+    overriding the brewer's (§3).
+    `null` = the brewer's; `0` = none for this recipe. The client sends
+    `null` for long cold styles, which have no timer.
   - `grindSettings` (default `[]`): each `grinderId` must be a grinder in this
     workspace (archived allowed), at most once; `setting` is the number on
     the grinder's dial, 0 ≤ x < 10000 with at most 2 decimals (like the
     grinder's `settingMin`, §3b). Text such as `"18 clicks"` is a `400`.
   - `defaultGrinderId` (optional, nullable): a grinder in this workspace
     (archived allowed). Deleting the grinder sets it back to `null`.
+  - `defaultVesselId` (optional, nullable): a vessel in this workspace
+    (archived allowed); `400` "defaultVesselId: not a vessel in this
+    workspace". Deleting the vessel sets it back to `null`.
   - `prepToolIds` (default `[]`, max 100): prep tools of this workspace
     (archived allowed), each once; `400` "prepToolIds: must be prep tools
     of this workspace" otherwise. Not checked against the brewer: clients
@@ -218,6 +268,7 @@ Creates a recipe, its grind starting points and its steps in one transaction.
   - `flowUnit` (optional, default `g_s`): `g_s` or `ml_s`.
   - `stepTimeScaling` (optional, nullable): above 0, at most 1, 2 decimals;
     `400` on an espresso recipe (step times above).
+  - `stepTempsFollowBrew` (optional, default `false`): step temps above.
   - **Cold styles** (§5e), all optional and nullable, accepted on any recipe;
     clients show them for cold styles, and the dilution for any filter
     recipe (a concentrate, above):
@@ -235,6 +286,7 @@ Creates a recipe, its grind starting points and its steps in one transaction.
     - `advance` (default `auto`) and `durationSec` (integer 0–86400, or
       `null`) as in the advance table. Only the last step may be open-ended.
     - The values allowed for the type (other values must be absent/`null`).
+    - `scalesWithBatch` (optional): the type's default if left out (above).
   - Not enforced (clients warn instead): the last pour reaching
     `targetWaterGrams`, and the finish window ending after the planned last
     step.

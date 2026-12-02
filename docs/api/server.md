@@ -24,11 +24,21 @@ takes effect on the next request; nobody is an admin until one is granted.
 
 ## On a server open to the internet
 
-- `ALLOW_REGISTRATION=false` closes sign-ups (§1): create the accounts
-  first, then close it. Existing accounts still log in.
+- `ALLOW_REGISTRATION=invite` takes sign-ups only from an email a workspace
+  owner has invited; `false` closes them: create the accounts first, then
+  close it. Existing accounts still log in (§1).
+- TLS: put a tunnel or proxy in front that ends TLS and sets HSTS (the
+  `tls internal` certificate is for a LAN test server only). Behind one, set
+  `TRUST_PROXY=1` and Caddy's `trusted_proxies`, or every visitor shares one
+  login and sign-up rate limit.
 - `BACKUP_DOWNLOADS=false` keeps dumps on the server: admins see and run
   backups but copy the files from `./backups` themselves.
 - Downloading a dump always asks for the admin's password again.
+- `YEAR_SONG_UPLOADS=true` lets each account upload a song for Your Year in
+  Coffee (auth.md §1, "Year song"). Off by default. Each takes up to 10 MB
+  in `./photos/songs`, so allow 10 MB × accounts of disk. Songs are
+  people's own music, kept private to them; turning it off later stops
+  uploads and playback but leaves the files until removed.
 
 ## Scheduled database backups
 
@@ -88,6 +98,34 @@ alone isn't enough; rate-limited together with logins).
   (so no paths) or doesn't exist; `429` too many tries.
 
 It holds every account's data, including password hashes.
+
+## The server's AI (§10b)
+
+What workspaces without their own key use (`workspaces.md` §2d), kept in
+`server_settings` under `ai`. The worker tells the backend whether its env has
+a key by writing `ai_env` when it starts: the backend is never given that key.
+
+### `GET /api/server/ai`
+
+`{ enabled, provider, keyLast4, baseUrl, model, visionModel, webModel,
+overrides, env: { configured, model }, canSaveKeys }` (`overrides`: per
+feature, `workspaces.md` §2d). The key itself is never sent.
+
+### `PUT /api/server/ai`
+
+Body `{ enabled, provider, apiKey?, baseUrl?, model?, visionModel?, webModel?, overrides? }`.
+`apiKey` left out keeps the saved key; a key needs a `model`. `enabled: false`
+stops this and the env's AI for every workspace without its own key.
+`baseUrl` points at a server compatible with the provider.
+
+### `POST /api/server/ai/models` and `.../test`
+
+As for a workspace (`workspaces.md` §2d), on the key saved here, even while
+`enabled` is false.
+
+### `DELETE /api/server/ai`
+
+Forgets the key and models; `enabled` stays.
 
 ## Restoring a dump
 

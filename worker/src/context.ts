@@ -1,4 +1,5 @@
-import { ratioWater, scaleStepTimes, shiftWindow, extractionYield as sharedExtractionYield } from "@barista/shared/brew";
+import type { RecipeCopy } from "@barista/shared/recipeCopy";
+import { ratioWater, scaleStepTimes, shiftStepTemps, shiftWindow, extractionYield as sharedExtractionYield } from "@barista/shared/brew";
 import {
   beanProcesses,
   beanFreezes,
@@ -30,30 +31,35 @@ import {
   type CoffeeSpecies,
   type Grinder,
   type Brewer,
-  type FlowUnit,
   type MarkKind,
   type RecipeStyle,
   type MethodKind,
   type ServingUnit,
-  type StepAdvance,
   type WaterProfile,
   type SteepTemp,
   type DilutionWith,
 } from "@barista/shared/schema";
 import { DEFAULT_LEXICON, LEXICON_FORMAT, LEXICON_VERSION, flavorLabel, resolvePicks, type FlavorLexicon, type FlavorPick } from "@barista/shared/flavors";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { db } from "./db.js";
+import { workspaceZone } from "./zone.js";
 import { config } from "./config.js";
 import { localBrewDate } from "./localDate.js";
-import { effectiveRoastAge, type FreezePeriodLike } from "./roastAge.js";
+import { effectiveRoastAge, type FreezePeriodLike } from "@barista/shared/roastAge";
+import type { AiDetail } from "@barista/shared/aiDetails";
+import type { BrewProfile } from "@barista/shared/brewProfile";
+import { loadPreferences, type PreferencesInput } from "./preferences.js";
+import { loadBrewProfile } from "./brewProfile.js";
+import { experimentCup, experimentResultLines, type ExperimentCupInfo } from "./experiments.js";
 
 // The grinder a grind setting refers to, with whatever details are recorded
-// (range and step size let the LLM talk in clicks; speed is for variable-speed
-// grinders). docs/api/llm-contract.md §9.
+// (range and step size let the LLM talk in clicks, the usual adjustment sizes
+// its grind moves; speed is for variable-speed grinders).
+// docs/api/llm-contract.md §9.
 export type GrinderInfo = Pick<
   Grinder,
-  "name" | "adjustment" | "settingMin" | "settingMax" | "stepSize" | "burrType" | "burrSizeMm" | "power" | "variableSpeed" | "rpmMin" | "rpmMax"
+  "name" | "adjustment" | "settingMin" | "settingMax" | "stepSize" | "usualAdjustment" | "burrType" | "burrSizeMm" | "power" | "variableSpeed" | "rpmMin" | "rpmMax"
 >;
 // The water a brew was made with: its name and whatever figures are recorded
 // (mg/L; GH and KH as CaCO3). docs/api/water-profiles.md §3c.
@@ -95,11 +101,20 @@ export interface BrewSummary {
   actualDoseGrams: number;
   actualWaterGrams: number | null; // null for espresso
   actualIceGrams: number | null; // flash chilled: ice in the server the hot water was brewed onto
+  // What it aimed for, before any overshoot (docs/api/brew-logs.md §6); null
+  // on older brews. Always sent: target vs actual is how
+  // the AI sees a pour that went over and how it rated (llm-contract.md §9).
+  targetDoseGrams: number | null;
+  targetWaterGrams: number | null; // null for espresso
+  targetIceGrams: number | null;
   actualYieldGrams: number | null; // measured beverage weight (shot weight for espresso; with the ice for flash chilled)
   brewRatio: number | null; // (water + ice) / dose; for espresso yield / dose
   tdsPercent: number | null; // refractometer reading
   extractionYieldPercent: number | null; // from TDS (docs/api/brew-logs.md §6)
   actualTempC: number | null;
+  // How far this brew moved the recipe's step temps (stepTempsFollowBrew,
+  // docs/api/recipes.md §5); null = as the recipe wrote them.
+  stepTempShiftC: number | null;
   actualGrindSetting: number | null; // the number on the grinder's dial
   grindRpm: number | null; // grinder speed, variable-speed grinders only
   steeping: boolean; // a long cold brew started and not finished: no result yet
@@ -123,9 +138,12 @@ export interface BrewSummary {
   steepTemp: SteepTemp | null;
   dilutionRatio: number | null;
   dilutedWith: DilutionWith | null;
+  // A long batch diluted in the jar: the water added to the whole batch, g
+  // (docs/api/brew-servings.md §6c); null when kept as concentrate.
+  jarWaterGrams: number | null;
   // The window this brew aimed for (the recipe's, or changed for this brew;
-  // docs/api/brew-logs.md §6): a long style's steep in hours, rapid cold's
-  // finish in seconds. Each pair is both or neither.
+  // docs/api/brew-logs.md §6): a long style's steep in hours, any other
+  // timed brew's finish (espresso: shot time) in seconds. Both or neither.
   steepMinHours: number | null;
   steepMaxHours: number | null;
   expectedFinishMinSec: number | null;
@@ -176,56 +194,24 @@ export interface BrewContext {
     species: CoffeeSpecies[] | null;
     roastWeightLossPercent: number | null; // % of the green weight lost in roasting
   };
-  recipe: {
-    name: string;
-    brewer: string; // e.g. "V60", "Linea Mini"
-    style: StyleInfo | null; // how it brews
-    methodKind: MethodKind;
-    targetDoseGrams: number;
-    targetWaterGrams: number | null; // null for espresso
-    targetIceGrams: number | null; // flash chilled: ice in the server
-    expectedYieldGrams: number | null; // estimate; for espresso the target shot weight
-    // Target window for total brew (or shot) time, seconds (both or neither).
-    expectedFinishMinSec: number | null;
-    expectedFinishMaxSec: number | null;
-    // Espresso: target window for the first drop, seconds (both or neither).
-    firstDropMinSec: number | null;
-    firstDropMaxSec: number | null;
-    targetTempC: number | null;
-    // Cold styles (docs/api/recipes.md §5): the steep window in hours, fridge
-    // or room, and the serving dilution the recipe intends.
-    steepMinHours: number | null;
-    steepMaxHours: number | null;
-    steepTemp: SteepTemp | null;
-    dilutionRatio: number | null;
-    dilutionWith: DilutionWith | null;
-    // Approximate starting points, per grinder (the brew's grinder is in grinderName).
-    grindStartingPoints: Array<{ grinderName: string; setting: number }>;
-    flowUnit: FlowUnit; // for flow steps: g/s or ml/s
-    // Filter: pour and wait times scale with the batch, × factor^this
-    // (docs/api/recipes.md §5); null = they don't. For an analysis the steps
-    // and the finish window are already the brew's (scaledToBrew).
-    stepTimeScaling: number | null;
-    // Back to back: each starts when the previous one actually ended
-    // (step_end marks say when, for tap/logged steps; step_hold/step_resume
-    // when a step was held).
-    steps: Array<{
-      stepOrder: number;
-      stepType: string;
-      label: string | null;
-      durationSec: number | null; // null = until finish; a guide for tap steps
-      advance: StepAdvance;
-      targetWaterGrams: number | null; // cumulative "pour to" weight
-      targetTempC: number | null;
-      pressureBar: number | null;
-      pressureEndBar: number | null; // ramp end
-      flowRate: number | null;
-      flowEndRate: number | null;
-    }>;
-  } | null;
+  // The brew's copy of its recipe (RecipeCopy, @barista/shared/recipeCopy),
+  // or the live one for a brew logged before copies; the grind starting
+  // points (per grinder; the brew's grinder is in grinderName) are always
+  // the live recipe's. For an analysis the steps, step temps and finish
+  // window are already the brew's (scaledToBrew).
+  recipe: (RecipeCopy & { grindStartingPoints: Array<{ grinderName: string; setting: number }> }) | null;
   // Only this brew, no earlier ones (docs/api/llm-contract.md §9).
   brew: BrewSummary;
   drink: DrinkInfo | null; // the brew's drink, if any
+  // The barista's running figures (worker/src/brewProfile.ts), from their
+  // brews before this one; null unless asked for, or too few brews.
+  profile: BrewProfile | null;
+  preferences: PreferencesInput | null; // the barista's learned ones (worker/src/preferences.ts)
+  // Experiments (worker/src/experiments.ts): the run and option an
+  // experiment cup was for, and the barista's finished results as lines
+  // (only when asked for, like the profile).
+  experiment: ExperimentCupInfo | null;
+  experiments: string[] | null;
   ratingScale: "0.5-5";
 }
 
@@ -272,10 +258,11 @@ export function summarize(
   tools: ReadonlyMap<string, string[]>,
   problems: ReadonlyMap<string, string[]>,
   flavors: ReadonlyMap<string, string[]>,
-  servedAs: ReadonlyMap<string, NonNullable<BrewSummary["drink"]>>
+  servedAs: ReadonlyMap<string, NonNullable<BrewSummary["drink"]>>,
+  zone: string | null = config.brewTimezone, // the workspace's (zone.ts), for a brew without a UTC offset
 ): BrewSummary {
   const age = roastDate
-    ? effectiveRoastAge(roastDate.toISOString(), freezes, localBrewDate(brew.timestamp, brew.utcOffsetMinutes, config.brewTimezone))
+    ? effectiveRoastAge(roastDate.toISOString(), freezes, localBrewDate(brew.timestamp, brew.utcOffsetMinutes, zone))
     : null;
   return {
     timestamp: brew.timestamp.toISOString(),
@@ -294,11 +281,15 @@ export function summarize(
     actualDoseGrams: brew.actualDoseGrams,
     actualWaterGrams: brew.actualWaterGrams,
     actualIceGrams: brew.actualIceGrams,
+    targetDoseGrams: brew.targetDoseGrams,
+    targetWaterGrams: brew.targetWaterGrams,
+    targetIceGrams: brew.targetIceGrams,
     actualYieldGrams: brew.actualYieldGrams,
     brewRatio: ratio(brew),
     tdsPercent: brew.tdsPercent,
     extractionYieldPercent: extractionYield(brew, brew.recipeStyle),
     actualTempC: brew.actualTempC,
+    stepTempShiftC: brew.stepTempShiftC,
     actualGrindSetting: brew.actualGrindSetting,
     grindRpm: brew.grindRpm,
     steeping: brew.steeping,
@@ -314,6 +305,7 @@ export function summarize(
     steepTemp: brew.steepTemp,
     dilutionRatio: brew.dilutionRatio,
     dilutedWith: brew.dilutedWith,
+    jarWaterGrams: brew.jarWaterGrams,
     steepMinHours: brew.steepMinHours,
     steepMaxHours: brew.steepMaxHours,
     expectedFinishMinSec: brew.expectedFinishMinSec,
@@ -405,12 +397,13 @@ export async function problemsFor(brewLogIds: string[]): Promise<Map<string, str
 }
 
 // Each brew's flavor picks as the AI reads them, in its workspace's wheel
-// order, labelled from that wheel (the saved label for one it no longer has).
+// order, labelled and placed from that wheel (as saved for one it no longer
+// has).
 export async function flavorsFor(brewLogIds: string[]): Promise<Map<string, string[]>> {
   const byLog = new Map<string, string[]>();
   if (brewLogIds.length === 0) return byLog;
   const rows = await db
-    .select({ brewLogId: brewLogFlavors.brewLogId, key: brewLogFlavors.flavorKey, label: brewLogFlavors.label, workspaceId: brewLogs.workspaceId })
+    .select({ brewLogId: brewLogFlavors.brewLogId, key: brewLogFlavors.flavorKey, label: brewLogFlavors.label, place: brewLogFlavors.place, workspaceId: brewLogs.workspaceId })
     .from(brewLogFlavors)
     .innerJoin(brewLogs, eq(brewLogFlavors.brewLogId, brewLogs.id))
     .where(inArray(brewLogFlavors.brewLogId, brewLogIds));
@@ -421,9 +414,9 @@ export async function flavorsFor(brewLogIds: string[]): Promise<Map<string, stri
     lexicons.set(row.workspaceId, { format: LEXICON_FORMAT, version: LEXICON_VERSION, name: row.name, flavors: row.flavors });
   }
   const saved = new Map<string, { workspaceId: string; picks: FlavorPick[] }>();
-  for (const { brewLogId, key, label, workspaceId } of rows) {
+  for (const { brewLogId, key, label, place, workspaceId } of rows) {
     const entry = saved.get(brewLogId) ?? { workspaceId, picks: [] };
-    entry.picks.push({ key, label });
+    entry.picks.push({ key, label, place });
     saved.set(brewLogId, entry);
   }
   for (const [brewLogId, { workspaceId, picks }] of saved) {
@@ -433,8 +426,14 @@ export async function flavorsFor(brewLogIds: string[]): Promise<Map<string, stri
   return byLog;
 }
 
+// A brew whose recipe was deleted still names it, from its copy.
 export function withJoins({ brew, ...joins }: { brew: BrewLog } & BrewJoins): BrewRow {
-  return { ...brew, ...joins };
+  return {
+    ...brew,
+    ...joins,
+    recipeName: joins.recipeName ?? brew.recipeCopy?.name ?? null,
+    recipeStyle: joins.recipeStyle ?? brew.recipeCopy?.style ?? null,
+  };
 }
 
 const machineBrewers = alias(brewers, "machine_brewer");
@@ -452,6 +451,7 @@ export function selectBrews() {
         settingMin: grinders.settingMin,
         settingMax: grinders.settingMax,
         stepSize: grinders.stepSize,
+        usualAdjustment: grinders.usualAdjustment,
         burrType: grinders.burrType,
         burrSizeMm: grinders.burrSizeMm,
         power: grinders.power,
@@ -532,8 +532,29 @@ export async function loadBean(beanId: string): Promise<LoadedBean | null> {
   };
 }
 
+// The workspace's bags of this bean's coffee: the same roaster and name,
+// ignoring case and spaces at the ends (as the brew page's repeat does).
+export async function sameCoffeeIds(beanId: string): Promise<string[]> {
+  const [b] = await db.select({ workspaceId: beans.workspaceId, roasterName: beans.roasterName, beanName: beans.beanName }).from(beans).where(eq(beans.id, beanId));
+  if (!b) return [beanId];
+  const rows = await db
+    .select({ id: beans.id })
+    .from(beans)
+    .where(
+      and(
+        eq(beans.workspaceId, b.workspaceId),
+        sql`LOWER(TRIM(${beans.roasterName})) = ${b.roasterName.trim().toLowerCase()}`,
+        sql`LOWER(TRIM(${beans.beanName})) = ${b.beanName.trim().toLowerCase()}`,
+      ),
+    );
+  return rows.map((x) => x.id);
+}
+
 // Returns null if the brew log was deleted after the job was queued.
-export async function loadBrewContext(brewLogId: string): Promise<BrewContext | null> {
+// profile: what the workspace keeps from the AI, to add the brew profile
+// and learned preferences (an analysis); without it there are none (chat,
+// checks).
+export async function loadBrewContext(brewLogId: string, options: { profile?: ReadonlySet<AiDetail> } = {}): Promise<BrewContext | null> {
   const [target] = await selectBrews().where(eq(brewLogs.id, brewLogId)).limit(1);
   if (!target) return null;
   const brew = withJoins(target);
@@ -541,34 +562,87 @@ export async function loadBrewContext(brewLogId: string): Promise<BrewContext | 
   const bean = await loadBean(brew.beanId);
   if (!bean) return null; // Bean deletion cascades, so this means the log is going too.
 
-  const [recipe, marks, tools, problems, flavors, servedAs] = await Promise.all([
-    brew.recipeId ? loadRecipe(brew.recipeId) : Promise.resolve(null),
+  const [recipe, marks, tools, problems, flavors, servedAs, zone, profile, preferences, experiment, experimentsSeen] = await Promise.all([
+    recipeAsBrewed(brew),
     marksFor([brew.id]),
     toolsFor([brew.id]),
     problemsFor([brew.id]),
     flavorsFor([brew.id]),
     drinksServed(brew.drinkId ? [brew.drinkId] : []),
+    workspaceZone(brew.workspaceId),
+    options.profile ? profileFor(brew, bean.info.roastLevel, options.profile) : Promise.resolve(null),
+    options.profile ? loadPreferences({ personId: brew.userId, workspaceId: brew.workspaceId }, options.profile) : Promise.resolve(null),
+    experimentCup(brew.experimentId, brew.experimentOption),
+    options.profile && !options.profile.has("experiments") ? experimentResultLines(brew.userId, brew.workspaceId) : Promise.resolve(null),
   ]);
 
   return {
     bean: bean.info,
-    recipe: recipe && scaledToBrew(recipe, brew.actualWaterGrams),
-    brew: summarize(brew, bean.roastDate, bean.freezes, marks, tools, problems, flavors, servedAs),
+    recipe: recipe && scaledToBrew(recipe, brew.actualWaterGrams, brew.stepTempShiftC),
+    brew: summarize(brew, bean.roastDate, bean.freezes, marks, tools, problems, flavors, servedAs, zone),
     drink: brew.drinkId ? await loadDrink(brew.drinkId, { size: brew.servingSize, unit: brew.servingUnit }) : null,
+    profile,
+    preferences,
+    experiment,
+    experiments: experimentsSeen,
     ratingScale: "0.5-5",
   };
 }
 
-// The step times and finish window the brew was timed against: with
-// stepTimeScaling, pour and wait steps follow its water ÷ the recipe's, as
-// the brew page's timer does (docs/api/llm-contract.md §9).
-export function scaledToBrew(recipe: NonNullable<BrewContext["recipe"]>, water: number | null): NonNullable<BrewContext["recipe"]> {
+// An analysis's profile: the barista's brews before this one, narrowed to
+// its brewer, recipe and bean.
+async function profileFor(brew: BrewRow, roastLevel: string | null, hidden: ReadonlySet<AiDetail>): Promise<BrewProfile | null> {
+  const [brewer] = brew.brewerId ? await db.select({ name: brewers.name, kind: brewers.kind }).from(brewers).where(eq(brewers.id, brew.brewerId)) : [];
+  return loadBrewProfile(
+    {
+      personId: brew.userId,
+      workspaceId: brew.workspaceId,
+      beanId: brew.beanId,
+      focus: { methodKind: brewer?.kind ?? brew.methodKind, brewerId: brew.brewerId, brewer: brewer?.name ?? null, recipeId: brew.recipeId, recipe: brew.recipeName, roastLevel },
+      before: brew.timestamp,
+      exceptBrewId: brew.id,
+    },
+    hidden,
+  );
+}
+
+// The steps and finish window the brew was timed against: with
+// stepTimeScaling, steps with scalesWithBatch follow its water ÷ the recipe's,
+// as the brew page's timer does, and step temps move by the brew's
+// stepTempShiftC (docs/api/llm-contract.md §9).
+export function scaledToBrew(
+  recipe: NonNullable<BrewContext["recipe"]>,
+  water: number | null,
+  stepTempShiftC: number | null = null,
+): NonNullable<BrewContext["recipe"]> {
+  let out = recipe;
   const w0 = recipe.targetWaterGrams;
-  if (recipe.stepTimeScaling === null || water === null || w0 === null || !(w0 > 0)) return recipe;
-  const { steps, shiftSec } = scaleStepTimes(recipe.steps, water / w0, recipe.stepTimeScaling);
-  if (steps === recipe.steps) return recipe;
-  const window = shiftWindow(recipe.expectedFinishMinSec, recipe.expectedFinishMaxSec, shiftSec);
-  return { ...recipe, steps, expectedFinishMinSec: window.min, expectedFinishMaxSec: window.max };
+  if (recipe.stepTimeScaling !== null && water !== null && w0 !== null && w0 > 0) {
+    const { steps, shiftSec } = scaleStepTimes(recipe.steps, water / w0, recipe.stepTimeScaling);
+    if (steps !== recipe.steps) {
+      const window = shiftWindow(recipe.expectedFinishMinSec, recipe.expectedFinishMaxSec, shiftSec);
+      out = { ...recipe, steps, expectedFinishMinSec: window.min, expectedFinishMaxSec: window.max };
+    }
+  }
+  const steps = shiftStepTemps(out.steps, stepTempShiftC);
+  return steps === out.steps ? out : { ...out, steps };
+}
+
+// The recipe the brew was judged against (docs/api/llm-contract.md §9): its
+// copy, with the live recipe's grind starting points while the link lasts;
+// the live recipe for a brew logged before copies.
+async function recipeAsBrewed(brew: BrewLog): Promise<BrewContext["recipe"]> {
+  if (!brew.recipeCopy) return brew.recipeId ? loadRecipe(brew.recipeId) : null;
+  return { ...brew.recipeCopy, grindStartingPoints: brew.recipeId ? await grindStartingPointsOf(brew.recipeId) : [] };
+}
+
+function grindStartingPointsOf(recipeId: string): Promise<Array<{ grinderName: string; setting: number }>> {
+  return db
+    .select({ grinderName: grinders.name, setting: recipeGrindSettings.setting })
+    .from(recipeGrindSettings)
+    .innerJoin(grinders, eq(recipeGrindSettings.grinderId, grinders.id))
+    .where(eq(recipeGrindSettings.recipeId, recipeId))
+    .orderBy(asc(grinders.name));
 }
 
 export async function loadRecipe(recipeId: string): Promise<BrewContext["recipe"]> {
@@ -589,6 +663,7 @@ export async function loadRecipe(recipeId: string): Promise<BrewContext["recipe"
       flowUnit: recipes.flowUnit,
       stepTimeScaling: recipes.stepTimeScaling,
       targetTempC: recipes.targetTempC,
+      stepTempsFollowBrew: recipes.stepTempsFollowBrew,
       steepMinHours: recipes.steepMinHours,
       steepMaxHours: recipes.steepMaxHours,
       steepTemp: recipes.steepTemp,
@@ -616,16 +691,17 @@ export async function loadRecipe(recipeId: string): Promise<BrewContext["recipe"
         pressureEndBar: recipeSteps.pressureEndBar,
         flowRate: recipeSteps.flowRate,
         flowEndRate: recipeSteps.flowEndRate,
+        scalesWithBatch: recipeSteps.scalesWithBatch,
+        kettleSetC: recipeSteps.kettleSetC,
+        pourStyle: recipeSteps.pourStyle,
+        pourRateGs: recipeSteps.pourRateGs,
+        noteBefore: recipeSteps.noteBefore,
+        noteAfter: recipeSteps.noteAfter,
       })
       .from(recipeSteps)
       .where(eq(recipeSteps.recipeId, recipeId))
       .orderBy(asc(recipeSteps.stepOrder)),
-    db
-      .select({ grinderName: grinders.name, setting: recipeGrindSettings.setting })
-      .from(recipeGrindSettings)
-      .innerJoin(grinders, eq(recipeGrindSettings.grinderId, grinders.id))
-      .where(eq(recipeGrindSettings.recipeId, recipeId))
-      .orderBy(asc(grinders.name)),
+    grindStartingPointsOf(recipeId),
   ]);
 
   return { ...row, grindStartingPoints, steps };

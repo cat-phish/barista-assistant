@@ -7,12 +7,25 @@
 // built-in chart's `chart-id` gives it a pin for the Overview; drawn there,
 // only the pinned ids show (ONLY_CHARTS). Extra buttons go in `actions`.
 // With a layout id (the chart-id, or an added chart's "pin:<id>"), the tab's
-// layout places it (CSS order in the grid) or hides it.
-import { computed, inject, ref, watch } from 'vue';
+// layout places it (CSS order in the grid) or hides it. Copy puts the chart
+// on the clipboard as a picture (or downloads it where that can't be done),
+// or the table as text while the table is showing (lib/chartImage.ts).
+// Drawn for the chat's chart picker (CHART_HARVEST, lib/chartHarvest.ts), it
+// hands over its title, note and table and draws nothing. Add to chat
+// (ASK_IN_CHAT) puts the chart in the chat tray (stores/chatHandover.ts), as
+// the picker would attach it under the page's filters or the card's own
+// period; tapped again, it takes it out.
+import { computed, inject, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useStats } from '../../composables/useStats';
+import { saveBlob } from '../../lib/backup';
+import { ASK_IN_CHAT, CARD_PERIOD, CHART_HARVEST, chartAttachId, chartAttachment } from '../../lib/chartHarvest';
+import { chartFileName, chartPng, tableText } from '../../lib/chartImage';
 import type { SwitchableKind } from '../../lib/chartKind';
 import { ONLY_CHARTS, tabOfRoute } from '../../lib/insightCharts';
+import type { Period } from '../../lib/statsRange';
+import { useChatHandoverStore } from '../../stores/chatHandover';
+import { readChartColors } from './chartTheme';
 import OverviewPin from './OverviewPin.vue';
 
 const kind = defineModel<SwitchableKind>('kind');
@@ -29,7 +42,8 @@ const props = defineProps<{
 const asTable = ref(false);
 const only = inject(ONLY_CHARTS, null);
 const stats = useStats();
-const tab = tabOfRoute(useRoute().name);
+const route = useRoute();
+const tab = tabOfRoute(route.name);
 const id = computed(() => props.layoutId ?? props.chartId);
 const shown = computed(() => !only || (!!props.chartId && only.value.has(props.chartId)));
 // On the page's layout while it's drawn here (not one of a tab's other charts
@@ -42,10 +56,78 @@ watch(
   { immediate: true },
 );
 const place = computed(() => (tab && id.value ? stats.placeOf(tab, id.value) : null));
+
+const harvest = inject(CHART_HARVEST, null);
+watch(
+  id,
+  (cardId, _, onCleanup) => {
+    if (harvest && cardId)
+      onCleanup(harvest.add({ id: cardId, title: () => props.title, note: () => props.note ?? null, table: () => props.table ?? null, empty: () => !!props.empty }));
+  },
+  { immediate: true },
+);
+
+const askable = inject(ASK_IN_CHAT, null);
+const ownPeriod = shallowRef<() => Period | null>(() => null); // a getter: a ref held in a ref would unwrap
+provide(CARD_PERIOD, (p) => (ownPeriod.value = () => p.value));
+const handover = useChatHandoverStore();
+// The tab the picker lists it under: a built-in chart's own ("brews.rating"), even on the Overview.
+// A card with no id (Explore's own chart) is told apart by what it shows.
+const chatFrom = computed(() => props.chartId?.split('.')[0] ?? tab ?? 'explore'); // no tab: Explore
+const chatKey = computed(() => `${chatFrom.value}:${id.value ?? `${props.title}|${props.note ?? ''}`}`);
+// The chart under the filters on screen now: ticked only if that one is in
+// the tray, so after a filter change it can go in again beside the first.
+const chatFilters = computed(() => stats.words(ownPeriod.value()));
+const inChat = computed(() => handover.has(chartAttachId(chatKey.value, chatFilters.value)));
+function toggleChat(): void {
+  if (inChat.value) return handover.remove(chartAttachId(chatKey.value, chatFilters.value));
+  if (props.table) handover.add(chartAttachment(chatFrom.value, chatKey.value, props.title, props.note ?? null, chatFilters.value, props.table));
+}
+
+const card = ref<HTMLElement | null>(null);
+const copied = ref<'' | 'Copied' | 'Saved' | "Couldn't copy">('');
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+function copyDone(label: typeof copied.value): void {
+  copied.value = label;
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => (copied.value = ''), 2000);
+}
+onBeforeUnmount(() => clearTimeout(copiedTimer));
+
+async function copy(): Promise<void> {
+  if (asTable.value && props.table) {
+    try {
+      await navigator.clipboard.writeText(tableText(props.table));
+      copyDone('Copied');
+    } catch {
+      copyDone("Couldn't copy");
+    }
+    return;
+  }
+  const canvas = card.value?.querySelector('canvas');
+  if (!canvas) return;
+  // Handed to the clipboard as a promise, before any await: Safari only
+  // allows the write straight from the click.
+  const png = chartPng(canvas, props.title, readChartColors());
+  try {
+    if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) throw new Error('No image clipboard');
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    copyDone('Copied');
+  } catch {
+    // No image clipboard (an older browser, a phone, a page that isn't a
+    // secure context): download it instead.
+    try {
+      saveBlob(chartFileName(props.title), await png);
+      copyDone('Saved');
+    } catch {
+      copyDone("Couldn't copy");
+    }
+  }
+}
 </script>
 
 <template>
-  <section v-if="shown && !place?.hidden" class="card chart-card" :style="place ? { order: place.order } : undefined">
+  <section v-if="!harvest && shown && !place?.hidden" ref="card" class="card chart-card" :style="place ? { order: place.order } : undefined">
     <header>
       <div>
         <h2>{{ title }}</h2>
@@ -57,6 +139,12 @@ const place = computed(() => (tab && id.value ? stats.placeOf(tab, id.value) : n
         </button>
         <button v-if="table && !empty" type="button" class="btn-link" :aria-pressed="asTable" @click="asTable = !asTable">
           {{ asTable ? 'Chart' : 'Table' }}
+        </button>
+        <button v-if="!empty" type="button" class="btn-link" :aria-label="`Copy ${title} as ${asTable && table ? 'a table' : 'an image'}`" @click="copy">
+          {{ copied || 'Copy' }}
+        </button>
+        <button v-if="askable && table && !empty" type="button" class="btn-link" :aria-pressed="inChat" :aria-label="`${inChat ? 'Take' : 'Add'} ${title} ${inChat ? 'out of' : 'to'} the chat`" @click="toggleChat">
+          {{ inChat ? '✓ In chat' : 'Add to chat' }}
         </button>
         <OverviewPin v-if="chartId" :chart-id="chartId" :title="title" />
         <slot name="actions" />

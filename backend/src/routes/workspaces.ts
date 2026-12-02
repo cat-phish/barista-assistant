@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { underWorkspaceCap } from "../limits.js";
 import { eq } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -63,6 +64,7 @@ workspacesRouter.post("/", async (req: Request, res: Response<WorkspaceResponse>
   if (!body) return;
 
   const userId = authedUserId(req);
+  if (!(await underWorkspaceCap(res, userId))) return;
   const workspaceId = randomUUID();
 
   let workspace: Workspace | undefined;
@@ -80,7 +82,7 @@ workspacesRouter.post("/", async (req: Request, res: Response<WorkspaceResponse>
         DEFAULT_PREP_TOOLS.map(({ name, methodKinds }, i) => ({ id: randomUUID(), workspaceId, name, methodKinds: [...methodKinds], position: i + 1 }))
       );
       await tx.insert(brewProblems).values(
-        DEFAULT_BREW_PROBLEMS.map(({ name, methodKind }, i) => ({ id: randomUUID(), workspaceId, name, methodKind, position: i + 1 }))
+        DEFAULT_BREW_PROBLEMS.map(({ name, methodKinds }, i) => ({ id: randomUUID(), workspaceId, name, methodKinds: [...methodKinds], position: i + 1 }))
       );
       await tx.insert(beanProcesses).values(defaultProcessRows(workspaceId));
       await tx.insert(recipeStyles).values(defaultStyleRows(workspaceId));

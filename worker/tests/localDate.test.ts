@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { localBrewDate, parseTimeZone } from "../src/localDate.js";
+import { zoneOffsetMinutes } from "@barista/shared/localDate";
 
 const evening = new Date("2026-10-10T03:00:00Z"); // Oct 9, 8 pm in Los Angeles (PDT)
 
@@ -26,5 +27,15 @@ describe("parseTimeZone", () => {
     expect(parseTimeZone(" ")).toBeNull();
     expect(parseTimeZone(undefined)).toBeNull();
     expect(() => parseTimeZone("Mars/Olympus")).toThrow(/not a valid time zone/);
+  });
+});
+
+describe("zoneOffsetMinutes", () => {
+  it("is the zone's offset at that moment, daylight saving included; null is UTC", () => {
+    expect(zoneOffsetMinutes("America/Los_Angeles", evening)).toBe(-420); // PDT
+    expect(zoneOffsetMinutes("America/Los_Angeles", new Date("2026-12-01T12:00:00Z"))).toBe(-480); // PST
+    expect(zoneOffsetMinutes("Asia/Kolkata", evening)).toBe(330);
+    expect(zoneOffsetMinutes("UTC", evening)).toBe(0);
+    expect(zoneOffsetMinutes(null, evening)).toBe(0);
   });
 });

@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { is } from "drizzle-orm";
+import { eq, is } from "drizzle-orm";
 import { getTableConfig, MySqlTable } from "drizzle-orm/mysql-core";
 import { describe, expect, it } from "vitest";
 import * as schema from "@barista/shared/schema";
+import { freezeYearInCoffee } from "@barista/shared/yearFreeze";
 import { BACKUP_TABLES, BACKUP_VERSION, COLUMN_TYPES, NOT_BACKED_UP, TABLE_INFO } from "../src/backup.js";
 import { db } from "../src/db.js";
 import { addMember, brewerId, menuAdd, menuSection, newBean, newBrewLog, newUser, newWorkspace, styleId, type TestUser } from "./helpers.js";
@@ -25,13 +26,25 @@ async function populated() {
 
   const yeast = (await post("bean-processes", { name: "Yeast inoculated" })).process.id as string;
   await post("brewer-methods", { name: "Siphon", behaviour: "filter" });
-  const c40 = (await post("grinders", { name: "C40" })).grinder.id as string;
+  const c40 = (await post("grinders", { name: "C40", startingSetting: 22, startingPoints: [{ method: "filter", style: "cold_brew", setting: 30 }], unavailableMethods: ["espresso"] })).grinder.id as string;
   const nano = (await post("roasting-machines", { name: "Nano 7", capacityGrams: 120 })).machine.id as string;
   const guji = (await post("green-coffees", { name: "Guji", processId: yeast, varieties: ["74110"], species: ["arabica"], originArea: "africa", weightBoughtGrams: 1000 })).greenCoffee.id as string;
   await post("roasts", { greenCoffeeId: guji, machineId: nano, greenGrams: 120, roastedGrams: 103, roastType: "filter", detailedRoastLevel: "city", firstCrackSec: 420, totalSec: 540 });
   const water = (await post("water-profiles", { name: "TWW", tdsPpm: 120 })).waterProfile.id as string;
-  const stalled = (await post("brew-problems", { name: "Paper taste", methodKind: "filter" })).problem.id as string;
+  const carafe = (await post("vessels", { name: "Carafe", weightGrams: 312.5 })).vessel.id as string;
+  const sam = (await post("guests", { name: "Sam", notes: "oat milk" })).guest.id as string;
   const v60 = await brewerId(owner, ws.id, "V60");
+  const stalled = (await post("brew-problems", { name: "Paper taste", methodKinds: ["espresso"], brewerIds: [v60] })).problem.id as string;
+  const note = (
+    await post("notes", {
+      title: "Descaling",
+      blocks: [
+        { id: "t1", type: "text", text: "- Portafilter out\n- Rinse **twice**" },
+        { id: "c1", type: "calculator", title: "Descaler", inputs: [{ key: "water", label: "Water", unit: "L", value: 1.8 }], results: [{ key: "powder", label: "Powder", unit: "g", formula: "water * 20", decimals: 0 }] },
+      ],
+    })
+  ).note.id as string;
+  await owner.agent.patch(`${base}/notes/${note}`).send({ pinned: true });
   const wdt = (await post("prep-tools", { name: "Needle", methodKinds: ["espresso"], brewerIds: [v60] })).tool.id as string;
   const recipe = (
     await post("recipes", {
@@ -56,30 +69,51 @@ async function populated() {
   const section = await menuSection(owner, ws.id, "Coffee");
   await menuAdd(owner, ws.id, section, { itemType: "drink", drinkId: drink });
   await menuAdd(owner, ws.id, section, { itemType: "beans", beanFields: ["origin"] });
+  const croissant = (await post("menu/other-items", { name: "Almond croissant", description: "Baked daily" })).otherItems[0].id as string;
+  await menuAdd(owner, ws.id, section, { itemType: "other", otherItemId: croissant, sizes: [{ label: "One", price: 3.5 }, { label: "Two", price: 6 }] });
 
-  const bean = await newBean(owner, ws.id, { roastDate: "2026-10-01", varieties: ["Geisha"], species: ["arabica"] });
+  const bean = await newBean(owner, ws.id, { roastDate: "2026-10-01", varieties: ["Geisha"], species: ["arabica"], review: "Floral, would buy again" });
   await owner.agent.post(`${base}/beans/${bean}/freeze`).send({ date: "2026-10-05" });
   const log = await newBrewLog(owner, ws.id, bean, {
     recipeId: recipe,
     grinderId: c40,
     waterProfileId: water,
+    actualYieldGrams: 225,
+    vesselId: carafe,
+    vesselWeightGrams: 312.5,
     drinkId: drink,
     toolIds: [wdt],
     problemIds: [stalled],
+    guestIds: [sam], // who it was for (backlog 67)
+    unnamedGuests: 1,
     flavors: ["fruity.citrus.lemon", "sweet"],
     marks: [{ kind: "step_end", stepOrder: 1, atSec: 31.5 }],
     rating: 3.5, // a half step survives the round trip
     tastingNotes: "Sweet",
   });
+  // A cold brew batch with a serving (docs/api/brew-servings.md §6c).
+  const fridge = (await post("recipes", { name: "Fridge", brewerId: v60, styleId: await styleId(owner, ws.id, "filter", "cold_brew"), targetDoseGrams: 40, targetWaterGrams: 400 })).recipe.id as string;
+  const batch = await newBrewLog(owner, ws.id, bean, { recipeId: fridge, timestamp: "2026-10-02T08:00:00.000Z", actualDoseGrams: 40, actualWaterGrams: 400, actualYieldGrams: 310 });
+  // An experiment of the workspace's own template, and one of a built-in
+  // whose options name recipes (docs/api/experiments.md §6d), with a brew.
+  const template = (await post("experiment-templates", { name: "Hot or not", variable: "temperature", options: [{ key: "a", label: "88 °C", tempC: 88 }, { key: "b", label: "93 °C", tempC: 93 }] })).template.id as string;
+  await post("experiments", { templateId: template, beanId: bean, recipeId: recipe, mode: "sideBySide", blind: true, options: [{ key: "a", label: "88 °C", tempC: 88 }, { key: "b", label: "93 °C", tempC: 93 }] });
+  const run = (await post("experiments", { templateKey: "bloomLength", beanId: bean, recipeId: recipe, mode: "spread", options: [{ key: "a", label: "30 s bloom", recipeId: recipe }, { key: "b", label: "90 s bloom", recipeId: fridge }] })).experiment.id as string;
+  await owner.agent.patch(`${base}/brew-logs/${log}`).send({ experimentId: run, experimentOption: "a", sweetness: 4, clarity: 5 });
+  await owner.agent.patch(`${base}/experiments/${run}`).send({ status: "concluded", preferredOption: "a", note: "Short bloom" });
+  // A variation of it, with a grinder and baseline (the self-reference and the new references).
+  await post("experiments", { variationOfId: run, beanId: bean, recipeId: recipe, mode: "spread", grinderId: c40, baseline: { tempC: 90, grindSetting: 20, waterProfileId: water }, options: [{ key: "a", label: "30 s bloom", recipeId: recipe }, { key: "b", label: "90 s bloom", recipeId: fridge }] });
+  await post(`brew-logs/${batch}/servings`, { concentrateGrams: 120, diluentGrams: 90, dilutedWith: "milk", rating: 4.5, tastingNotes: "Rich", flavors: ["sweet"], guestId: sam });
   await db.insert(schema.llmAnalyses).values({ id: randomUUID(), brewLogId: log, reasoning: "Fine", suggestedGrindDelta: "finer", suggestedTempDelta: 1, request: SENT });
   await db.insert(schema.parameterSuggestions).values({ id: randomUUID(), beanId: bean, recipeId: recipe, brewerId: v60, grinderId: c40, source: "beanRecipe", maxBrews: 5, status: "done", reasoning: "Stay", batchDoseGrams: 15, batchWaterGrams: 250, grindSetting: 20, tempC: 94, ratio: 16.5, confidence: "low", request: SENT });
+  await db.insert(schema.recaps).values({ id: randomUUID(), workspaceId: ws.id, userId: owner.id, kind: "monthly", periodStart: "2026-10-01", scope: "mine", status: "done", summary: "A steady month.", highlights: ["Try a finer grind"] });
   await owner.agent.patch(`${base}/grinders/${c40}`).send({ archived: true });
   return { owner, ws, base };
 }
 
 // What the workspace looks like through the API, without IDs (they differ
 // after a restore) and with lists in a stable order.
-const LISTS = ["bean-processes", "brewer-methods", "recipe-styles", "grinders", "roasting-machines", "green-coffees", "roasts", "water-profiles", "prep-tools", "brew-problems", "brewers", "beans", "recipes", "ingredients", "drink-categories", "drinks", "menu", "brew-logs"];
+const LISTS = ["bean-processes", "brewer-methods", "recipe-styles", "grinders", "roasting-machines", "green-coffees", "roasts", "water-profiles", "guests", "prep-tools", "brew-problems", "notes", "brewers", "beans", "recipes", "ingredients", "drink-categories", "drinks", "menu", "brew-logs"];
 function strip(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(strip);
   if (typeof value !== "object" || value === null) return value;
@@ -103,6 +137,7 @@ async function snapshot(user: TestUser, workspaceId: string) {
     out[list] = Object.fromEntries(Object.entries(res.body as Record<string, unknown>).map(([k, v]) => [k, sorted(strip(v))]));
   }
   const logs = (await user.agent.get(`/api/workspaces/${workspaceId}/brew-logs`)).body.brewLogs as Array<{ id: string }>;
+  out.servings = await Promise.all(logs.map(async (l) => sorted(strip((await user.agent.get(`/api/workspaces/${workspaceId}/brew-logs/${l.id}/servings`)).body.servings))));
   out.analyses = await Promise.all(logs.map(async (l) => strip((await user.agent.get(`/api/workspaces/${workspaceId}/brew-logs/${l.id}`)).body.brewLog.latestAnalysis)));
   const ws = await workspaceOf(user, workspaceId);
   out.workspace = { settings: ws.settings, menuTitle: ws.menuTitle, menuCurrency: ws.menuCurrency };
@@ -134,7 +169,9 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     // IDs are left out above, so check the prep tool still points at the copy's V60.
     const needle = (await owner.agent.get(`/api/workspaces/${copyId}/prep-tools`)).body.tools.find((t: { name: string }) => t.name === "Needle");
     expect(needle.brewerIds).toEqual([await brewerId(owner, copyId, "V60")]);
-    const copyRecipe = (await owner.agent.get(`/api/workspaces/${copyId}/recipes`)).body.recipes[0];
+    const paper = (await owner.agent.get(`/api/workspaces/${copyId}/brew-problems`)).body.problems.find((p: { name: string }) => p.name === "Paper taste");
+    expect(paper.brewerIds).toEqual([await brewerId(owner, copyId, "V60")]);
+    const copyRecipe = (await owner.agent.get(`/api/workspaces/${copyId}/recipes`)).body.recipes.find((r: { name: string }) => r.name !== "Fridge");
     expect(copyRecipe.prepToolIds).toEqual([needle.id]);
     const copy = await workspaceOf(owner, copyId);
     expect(copy).toMatchObject({ name: "Copy", slug: `copy-${ws.slug}`, isPublicMenuEnabled: false });
@@ -182,6 +219,49 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect(members.map((m) => [m.email, m.role])).toEqual([[other.email, "owner"]]);
   });
 
+  it("keeps written recap summaries, and restores only the restorer's own (docs/api/recaps.md §11c)", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const barista = await newUser();
+    await addMember(owner, ws.id, barista, "barista");
+    const recap = (userId: string, status: "done" | "failed" | "none", summary: string | null) => ({
+      id: randomUUID(), workspaceId: ws.id, userId, kind: "monthly" as const, periodStart: "2026-10-01", scope: "mine" as const,
+      status, summary, highlights: summary ? ["Try a finer grind"] : null,
+    });
+    await db.insert(schema.recaps).values([
+      recap(owner.id, "done", "A steady month."),
+      recap(barista.id, "done", "The barista's month."),
+      { ...recap(owner.id, "failed", null), kind: "weekly" as const, periodStart: "2026-11-02" },
+    ]);
+    const backup = (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body;
+    expect(backup.tables.recaps.map((r: { summary: string; brewedBy: string }) => [r.brewedBy, r.summary]).sort()).toEqual(
+      [[owner.email, "A steady month."], [barista.email, "The barista's month."]].sort(),
+    );
+
+    const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Recaps", slug: `recaps-${ws.slug}`, backup });
+    expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+    const got = await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/recaps?kind=monthly&periodStart=2026-10-01&scope=mine`);
+    expect(got.body.recap).toMatchObject({ status: "done", summary: "A steady month.", highlights: ["Try a finer grind"] });
+    expect(await db.select().from(schema.recaps).where(eq(schema.recaps.workspaceId, restored.body.workspaceId))).toHaveLength(1);
+  });
+
+  it("keeps Your Year in Coffee's frozen copies, and restores them as they were (docs/api/recaps.md §11c)", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const bean = await newBean(owner, ws.id);
+    await newBrewLog(owner, ws.id, bean, { timestamp: "2025-03-01T08:00:00.000Z", utcOffsetMinutes: 0 });
+    const year = (wsId: string) => owner.agent.get(`/api/workspaces/${wsId}/recaps/year-in-coffee/2025?scope=mine`);
+    const frozen = await freezeYearInCoffee(db, ws.id, owner.id, 2025, "mine", "2025-12-07"); // as the worker does
+    expect(frozen.figures.recap.brews).toBe(1);
+    await newBrewLog(owner, ws.id, bean, { timestamp: "2025-04-01T08:00:00.000Z", utcOffsetMinutes: 0 }); // after it froze
+
+    const backup = (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body;
+    expect(backup.tables.recaps).toHaveLength(1);
+    const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Year", slug: `year-${ws.slug}`, backup });
+    expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+    expect((await year(restored.body.workspaceId)).body).toEqual({ year: frozen, frozen: true });
+  });
+
   it("is for owners only", async () => {
     const owner = await newUser();
     const ws = await newWorkspace(owner);
@@ -189,6 +269,28 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     await addMember(owner, ws.id, barista, "barista");
     expect((await barista.agent.get(`/api/workspaces/${ws.id}/backup`)).status).toBe(403);
     expect((await (await newUser()).agent.get(`/api/workspaces/${ws.id}/backup`)).status).toBe(404);
+  });
+
+  it("restores a file from before vessels, and one with them", async () => {
+    const { owner, base } = await populated();
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    const before = {
+      ...backup,
+      tables: {
+        ...backup.tables,
+        vessels: undefined,
+        brew_logs: backup.tables.brew_logs.map(({ vesselId: _id, vesselWeightGrams: _grams, ...r }: Record<string, unknown>) => r),
+      },
+    };
+    const old = await owner.agent.post("/api/workspaces/restore").send({ name: "Old", slug: `old-${randomUUID().slice(0, 8)}`, backup: before });
+    expect(old.status, JSON.stringify(old.body)).toBe(201);
+    const oldLogs = (await owner.agent.get(`/api/workspaces/${old.body.workspaceId}/brew-logs`)).body.brewLogs;
+    expect(oldLogs[0]).toMatchObject({ actualYieldGrams: 225, vesselId: null, vesselWeightGrams: null, vessel: null });
+
+    const same = await owner.agent.post("/api/workspaces/restore").send({ name: "New", slug: `new-${randomUUID().slice(0, 8)}`, backup });
+    expect(same.status, JSON.stringify(same.body)).toBe(201);
+    const logs = (await owner.agent.get(`/api/workspaces/${same.body.workspaceId}/brew-logs`)).body.brewLogs;
+    expect(logs[0]).toMatchObject({ actualYieldGrams: 225, vesselWeightGrams: 312.5, vessel: { name: "Carafe" } });
   });
 
   it("restores a version 1 file, where a prep tool had one methodKind", async () => {
@@ -210,6 +312,39 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect(tools.find((t) => t.name === "RDT")).toMatchObject({ methodKinds: [] });
   });
 
+  it("restores a version 4 file, where a brew problem had one methodKind", async () => {
+    const { owner, base } = await populated();
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    const v4 = {
+      ...backup,
+      version: 4,
+      tables: {
+        ...backup.tables,
+        brew_problem_brewers: undefined,
+        brew_problems: backup.tables.brew_problems.map(({ methodKinds, ...r }: Record<string, unknown> & { methodKinds: string[] }) => ({ ...r, methodKind: methodKinds[0] ?? null })),
+      },
+    };
+    const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Old", slug: `old-${randomUUID().slice(0, 8)}`, backup: v4 });
+    expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+    const problems = (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/brew-problems`)).body.problems as Array<{ name: string; methodKinds: string[]; brewerIds: string[] }>;
+    expect(problems.find((p) => p.name === "Paper taste")).toMatchObject({ methodKinds: ["espresso"], brewerIds: [] });
+    expect(problems.find((p) => p.name === "Fast drawdown")).toMatchObject({ methodKinds: ["filter"] });
+    expect(problems.find((p) => p.name === "Scale not tared")).toMatchObject({ methodKinds: [] });
+  });
+
+  it("restores a version 5 file, where a roast had restDays, and keeps a resting bean resting", async () => {
+    const { owner, base } = await populated();
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    // The roast in populated() rests 7 days (filter), so its bean is resting.
+    const resting = backup.tables.beans.find((b: { restingUntil: string | null }) => b.restingUntil !== null);
+    expect(resting).toBeDefined();
+    const v5 = { ...backup, version: 5, tables: { ...backup.tables, roasts: backup.tables.roasts.map((r: Record<string, unknown>) => ({ ...r, restDays: 7 })) } };
+    const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Old", slug: `old-${randomUUID().slice(0, 8)}`, backup: v5 });
+    expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+    const beans = (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/beans`)).body.beans as Array<{ beanName: string; restingUntil: string | null; restingBy: string | null }>;
+    expect(beans.find((b) => b.beanName === resting.beanName)).toMatchObject({ restingUntil: resting.restingUntil, restingBy: owner.id });
+  });
+
   it("restores a version 2 file, where the bean sources meant this bag (docs/api/backup.md §2b)", async () => {
     const { owner, base } = await populated();
     const backup = (await owner.agent.get(`${base}/backup`)).body;
@@ -229,6 +364,62 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect(onDefault.tables.parameter_suggestions.map((r: { source: string }) => r.source)).toEqual(["bagRecipe"]);
     expect((await restore(v2({ suggestSource: "bean" }))).workspace.settings.suggestSource).toBe("bag");
     expect((await restore(v2({ suggestSource: "recipe" }))).workspace.settings.suggestSource).toBe("recipe");
+  });
+
+  it("restores a version 3 file, before steps said whether they scale (docs/api/backup.md §2b)", async () => {
+    const { owner, base } = await populated();
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    const steps = ["bloom", "swirl", "press"].map((stepType, i) => ({ ...backup.tables.recipe_steps[0], id: randomUUID(), stepOrder: i + 1, stepType, scalesWithBatch: undefined }));
+    const v3 = { ...backup, version: 3, tables: { ...backup.tables, recipe_steps: steps } };
+    const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Old", slug: `old-${randomUUID().slice(0, 8)}`, backup: v3 });
+    expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+    const after = (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/backup`)).body;
+    expect(after.tables.recipe_steps.map((r: { stepType: string; scalesWithBatch: boolean }) => [r.stepType, r.scalesWithBatch]).sort()).toEqual([["bloom", true], ["press", true], ["swirl", false]]);
+  });
+
+  it("restores a file from before step temps could follow the brew", async () => {
+    const { owner, base } = await populated();
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    const without = (rows: Array<Record<string, unknown>>, column: string) => rows.map(({ [column]: _gone, ...r }) => r);
+    const old = { ...backup, tables: { ...backup.tables, recipes: without(backup.tables.recipes, "stepTempsFollowBrew"), brew_logs: without(backup.tables.brew_logs, "stepTempShiftC") } };
+    const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Old", slug: `old-${randomUUID().slice(0, 8)}`, backup: old });
+    expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+    const after = (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/backup`)).body;
+    expect(after.tables.recipes.every((r: { stepTempsFollowBrew: boolean }) => r.stepTempsFollowBrew === false)).toBe(true);
+    expect(after.tables.brew_logs.every((r: { stepTempShiftC: number | null }) => r.stepTempShiftC === null)).toBe(true);
+  });
+
+  it("restores brews from a file before brews kept their style with their recipe's", async () => {
+    const { owner, base } = await populated();
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    const styles = new Map(backup.tables.recipes.map((r: { id: string; styleId: string | null }) => [r.id, r.styleId]));
+    expect(backup.tables.brew_logs.every((r: { recipeId: string; styleId: string | null }) => r.styleId === styles.get(r.recipeId))).toBe(true);
+    const old = { ...backup, tables: { ...backup.tables, brew_logs: backup.tables.brew_logs.map(({ styleId: _gone, ...r }: Record<string, unknown>) => r) } };
+    const res = await owner.agent.post("/api/workspaces/restore").send({ name: "Old", slug: `old-${randomUUID().slice(0, 8)}`, backup: old });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const logs = (await owner.agent.get(`/api/workspaces/${res.body.workspaceId}/brew-logs`)).body.brewLogs as Array<{ style: { brewsLike: string } | null; recipe: { style: { brewsLike: string } | null } | null }>;
+    expect(logs.map((l) => l.style?.brewsLike).sort()).toEqual(logs.map((l) => l.recipe?.style?.brewsLike).sort());
+    expect(logs.some((l) => l.style?.brewsLike === "cold_brew")).toBe(true);
+  });
+
+  it("keeps each brew's recipe copy, and restores a file from before copies as none (docs/api/backup.md §2b)", async () => {
+    const { owner, base } = await populated();
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    const copies = backup.tables.brew_logs.map((r: { recipeCopy: unknown }) => r.recipeCopy);
+    expect(copies.some((c: unknown) => c !== null)).toBe(true);
+    const restore = (file: unknown) => owner.agent.post("/api/workspaces/restore").send({ name: "Copy", slug: `copy-${randomUUID().slice(0, 8)}`, backup: file });
+    const same = await restore(backup);
+    expect(same.status, JSON.stringify(same.body)).toBe(201);
+    const restoredCopies = (await owner.agent.get(`/api/workspaces/${same.body.workspaceId}/backup`)).body.tables.brew_logs.map((r: { recipeCopy: unknown }) => r.recipeCopy);
+    expect(sorted(restoredCopies)).toEqual(sorted(copies));
+
+    const old = await restore({ ...backup, tables: { ...backup.tables, brew_logs: backup.tables.brew_logs.map(({ recipeCopy: _gone, ...r }: Record<string, unknown>) => r) } });
+    expect(old.status, JSON.stringify(old.body)).toBe(201);
+    const after = (await owner.agent.get(`/api/workspaces/${old.body.workspaceId}/backup`)).body;
+    expect(after.tables.brew_logs.every((r: { recipeCopy: unknown }) => r.recipeCopy === null)).toBe(true);
+
+    const bad = backup.tables.brew_logs.map((r: { recipeCopy: Record<string, unknown> | null }) => (r.recipeCopy ? { ...r, recipeCopy: { ...r.recipeCopy, methodKind: "teapot" } } : r));
+    expect((await restore({ ...backup, tables: { ...backup.tables, brew_logs: bad } })).status).toBe(400);
   });
 
   it("refuses a bad file or a taken slug, and creates nothing", async () => {

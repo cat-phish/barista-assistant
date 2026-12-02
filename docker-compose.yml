@@ -11,9 +11,13 @@ services:
   # is called, so images built elsewhere and copied over (docker save |
   # docker load) are used by `docker compose up -d` without rebuilding.
   #
+  # docker-compose.release.yml runs the published images instead: keep the
+  # two in step.
+  #
   # Data: named volumes and ./photos, ./backups by default; each can live
   # elsewhere instead (the *_DIR settings in .env.example). The backend and
-  # worker run as uid 1000, which must own the photos and backups folders.
+  # worker own their folders at startup, then run as uid 1000
+  # (docker/entrypoint.sh).
   frontend:
     build:
       context: .
@@ -21,18 +25,18 @@ services:
     image: barista-assistant-frontend
     restart: unless-stopped
     # The built app over HTTPS, from Caddy's own CA (frontend/Caddyfile).
-    # Local only by default (https://localhost). To open it to your LAN (and
+    # Local only by default (https://localhost:42069). To open it to your LAN (and
     # install it on a phone), set FRONTEND_BIND=0.0.0.0 and APP_HOST to this
     # machine's IP or name in .env. Only these ports face the LAN: /api goes
     # through Caddy to the backend over the Docker network.
     ports:
-      - "${FRONTEND_BIND:-127.0.0.1}:${HTTPS_PORT:-443}:443"
+      - "${FRONTEND_BIND:-127.0.0.1}:${HTTPS_PORT:-42069}:443"
       # Redirects to HTTPS, and serves the CA root at /ca.crt.
-      - "${FRONTEND_BIND:-127.0.0.1}:${HTTP_PORT:-80}:80"
+      - "${FRONTEND_BIND:-127.0.0.1}:${HTTP_PORT:-42070}:80"
     environment:
       - API_UPSTREAM=backend:3000
       - APP_HOST=${APP_HOST:-localhost}
-      - HTTPS_PORT=${HTTPS_PORT:-443}
+      - HTTPS_PORT=${HTTPS_PORT:-42069}
     # The CA (keep it: devices trust its root) and the certificates it issued.
     volumes:
       - ${CADDY_DATA_DIR:-caddy_data}:/data
@@ -53,12 +57,23 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     environment:
+      # Days for brews and dates without an offset (CLAUDE.md rule 16); empty = UTC.
+      - BREW_TIMEZONE=${BREW_TIMEZONE:-}
       - DATABASE_URL=mysql://barista@db:3306/coffee_journal
       - DATABASE_PASSWORD_FILE=/run/secrets/db_password
       - REDIS_URL=redis://redis:6379
       - REDIS_PASSWORD_FILE=/run/secrets/redis_password
       - JWT_SECRET_FILE=/run/secrets/jwt_secret
-      - CORS_ORIGIN=${APP_URL:-https://localhost}
+      # Optional, so not a secret file: Compose won't start if a secret's
+      # variable is missing, which would stop installs that don't set it.
+      - AI_CONFIG_SECRET=${AI_CONFIG_SECRET:-}
+      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
+      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
+      - VAPID_SUBJECT=${VAPID_SUBJECT:-}
+      # true lets people send webhooks to addresses on a private network
+      # (ntfy or Gotify on your LAN). See .env.example.
+      - ALLOW_PRIVATE_WEBHOOKS=${ALLOW_PRIVATE_WEBHOOKS:-false}
+      - CORS_ORIGIN=${APP_URL:-https://localhost:42069}
       # Requests arrive through the frontend's Caddy: trust it for the
       # client IP, so the login rate limit is per device.
       - TRUST_PROXY=1
@@ -66,10 +81,28 @@ services:
       # (HTTPS only): the app is served over HTTPS.
       # false closes sign-ups (a public server); existing accounts still log in.
       - ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-true}
+      # Caps on one person's use (see .env.example); empty = the default.
+      - REGISTER_LIMIT_PER_HOUR=${REGISTER_LIMIT_PER_HOUR:-}
+      - HEAVY_IMPORT_LIMIT_PER_HOUR=${HEAVY_IMPORT_LIMIT_PER_HOUR:-}
+      - PHOTO_UPLOAD_LIMIT_PER_HOUR=${PHOTO_UPLOAD_LIMIT_PER_HOUR:-}
+      - TEST_SEND_LIMIT_PER_HOUR=${TEST_SEND_LIMIT_PER_HOUR:-}
+      - MAX_OWNED_WORKSPACES=${MAX_OWNED_WORKSPACES:-}
+      - AI_DAILY_USER_UNITS=${AI_DAILY_USER_UNITS:-}
+      - AI_DAILY_WORKSPACE_UNITS=${AI_DAILY_WORKSPACE_UNITS:-}
+      # Email verification (docs/api/auth.md §1d); off unless EMAIL_VERIFICATION=true.
+      - EMAIL_VERIFICATION=${EMAIL_VERIFICATION:-false}
+      - APP_URL=${APP_URL:-https://localhost:42069}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - MAIL_FROM=${MAIL_FROM:-}
       # The zone scheduled backups' hour is in (e.g. America/Los_Angeles).
       - BACKUP_TIMEZONE=${BACKUP_TIMEZONE:-UTC}
       # false keeps database dumps on the server (no downloads in the app).
       - BACKUP_DOWNLOADS=${BACKUP_DOWNLOADS:-true}
+      # true: each account can upload a song for Your Year in Coffee (10 MB each).
+      - YEAR_SONG_UPLOADS=${YEAR_SONG_UPLOADS:-false}
     # Lists and serves the dumps the worker writes (read-only here). Bean
     # photos (docs/api/bean-photos.md §4c) live in ./photos: back it up with
     # the database.
@@ -85,6 +118,15 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # The image's healthcheck, with time for migrations and a slow database:
+    # failures in the first 5 minutes don't count, so `up` doesn't give up
+    # and leave the worker and frontend in Created.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health || exit 1"]
+      start_period: 5m
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
   worker:
     build:
@@ -103,15 +145,26 @@ services:
       - REDIS_URL=redis://redis:6379
       - REDIS_PASSWORD_FILE=/run/secrets/redis_password
       - OPENAI_API_KEY_FILE=/run/secrets/openai_api_key
+      # Optional, so not a secret file: Compose won't start if a secret's
+      # variable is missing, which would stop installs that don't set it.
+      - AI_CONFIG_SECRET=${AI_CONFIG_SECRET:-}
+      - AI_REQUEST_TIMEOUT_MS=${AI_REQUEST_TIMEOUT_MS:-}
+      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
+      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
+      - VAPID_SUBJECT=${VAPID_SUBJECT:-}
+      # true lets people send webhooks to addresses on a private network
+      # (ntfy or Gotify on your LAN). See .env.example.
+      - ALLOW_PRIVATE_WEBHOOKS=${ALLOW_PRIVATE_WEBHOOKS:-false}
       - OPENAI_MODEL=${OPENAI_MODEL}
       # Reads bean labels from photos (docs/api/bean-label.md §4d); empty = OPENAI_MODEL.
       - OPENAI_VISION_MODEL=${OPENAI_VISION_MODEL:-}
       # Looks beans up on the web (Responses API web search); empty = the vision model.
       - OPENAI_WEB_MODEL=${OPENAI_WEB_MODEL:-}
       # Zone for brews logged without a UTC offset (older ones); empty = UTC.
+      # A workspace's own time zone (Settings → Defaults) overrides it.
       - BREW_TIMEZONE=${BREW_TIMEZONE:-}
       # Where the app opens, for the link in rate-later reminders.
-      - APP_URL=${APP_URL:-https://localhost}
+      - APP_URL=${APP_URL:-https://localhost:42069}
     # Scheduled database dumps land in ./backups (docs/api/server.md §10).
     volumes:
       - ${BACKUPS_DIR:-./backups}:/backups
@@ -133,6 +186,9 @@ services:
     restart: unless-stopped
     # Same guard as redis: an empty variable means no secret file, and MariaDB
     # must not initialize users with empty passwords.
+    # MariaDB ignores a world-writable config file, so Unraid's New Permissions
+    # would lock the healthcheck out of a running database: restore the mode
+    # (the image's entrypoint only restores the owner).
     entrypoint:
       - sh
       - -c
@@ -140,6 +196,7 @@ services:
         for s in db_password db_root_password; do
         [ -s "/run/secrets/$$s" ] || { echo "$$s secret is missing or empty: set MARIADB_PASSWORD and MARIADB_ROOT_PASSWORD in .env" >&2; exit 1; };
         done;
+        chmod go-w /var/lib/mysql/.my-healthcheck.cnf 2>/dev/null;
         exec docker-entrypoint.sh mariadbd
     # Loopback only: containers reach it as db:3306 over the compose network;
     # this mapping is just for tools on this machine (npm run dev, DB clients).
@@ -158,8 +215,14 @@ services:
       - ${DB_DATA_DIR:-db_data}:/var/lib/mysql
       # Creates the test database on first start (see the file for details).
       - ./docker/mariadb-init:/docker-entrypoint-initdb.d:ro
+    # Time to flush and stop cleanly (Docker's default is 10 s, then a kill),
+    # so the next start doesn't begin with crash recovery.
+    stop_grace_period: 1m
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      # A slow start (crash recovery, a new image, a busy disk) isn't counted
+      # as failing for 5 minutes; it's healthy as soon as it's ready.
+      start_period: 5m
       interval: 5s
       timeout: 5s
       retries: 20

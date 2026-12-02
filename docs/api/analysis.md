@@ -13,7 +13,8 @@ the next brew.
   workspace)
 - **Body (optional):** `{ "note": "Tasted papery today." }`, a one-off note
   for the AI (up to 500 characters, `docs/api/auth.md` §1c). The prompt is
-  the brew's barista's own (§1c), whoever asks.
+  the brew's barista's own (§1c), whoever asks, so only the brew's barista
+  can add a note (SEC-120); anyone else gets `400`.
 - **Success Response (`202 Accepted`):**
   ```json
   {
@@ -22,7 +23,7 @@ the next brew.
     "message": "Brew analysis queued."
   }
   ```
-- **Errors:** `404` brew log not found or not in a workspace the caller
+- **Errors:** `400` a note on someone else's brew; `404` brew log not found or not in a workspace the caller
   belongs to (same message, and the same single query, for both, so neither
   body nor timing reveals whether the log exists); `403` viewer; `409` the
   brew is a cold brew still steeping (§6: finish it first), or it has no
@@ -42,6 +43,19 @@ the next brew.
   `GET /api/workspaces/:workspaceId/brew-logs/:brewLogId` (§6) until
   `latestAnalysis` is newer than when it requested the analysis (by
   `createdAt`).
+
+## `PUT /api/brew-logs/:brewLogId/analyses/:analysisId/feedback`
+
+Was the advice useful? An owner or barista of the brew's workspace rates it.
+- **Body:** `{ "helpful": true | false | null, "reason"?: "..." | null }`;
+  `null` takes it back; `reason` up to 300 characters, trimmed.
+- Saved with who gave it (`feedbackBy`, `feedbackReason`, `ratedAt`); it
+  feeds that person's learned preferences (docs/api/llm-contract.md §9g)
+  and, with `learn: "auto"`, queues learning.
+- **Success (`200 OK`):** `{ "helpful": …, "feedbackReason": … }`.
+- **Errors:** `400` bad body; `403` a viewer; `404` no such analysis on
+  this brew; `409` the person's Learn about me is off (docs/api/auth.md §1d)
+  and it isn't taking one back.
 
 ## Auto-analyze
 
@@ -90,6 +104,7 @@ ones when the workspace keeps them from the AI, `aiHidden`
 
 | `source` | Brews sent |
 | --- | --- |
+| `auto` | best match (the default): the tiers below, filled in order |
 | `bag` | this bag's (this exact bean), any recipe |
 | `bagRecipe` | this bag's with this recipe |
 | `bagBrewer` | this bag's on this brewer (`brew_logs.brewerId`) |
@@ -105,6 +120,23 @@ ignoring case and spaces at the ends, as Repeat brew's "next bag" does.
 Until migration 0074 the `bean…` sources meant this exact bean; it renamed
 them `bag…` in saved suggestions and workspace settings (a workspace on the
 default got `bagRecipe`), so nothing compared differently.
+
+**Best match** (`auto`) fills `maxBrews` tier by tier, newest first within
+each tier, each tier only taking what's left; a brew is sent once, in its
+first tier, tagged with it (`match`, §9b):
+
+| `match` | Brews |
+| --- | --- |
+| `bagRecipe` | this bag, with this recipe |
+| `beanRecipe` | the coffee's other bags, with this recipe |
+| `beanBrewer` | every bag of this coffee, on this brewer (another recipe) |
+| `bean` | every bag of this coffee, any recipe or brewer |
+| `similarBean` | other coffees of the same roast level and process (the same origin first), with this recipe or on this brewer |
+| `method` | this recipe's or this brewer's, any bean |
+
+Without a recipe or brewer chosen, only `bean` and `similarBean` (any
+recipe) apply. Every other source is an explicit filter and sends only its
+own brews, with no fallback.
 
 The workspace's defaults are `suggestSource` and `suggestMaxBrews`
 (`docs/api/workspaces.md` §2, Settings → **AI**).
@@ -123,6 +155,11 @@ The workspace's defaults are `suggestSource` and `suggestMaxBrews`
   - `beanId` required; `recipeId`, `grinderId` optional (or `null`). The
     brewer is the recipe's; without a recipe, `brewerId` may name one.
   - `source` and `maxBrews` optional: the workspace's defaults.
+  - `mine` optional, default `true` (the brew page's **Only mine**, on by
+    default): send only the asker's own earlier brews, in every tier and
+    in `history`; `false` sends everyone's in the workspace. Saved as
+    `onlyMine` (`false` on suggestions from before migration 0140, which
+    sent everyone's).
   - `note` optional: a one-off note for the AI (up to 500 characters,
     `docs/api/auth.md` §1c). The prompt is the asker's own (§1c), saved as
     `requestedBy`.
@@ -146,6 +183,36 @@ The workspace's defaults are `suggestSource` and `suggestMaxBrews`
   `404` not a member; `503` the queue (Redis) is unavailable (nothing is
   saved).
 
+### `GET /api/workspaces/:workspaceId/beans/:beanId/suggest-history`
+
+Any member. The coffee's brew history, counted without the AI, for the
+panel above Suggest parameters; the same counts are sent to the AI as
+`history` (§9b, `summarizeHistory` in `@barista/shared/brewHistory`).
+Every bag of the coffee, without brews still steeping; only the caller's
+own brews unless `mine=0` (Only mine, as Suggest's `mine`).
+
+- **Query:** `recipeId`, `brewerId` optional: marks those rows `current`.
+  `mine` optional, `0` for everyone's brews in the workspace (a shop's
+  shared history), `1` (the default) for the caller's own; anything else
+  is a `400`.
+- **Success Response (`200 OK`):**
+  ```json
+  {
+    "history": {
+      "brews": 6, "firstAt": "2026-08-02T07:10:00.000Z", "lastAt": "2026-10-03T07:40:00.000Z",
+      "recipes": [
+        { "id": "uuid", "name": "V60 Standard", "brewer": "V60", "brews": 4, "lastAt": "…", "bestRating": 4.5, "current": true,
+          "best": { "grindSetting": 18, "grinder": "Comandante C40", "tempC": 94, "rating": 4.5, "at": "…" } }
+      ],
+      "brewers": [{ "id": "uuid", "name": "V60", "brews": 4, "lastAt": "…", "bestRating": 4.5, "current": true, "best": { … } }]
+    }
+  }
+  ```
+  - Rows most brewed first. `best`: the best-rated brew's settings, else
+    the latest's (`rating` `null`). A brew without a recipe counts only
+    under its brewer.
+- **Errors:** `404` not a member, or not a bean of this workspace.
+
 ### `GET /api/workspaces/:workspaceId/parameter-suggestions/:suggestionId`
 
 Any member. The frontend polls it until `status` is `done` or `failed`.
@@ -159,18 +226,28 @@ Any member. The frontend polls it until `status` is `done` or `failed`.
       "batchDoseGrams": 22.5, "batchWaterGrams": 375, "batchIceGrams": null, "batchYieldGrams": null,
       "requestedBy": "uuid", "note": null, "alternativesAsked": ["recipe"],
       "status": "done", "error": null,
+      "recap": "Brewed 6 times since August: 4 on V60 Standard (best 4.5★ at 18, 94 °C), 2 on the Kalita, which ran sour.",
       "reasoning": "The last two cups were sour at 20; one step finer and a degree hotter.",
       "nextStep": "Watch the drawdown: aim to finish by 3:00.",
       "confidence": "medium",
       "grindSetting": 19, "grindRpm": null, "tempC": 95, "ratio": 16,
+      "routes": [
+        { "label": "One step finer", "why": "Sour and thin: extract more.", "findings": ["sourStrong"], "grindSetting": 19, "grindRpm": null, "tempC": 95, "ratio": 16 },
+        { "label": "Longer ratio", "why": "If it was heavy too, more water first.", "findings": ["sourStrong", "leverOrder"], "grindSetting": 20, "grindRpm": null, "tempC": 95, "ratio": 17 }
+      ],
       "alternatives": [{ "kind": "recipe", "id": "uuid", "name": "Tetsu 4:6 (V60)", "why": "A lighter, more even pour for this washed Ethiopian." }],
+      "feedback": { "suggestion": null, "routes": [null, { "vote": "down", "reason": "I never want cooler water" }] },
       "model": "gpt-…", "promptVersion": "2026-10-f",
       "createdAt": "2026-10-26T08:00:00.000Z", "completedAt": "2026-10-26T08:00:06.000Z"
     }
   }
   ```
   - `brewCount`: how many earlier brews were sent (`0`: the recipe and
-    bean alone).
+    bean alone). `matches`: for `auto`, how many of them came from each
+    tier (`{ "beanRecipe": 2, "similarBean": 3 }`); `null` otherwise.
+  - `recap`: the AI's short look back at this coffee's history (how often,
+    on what, what worked) and which brews the values lean on; `null` on
+    suggestions from before it (prompt `2026-11-…`) and while pending.
   - `requestedBy`: who asked, whose AI prompt was used (`null` once their
     account is deleted); `note`: the one-off note, if any. `promptVersion`
     ends in `+custom` when either changed the prompt (`docs/api/auth.md` §1c).
@@ -181,18 +258,67 @@ Any member. The frontend polls it until `status` is `done` or `failed`.
     brewers) and active brewers with an active recipe, other than this
     one; for `bean`, its other active beans with weight left
     (`inventoryWeightGrams` over 0).
-  - The values are for the grinder named (`grindSetting` `null` without one,
+  - `routes`: 1–3 ways to brew it (`MAX_SUGGESTED_ROUTES`; the AI is asked
+    for 2–3, and one left the same as another is dropped), the main pick
+    first, so where the research or the brews leave a real choice (more
+    water or a finer grind for a sour cup) the barista picks rather than the
+    AI. Each has a `label`, `why`, the research findings it follows
+    (`findings`, keys of `@barista/shared/research`, `docs/api/llm-contract.md`
+    §9; unknown keys and experiments are dropped) and its values. The top-level
+    `grindSetting`, `grindRpm`, `tempC` and `ratio` are the first route's.
+    Routes left the same as an earlier one once the values are checked are
+    dropped. `null` while pending, and on suggestions from before routes
+    (prompt `2026-11-c`), whose values are their only route.
+  - The values (each route's) are for the grinder named (`grindSetting` `null` without one,
     or without a brew or starting point on it to go on); `ratio` is for the
     batch, `(water + ice) / dose` or for espresso shot weight / dose, `null`
     to keep the batch's; `grindRpm` only on a variable-speed grinder.
     Results are `null` while pending.
   - `failed`: `error` says why ("The AI service couldn't be reached", or
     "… refused the request"), shown with Try again.
+  - `feedback`: likes and dislikes (below); `null` when none.
 - **Errors:** `404` not a member, or not a suggestion of this workspace's
   beans (same message).
 
-The brew page fills the values in (temperature, the ratio, and the grind
-when it's for the grinder chosen) and they can be changed as usual. The
+### `PUT /api/workspaces/:workspaceId/parameter-suggestions/:suggestionId/feedback`
+
+**Feedback:** whether the person who asked liked the advice, on the whole
+suggestion or one route, apart from how a brew made with it rated: some
+advice is wrong for them before they brew it ("I never want cooler water").
+Kept with the suggestion (`feedback`, and `feedbackAt` when it last
+changed); the asker's latest votes go with their next suggestions, and with
+`learn: "auto"` a vote queues the learning job (docs/api/llm-contract.md
+§9g, docs/api/auth.md §1d).
+
+- **Request Body:** `{ "route": 1, "vote": "down", "reason": "I never want cooler water" }`
+  - `route`: the route's index, or `null` for the whole suggestion. A
+    suggestion from before routes has route `0` only.
+  - `vote`: `"up"`, `"down"` (`SUGGESTION_VOTES`), or `null` to take it
+    back. `reason`: up to 300 characters (`MAX_FEEDBACK_REASON`), trimmed;
+    empty or left out is `null`. Sending a vote replaces that one.
+- **Success Response (`200 OK`):** `{ "suggestion": … }` as GET, with
+  `feedback` `{ suggestion, routes }`: `routes[i]` is route `i`'s vote or
+  `null`, the list ending at the last one with a vote; `feedback` is `null`
+  once nothing is left.
+- **Errors:** `400` bad body or no such route; `403` not the person who
+  asked; `404` as GET; `409` not done yet, or a vote with the person's Learn
+  about me off (docs/api/auth.md §1d; taking one back is fine).
+
+**On the brew page** a small **Feedback** link sits under the suggestion
+(and under an analysis), with Learn about me on, showing the votes given
+(👍👎). It opens a dialog (`FeedbackDialog.vue`) with 👍/👎 and a reason
+for the whole suggestion and each route (when there's more than one), and
+a few quick reasons to tap; tapping the chosen thumb again takes it back.
+Nothing shows inline, so it stays out of the way.
+
+The brew page shows each route with its values, why, the findings it
+follows (by title) and **Use these values**; with one route, it shows no
+label. Using one fills its values in (temperature, the ratio, and the grind
+when it's for the grinder chosen), hides the other routes, and they can be
+changed as usual. **Dismiss** clears the suggestion. The brew saved then
+records the suggestion and route it came from (`suggestionId`,
+`suggestionRoute`, `docs/api/brew-logs.md` §6), so its rating tells how that
+route went. The
 ratio moves the batch around what it holds (`heldForRatio`,
 `frontend/src/lib/suggest.ts`): espresso keeps the dose, which the basket
 fixes, so the shot weight moves; a filter batch keeps what was typed last
@@ -221,6 +347,9 @@ built from the request itself (`analysisSent` / `suggestionSent`,
 - `sections`: the prompt sections it was built from (`docs/api/llm-contract.md`
   §9 and §9b), in order; `system`: the system prompt as sent; `input`: the
   user message, as JSON.
+- The person's own instructions and a request's note (`docs/api/auth.md` §1c)
+  are saved as `[written by the person who asked; not shown to other members]`,
+  since any member can read this (SEC-22).
 - `null` on analyses made before it was saved, on a suggestion until it's
   done, and after a restore or import of a file without it.
 - It's large (often 10-30 KB), so rows are returned without it: an
@@ -264,7 +393,7 @@ nothing is saved.
 ### `POST /api/workspaces/:workspaceId/parameter-suggestions/preview`
 
 - **Auth Required:** `true` (role `owner` or `barista`, as for asking)
-- **Body:** for an analysis optional `{ "note": "..." }`; for a suggestion
+- **Body:** for an analysis optional `{ "note": "..." }` (your own brew only, §8); for a suggestion
   the same body as its POST (§8b), checked the same way (`resolveRequest`).
 - **Success Response (`200 OK`):** `{ "request": { ... } }`, or
   `{ "request": null }` when there's nothing to preview.
@@ -274,3 +403,41 @@ nothing is saved.
 **Preview what's sent** sits under Suggest parameters on the brew page, and
 under Get AI suggestion on the saved brew and the journal entry; it opens
 the same dialog as §8c (`AiRequestDialog.vue`, `preview`).
+
+## 8e. A bean's review draft
+
+"Suggest with AI" on a bean's Review: the AI drafts the Review, and suggests a
+rating, from the brews the person picks. The request waits for the answer,
+as a label read does (`bean-label.md` §4d); nothing is stored, and nothing
+reaches the bean until the person uses it and saves. A workspace turns it
+off with `beanReviews` and sets what the dialog starts with
+(`beanReviewMaxBrews`, `beanReviewRatedOnly`, `beanReviewBrewers`,
+`workspaces.md` §2), under Settings → **AI**.
+
+### `POST /api/workspaces/:workspaceId/beans/:beanId/review-draft`
+
+- **Auth Required:** `true` (role `owner` or `barista`)
+- **Body** (all optional; left out, the workspace's):
+  ```json
+  { "brewerIds": ["uuid"], "maxBrews": 10, "ratedOnly": true, "note": "We mostly drank it with milk." }
+  ```
+  - `brewerIds`: only these brewers' brews; `null` for every brew, with or
+    without a brewer. Left out, the workspace's `beanReviewBrewers`, or every
+    brew when none of those match.
+  - `maxBrews`: 1–30, newest first, of this bag only.
+  - `ratedOnly`: only brews with a rating or a drink rating. Always on when
+    the workspace hides `unratedHistory` (`llm-contract.md` §9).
+  - `note`: a one-off note (`auth.md` §1c). There's no workspace default for
+    it: standing instructions are under Settings → Your AI prompt.
+- **Success (`200 OK`):**
+  `{ "review": "…", "suggestedRating": 4, "brewCount": 8 }`, `brewCount`
+  being how many brews were sent.
+- **Errors:** `400` invalid body or a brewer outside the workspace; `403`
+  viewer, or `beanReviews` off; `404` bean not found; `409` no brews match;
+  `502` the AI failed; `503` the queue (Redis) is unavailable; `504` no answer
+  in time (`BEAN_REVIEW_TIMEOUT_MS`, default 60 s).
+
+### `POST /api/workspaces/:workspaceId/beans/:beanId/review-draft/preview`
+
+What asking would send (§8d): the same body and checks, `{ "request": { ... } }`.
+Its preview job is `{ "kind": "beanReview", "review": { ... } }`.

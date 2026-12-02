@@ -1,3 +1,5 @@
+import type { AiFeature } from "./aiConfig.js";
+import type { OwnFinding } from "./researchSettings.js";
 import type { BackupSettings, BlendType, CoffeeSpecies, DetailedRoastLevel, LabelWebContext, ParameterSuggestion, RoastLevel, RoastType } from "./schema.js";
 
 // BullMQ contract between the backend (producer) and the worker (consumer).
@@ -54,9 +56,26 @@ export type SuggestionPreview = Pick<
   | "requestedBy"
   | "note"
   | "alternativesAsked"
+  | "onlyMine"
 >;
 // note: a one-off note (docs/api/auth.md §1c), as asking would send it.
-export type AiPreviewJobData = { kind: "analysis"; brewLogId: string; note?: string } | { kind: "suggest"; suggestion: SuggestionPreview };
+export type AiPreviewJobData = { kind: "analysis"; brewLogId: string; note?: string } | { kind: "suggest"; suggestion: SuggestionPreview } | { kind: "beanReview"; review: BeanReviewJobData };
+
+// Settings' model list and Test (docs/api/workspaces.md §2d), on the saved
+// key: the job carries no key, since it would sit in Redis. workspaceId null:
+// the server's own, even while it's switched off.
+export const AI_CHECK_QUEUE = "ai-check";
+export const AI_CHECK_JOB = "check";
+export interface AiCheckJobData {
+  workspaceId: string | null;
+  action: "models" | "test";
+  feature?: AiFeature; // that feature's key and model; absent: the main
+}
+export interface AiCheckResult {
+  ok: boolean;
+  models: string[];
+  error: string | null; // the provider's reason, without the key
+}
 
 // Reading a bean's label from its photos, or looking a bean up on the web
 // (docs/api/bean-label.md §4d, llm-contract.md §9c). The backend waits for the
@@ -71,6 +90,7 @@ export interface LabelReadJobData {
   images: string[];
   processes: string[];
   requestedBy: string; // whose AI prompt is used (docs/api/auth.md §1c)
+  workspaceId?: string; // whose AI answers; unset (queued by an older backend) = the server's
   // Set (and images []) for a web lookup instead (llm-contract.md §9c, step
   // 2): what's known of the bean, from a label read or the form; only its
   // website's site is searched when it has one.
@@ -160,6 +180,42 @@ export const EMPTY_LABEL_FIELDS: LabelFields = {
   website: null,
 };
 
+// A draft of a bean's Review (docs/api/analysis.md §8e, llm-contract.md §9d):
+// the backend waits for the answer; nothing is stored. brewerIds null: every
+// brew, with or without a brewer. ratedOnly: as resolved by the backend (the
+// workspace may keep unrated brews from the AI). The answer is null when the
+// bean is gone or no brews match.
+export const BEAN_REVIEW_QUEUE = "bean-review";
+export const BEAN_REVIEW_JOB = "draft";
+export interface BeanReviewJobData {
+  beanId: string;
+  brewerIds: string[] | null;
+  maxBrews: number;
+  ratedOnly: boolean;
+  requestedBy: string; // whose AI prompt is used (docs/api/auth.md §1c)
+  note: string | null;
+}
+export interface BeanReviewResult {
+  review: string;
+  suggestedRating: number; // 0.5-5 in half steps
+  brewCount: number; // how many brews were sent
+}
+
+// Turning pasted text into research findings (docs/api/research.md §1f,
+// "Drafts"; llm-contract.md §9h): an AI call the backend waits for; nothing
+// is saved until the person confirms each draft.
+export const RESEARCH_DRAFT_QUEUE = "research-draft";
+export const RESEARCH_DRAFT_JOB = "draft";
+export interface ResearchDraftJobData {
+  text: string; // up to MAX_RESEARCH_DRAFT_TEXT characters, data for the AI
+  requestedBy: string;
+  workspaceId: string; // whose AI answers
+}
+export type ResearchDraft = Omit<OwnFinding, "id" | "createdAt">;
+export interface ResearchDraftResult {
+  drafts: ResearchDraft[]; // up to MAX_RESEARCH_DRAFTS
+}
+
 export const GRIND_DELTAS = ["much_finer", "finer", "no_change", "coarser", "much_coarser"] as const;
 export type GrindDelta = (typeof GRIND_DELTAS)[number];
 
@@ -192,19 +248,17 @@ export function steepReminderJobId(brewLogId: string): string {
   return `steep-${brewLogId}`;
 }
 
-// Rest reminders (docs/api/notifications.md §1b): the morning a home roast
-// is ready to brew, on the same queue. Moved when the roast's date or rest
-// changes; skipped if it's been deleted or isn't ready by then.
-export const REST_REMINDER_JOB = "rest-done";
-
-export interface RestReminderJobData {
-  roastId: string;
-  userId: string;
-}
-
-export function restReminderJobId(roastId: string): string {
-  return `rest-${roastId}`;
-}
+// Resting beans (docs/api/notifications.md §1b, "Resting beans"): a job
+// scheduler on the reminder queue runs the tick every quarter hour; it tells
+// whoever set a bean resting, the morning it's ready, and again every
+// restReminderRepeatDays until it's made active.
+export const BEAN_REST_TICK_JOB = "bean-rest-tick";
+export const BEAN_REST_TICK_SCHEDULER = "bean-rest-tick";
+export const BEAN_REST_TICK_PATTERN = "*/15 * * * *";
+export type BeanRestTickJobData = Record<string, never>;
+// What roasts' one-off rest reminders were called before resting moved to
+// beans (migration 0121); any still waiting in Redis are skipped.
+export const LEGACY_REST_REMINDER_JOB = "rest-done";
 
 // Low green stock (docs/api/notifications.md §1b): sent right away when a
 // roast takes a green coffee below its lowStockGrams.
@@ -214,6 +268,61 @@ export interface GreenLowJobData {
   greenCoffeeId: string;
   userId: string;
 }
+
+// Recap notifications (docs/api/notifications.md §1b, "Recaps"): a job
+// scheduler on the reminder queue runs the tick every quarter hour; it
+// notifies whoever's recap time has come.
+export const RECAP_TICK_JOB = "recap-tick";
+export const RECAP_TICK_SCHEDULER = "recap-tick";
+export const RECAP_TICK_PATTERN = "*/15 * * * *";
+export type RecapTickJobData = Record<string, never>;
+
+// A recap's AI summary (docs/api/llm-contract.md §9f): the recaps row, already
+// marked pending; the result goes back into it.
+export const RECAP_SUMMARY_QUEUE = "recap-summary";
+export const RECAP_SUMMARY_JOB = "summary";
+export interface RecapSummaryJobData {
+  recapId: string;
+}
+export const recapSummaryJobId = (recapId: string): string => `recap-${recapId}`;
+
+// Learning a person's preferences (docs/api/llm-contract.md §9g) from what
+// they did in one workspace. One job per person and workspace at a time;
+// LEARN_DELAY_MS lets several votes in a row make one call.
+export const PREFERENCES_QUEUE = "ai-preferences";
+export const PREFERENCES_JOB = "learn";
+export const LEARN_DELAY_MS = 20_000;
+export interface PreferencesJobData {
+  userId: string;
+  workspaceId: string;
+}
+export const preferencesJobId = (userId: string, workspaceId: string): string => `prefs-${userId}-${workspaceId}`;
+
+// A chat reply (docs/api/llm-contract.md §9e, docs/api/chat.md §12): the
+// pending assistant message. The worker publishes it to a Redis stream the
+// backend passes on to the browser.
+export const CHAT_QUEUE = "ai-chat";
+export const CHAT_JOB = "reply";
+export interface ChatJobPhoto {
+  messageId: string; // the message it came on
+  base64: string;
+}
+export interface ChatJobData {
+  messageId: string;
+  photos: ChatJobPhoto[];
+}
+export const chatJobId = (messageId: string) => `chat-${messageId}`;
+// Summarize and continue (docs/api/chat.md §12, "Long chats"): the chat's
+// older messages summarized, on the same queue.
+export const CHAT_SUMMARY_JOB = "summary";
+export interface ChatSummaryJobData {
+  chatId: string;
+}
+export const chatSummaryJobId = (chatId: string, through: number) => `chat-summary-${chatId}-${through}`;
+export const chatReplyKey = (messageId: string) => `chat-reply:${messageId}`;
+// One entry, as JSON in the field "event".
+export const CHAT_EVENT_FIELD = "event";
+export type ChatStreamEvent = { type: "text"; text: string } | { type: "end" };
 
 // Scheduled server backups (docs/api/server.md §10): a BullMQ job scheduler
 // on the maintenance queue runs a whole-database dump on the admins' schedule.

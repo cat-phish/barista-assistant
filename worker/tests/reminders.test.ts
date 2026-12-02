@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { beans, brewers, brewLogs, greenCoffees, notificationChannels, roasts, users, workspaces } from "@barista/shared/schema";
+import { beans, brewers, brewLogs, greenCoffees, notificationChannels, pushSubscriptions, roasts, users, workspaceMembers, workspaces } from "@barista/shared/schema";
 import { NotificationError } from "@barista/shared/notify";
+import { endpointHash, PushGoneError } from "@barista/shared/webPush";
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { config } from "../src/config.js";
 import { db } from "../src/db.js";
-import { processGreenLow, processRateReminder, processRestReminder, processSteepReminder } from "../src/reminders.js";
+import { processGreenLow, processRateReminder, processSteepReminder } from "../src/reminders.js";
 
 // docs/api/notifications.md §1b: real database, fake sending.
 let userId: string;
@@ -19,6 +20,7 @@ beforeEach(async () => {
   const brewerId = randomUUID();
   await db.insert(users).values({ id: userId, email: "r@example.com", passwordHash: "x" });
   await db.insert(workspaces).values({ id: workspaceId, name: "W", slug: "w" });
+  await db.insert(workspaceMembers).values({ userId, workspaceId, role: "barista" }); // SEC-21: reminders need a membership
   await db.insert(brewers).values({ id: brewerId, workspaceId, name: "V60" });
   await db.insert(beans).values({ id: beanId, workspaceId, roasterName: "Onyx", beanName: "Guji" });
   await db.insert(brewLogs).values({
@@ -42,6 +44,15 @@ describe("processRateReminder", () => {
       message: "V60 · Onyx Guji · 8:42", // the device's local time (UTC-7)
       url: config.appUrl ? `${config.appUrl}/journal/${brewLogId}` : null,
     });
+  });
+
+  it("shows a brew without a UTC offset in the workspace's zone", async () => {
+    await db.update(brewLogs).set({ utcOffsetMinutes: null }).where(eq(brewLogs.id, brewLogId));
+    const [b] = await db.select({ workspaceId: brewLogs.workspaceId }).from(brewLogs).where(eq(brewLogs.id, brewLogId));
+    await db.update(workspaces).set({ settings: { timeZone: "Asia/Tokyo" } }).where(eq(workspaces.id, b!.workspaceId));
+    const send = vi.fn().mockResolvedValue(undefined);
+    await processRateReminder({ brewLogId, userId }, send);
+    expect((send.mock.calls[0]![2] as { message: string }).message).toBe("V60 · Onyx Guji · 0:42"); // 15:42 UTC is 0:42 in Tokyo
   });
 
   it("skips a brew rated (or deleted) in the meantime, or when reminders are off", async () => {
@@ -79,44 +90,20 @@ describe("processSteepReminder", () => {
 
 
 // Home roasting: a green coffee and one roast of it, in their own workspace.
-async function roasting(roast: { roastedAt: Date; restDays: number }) {
+async function roasting(roast: { roastedAt: Date }) {
   const workspaceId = randomUUID();
   const greenCoffeeId = randomUUID();
   const roastId = randomUUID();
   await db.insert(workspaces).values({ id: workspaceId, name: "R", slug: `r-${workspaceId.slice(0, 8)}` });
+  await db.insert(workspaceMembers).values({ userId, workspaceId, role: "barista" });
   await db.insert(greenCoffees).values({ id: greenCoffeeId, workspaceId, name: "Ethiopia Guji", weightLeftGrams: 80, lowStockGrams: 500 });
   await db.insert(roasts).values({ id: roastId, workspaceId, greenCoffeeId, userId, utcOffsetMinutes: -420, batchNumber: "3", greenGrams: 120, roastedGrams: 102, ...roast });
   return { greenCoffeeId, roastId };
 }
 
-describe("processRestReminder", () => {
-  it("says a rested roast is ready, with its coffee, batch and local roast day", async () => {
-    // 23:30 on 20 Oct in UTC-7 is the 21st in UTC: the local day counts.
-    const { roastId } = await roasting({ roastedAt: new Date("2026-10-21T06:30:00Z"), restDays: 2 });
-    const send = vi.fn().mockResolvedValue(undefined);
-    expect(await processRestReminder({ roastId, userId }, send)).toMatchObject({ status: "sent", channels: 2 });
-    expect(send.mock.calls[0]![2]).toEqual({
-      title: "Your roast is ready to brew",
-      message: "Ethiopia Guji · batch 3 · roasted 20 Oct",
-      url: config.appUrl ? `${config.appUrl}/roast/roasts/${roastId}` : null,
-    });
-  });
-
-  it("skips a roast deleted, moved later, or with rest reminders off", async () => {
-    const send = vi.fn().mockResolvedValue(undefined);
-    expect(await processRestReminder({ roastId: randomUUID(), userId }, send)).toEqual({ status: "skipped", reason: "roast deleted" });
-    const later = await roasting({ roastedAt: new Date(), restDays: 5 });
-    expect(await processRestReminder({ roastId: later.roastId, userId }, send)).toEqual({ status: "skipped", reason: "not ready yet" });
-    const ready = await roasting({ roastedAt: new Date("2026-10-01T12:00:00Z"), restDays: 7 });
-    await db.update(users).set({ preferences: { restReminders: false } }).where(eq(users.id, userId));
-    expect(await processRestReminder({ roastId: ready.roastId, userId }, send)).toEqual({ status: "skipped", reason: "rest reminders off" });
-    expect(send).not.toHaveBeenCalled();
-  });
-});
-
 describe("processGreenLow", () => {
   it("says how much is left; skips it once restocked, or with stock alerts off", async () => {
-    const { greenCoffeeId } = await roasting({ roastedAt: new Date("2026-10-01T12:00:00Z"), restDays: 7 });
+    const { greenCoffeeId } = await roasting({ roastedAt: new Date("2026-10-01T12:00:00Z") });
     const send = vi.fn().mockResolvedValue(undefined);
     expect(await processGreenLow({ greenCoffeeId, userId }, send)).toMatchObject({ status: "sent", channels: 2 });
     expect(send.mock.calls[0]![2]).toEqual({
@@ -135,5 +122,52 @@ describe("processGreenLow", () => {
     await db.update(users).set({ preferences: { greenStockAlerts: false } }).where(eq(users.id, userId));
     expect(await processGreenLow({ greenCoffeeId, userId }, send)).toEqual({ status: "skipped", reason: "stock alerts off" });
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("Web Push devices (docs/api/notifications.md §1b, \"Web Push\")", () => {
+  const pushDevice = (label: string, enabled = true) => {
+    const endpoint = `https://push.example/${randomUUID()}`;
+    return { id: randomUUID(), userId, endpoint, endpointHash: endpointHash(endpoint), p256dh: "p", auth: "a", label, enabled };
+  };
+  afterEach(() => vi.unstubAllEnvs());
+  function vapidOn() {
+    vi.stubEnv("VAPID_PUBLIC_KEY", "BPublicKeyForTests");
+    vi.stubEnv("VAPID_PRIVATE_KEY", "private-key-for-tests");
+    vi.stubEnv("VAPID_SUBJECT", "mailto:admin@example.com");
+  }
+
+  it("are sent to alongside the channels, only enabled ones, only with VAPID keys", async () => {
+    await db.insert(pushSubscriptions).values([pushDevice("Pixel"), pushDevice("Old phone", false)]);
+    const send = vi.fn().mockResolvedValue(undefined);
+    const push = vi.fn().mockResolvedValue(undefined);
+    expect(await processRateReminder({ brewLogId, userId }, send, push)).toMatchObject({ status: "sent", channels: 2 });
+    expect(push).not.toHaveBeenCalled(); // no keys: Web Push is off
+    vapidOn();
+    expect(await processRateReminder({ brewLogId, userId }, send, push)).toEqual({ status: "sent", channels: 3, failed: [] });
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push.mock.calls[0]![0]).toMatchObject({ label: "Pixel" });
+    expect(push.mock.calls[0]![1]).toMatchObject({ publicKey: "BPublicKeyForTests", subject: "mailto:admin@example.com" });
+    expect(push.mock.calls[0]![2]).toMatchObject({ title: "How was it? Rate your brew" });
+  });
+
+  it("a gone subscription is removed; every target failing is still retried", async () => {
+    vapidOn();
+    const gone = pushDevice("Pixel");
+    await db.insert(pushSubscriptions).values(gone);
+    const send = vi.fn().mockResolvedValue(undefined);
+    const push = vi.fn().mockRejectedValue(new PushGoneError("says the device is no longer subscribed"));
+    expect(await processRateReminder({ brewLogId, userId }, send, push)).toEqual({
+      status: "sent",
+      channels: 2,
+      failed: ["push (Pixel): says the device is no longer subscribed"],
+    });
+    expect(await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.id, gone.id))).toEqual([]);
+
+    await db.insert(pushSubscriptions).values(pushDevice("Tablet"));
+    const none = vi.fn().mockRejectedValue(new NotificationError("answered 503"));
+    const refused = vi.fn().mockRejectedValue(new NotificationError("answered 403"));
+    await expect(processRateReminder({ brewLogId, userId }, none, refused)).rejects.toThrow(/push \(Tablet\): answered 403/);
+    expect(await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId))).toHaveLength(1); // kept: not gone
   });
 });

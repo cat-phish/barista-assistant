@@ -27,6 +27,24 @@ describe("recipe fields", () => {
   });
 });
 
+describe("finish offset (docs/api/recipes.md §5)", () => {
+  it("optional whole seconds 0-60; null = the brewer's, 0 kept as none", async () => {
+    const { owner, base, recipe } = await setup();
+    expect((await owner.agent.post(base).send(recipe)).body.recipe.finishOffsetSec).toBeNull();
+    const created = await owner.agent.post(base).send({ ...recipe, finishOffsetSec: 0 });
+    expect(created.body.recipe.finishOffsetSec).toBe(0);
+    const url = `${base}/${created.body.recipe.id}`;
+    expect((await owner.agent.patch(url).send({ finishOffsetSec: 5 })).body.recipe.finishOffsetSec).toBe(5);
+    expect((await owner.agent.get(base)).body.recipes.find((r: { id: string }) => r.id === created.body.recipe.id).finishOffsetSec).toBe(5);
+    expect((await owner.agent.patch(url).send({ finishOffsetSec: -3 })).body.recipe.finishOffsetSec).toBe(-3);
+    expect((await owner.agent.patch(url).send({ finishOffsetSec: null })).body.recipe.finishOffsetSec).toBeNull();
+    for (const bad of [61, -61, 2.5, "4"]) {
+      expect((await owner.agent.post(base).send({ ...recipe, finishOffsetSec: bad })).status, JSON.stringify(bad)).toBe(400);
+      expect((await owner.agent.patch(url).send({ finishOffsetSec: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+});
+
 describe("date added", () => {
   it("is set on create, returned in the list, and can't be sent", async () => {
     const { owner, base, recipe } = await setup();
@@ -64,6 +82,20 @@ describe("target finish window", () => {
     };
     expect(await patch({ name: "Renamed" })).toEqual([165, 195]);
     expect(await patch({ expectedFinishMinSec: 200 })).toEqual([200, 215]);
+  });
+
+  it("espresso's shot time defaults to ±3 s, on POST and PATCH", async () => {
+    const { owner, ws, base, recipe } = await setup();
+    const gaggia = (await owner.agent.post(`/api/workspaces/${ws.id}/brewers`).send({ name: "Gaggia", kind: "espresso" })).body.brewer.id;
+    const shot = { name: "Shot", brewerId: gaggia, targetDoseGrams: 18, expectedYieldGrams: 36 };
+    const created = (await owner.agent.post(base).send({ ...shot, expectedFinishMinSec: 25 })).body.recipe;
+    expect([created.expectedFinishMinSec, created.expectedFinishMaxSec]).toEqual([25, 28]);
+    const patched = (await owner.agent.patch(`${base}/${created.id}`).send({ expectedFinishMaxSec: 32 })).body.recipe;
+    expect([patched.expectedFinishMinSec, patched.expectedFinishMaxSec]).toEqual([29, 32]);
+    // Moving a filter recipe to the espresso brewer uses the brewer it moves to.
+    const v60 = (await owner.agent.post(base).send(recipe)).body.recipe.id;
+    const moved = (await owner.agent.patch(`${base}/${v60}`).send({ brewerId: gaggia, targetWaterGrams: null, expectedYieldGrams: 36, expectedFinishMinSec: 25 })).body.recipe;
+    expect([moved.expectedFinishMinSec, moved.expectedFinishMaxSec]).toEqual([25, 28]);
   });
 });
 
@@ -179,10 +211,84 @@ describe("recipe steps", () => {
     expect(res.body.error).toMatch(error);
   });
 
+  it("stores the kettle setting, pour style and rate, and the notes before and after (docs/api/recipes.md §5)", async () => {
+    const { owner, ws, base, recipe } = await setup();
+    const steps = [
+      { stepType: "prep", label: "Heat the kettle", kettleSetC: 86 },
+      { ...bloom, targetTempC: 86, pourStyle: "spiral", pourRateGs: 4, noteBefore: "Close switch" },
+      { stepType: "wait", durationSec: 20, kettleSetC: 92, noteBefore: " Open switch ", noteAfter: "Close switch" },
+      { stepType: "pour", durationSec: 30, targetWaterGrams: 145, targetTempC: 89, pourStyle: "laminar" },
+    ];
+    const res = await owner.agent.post(base).send({ ...recipe, steps });
+    expect(res.status).toBe(201);
+    const shape = (s: Record<string, unknown>) => [s.kettleSetC, s.pourStyle, s.pourRateGs, s.noteBefore, s.noteAfter];
+    expect(res.body.recipe.steps.map(shape)).toEqual([
+      [86, null, null, null, null],
+      [null, "spiral", 4, "Close switch", null],
+      [92, null, null, "Open switch", "Close switch"],
+      [null, "laminar", null, null, null],
+    ]);
+    const id = res.body.recipe.id;
+    expect((await owner.agent.get(base)).body.recipes.find((r: { id: string }) => r.id === id).steps[2]).toMatchObject({ kettleSetC: 92, noteAfter: "Close switch" });
+    // No kettle on an espresso recipe.
+    const gaggia = (await owner.agent.post(`/api/workspaces/${ws.id}/brewers`).send({ name: "Gaggia", kind: "espresso" })).body.brewer.id;
+    const shot = { name: "Shot", brewerId: gaggia, targetDoseGrams: 18, expectedYieldGrams: 36 };
+    const bad = await owner.agent.post(base).send({ ...shot, steps: [{ stepType: "pressure", durationSec: 25, pressureBar: 9, kettleSetC: 93 }] });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toMatch(/kettleSetC/);
+  });
+
+  it.each([
+    ["a pour style on a wait", [{ stepType: "wait", durationSec: 20, pourStyle: "laminar" }], /pourStyle/],
+    ["a pour rate on a stir", [{ stepType: "stir", durationSec: 5, pourRateGs: 3 }], /pourRateGs/],
+    ["an unknown pour style", [{ ...bloom, pourStyle: "waterfall" }], /pourStyle/],
+  ])("rejects %s", async (_label, steps, error) => {
+    const { owner, base, recipe } = await setup();
+    const res = await owner.agent.post(base).send({ ...recipe, steps });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(error);
+  });
+
   it("pour-to is compared across water steps only (non-water steps in between are fine)", async () => {
     const { owner, base, recipe } = await setup();
     const steps = [bloom, { stepType: "stir", durationSec: 5 }, { stepType: "pour", durationSec: 25, targetWaterGrams: 45 }];
     expect((await owner.agent.post(base).send({ ...recipe, steps })).status).toBe(201);
+  });
+
+  it("prep steps come first: a label and an optional countdown, on any method (docs/api/recipes.md §5)", async () => {
+    const { owner, ws, base, recipe } = await setup();
+    const prep = [
+      { stepType: "prep", label: "Rinse the filter" }, // no time: a checklist item
+      { stepType: "prep", label: "Preheat", durationSec: 120 },
+    ];
+    const res = await owner.agent.post(base).send({ ...recipe, steps: [...prep, bloom, { stepType: "wait", durationSec: null }] });
+    expect(res.status).toBe(201);
+    const shape = (s: Record<string, unknown>) => [s.stepOrder, s.stepType, s.label, s.durationSec, s.advance];
+    expect(res.body.recipe.steps.map(shape)).toEqual([
+      [1, "prep", "Rinse the filter", null, "auto"],
+      [2, "prep", "Preheat", 120, "auto"],
+      [3, "bloom", null, 10, "auto"],
+      [4, "wait", null, null, "auto"],
+    ]);
+    // Only prep steps is fine too (the timer is then a stopwatch).
+    expect((await owner.agent.post(base).send({ ...recipe, name: "Prep only", steps: prep })).status).toBe(201);
+    const gaggia = (await owner.agent.post(`/api/workspaces/${ws.id}/brewers`).send({ name: "Gaggia", kind: "espresso" })).body.brewer.id;
+    const shot = { name: "Shot", brewerId: gaggia, targetDoseGrams: 18, expectedYieldGrams: 36 };
+    expect((await owner.agent.post(base).send({ ...shot, steps: [{ stepType: "prep", label: "Warm the cup" }, { stepType: "pressure", durationSec: 25, pressureBar: 9 }] })).status).toBe(201);
+  });
+
+  it.each([
+    ["after a brew step", [bloom, { stepType: "prep", label: "Rinse" }], /prep steps go before/],
+    ["without a label", [{ stepType: "prep", durationSec: 30 }], /label/],
+    ["with a temperature", [{ stepType: "prep", label: "Preheat", targetTempC: 95 }], /targetTempC/],
+    ["with water", [{ stepType: "prep", label: "Preheat", targetWaterGrams: 100 }], /targetWaterGrams/],
+    ["with pressure", [{ stepType: "prep", label: "Flush", pressureBar: 9 }], /pressureBar/],
+    ["moving on by tap", [{ stepType: "prep", label: "Rinse", advance: "tap" }], /advance/],
+  ])("rejects a prep step %s", async (_label, steps, error) => {
+    const { owner, base, recipe } = await setup();
+    const res = await owner.agent.post(base).send({ ...recipe, steps });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(error);
   });
 });
 
@@ -326,6 +432,38 @@ describe("flash chilled: brewed onto ice (docs/api/recipes.md §5, brew-logs.md 
 });
 
 describe("step times with the batch (docs/api/recipes.md §5)", () => {
+  it("stepTempsFollowBrew: off by default, kept as sent", async () => {
+    const { owner, base, recipe } = await setup();
+    const made = await owner.agent.post(base).send(recipe);
+    expect(made.body.recipe.stepTempsFollowBrew).toBe(false);
+    const id = made.body.recipe.id;
+    expect((await owner.agent.patch(`${base}/${id}`).send({ stepTempsFollowBrew: true })).body.recipe.stepTempsFollowBrew).toBe(true);
+    expect((await owner.agent.post(base).send({ ...recipe, stepTempsFollowBrew: true })).body.recipe.stepTempsFollowBrew).toBe(true);
+    expect((await owner.agent.post(base).send({ ...recipe, stepTempsFollowBrew: "yes" })).status).toBe(400);
+  });
+
+  it("scalesWithBatch: the type's default unless a step says, kept as sent (docs/api/recipes.md §5)", async () => {
+    const { owner, base, recipe } = await setup();
+    const omitted = [
+      { stepType: "bloom", durationSec: 30, targetWaterGrams: 50 },
+      { stepType: "pour", durationSec: 30, targetWaterGrams: 100 },
+      { stepType: "swirl", durationSec: 5 },
+      { stepType: "stir", durationSec: 5 },
+      { stepType: "wait", durationSec: 5 },
+      { stepType: "press", durationSec: 5 },
+      { stepType: "other", durationSec: 5 },
+    ];
+    const made = await owner.agent.post(base).send({ ...recipe, steps: omitted });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body.recipe.steps.map((s: { scalesWithBatch: boolean }) => s.scalesWithBatch)).toEqual([true, true, false, false, true, true, false]);
+    const sent = await owner.agent.post(base).send({
+      ...recipe,
+      steps: [{ stepType: "pour", durationSec: 30, targetWaterGrams: 100, scalesWithBatch: false }, { stepType: "stir", durationSec: 5, scalesWithBatch: true }],
+    });
+    expect(sent.body.recipe.steps.map((s: { scalesWithBatch: boolean }) => s.scalesWithBatch)).toEqual([false, true]);
+    expect((await owner.agent.post(base).send({ ...recipe, steps: [{ stepType: "stir", durationSec: 5, scalesWithBatch: "yes" }] })).status).toBe(400);
+  });
+
   it("stepTimeScaling: optional, nullable, above 0 to 1, filter only", async () => {
     const { owner, ws, base, recipe } = await setup();
     const scaled = await owner.agent.post(base).send({ ...recipe, stepTimeScaling: 0.5 });

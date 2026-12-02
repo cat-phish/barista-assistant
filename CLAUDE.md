@@ -65,11 +65,14 @@
    action button and an **"I understand"** checkbox that must be ticked
    before the button works (the pattern in `DeleteDialog.vue`). Used today
    by: deleting anything something else uses (`DeleteDialog.vue`), deleting
-   a bean with its brew history, deleting a drink category, changing the
+   a bean with its brew history, deleting a cold brew batch with servings,
+   deleting a drink category, changing the
    workspace's web address, deleting or leaving a workspace, removing a
    member, demoting yourself from owner, replacing the flavor wheel or
-   going back to the built-in one, and deleting your account.
-   Deliberately without it: deleting a brew log, deleting a menu section,
+   going back to the built-in one, saving server chat limits that delete
+   people's chats, and deleting your account.
+   Deliberately without it: deleting a brew log with no servings, deleting
+   a serving, Batch finished (Reopen undoes it), deleting a menu section,
    abandoning a brew, and deleting things nothing uses. When building or
    changing an action that seems to qualify, **ask the user before adding
    the checkbox** to it; don't add it unasked.
@@ -89,3 +92,60 @@
    in `AI_DETAILS` (`@barista/shared/aiDetails`) and
    `frontend/src/lib/aiDetails.ts` with its label (a frontend test checks
    they match). Ask the user which it should be when it isn't obvious.
+   Those switches tune the analysis and suggestions only: AI chat attachments
+   go in full (`docs/api/llm-contract.md` §9e).
+10. **Required and optional fields:** only a required field gets the red
+    asterisk after its label (`<span class="req" aria-hidden="true">*</span>`,
+    with `aria-required` on the field). An optional field carries no note:
+    no "(optional)" tag and no "Optional" in its hint.
+11. **Tests before pushing `testing`:** `testing` is what the test server
+    pulls, so run `npm test` at the repo root on the `dev` commit first, and
+    push `testing` only once every suite passes. Nothing checks this
+    automatically (the workflows only publish images). If a suite fails, fix
+    it on a branch off `dev` rather than pushing anyway.
+    Every push of `testing` also adds a section to
+    `docs/testing-checklist.md` (in the `dev` commit being pushed) with one
+    unticked item per user-visible change, written as what to try on the
+    test server. Don't merge `testing` into `main` while an item it carries
+    is unticked; after the merge, delete those sections.
+12. **Every table column sorts:** a column added to a list table (a view's
+    `TABLE`) gets a sort column in the same change, in its header and the
+    Sort by dropdown. `useTableColumns` (`frontend/src/lib/tableColumns.ts`)
+    won't compile until it's there.
+13. **"Only mine" stays out of the filters and starts on:** a list or page
+    that can show only the signed-in person's own records has an **Only
+    mine** checkbox, on by default, outside any folded Filters panel
+    (`FilterBar.vue`). A Clear/Reset filters button leaves it as it is. In
+    the URL it's written only when off (`mine=0`), as Insights
+    (`useStats.ts`), the Journal (`lib/journalFilters.ts`) and the chat
+    attach picker do. Exception: Repeat a brew (its quick buttons and
+    "Pick a brew…") only ever shows your own brews, with no checkbox.
+14. **AI buttons only with a model:** anything that asks the AI (a button,
+    a tab, a section such as Suggest parameters, Write summary, Fill in
+    with AI, the Chat tab, a "Preview what's sent" link) shows only when
+    the workspace has a model configured: gate it on `useAiAvailable()`
+    (`frontend/src/composables/useAiAvailable.ts`), hiding it rather than
+    disabling it, along with text that promises an AI result. A setting
+    that only tunes an AI feature (like Settings → Recaps' AI summary
+    column) hides with it.
+15. **The Yearly tab and Your Year in Coffee count alike:** the Yearly
+    recap counts live in the browser (`frontend/src/lib/recap.ts`); Your
+    Year in Coffee is counted and frozen on the server
+    (`shared/src/yearInCoffee.ts`). A figure added to, changed in or
+    removed from either is done in the other in the same change, with
+    `YEAR_FIGURES_VERSION` bumped so older frozen copies are known to lack
+    it (`docs/api/recaps.md` §11c "Parity with the Yearly tab").
+    `frontend/src/lib/yearInCoffee.parity.test.ts` fails until they match.
+16. **Days and times follow the workspace's time zone:** anything that
+    turns a stored timestamp into a day, a time of day or "today" (a
+    period's bounds, a recap, a streak, a reminder, a roast age, when an
+    experiment finished, …) uses the workspace's `timeZone`
+    (`docs/api/workspaces.md` §2), else the server's `BREW_TIMEZONE`, else
+    UTC: in the worker `workspaceZone` / `settingsZone`
+    (`worker/src/zone.ts`) with `localBrewDate` (`worker/src/localDate.ts`).
+    Never slice a UTC ISO string for a day. Two things come first: a brew's
+    own `utcOffsetMinutes` (where it was logged), and a member's own
+    `timeZone` for what's only theirs (their recap notifications, auth.md
+    §1). A date range queried in UTC is widened by a day either side and
+    then filtered by the local day, as `periodContext.ts` does. New code
+    gets a test with a zone far from UTC.

@@ -1,7 +1,10 @@
+import { existsSync } from "node:fs";
+import sharp from "sharp";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
-import { addMember, brewerId, menuAdd, menuSection, newBean, newUser, newWorkspace, processId } from "./helpers.js";
+import { photoPath, sweepOrphanPhotos } from "../src/photos.js";
+import { addMember, brewerId, menuAdd, menuOtherItem, menuSection, newBean, newUser, newWorkspace, processId } from "./helpers.js";
 
 interface Item {
   id: string;
@@ -23,14 +26,14 @@ async function setup() {
   const base = `/api/workspaces/${ws.id}/menu`;
   const drink = async (name: string, extra: Record<string, unknown> = {}) =>
     (await owner.agent.post(`/api/workspaces/${ws.id}/drinks`).send({ name, kind: "espresso", ...extra })).body.drink.id as string;
-  const get = async () => (await owner.agent.get(base)).body as { currency: string | null; sections: Section[] };
+  const get = async () => (await owner.agent.get(base)).body as { currency: string | null; sections: Section[]; otherItems: Array<{ id: string; menuItemCount: number }> };
   return { owner, ws, base, drink, get };
 }
 
 describe("menu builder (docs/api/menu.md §7b)", () => {
   it("starts empty, and adds sections last", async () => {
     const { owner, ws, base, get } = await setup();
-    expect(await get()).toEqual({ title: null, currency: null, sections: [] });
+    expect(await get()).toEqual({ title: null, currency: null, showMethod: true, showIngredients: false, accentColor: null, tagline: null, logoId: null, logoIds: [], sections: [], otherItems: [] });
     await menuSection(owner, ws.id, "Espresso");
     const res = await owner.agent.post(`${base}/sections`).send({ name: "Pour over", description: "Brewed to order" });
     expect(res.status).toBe(201);
@@ -168,6 +171,101 @@ describe("menu builder (docs/api/menu.md §7b)", () => {
     // Another workspace's section or item isn't reachable through this one.
     const other = await newWorkspace(owner);
     expect((await owner.agent.patch(`/api/workspaces/${other.id}/menu/sections/${section}`).send({ name: "Mine" })).status).toBe(404);
+  });
+});
+
+describe("other items (docs/api/menu.md §7b)", () => {
+  it("keeps a list of other items, names unique, writes for baristas", async () => {
+    const { owner, ws, base, get } = await setup();
+    const scone = await menuOtherItem(owner, ws.id, "Scone", "Baked daily");
+    await menuOtherItem(owner, ws.id, "Almond croissant");
+    expect((await get()).otherItems).toEqual([
+      { id: expect.any(String), name: "Almond croissant", description: null, menuItemCount: 0 },
+      { id: scone, name: "Scone", description: "Baked daily", menuItemCount: 0 },
+    ]);
+    expect((await owner.agent.post(`${base}/other-items`).send({ name: "scone" })).status).toBe(409);
+    expect((await owner.agent.post(`${base}/other-items`).send({ name: " " })).status).toBe(400);
+    expect((await owner.agent.patch(`${base}/other-items/${scone}`).send({ name: "Cheese scone", description: "" })).body.otherItems[1]).toMatchObject({ name: "Cheese scone", description: null });
+    expect((await owner.agent.patch(`${base}/other-items/${scone}`).send({ name: "Almond croissant" })).status).toBe(409);
+
+    const viewer = await newUser();
+    await addMember(owner, ws.id, viewer, "viewer");
+    expect((await viewer.agent.get(base)).body.otherItems).toHaveLength(2);
+    expect((await viewer.agent.post(`${base}/other-items`).send({ name: "Mine" })).status).toBe(403);
+    expect((await viewer.agent.delete(`${base}/other-items/${scone}`)).status).toBe(403);
+
+    const otherWs = await newWorkspace(owner);
+    expect((await owner.agent.patch(`/api/workspaces/${otherWs.id}/menu/other-items/${scone}`).send({ name: "X" })).status).toBe(404);
+    expect((await owner.agent.delete(`/api/workspaces/${otherWs.id}/menu/other-items/${scone}`)).status).toBe(404);
+    expect((await owner.agent.get(`/api/workspaces/${otherWs.id}/menu/other-items/${scone}/usage`)).status).toBe(404);
+  });
+
+  it("places an other item like a drink, with its own price per section", async () => {
+    const { owner, ws, base, drink, get } = await setup();
+    await owner.agent.patch(base).send({ currency: "USD" });
+    const food = await menuSection(owner, ws.id, "Food");
+    const happy = await menuSection(owner, ws.id, "Happy hour");
+    const croissant = await menuOtherItem(owner, ws.id, "Almond croissant", "Baked daily");
+    await menuAdd(owner, ws.id, food, { itemType: "other", otherItemId: croissant, price: 3.5 });
+    await menuAdd(owner, ws.id, happy, { itemType: "other", otherItemId: croissant, name: "Croissant", sizes: [{ label: "One", price: 2 }, { label: "Two", price: 3.5 }] });
+    const menu = await get();
+    expect(menu.sections[0]!.items[0]).toMatchObject({ itemType: "other", otherItemId: croissant, name: null, price: 3.5, showMethod: null, showIngredients: null, source: { name: "Almond croissant", description: "Baked daily", kind: null, method: null, archived: false } });
+    expect(menu.sections[1]!.items[0]).toMatchObject({ name: "Croissant", price: null, sizes: [{ label: "One", price: 2 }, { label: "Two", price: 3.5 }] });
+    expect(menu.otherItems[0]).toMatchObject({ menuItemCount: 2 });
+    expect((await owner.agent.get(`${base}/other-items/${croissant}/usage`)).body).toEqual({ menuItemCount: 2 });
+
+    const add = (item: Record<string, unknown>) => owner.agent.post(`${base}/sections/${food}/items`).send(item);
+    expect((await add({ itemType: "other", otherItemId: croissant })).status).toBe(409); // once per section
+    expect((await add({ itemType: "other" })).status).toBe(400);
+    expect((await add({ itemType: "other", otherItemId: croissant, drinkId: await drink("Latte") })).status).toBe(400);
+    expect((await add({ itemType: "drink", otherItemId: croissant })).status).toBe(400);
+    expect((await add({ itemType: "beans", otherItemId: croissant })).status).toBe(400);
+    expect((await add({ itemType: "other", otherItemId: croissant, showMethod: true })).status).toBe(400);
+    const theirs = await menuOtherItem(owner, (await newWorkspace(owner)).id, "Theirs");
+    expect((await add({ itemType: "other", otherItemId: theirs })).body.error).toMatch(/not an other item in this workspace/);
+
+    const id = menu.sections[0]!.items[0]!.id;
+    expect((await owner.agent.patch(`${base}/items/${id}`).send({ name: "Croissant", available: false })).status).toBe(200);
+    expect((await owner.agent.patch(`${base}/items/${id}`).send({ name: null })).status).toBe(200); // back to its own name
+    expect((await owner.agent.patch(`${base}/items/${id}`).send({ showIngredients: true })).status).toBe(400);
+    expect((await owner.agent.patch(`${base}/items/${id}`).send({ beanFields: null })).status).toBe(400);
+  });
+
+  it("keeps the other item when its section goes, and its entries go with it", async () => {
+    const { owner, ws, base, get } = await setup();
+    const food = await menuSection(owner, ws.id, "Food");
+    const happy = await menuSection(owner, ws.id, "Happy hour");
+    const scone = await menuOtherItem(owner, ws.id, "Scone");
+    await menuAdd(owner, ws.id, food, { itemType: "other", otherItemId: scone });
+    await menuAdd(owner, ws.id, happy, { itemType: "other", otherItemId: scone });
+    // Not twice in one section by dragging either.
+    const [f, h] = (await get()).sections;
+    const both = await owner.agent.put(`${base}/layout`).send({ sections: [{ id: food, itemIds: [f!.items[0]!.id, h!.items[0]!.id] }, { id: happy, itemIds: [] }] });
+    expect(both.body.error).toMatch(/only be in a section once/);
+
+    expect((await owner.agent.delete(`${base}/sections/${food}`)).status).toBe(200);
+    expect((await get()).otherItems).toEqual([{ id: scone, name: "Scone", description: null, menuItemCount: 1 }]);
+    const res = await owner.agent.delete(`${base}/other-items/${scone}`);
+    expect(res.body.otherItems).toEqual([]);
+    expect(res.body.sections[0].items).toEqual([]);
+    expect((await owner.agent.delete(`${base}/other-items/${scone}`)).status).toBe(404);
+  });
+
+  it("shows on the public menu and the preview with nothing under it", async () => {
+    const { owner, ws, base } = await setup();
+    await owner.agent.patch(base).send({ currency: "USD" });
+    const food = await menuSection(owner, ws.id, "Food");
+    const croissant = await menuOtherItem(owner, ws.id, "Almond croissant", "Baked daily");
+    const decaf = await menuOtherItem(owner, ws.id, "Ask about our decaf");
+    await menuAdd(owner, ws.id, food, { itemType: "other", otherItemId: croissant, price: 3.5 });
+    await menuAdd(owner, ws.id, food, { itemType: "other", otherItemId: decaf, name: "Decaf?", description: "Just ask", available: false });
+    const expected = [
+      { type: "other", id: croissant, name: "Almond croissant", description: "Baked daily", method: null, variantOf: null, ingredients: [], price: 3.5, sizes: null, available: true },
+      { type: "other", id: decaf, name: "Decaf?", description: "Just ask", method: null, variantOf: null, ingredients: [], price: null, sizes: null, available: false },
+    ];
+    expect((await owner.agent.get(`${base}/preview`)).body.sections[0].items).toEqual(expected);
+    await owner.agent.patch(`/api/workspaces/${ws.id}`).send({ isPublicMenuEnabled: true });
+    expect((await request(app).get(`/api/public/menu/${ws.slug}`)).body.sections[0].items).toEqual(expected);
   });
 });
 
@@ -315,5 +413,219 @@ describe("menu title (docs/api/menu.md §7b)", () => {
     expect(await publicTitle()).toBe(name);
     expect((await owner.agent.patch(base).send({ title: "x".repeat(256) })).status).toBe(400);
     expect((await owner.agent.patch(base).send({})).status).toBe(400);
+  });
+});
+
+describe("what drinks show under them (docs/api/menu.md §7b)", () => {
+  it("shows how it's made but not ingredients by default; the menu and each item can change that", async () => {
+    const { owner, ws, base, drink, get } = await setup();
+    const section = await menuSection(owner, ws.id, "Milk drinks");
+    const milk = (await owner.agent.post(`/api/workspaces/${ws.id}/ingredients`).send({ name: "Steamed milk", ingredientType: "milk" })).body;
+    const milkId = (milk.ingredient ?? milk).id as string;
+    const latte = await drink("Latte", { ingredients: [{ ingredientId: milkId }] });
+    const mocha = await drink("Mocha", { ingredients: [{ ingredientId: milkId }] });
+    await menuAdd(owner, ws.id, section, { itemType: "drink", drinkId: latte });
+    await menuAdd(owner, ws.id, section, { itemType: "drink", drinkId: mocha, showMethod: false, showIngredients: true });
+    const items = async () => (await owner.agent.get(`${base}/preview`)).body.sections[0].items as Array<{ name: string; method: string | null; ingredients: string[] }>;
+
+    expect((await items()).map((i) => [i.method, i.ingredients])).toEqual([
+      ["Espresso", []],
+      [null, ["Steamed milk"]],
+    ]);
+    const mochaItem = (await get()).sections[0]!.items[1]! as Item & { showMethod: boolean | null; showIngredients: boolean | null };
+    expect(mochaItem).toMatchObject({ showMethod: false, showIngredients: true });
+
+    const patched = await owner.agent.patch(base).send({ showMethod: false, showIngredients: true });
+    expect(patched.body).toMatchObject({ showMethod: false, showIngredients: true });
+    expect((await items()).map((i) => [i.method, i.ingredients])).toEqual([
+      [null, ["Steamed milk"]],
+      [null, ["Steamed milk"]],
+    ]);
+
+    // Back to the menu's default.
+    await owner.agent.patch(`${base}/items/${mochaItem.id}`).send({ showMethod: true, showIngredients: null });
+    await owner.agent.patch(base).send({ showIngredients: false });
+    expect((await items()).map((i) => [i.method, i.ingredients])).toEqual([
+      [null, []],
+      ["Espresso", []],
+    ]);
+  });
+
+  it("keeps variantOf, and the switches are only for drinks and brewers", async () => {
+    const { owner, ws, base, drink, get } = await setup();
+    const section = await menuSection(owner, ws.id, "Milk drinks");
+    const latte = await drink("Latte");
+    await menuAdd(owner, ws.id, section, { itemType: "drink", drinkId: latte });
+    await menuAdd(owner, ws.id, section, { itemType: "drink", drinkId: await drink("Vanilla Latte", { parentDrinkId: latte }) });
+    await menuAdd(owner, ws.id, section, { itemType: "beans" });
+    expect((await owner.agent.get(`${base}/preview`)).body.sections[0].items[1]).toMatchObject({ variantOf: "Latte" });
+
+    const [latteItem, , beansItem] = (await get()).sections[0]!.items;
+    expect((await owner.agent.patch(`${base}/items/${beansItem!.id}`).send({ showMethod: false })).status).toBe(400);
+    expect((await owner.agent.patch(`${base}/items/${latteItem!.id}`).send({ beanBatches: "once" })).status).toBe(400);
+    const mocha = await drink("Mocha");
+    expect((await owner.agent.post(`${base}/sections/${section}/items`).send({ itemType: "drink", drinkId: mocha, beanBatches: "each" })).status).toBe(400);
+    expect((await owner.agent.patch(base).send({ showMethod: "yes" })).status).toBe(400);
+  });
+});
+
+describe("the same coffee more than once (docs/api/public-menu.md §7)", () => {
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
+  async function twoBatches() {
+    const { owner, ws, base, get } = await setup();
+    const section = await menuSection(owner, ws.id, "Coffee");
+    const older = await newBean(owner, ws.id, { beanName: "Guji", batchNumber: "3", roastDate: daysAgo(20), flavorProfile: "Peach" });
+    const newer = await newBean(owner, ws.id, { beanName: "guji ", batchNumber: "4", roastDate: daysAgo(5), flavorProfile: "Peach" });
+    const other = await newBean(owner, ws.id, { beanName: "Kenya", roastDate: daysAgo(3) });
+    await menuAdd(owner, ws.id, section, { itemType: "beans" });
+    const beansItem = (await get()).sections[0]!.items[0]!;
+    const block = async () => (await owner.agent.get(`${base}/preview`)).body.sections[0].items[0];
+    return { owner, ws, base, beansItem, block, older, newer, other };
+  }
+
+  it("lists each by default, with what tells them apart", async () => {
+    const { owner, base, beansItem, block, older, newer, other } = await twoBatches();
+    const { beans } = await block();
+    const byId = new Map(beans.map((b: { id: string }) => [b.id, b]));
+    expect(beans).toHaveLength(3);
+    expect(byId.get(older)).toMatchObject({ batchNumber: "3", differs: ["roastDate", "batchNumber"], freezes: [] });
+    expect(byId.get(newer)).toMatchObject({ batchNumber: "4", differs: ["roastDate", "batchNumber"] });
+    expect(byId.get(other)).not.toHaveProperty("differs");
+    expect(byId.get(other)).not.toHaveProperty("batchNumber");
+
+    // A difference the block hides is still sent when nothing shown differs.
+    await owner.agent.patch(`${base}/items/${beansItem.id}`).send({ beanFields: ["flavorProfile"] });
+    const hidden = new Map((await block()).beans.map((b: { id: string }) => [b.id, b]));
+    expect(hidden.get(older)).toMatchObject({ differs: ["batchNumber"], batchNumber: "3" });
+    expect(hidden.get(older)).not.toHaveProperty("roastDate");
+  });
+
+  it("shows the freshest unfrozen one once when asked", async () => {
+    const { owner, ws, base, beansItem, block, older, newer, other } = await twoBatches();
+    const patched = await owner.agent.patch(`${base}/items/${beansItem.id}`).send({ beanBatches: "once" });
+    expect(patched.body.sections[0].items[0].beanBatches).toBe("once");
+    let ids = (await block()).beans.map((b: { id: string }) => b.id);
+    expect(ids.sort()).toEqual([newer, other].sort());
+    expect((await block()).beans.find((b: { id: string }) => b.id === newer)).not.toHaveProperty("differs");
+
+    // The newer one goes in the freezer: the older one is what's served.
+    await owner.agent.post(`/api/workspaces/${ws.id}/beans/${newer}/freeze`).send({ date: daysAgo(1) });
+    ids = (await block()).beans.map((b: { id: string }) => b.id);
+    expect(ids.sort()).toEqual([older, other].sort());
+  });
+
+  it("sends a bean's freezes with its roast date, so its age pauses while frozen", async () => {
+    const { owner, ws, base, beansItem, block, newer } = await twoBatches();
+    await owner.agent.post(`/api/workspaces/${ws.id}/beans/${newer}/freeze`).send({ date: daysAgo(2) });
+    expect((await block()).beans.find((b: { id: string }) => b.id === newer).freezes).toEqual([{ frozenOn: daysAgo(2), thawedOn: null }]);
+    await owner.agent.patch(`${base}/items/${beansItem.id}`).send({ beanFields: ["origin"], beanBatches: "once" });
+    expect((await block()).beans[0]).not.toHaveProperty("freezes");
+  });
+});
+
+describe("menu branding (docs/api/menu.md §7b)", () => {
+  const png = () => sharp({ create: { width: 300, height: 120, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+
+  it("sets an accent colour and tagline that guests see", async () => {
+    const { owner, ws, base } = await setup();
+    expect((await owner.agent.get(base)).body).toMatchObject({ accentColor: null, tagline: null, logoId: null });
+    const set = await owner.agent.patch(base).send({ accentColor: " #8A4B2A ", tagline: "  Coffee, slowly  " });
+    expect(set.body).toMatchObject({ accentColor: "#8a4b2a", tagline: "Coffee, slowly" });
+    expect((await owner.agent.get(`${base}/preview`)).body).toMatchObject({ accentColor: "#8a4b2a", tagline: "Coffee, slowly", logoUrl: null });
+    for (const accentColor of ["red", "#fff", "#12345g"]) expect((await owner.agent.patch(base).send({ accentColor })).status).toBe(400);
+    expect((await owner.agent.patch(base).send({ tagline: "x".repeat(256) })).status).toBe(400);
+    expect((await owner.agent.patch(base).send({ accentColor: null, tagline: "" })).body).toMatchObject({ accentColor: null, tagline: null });
+  });
+
+  it("keeps several logos in order: the first shows, the others swap in", async () => {
+    const { owner, ws, base } = await setup();
+    const add = () => owner.agent.post(`${base}/logos`).set("Content-Type", "image/png");
+    expect((await owner.agent.post(`${base}/logos`).set("Content-Type", "text/plain").send("not an image")).status).toBe(400);
+    const one = await add().send(await png());
+    expect(one.status).toBe(201);
+    const first = one.body.logoId as string;
+    expect(one.body.logoIds).toEqual([first]);
+    const { logoUrl } = (await owner.agent.get(`${base}/preview`)).body;
+    expect(logoUrl).toBe(`/api/public/menu/${ws.slug}/logo/${first}`);
+
+    // Anyone with the URL, even while the menu is off; it never changes.
+    const img = await request(app).get(logoUrl);
+    expect(img.status).toBe(200);
+    expect(img.headers["content-type"]).toBe("image/webp");
+    expect(img.headers["cache-control"]).toMatch(/immutable/);
+    expect((await sharp(img.body as Buffer).metadata()).hasAlpha).toBe(true); // a transparent logo stays transparent
+    expect((await request(app).get(`/api/public/menu/${ws.slug}/logo/${crypto.randomUUID()}`)).status).toBe(404);
+
+    // A second is kept, not shown; it's served too (Settings shows it).
+    const second = ((await add().send(await png())).body.logoIds as string[])[1]!;
+    expect((await owner.agent.get(`${base}/preview`)).body.logoUrl).toBe(logoUrl);
+    expect((await request(app).get(`/api/public/menu/${ws.slug}/logo/${second}`)).status).toBe(200);
+
+    // Reordered: the second shows.
+    expect((await owner.agent.put(`${base}/logos/order`).send({ logoIds: [second] })).status).toBe(400);
+    expect((await owner.agent.put(`${base}/logos/order`).send({ logoIds: [second, first] })).body).toMatchObject({ logoId: second, logoIds: [second, first] });
+
+    // Cropped: a new id in its place, the old file gone.
+    const cropped = await owner.agent.put(`${base}/logos/${second}/image`).set("Content-Type", "image/png").send(await png());
+    const third = cropped.body.logoId as string;
+    expect(cropped.body.logoIds).toEqual([third, first]);
+    expect(third).not.toBe(second);
+    expect((await request(app).get(`/api/public/menu/${ws.slug}/logo/${second}`)).status).toBe(404);
+    expect((await owner.agent.put(`${base}/logos/${second}/image`).set("Content-Type", "image/png").send(await png())).status).toBe(404);
+
+    // Removed: the next moves up; then none.
+    expect((await owner.agent.delete(`${base}/logos/${third}`)).body).toMatchObject({ logoId: first, logoIds: [first] });
+    expect((await request(app).get(`/api/public/menu/${ws.slug}/logo/${third}`)).status).toBe(404);
+    expect((await owner.agent.delete(`${base}/logos/${third}`)).status).toBe(404);
+    expect((await owner.agent.delete(`${base}/logos/${first}`)).body).toMatchObject({ logoId: null, logoIds: [] });
+
+    const viewer = await newUser();
+    await addMember(owner, ws.id, viewer, "viewer");
+    expect((await viewer.agent.post(`${base}/logos`).set("Content-Type", "image/png").send(await png())).status).toBe(403);
+  });
+
+  it("keeps at most 6 logos", async () => {
+    const { owner, ws, base } = await setup();
+    const image = await png();
+    for (let i = 0; i < 6; i++) expect((await owner.agent.post(`${base}/logos`).set("Content-Type", "image/png").send(image)).status).toBe(201);
+    expect((await owner.agent.post(`${base}/logos`).set("Content-Type", "image/png").send(image)).status).toBe(409);
+    const { logoIds } = (await owner.agent.get(base)).body as { logoIds: string[] };
+    expect(logoIds).toHaveLength(6);
+    // The start-up sweep keeps every one, not only the first.
+    await sweepOrphanPhotos();
+    for (const id of logoIds) expect(existsSync(photoPath(ws.id, id))).toBe(true);
+  });
+});
+
+describe("sizes (docs/api/menu.md §7b)", () => {
+  it("prices each size instead of one price, shown to guests in order", async () => {
+    const { owner, ws, base, drink, get } = await setup();
+    const section = await menuSection(owner, ws.id, "Milk drinks");
+    const latte = await drink("Latte");
+    const add = (item: Record<string, unknown>) => owner.agent.post(`${base}/sections/${section}/items`).send(item);
+    const sizes = [{ label: "8 oz", price: 4 }, { label: "12 oz", price: 4.75 }];
+    expect((await add({ itemType: "drink", drinkId: latte, sizes })).body.error).toMatch(/currency/);
+    await owner.agent.patch(base).send({ currency: "USD" });
+    expect((await add({ itemType: "drink", drinkId: latte, sizes, price: 4 })).status).toBe(400); // both
+    expect((await add({ itemType: "drink", drinkId: latte, sizes: [] })).status).toBe(400);
+    expect((await add({ itemType: "drink", drinkId: latte, sizes: [{ label: "8 oz", price: 4 }, { label: "8 OZ", price: 5 }] })).status).toBe(400);
+    expect((await add({ itemType: "drink", drinkId: latte, sizes: [{ label: "x", price: 4.555 }] })).status).toBe(400);
+    expect((await add({ itemType: "beans", sizes })).status).toBe(400);
+    expect((await add({ itemType: "drink", drinkId: latte, sizes })).status).toBe(201);
+
+    const item = (await get()).sections[0]!.items[0]! as Item & { sizes: unknown };
+    expect(item).toMatchObject({ price: null, sizes });
+    expect((await owner.agent.get(`${base}/preview`)).body.sections[0].items[0]).toMatchObject({ price: null, sizes });
+
+    // A price while it has sizes is refused; clearing the sizes allows it.
+    expect((await owner.agent.patch(`${base}/items/${item.id}`).send({ price: 5 })).status).toBe(400);
+    expect((await owner.agent.patch(base).send({ currency: null })).status).toBe(400); // size prices need it
+    const back = await owner.agent.patch(`${base}/items/${item.id}`).send({ sizes: null, price: 5 });
+    expect(back.body.sections[0].items[0]).toMatchObject({ price: 5, sizes: null });
+
+    // Sizes without prices don't need a currency.
+    await owner.agent.patch(`${base}/items/${item.id}`).send({ price: null, sizes: [{ label: "Small", price: null }] });
+    expect((await owner.agent.patch(base).send({ currency: null })).status).toBe(200);
   });
 });

@@ -1,5 +1,9 @@
+import { MAX_PREFERENCE_TEXT, MAX_PREFERENCES } from "@barista/shared/aiPreferences";
 import { z } from "zod";
-import { ALTITUDE_UNITS, AUTO_ANALYZE_DELAYS, LABEL_WEB_CONTEXTS, MAX_AUTO_ANALYZE_DAILY_CAP, MAX_REST_DAYS, MAX_SUGGEST_BREWS, REMEMBER_KEYS, REPEAT_KEEPS, RATING_STEPS, ROAST_LEVELS, ROAST_SCALES, ROAST_TYPES, type RoastType, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, TEMPERATURE_UNITS, THEMES, VOLUME_UNITS } from "@barista/shared/schema";
+import type { RecapSwitches } from "@barista/shared/schema";
+import { BEAN_CARRY_KEYS } from "@barista/shared/beanCarry";
+import { CHAT_PERIOD_BREWS_MAX, CHAT_PERIOD_BREWS_MIN } from "@barista/shared/chatPeriod";
+import { ALTITUDE_UNITS, AUTO_ANALYZE_DELAYS, LABEL_WEB_CONTEXTS, MAX_AUTO_ANALYZE_DAILY_CAP, MAX_CHAT_ATTACHMENTS, MAX_REST_DAYS, MAX_REVIEW_BREWS, MAX_SUGGEST_BREWS, NUDGE_KEYS, REMEMBER_KEYS, REPEAT_BUTTON_GROUPS, REPEAT_KEEPS, RATING_STEPS, ROAST_LEVELS, ROAST_SCALES, ROAST_TYPES, type RoastType, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, TEMPERATURE_UNITS, THEMES, VOLUME_UNITS } from "@barista/shared/schema";
 import { AI_DETAILS } from "@barista/shared/aiDetails";
 import { ROLES } from "./auth/membership.js";
 
@@ -34,6 +38,8 @@ export const workspaceSettingsObject = z
     aiHidden: z
       .array(z.enum(AI_DETAILS))
       .refine((keys) => new Set(keys).size === keys.length, "each detail once"),
+    // The workspace's own preferences for the AI (docs/api/auth.md §1d).
+    aiPreferences: z.array(z.string().trim().min(1).max(MAX_PREFERENCE_TEXT)).max(MAX_PREFERENCES),
     // Auto-analyze (docs/api/analysis.md §8).
     autoAnalyze: z.boolean(),
     autoAnalyzeDelayMinutes: z.literal(AUTO_ANALYZE_DELAYS),
@@ -42,6 +48,14 @@ export const workspaceSettingsObject = z
     suggestSource: z.enum(SUGGEST_SOURCES),
     suggestMaxBrews: z.number().int().min(1).max(MAX_SUGGEST_BREWS),
     suggestAlternatives: alternativeKinds,
+    // "Suggest with AI" on a bean's Review (docs/api/analysis.md §8e).
+    beanReviews: z.boolean(),
+    beanReviewMaxBrews: z.number().int().min(1).max(MAX_REVIEW_BREWS),
+    beanReviewRatedOnly: z.boolean(),
+    beanReviewBrewers: z.union([z.literal("all"), z.array(z.uuid()).max(200).refine((ids) => new Set(ids).size === ids.length, "each brewer once")]),
+    aiChat: z.boolean(), // docs/api/chat.md §12
+    chatMaxAttachments: z.number().int().min(1).max(MAX_CHAT_ATTACHMENTS),
+    chatPeriodMaxBrews: z.number().int().min(CHAT_PERIOD_BREWS_MIN).max(CHAT_PERIOD_BREWS_MAX),
     readLabels: z.boolean(), // docs/api/bean-label.md §4d
     labelWebLookup: z.boolean(),
     labelWebContext: z.enum(LABEL_WEB_CONTEXTS),
@@ -49,12 +63,32 @@ export const workspaceSettingsObject = z
     homeRoasting: z.boolean(),
     homeRoasterName: z.string().trim().min(1).max(255),
     restDays: z.object(restDayShape).strict(),
+    batchAddBeans: z.boolean(), // the Add bean page's batch mode
+    beanCarryOver: z
+      .array(z.enum(BEAN_CARRY_KEYS))
+      .refine((keys) => new Set(keys).size === keys.length, "each field once"),
+    // The workspace's time zone; null = the server's BREW_TIMEZONE.
+    timeZone: z.string().max(64).refine(isTimeZone, "an IANA time zone, like Europe/London").nullable(),
   })
   .partial()
   .strict();
 // A backup (docs/api/backup.md §2b) takes workspaceSettingsObject as stored,
 // where {} is fine.
 export const workspaceSettingsSchema = workspaceSettingsObject.refine((body) => Object.keys(body).length > 0, "Provide at least one setting");
+
+// "Europe/Paris": a zone this server's Intl knows.
+function isTimeZone(name: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
+
+// Per-kind recap switches: the whole object, every kind (docs/api/auth.md §1).
+const recapSwitches = z.object({ weekly: z.boolean(), monthly: z.boolean(), yearly: z.boolean(), yearInCoffee: z.boolean() }).strict() satisfies z.ZodType<RecapSwitches>;
 
 export const preferencesSchema = z
   .object({
@@ -70,6 +104,7 @@ export const preferencesSchema = z
     repeatKeeps: z
       .array(z.enum(REPEAT_KEEPS))
       .refine((keys) => new Set(keys).size === keys.length, "each once"),
+    repeatButtonsBy: z.enum(REPEAT_BUTTON_GROUPS),
     rememberSetup: z
       .array(z.enum(REMEMBER_KEYS))
       .refine((keys) => new Set(keys).size === keys.length, "each once"),
@@ -81,9 +116,27 @@ export const preferencesSchema = z
       stovetop: z.literal([0, 3, 5]),
       other: z.literal([0, 3, 5]),
     }).partial().strict(),
+    // The whole list of fields with -/+ buttons; each once.
+    nudgeButtons: z
+      .array(z.enum(NUDGE_KEYS))
+      .refine((keys) => new Set(keys).size === keys.length, "each once"),
     steepReminders: z.boolean(),
     restReminders: z.boolean(),
+    restReminderRepeatDays: z.number().int().min(1).max(60).nullable(),
+    restingInBrewPickerDefault: z.boolean(),
     greenStockAlerts: z.boolean(),
+    showGreenStock: z.boolean(),
+    // Recaps (docs/api/recaps.md §11c).
+    weekStartsOn: z.number().int().min(0).max(6),
+    recapBanners: recapSwitches,
+    recapBannerDays: z.number().int().min(1).max(14),
+    recapPushes: recapSwitches,
+    recapNotifyTime: z.string().regex(/^([01]\d|2[0-3]):(00|15|30|45)$/, "HH:MM in 15-minute steps"),
+    timeZone: z.string().max(64).refine(isTimeZone, "an IANA time zone").nullable(),
+    recapAutoSummaries: recapSwitches,
+    recapSeen: z.object({ weekly: localDate, monthly: localDate, yearly: localDate, yearInCoffee: localDate }).partial().strict(),
+    yearMusic: z.boolean(),
+    learnAboutMe: z.boolean(), // docs/api/auth.md §1d
   })
   .partial()
   .strict()
@@ -141,3 +194,35 @@ export function updateSchema<T extends z.ZodRawShape>(shape: T) {
     .strict()
     .refine((body) => Object.keys(body).length > 0, "Provide at least one field to update");
 }
+
+// A note's blocks (docs/api/notes.md §3h): text, and calculators whose
+// results are worked out from their inputs by formula. Formulas are only
+// checked for length here; the page parses them (frontend/src/lib/calc.ts)
+// and shows an error for one it can't work out.
+export const MAX_NOTE_TEXT = 20_000; // all its text blocks together
+const calcKey = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,31}$/, "a key like water or per_litre");
+const calcField = { key: calcKey, label: z.string().trim().min(1).max(60), unit: z.string().trim().max(20) };
+const blockId = z.string().min(1).max(36);
+const textBlock = z.object({ id: blockId, type: z.literal("text"), text: z.string().max(MAX_NOTE_TEXT) }).strict();
+const calculatorBlock = z
+  .object({
+    id: blockId,
+    type: z.literal("calculator"),
+    title: z.string().trim().max(100),
+    inputs: z.array(z.object({ ...calcField, value: z.number().min(-1e9).max(1e9) }).strict()).min(1).max(20),
+    results: z.array(z.object({ ...calcField, formula: z.string().trim().min(1).max(300), decimals: z.number().int().min(0).max(6) }).strict()).min(1).max(20),
+  })
+  .strict();
+export const noteBlocksSchema = z
+  .array(z.discriminatedUnion("type", [textBlock, calculatorBlock]))
+  .max(50)
+  .superRefine((blocks, ctx) => {
+    if (new Set(blocks.map((b) => b.id)).size !== blocks.length) ctx.addIssue({ code: "custom", message: "each block id once" });
+    const text = blocks.reduce((n, b) => n + (b.type === "text" ? b.text.length : 0), 0);
+    if (text > MAX_NOTE_TEXT) ctx.addIssue({ code: "custom", message: `at most ${MAX_NOTE_TEXT} characters of text in all` });
+    blocks.forEach((b, i) => {
+      if (b.type !== "calculator") return;
+      const keys = [...b.inputs, ...b.results].map((f) => f.key.toLowerCase());
+      if (new Set(keys).size !== keys.length) ctx.addIssue({ code: "custom", path: [i], message: "each key once in a calculator" });
+    });
+  });

@@ -29,8 +29,7 @@ new workspace).
 | Spreadsheet (CSV) | Settings → Data → Spreadsheet | `GET …/csv/:list` | `backend/src/csv.ts` |
 
 **List pages** (Journal, Beans, Recipes, Drinks, Ingredients, Brewers,
-Grinders, Water profiles, Prep, and brew problems on Settings →
-Lists) have one bar, `frontend/src/components/ListDataBar.vue`:
+Grinders, Water profiles, Vessels, Prep, Problems) have one bar, `frontend/src/components/ListDataBar.vue`:
 "Select to export…" (the rows get ticks; "Export selected" downloads them
 with what they need) and "Import…" (a dialog with the import below,
 limited to that list; a file without it is refused with what it does have).
@@ -45,9 +44,9 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
 ```json
 {
   "format": "barista-backup",
-  "version": 3,
+  "version": 6,
   "exportedAt": "2026-10-23T08:00:00.000Z",
-  "workspace": { "name": "Home bar", "slug": "home-bar", "settings": { "roastScale": "levels" }, "menuTitle": null, "menuCurrency": "USD", "isPublicMenuEnabled": true, "flavorLexicon": null },
+  "workspace": { "name": "Home bar", "slug": "home-bar", "settings": { "roastScale": "levels" }, "menuTitle": null, "menuCurrency": "USD", "menuShowMethod": true, "menuShowIngredients": false, "menuAccentColor": "#8a4b2a", "menuTagline": null, "menuLogoIds": [], "isPublicMenuEnabled": true, "flavorLexicon": null, "research": null },
   "tables": {
     "brewer_methods": [ { "id": "uuid", "name": "Filter", "builtin": "filter", "...": "…" } ],
     "brew_logs": [ { "id": "uuid", "beanId": "uuid", "brewedBy": "barista@example.com", "...": "…" } ]
@@ -60,30 +59,42 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
   only link rows inside the file. Timestamps are ISO strings, dates
   `YYYY-MM-DD`, decimals numbers.
 - **Tables, in restore order:** `brewer_methods`, `bean_processes`,
-  `recipe_styles`, `grinders`, `water_profiles`, `prep_tools`,
-  `brew_problems`, `ingredients`, `drink_categories`, `brewers`,
-  `roasting_machines`, `green_coffees`, `prep_tool_brewers`, `beans`,
+  `recipe_styles`, `grinders`, `water_profiles`, `vessels`, `guests` (§2d), `prep_tools`,
+  `brew_problems`, `notes`, `ingredients`, `drink_categories`, `brewers`,
+  `roasting_machines`, `green_coffees`, `prep_tool_brewers`,
+  `brew_problem_brewers`, `beans`,
   `bean_freezes`, `bean_photos`, `roasts`, `recipes`, `recipe_steps`, `recipe_grind_settings`, `recipe_prep_tools`,
-  `drinks`, `drink_ingredients`, `menu_sections`, `menu_items`,
-  `brew_logs`, `brew_log_marks`, `brew_log_tools`, `brew_log_problems`,
-  `brew_log_flavors`, `llm_analyses`, `parameter_suggestions` (`BACKUP_TABLES`). A table left out of a file counts as
+  `drinks`, `drink_ingredients`, `menu_other_items`, `menu_sections`, `menu_items`,
+  `parameter_suggestions` (before the brews, which name the one they used),
+  `experiment_templates`, `experiments`, `experiment_options` (before the brews too,
+  which name the experiment they were for, §6d; a restored run is the
+  restorer's, like a brew), `brew_logs`, `brew_log_marks`, `brew_log_tools`, `brew_log_problems`, `brew_log_guests`,
+  `brew_log_flavors`, `brew_servings`, `brew_serving_flavors` (`brew-servings.md`
+  §6c; who logged one is its `brewedBy`), `llm_analyses`, `recaps` (written AI
+  recap summaries, `status` `done`, and Your Year in Coffee's frozen copies,
+  with `figures`; each with its writer's `brewedBy`; a restore keeps only
+  the restorer's own, as it was, `recaps.md` §11c) (`BACKUP_TABLES`). A table left out of a file counts as
   empty.
-- **Not in a backup:** people, members, notification channels and
-  preferences belong to the server, not the workspace. A brew says who made
+- **Not in a backup:** people, members, notification channels, Web Push
+  devices and preferences belong to the server, not the workspace. A brew says who made
   it as `brewedBy` (their email, or `null`) instead of `userId`, and a
   parameter suggestion who asked the same way (`brewedBy` for
   `requestedBy`). A suggestion's `alternatives` keep the ids they named,
   which aren't rewritten: once restored, the brew page shows them by name
-  only. People's own AI prompts (`docs/api/auth.md` §1c) and
-  added Insights charts (`docs/api/stats.md` §11b) aren't in it.
+  only. People's own AI prompts (`docs/api/auth.md` §1c), their research
+  settings and own findings (`docs/api/research.md` §1f) and
+  added Insights charts (`docs/api/stats.md` §11b) aren't in it. The
+  workspace's research defaults and shared findings are the `workspace`
+  block's `research` (`null` or left out, as in older files, = none; a block
+  that doesn't check out is `backup.workspace.research: not valid`).
   `analysis_requests` (when an automatic analysis is due, why one failed,
   §8) is queue state and isn't backed up either.
 - **The flavor wheel:** a workspace's own lexicon (§2c, `flavor_lexicons`)
   goes in the `workspace` block as `flavorLexicon` (the lexicon file), or
   `null` on the built-in wheel; it's checked like an import on restore
   (`backup.workspace.flavorLexicon.flavors[3].key: …`). Brews' picks are in
-  `brew_log_flavors` with their `label`; a row from before labels were
-  saved (migration 0085) takes the built-in wheel's. Exporting and
+  `brew_log_flavors` with their `label` and `place`; a row from before
+  labels were saved (migration 0085) takes the built-in wheel's label. Exporting and
   importing lists doesn't carry the wheel.
 - **`version`** goes up only when an older file can't be restored as is;
   the server upgrades older versions on restore and refuses newer ones.
@@ -98,11 +109,45 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
     now means every bag of the coffee (`analysis.md` §8b). A version 2
     file's `parameter_suggestions.source` and `settings.suggestSource` are
     renamed, and a workspace on the default gets `bagRecipe`.
+  - **4:** which steps follow the batch became each step's `scalesWithBatch`
+    (`recipes.md` §5). A version 3 file's `recipe_steps` get the defaults for
+    their types.
+  - **5:** a brew problem's one `methodKind` became `methodKinds`, plus the
+    brewers it's offered for (`brew_problem_brewers`), as prep items did
+    in 2 (`brew-problems.md` §6b). A version 4 file restores with
+    `[methodKind]` or `[]`, and no brewers.
+  - **6:** resting moved from roasts to beans (`beans.md` §4, "Resting"):
+    a roast's `restDays` is gone. A version 5 file's `roasts` lose it; its
+    beans restore active.
 
 **Bean photos** (`bean-photos.md` §4c): `bean_photos` rows go only with
 their files, so a JSON file has none (`BackupOptions.photos` in
 `backend/src/backup.ts`) and a `.zip` has both (below). Exports and imports
-(By list) don't carry photos.
+(By list) don't carry photos. The **menu logos** (`menu.md` §7b) are the
+same: `workspace.menuLogoIds` is `[]` in a JSON file, and a `.zip` holds
+each as `photos/<id>.webp`; they restore in order under new ids, each only
+if its file is there and valid. An older file's single `menuLogoId`
+restores as the one logo.
+
+**A brew's style** (`brew_logs.styleId`, `brew-logs.md` §6): a file from
+before brews kept it restores each brew with its recipe's style in the file.
+
+**A brew's suggestion** (`brew_logs.suggestionId` and `suggestionRoute`,
+`brew-logs.md` §6) points at a suggestion in the file, like any reference;
+a suggestion's `routes` and `feedback` are checked like any JSON column. A
+file from before migration 0122 has none of them, and one from before 0123
+no `feedback`.
+
+**A brew's recipe copy** (`brew_logs.recipeCopy`, `brew-logs.md` §6) goes
+in every file. It's checked against `RecipeCopy` like any JSON column
+(`JSON_SCHEMAS`). A file from before migration 0109 has none, and those
+brews are read against their live recipe, as before.
+
+**Who gave an analysis feedback, and why** (`feedbackBy`,
+`feedbackReason` on `llm_analyses`) is never in a file
+(`PERSONAL_COLUMNS`): it only teaches that person's learned preferences,
+which belong to them, not the workspace (`auth.md` §1d). The 👍/👎 itself
+(`helpful`) is kept.
 
 **What was sent to the AI** (`request` on `llm_analyses` and
 `parameter_suggestions`, `analysis.md` §8c) is large and only for looking
@@ -134,13 +179,23 @@ above it.
   Back up has "Include bean photos (a .zip instead of .json)".
 - **Errors:** `403` not an owner; `404` not a member.
 
+## Limits on restores and imports (SEC-61)
+
+A restore (`POST /api/workspaces/restore`), a list import (`POST /:workspaceId/import`)
+and a chat import (`POST /:workspaceId/chats/import`) are each limited to 10 an hour
+per signed-in person (`HEAVY_IMPORT_LIMIT_PER_HOUR`): `429`. A restore also needs
+room under the workspace cap (`workspaces.md`: `409 workspace_limit`).
+
 ## `POST /api/workspaces/restore`
 
 - **Auth Required:** `true` (anyone signed in; they own the new workspace)
 - **Body** (up to 50 MB, unlike the usual 100 kB):
   `{ "name": "Home bar", "slug": "home-bar", "backup": { ...file } }`.
   `name` and `slug` follow §2's rules. **Or a `.zip` backup** as it is
-  (`Content-Type: application/zip`, up to 250 MB), with `?name=…&slug=…`.
+  (`Content-Type: application/zip`, up to 250 MB), with `?name=…&slug=…`. A zip (here and in the chat import)
+  is checked before anything is unpacked and refused with `400` when it has more
+  than 3,000 files to unpack (or 10,000 headers), repeats a name, declares more than 128 MB unpacked in total, has entries that share data, an entry unpacks bigger than it declares, or an
+  entry's stored size exceeds its declared size.
   Only `backup.json` (≤ 50 MB) and `photos/<id>.webp` (≤ 5 MB each) are
   unpacked; anything else in the zip is ignored. A photo row restores only
   with a file that's a WebP inside 1024 px (its real size is used); others
@@ -176,15 +231,15 @@ too. Where the app offers them: "Where it is" above. Code:
 `backend/src/listImport.ts`.
 
 - **Lists:** `beans`, `recipes`, `drinks`, `ingredients`, `brewers`,
-  `grinders`, `water_profiles`, `prep_tools`, `brew_problems`, `brew_logs`
-  (the journal).
+  `grinders`, `water_profiles`, `vessels`, `prep_tools`, `brew_problems`, `notes`,
+  `brew_logs` (the journal).
 - **The file** is the backup format above plus `"scope": "lists"` and
   `"lists": [...]`. Besides the chosen rows it holds their child rows
   (steps, grind starting points, freezes, a drink's ingredients, a brew's
   marks, prep and problem ticks, AI analyses) and, repeatedly, every row
   they point at: a recipe's brewer, style and grinders, the brewer's method,
-  a drink's recipe and ingredients, a brew's bean, recipe, grinder, water,
-  drink, prep items and problems. Nothing else (no menu, no other lists). It's
+  a drink's recipe and ingredients, a brew's bean, recipe, grinder, water, vessel,
+  drink, prep items, problems and guests. Nothing else (no menu, no other lists). It's
   worked out from each table's references (`TABLE_INFO`), so a new
   reference comes along by itself:
 
@@ -196,13 +251,15 @@ too. Where the app offers them: "Where it is" above. Code:
   | `ingredients` | ingredients | – |
   | `brewers` | brewers | brewer method |
   | `prep_tools` | prep items, the brewers each is offered for | those brewers (→ as brewers) |
-  | `grinders`, `water_profiles`, `brew_problems` | themselves | – |
-  | `brew_logs` | brews, their marks, prep and problem ticks, AI analyses | bean (→ as beans), recipe (→ as recipes), grinder, water profile, drink (→ as drinks), brewer, prep items, brew problems |
+  | `brew_problems` | brew problems, the brewers each is offered for | those brewers (→ as brewers) |
+  | `grinders`, `water_profiles`, `vessels` | themselves | – |
+  | `notes` | themselves | – |
+  | `brew_logs` | brews, their marks, prep and problem ticks, guests brewed for, servings, AI analyses | bean (→ as beans), recipe (→ as recipes), grinder, water profile, vessel, drink (→ as drinks), brewer, prep items, brew problems, guests |
 - **Matching** (`MATCH_KEYS`): a row is "already here" when the workspace
   has one with the same key, and the import uses that one instead:
-  - by name (case-insensitive) for brewers, grinders, water profiles, prep
+  - by name (case-insensitive) for brewers, grinders, water profiles, vessels, guests, prep
     items, brew problems, ingredients, drink categories, menu sections,
-    roasting machines and green coffees;
+    roasting machines and green coffees; notes by title;
   - roasts by when they were roasted and their green coffee;
   - brewer methods and bean processes by built-in key or name; recipe
     styles by method and built-in key or name;
@@ -216,7 +273,8 @@ too. Where the app offers them: "Where it is" above. Code:
   the parent is already here.
 - **Duplicates:** `"existing"` (default) uses what's here; `"copy"` adds the
   chosen lists' items again, renamed `"House V60 (2)"` (a bean's bean name
-  gets the number, the roaster stays: `"Test Bean (2)"`). What they need is
+  gets the number, the roaster stays: `"Test Bean (2)"`; a note's title:
+  `"Descaling (2)"`). What they need is
   still reused, and brews are never copied.
 - Added rows get new IDs, the importer as their brewer, and keep archive
   dates and "date added"; an added water profile is never the default.
@@ -278,9 +336,11 @@ Offered on Settings → Data only. Code: `backend/src/csv.ts`.
   spreadsheet would run as a formula (starting `=`, `+`, `-` or `@`) gets a
   leading `'`. Yes/no columns are `yes` / `no`; empty means not recorded.
   - **Journal**, newest first: date (the brewing device's local time) and
-    UTC, brewed by (email), roaster, bean, batch, recipe, style, brewer,
+    UTC, brewed by (email), for (who else it was for, `; ` between:
+    "Brewer; Sam; 2 other guests", empty when it was the brewer's alone;
+    brew-logs.md §6, "Who it's for"), roaster, bean, batch, recipe, style, brewer,
     drink, size, grinder, grind setting, RPM, water profile, dose, water,
-    yield, ratio, TDS, extraction (worked out as in §6), water temperature,
+    yield, vessel, ratio, TDS, extraction (worked out as in §6), water temperature,
     time (seconds and m:ss), beans in / grounds out, steeping, steeped in,
     steep window, target finish, dilution, prep and problems (`; `
     between), rating, flavors (the wheel's labels, `; ` between), tasting

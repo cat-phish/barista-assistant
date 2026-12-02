@@ -1,14 +1,21 @@
 <script setup lang="ts">
 // Settings → AI, for everyone in the workspace; owners change it, everyone
 // else sees it:
+//  - the workspace's own key and models (docs/api/workspaces.md §2d), for
+//    owners;
 //  - automatic analysis (docs/api/analysis.md §8): on or off, how long
 //    after saving, and a daily cap;
 //  - which earlier brews "Suggest parameters" sends by default (§8b);
+//  - what a bean's "Suggest with AI" starts with (§8e);
 //  - which details the AI gets (docs/api/llm-contract.md §9, "What the AI sees").
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { errorMessage } from '../api/client';
-import { AUTO_ANALYZE_DELAYS, MAX_SUGGEST_BREWS, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, type AlternativeKind, type AutoAnalyzeDelay, type LabelWebContext, type SuggestSource, type WorkspaceSettings } from '../api/types';
-import { workspacesApi } from '../api/workspaces';
+import { AUTO_ANALYZE_DELAYS, MAX_CHAT_ATTACHMENTS, MAX_REVIEW_BREWS, MAX_SUGGEST_BREWS, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, type AlternativeKind, type AutoAnalyzeDelay, type Brewer, type LabelWebContext, type SuggestSource, type WorkspaceSettings } from '../api/types';
+import { brewersApi } from '../api/brewers';
+import { workspacesApi, type AiConfig } from '../api/workspaces';
+import type { AiFeature } from '../api/server';
+import AiKeyForm, { type AiKeyValues } from '../components/AiKeyForm.vue';
+import { refreshAiAvailable } from '../composables/useAiAvailable';
 import SettingsLayout from '../components/SettingsLayout.vue';
 import { usePreferences } from '../composables/usePreferences';
 import { AI_GROUPS, aiDetailsFor, type AiDetail, type AiGroup } from '../lib/aiDetails';
@@ -22,7 +29,7 @@ const WEB_CONTEXTS: Record<LabelWebContext, string> = { low: 'Low: quickest, che
 const isOwner = computed(() => workspaces.current?.role === 'owner');
 const saving = ref(false);
 const error = ref('');
-type Section = AiGroup | 'auto' | 'suggest' | 'labels';
+type Section = AiGroup | 'auto' | 'suggest' | 'reviews' | 'labels' | 'preferences';
 const activeSection = ref<Section | null>(null); // the section last changed
 const saved = ref(false);
 const GROUPS = Object.keys(AI_GROUPS) as AiGroup[];
@@ -38,6 +45,91 @@ const capInvalid = computed(() => {
   const n = Number(capDraft.value);
   return !Number.isInteger(n) || n < 1 || n > MAX_CAP;
 });
+
+// Chat: how many brews, beans and recipes a message attaches and a reply is sent.
+const attachMax = computed(() => settings.value.chatMaxAttachments ?? 50);
+const attachDraft = ref('');
+watch(attachMax, (n) => (attachDraft.value = String(n)), { immediate: true });
+const attachInvalid = computed(() => {
+  const n = Number(attachDraft.value);
+  return !Number.isInteger(n) || n < 1 || n > MAX_CHAT_ATTACHMENTS;
+});
+function saveAttachMax(): void {
+  if (!attachInvalid.value && Number(attachDraft.value) !== attachMax.value) void save({ chatMaxAttachments: Number(attachDraft.value) }, 'labels');
+}
+
+// Chat: how many brews a live period sends in detail (docs/api/chat.md §12, "Periods").
+const PERIOD_BREWS_MIN = 10;
+const PERIOD_BREWS_MAX = 300;
+const periodMax = computed(() => settings.value.chatPeriodMaxBrews ?? 60);
+const periodDraft = ref('');
+watch(periodMax, (n) => (periodDraft.value = String(n)), { immediate: true });
+const periodInvalid = computed(() => {
+  const n = Number(periodDraft.value);
+  return !Number.isInteger(n) || n < PERIOD_BREWS_MIN || n > PERIOD_BREWS_MAX;
+});
+function savePeriodMax(): void {
+  if (!periodInvalid.value && Number(periodDraft.value) !== periodMax.value) void save({ chatPeriodMaxBrews: Number(periodDraft.value) }, 'labels');
+}
+
+// The workspace's own preferences for the AI (docs/api/auth.md §1d), one a line.
+const MAX_WS_PREFERENCES = 20;
+const MAX_PREFERENCE_TEXT = 200;
+const wsPrefs = computed(() => settings.value.aiPreferences ?? []);
+const wsPrefsDraft = ref('');
+watch(wsPrefs, (lines) => (wsPrefsDraft.value = lines.join('\n')), { immediate: true });
+const wsPrefLines = computed(() => wsPrefsDraft.value.split('\n').map((l) => l.trim()).filter(Boolean));
+const wsPrefsInvalid = computed(() =>
+  wsPrefLines.value.length > MAX_WS_PREFERENCES ? `Up to ${MAX_WS_PREFERENCES} lines.` : wsPrefLines.value.some((l) => l.length > MAX_PREFERENCE_TEXT) ? `Each line can be up to ${MAX_PREFERENCE_TEXT} characters.` : '',
+);
+function saveWsPrefs(): void {
+  if (!wsPrefsInvalid.value && wsPrefLines.value.join('\n') !== wsPrefs.value.join('\n')) void save({ aiPreferences: wsPrefLines.value }, 'preferences');
+}
+
+// Who answers, and the workspace's own key.
+const aiConfig = ref<AiConfig | null>(null);
+const AI_SOURCES: Record<NonNullable<AiConfig['source']>, string> = { workspace: "this workspace's key", server: "the server's AI", env: "the server's AI" };
+const aiSummary = computed(() => {
+  const c = aiConfig.value;
+  if (!c) return '';
+  if (!c.source) return 'No AI is set up, so the AI features are hidden.';
+  return `Using ${AI_SOURCES[c.source]}${c.model ? `, ${c.model}` : ''}.`;
+});
+const workspaceId = computed(() => workspaces.current?.id ?? '');
+async function applyAiConfig(next: Promise<AiConfig>): Promise<void> {
+  aiConfig.value = await next;
+  await refreshAiAvailable(workspaceId.value);
+}
+const saveKey = ({ baseUrl: _serverOnly, ...values }: AiKeyValues) => applyAiConfig(workspacesApi.saveAiConfig(workspaceId.value, values));
+const removeKey = () => applyAiConfig(workspacesApi.removeAiConfig(workspaceId.value));
+const listModels = (feature?: AiFeature) => workspacesApi.aiModels(workspaceId.value, feature);
+const testKey = (feature?: AiFeature) => workspacesApi.testAi(workspaceId.value, feature);
+
+// Bean reviews: the active brewers to start with, or all of them. With
+// unrated brews kept from the AI, rated only can't be turned off.
+const brewers = ref<Brewer[]>([]);
+onMounted(() => {
+  const ws = workspaces.current?.id;
+  if (ws) {
+    workspacesApi
+      .aiConfig(ws)
+      .then((c) => (aiConfig.value = c))
+      .catch((err) => (error.value = errorMessage(err)));
+    brewersApi
+      .list(ws)
+      .then((r) => (brewers.value = r.brewers.filter((b) => b.archivedAt === null)))
+      .catch(() => (brewers.value = [])); // "All brewers" still works
+  }
+});
+const reviewBrewers = computed(() => settings.value.beanReviewBrewers);
+const ratedLocked = computed(() => aiHidden.value.includes('unratedHistory'));
+function setAllBrewers(all: boolean): void {
+  void save({ beanReviewBrewers: all ? 'all' : brewers.value.map((b) => b.id) }, 'reviews');
+}
+function toggleReviewBrewer(id: string, on: boolean): void {
+  const current = reviewBrewers.value === 'all' ? [] : reviewBrewers.value;
+  void save({ beanReviewBrewers: on ? [...current, id] : current.filter((b) => b !== id) }, 'reviews');
+}
 
 async function save(changes: Partial<WorkspaceSettings>, section: Section): Promise<void> {
   const ws = workspaces.current?.id;
@@ -86,6 +178,21 @@ function toggle(key: AiDetail, group: AiGroup, sent: boolean): void {
 
 <template>
   <SettingsLayout title="AI">
+    <section class="card stack" aria-labelledby="ai-key">
+      <h2 id="ai-key">Model and key</h2>
+      <p class="muted" aria-live="polite">{{ aiSummary }}</p>
+      <AiKeyForm
+        v-if="isOwner && aiConfig"
+        id="workspace-ai"
+        :saved="aiConfig.own"
+        :can-save-keys="aiConfig.canSaveKeys"
+        :save="saveKey"
+        :remove="removeKey"
+        :list-models="listModels"
+        :test="testKey"
+      />
+    </section>
+
     <section class="card stack" aria-labelledby="ai-auto">
       <h2 id="ai-auto">Automatic analysis</h2>
       <p class="muted">
@@ -172,7 +279,91 @@ function toggle(key: AiDetail, group: AiGroup, sent: boolean): void {
       <p v-if="saved && activeSection === 'suggest'" class="muted small" aria-live="polite">Saved.</p>
     </section>
 
+    <section class="card stack" aria-labelledby="ai-reviews">
+      <h2 id="ai-reviews">Bean reviews</h2>
+      <p class="muted">
+        On the bean form, “Suggest with AI” sends a bean's brews to the AI, which drafts its Review and suggests a rating. Nothing is saved until
+        you save the bean. Pick what it starts with; anyone editing the bean can change it each time.
+      </p>
+      <label class="checkbox">
+        <input type="checkbox" :checked="settings.beanReviews" :disabled="!isOwner || saving" @change="save({ beanReviews: ($event.target as HTMLInputElement).checked }, 'reviews')" />
+        Write bean reviews with AI
+      </label>
+      <fieldset class="stack review-defaults" :disabled="!isOwner || saving || !settings.beanReviews">
+        <legend class="visually-hidden">Bean review defaults</legend>
+        <div class="field">
+          <label for="review-max">Up to</label>
+          <select id="review-max" :value="settings.beanReviewMaxBrews" @change="save({ beanReviewMaxBrews: Number(($event.target as HTMLSelectElement).value) }, 'reviews')">
+            <option v-for="n in MAX_REVIEW_BREWS" :key="n" :value="n">{{ n }} {{ n === 1 ? 'brew' : 'brews' }}</option>
+          </select>
+        </div>
+        <label class="checkbox">
+          <input type="checkbox" :checked="settings.beanReviewRatedOnly || ratedLocked" :disabled="ratedLocked" @change="save({ beanReviewRatedOnly: ($event.target as HTMLInputElement).checked }, 'reviews')" />
+          Rated brews only
+        </label>
+        <p v-if="ratedLocked" class="muted small">Unrated brews are kept from the AI below.</p>
+        <label class="checkbox">
+          <input type="checkbox" :checked="reviewBrewers === 'all'" @change="setAllBrewers(($event.target as HTMLInputElement).checked)" />
+          All brewers
+        </label>
+        <template v-if="reviewBrewers !== 'all'">
+          <label v-for="b in brewers" :key="b.id" class="checkbox detail-choice">
+            <input type="checkbox" :checked="reviewBrewers.includes(b.id)" @change="toggleReviewBrewer(b.id, ($event.target as HTMLInputElement).checked)" />
+            {{ b.name }}
+          </label>
+        </template>
+      </fieldset>
+      <p v-if="error && activeSection === 'reviews'" class="form-error" role="alert">{{ error }}</p>
+      <p v-if="saved && activeSection === 'reviews'" class="muted small" aria-live="polite">Saved.</p>
+    </section>
+
     <section class="card stack" aria-labelledby="ai-labels">
+      <h2 id="ai-chat">Chat</h2>
+      <p class="muted">The Chat tab in Insights: people ask the AI their own questions, attaching brews, beans, recipes and photos. Chats are private to each person. What's attached is sent in full: the details hidden on this page are only kept from analyses and suggestions. Owners can turn chat off for one person under Members.</p>
+      <label class="checkbox">
+        <input type="checkbox" :checked="settings.aiChat" :disabled="!isOwner || saving" @change="save({ aiChat: ($event.target as HTMLInputElement).checked }, 'labels')" />
+        Offer AI chat in this workspace
+      </label>
+      <div class="field">
+        <label class="checkbox cap-line" for="chat-attach-max">
+          Attach up to
+          <input
+            id="chat-attach-max"
+            v-model="attachDraft"
+            class="cap"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            :max="MAX_CHAT_ATTACHMENTS"
+            :aria-invalid="attachInvalid"
+            :disabled="!isOwner || saving || !settings.aiChat"
+            @change="saveAttachMax"
+          />
+          brews, beans and recipes
+        </label>
+        <p v-if="attachInvalid" class="form-error small">A whole number from 1 to {{ MAX_CHAT_ATTACHMENTS }}.</p>
+        <p class="muted small">In one message, and sent with each reply across the chat (the latest ones). More gives the AI more to go on, but each reply costs more and takes longer to start.</p>
+      </div>
+      <div class="field">
+        <label class="checkbox cap-line" for="chat-period-max">
+          A live period sends up to
+          <input
+            id="chat-period-max"
+            v-model="periodDraft"
+            class="cap"
+            type="number"
+            inputmode="numeric"
+            :min="PERIOD_BREWS_MIN"
+            :max="PERIOD_BREWS_MAX"
+            :aria-invalid="periodInvalid"
+            :disabled="!isOwner || saving || !settings.aiChat"
+            @change="savePeriodMax"
+          />
+          brews in detail
+        </label>
+        <p v-if="periodInvalid" class="form-error small">A whole number from {{ PERIOD_BREWS_MIN }} to {{ PERIOD_BREWS_MAX }}.</p>
+        <p class="muted small">A live period (attached from the Brews filters) counts as one attachment and is read again for each reply. Its figures cover every brew in it; this many of the newest go in detail. Each brew adds about 190 tokens to every reply. People can set a lower number for themselves under AI chats.</p>
+      </div>
       <h2 id="ai-labels">Bean labels</h2>
       <p class="muted">
         On the bean form, “Fill in from a photo” sends photos of the bag's label to the AI provider, which reads it: roaster, coffee, origin,
@@ -244,16 +435,45 @@ function toggle(key: AiDetail, group: AiGroup, sent: boolean): void {
       <p v-if="error && activeSection === group" class="form-error" role="alert">{{ error }}</p>
       <p v-if="saved && activeSection === group" class="muted small" aria-live="polite">Saved.</p>
     </section>
+    <section class="card stack" aria-labelledby="ai-preferences">
+      <h2 id="ai-preferences">Workspace preferences</h2>
+      <p class="muted">
+        Lines sent with every analysis and suggestion in this workspace, one a line, like “We only have a 1.2 L kettle”. Each person's own
+        learned preferences (Settings → Learned preferences) win where they disagree.
+      </p>
+      <label for="ws-preferences" class="visually-hidden">Workspace preferences, one a line</label>
+      <textarea id="ws-preferences" v-model="wsPrefsDraft" rows="4" :disabled="!isOwner || saving" @blur="saveWsPrefs" />
+      <p v-if="wsPrefsInvalid" class="form-error" role="alert">{{ wsPrefsInvalid }}</p>
+      <p v-if="error && activeSection === 'preferences'" class="form-error" role="alert">{{ error }}</p>
+      <p v-if="saved && activeSection === 'preferences'" class="muted small" aria-live="polite">Saved.</p>
+    </section>
+    <section class="card stack" aria-labelledby="ai-research">
+      <h2 id="ai-research">Research</h2>
+      <p class="muted">
+        The research findings the analyses and suggestions build on: each on, off or only as an experiment, the workspace's defaults and
+        everyone's own choice above them, and research people add themselves.
+        <RouterLink :to="{ name: 'settings-research' }">Research settings</RouterLink>
+      </p>
+    </section>
     <p v-if="!isOwner" class="muted small">Only owners can change these.</p>
   </SettingsLayout>
 </template>
 
 <style scoped>
+#ws-preferences {
+  width: 100%;
+}
 .web-hint {
   display: block;
 }
 .web-context {
   max-width: 20rem;
+}
+.review-defaults {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
 }
 .suggest-alts {
   display: flex;

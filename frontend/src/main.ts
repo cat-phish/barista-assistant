@@ -3,6 +3,7 @@ import { createApp, watch } from 'vue';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.vue';
 import { setUnauthorizedHandler } from './api/client';
+import { installOverflowTitles } from './lib/overflowTitle';
 import { createUpdateGate } from './lib/swUpdate';
 import { applyTheme } from './lib/theme';
 import { router } from './router';
@@ -14,6 +15,7 @@ import './styles/base.css';
 const app = createApp(App);
 app.use(createPinia()); // before the router, whose guards use the stores
 app.use(router);
+installOverflowTitles(); // a clipped table cell's full text on hover
 
 // Session revoked or expired mid-use (e.g. password changed on another
 // device): forget local state and go to login, then come back afterwards.
@@ -52,5 +54,14 @@ watch(
   (busy) => updateGate.setBusy(busy),
   { immediate: true },
 );
+
+// A tapped reminder (public/push-sw.js) opens its page here, through the
+// router, so a brew in progress asks before leaving.
+navigator.serviceWorker?.addEventListener('message', (event: MessageEvent<unknown>) => {
+  const data = event.data;
+  if (typeof data === 'object' && data !== null && 'type' in data && data.type === 'open-path' && 'path' in data && typeof data.path === 'string' && data.path.startsWith('/')) {
+    void router.push(data.path);
+  }
+});
 
 app.mount('#app');

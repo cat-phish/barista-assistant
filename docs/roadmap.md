@@ -837,8 +837,9 @@ finer", but every brew started from the recipe.
   with quick buttons for the latest brew of each of the last 3 things made
   (a drink, or a plain brew of a method, so a Latte and a straight shot
   differ; from the last 30 brews). **Pick a brew…** opens a dialog of
-  earlier brews, briefer than the journal, filterable by bean, 30 at a
-  time. Viewers don't get them.
+  your own earlier brews (never other members'), briefer than the journal,
+  filterable by bean, recipe and brewer (folded under Filters), 30 at a
+  time. The quick buttons also come from your own brews only. Viewers don't get them.
 - **What it fills** (`lib/repeatBrew.ts` `repeatPlan`, then `applyRepeat`):
   - bean;
   - what → drink/plain → brewer → recipe;
@@ -1857,15 +1858,9 @@ Home roasting section.
   deleting it gives the green weight back and keeps the bean. Times are
   typed in; a live timer comes later.
 - **Rest:** a workspace default per roast type, which each roast starts from
-  and can change. A roast is ready on its local roast date + its rest days.
-  The **Resting** tab lists roasts still resting, then ready ones whose bean
-  is still in use (there, not archived, some left). The bean shows
-  **Resting until …** in Beans and the brew picker (`roastReadyOn`); it can
-  still be brewed.
-- **Rest reminder** (`rest-done`, preference `restReminders`): to whoever
-  logged the roast, at 8:00 local on the ready day (chosen over the exact
-  rest time, since "ready" is a calendar day). An edit to its date or rest
-  moves it; deleting the roast drops it.
+  and can change. Since "Resting beans" (below) the rest is the bean's: a
+  new roast adds its bean to Beans → Resting, and Roast mode's Resting tab
+  and the one-off `rest-done` reminder are gone.
 - **Low green stock** (`green-low`, preference `greenStockAlerts`): a push to
   whoever saved the roast, once each time a roast takes a green coffee
   below its threshold, plus a notice on the roast's page and the Green
@@ -2042,7 +2037,7 @@ README "Install it on your phone".
 - Decided: one way to run it in Docker, the build; no dev-server container
   or override (live reload was already off in Docker, and `npm run dev` on
   the host still has it). Internal CA over a domain or Tailscale: no
-  account, works offline on the LAN. Web Push is backlog item 30; testing on phones, 29.
+  account, works offline on the LAN. Web Push was backlog item 30 (built: "Web Push from the installed app"); testing on phones is item 37.
 
 ## Caffeine estimate (built)
 
@@ -2061,3 +2056,1088 @@ has three new tiles: Caffeine Total, Caffeine/Brew and Caffeine/Day.
 - Decided: a brew counts its whole dose, since the log doesn't say how much of
   a batch was drunk. The AI doesn't see it, and there's no caffeine % per bean
   or Explore field for now.
+
+## Published Docker images (built)
+
+Images of each branch on Docker Hub, so a server can run the app without the
+repo. README: "Run the published images".
+
+- **Publishing:** `.github/workflows/docker-publish.yml` builds the frontend,
+  backend and worker on every push to `main`, `testing` and `dev`, for
+  `linux/amd64`. `main` is tagged `latest`, the others by name, and every
+  build also `sha-<short>`. It runs on pushes only, so pull requests from
+  forks can't reach the Docker Hub secrets.
+- **`docker-compose.release.yml`** can be pasted into a Compose Manager stack.
+  `IMAGE_TAG` picks the build. Unlike `docker-compose.yml` it has no `build:`,
+  no host ports for dev tools and no test database, and it requires the
+  `*_DIR` settings, since there's no folder next to it to fall back on.
+- **Host ports** default to 42069 (HTTPS) and 42070 (HTTP redirect and
+  `/ca.crt`) rather than 443 and 80, which most servers already use. Caddy
+  still listens on 443 and 80 inside the container, and `HTTPS_PORT` and
+  `HTTP_PORT` override them.
+- **Data folders set themselves up:** the backend and worker start as root,
+  take ownership of `/photos` and `/backups` (`DATA_DIRS`,
+  `docker/entrypoint.sh`), then run as `node`, as the MariaDB and Redis images
+  do. No `chown` on install, and it recovers from Unraid's New Permissions on
+  the next restart. MariaDB also needs its `.my-healthcheck.cnf` mode put
+  back, which the `db` service does at startup: it ignores a world-writable
+  config file, so the healthcheck fails and the stack waits on it forever.
+- **Behind a reverse proxy:** README section, from running it behind Nginx
+  Proxy Manager with a mkcert certificate. The app keeps its own HTTPS, so the
+  proxy forwards to `HTTPS_PORT` with scheme https.
+- Decided: a second compose file over configurable image names, so the main
+  file stays simple for building from source. `amd64` only for now.
+
+## AI model and key in Settings (built)
+
+Keys and models are set in the app, not only in `.env`, so a workspace can use
+its own and the planned AI chat can pick a model that sees photos. API:
+`docs/api/workspaces.md` §2d, `docs/api/server.md` §10b.
+
+- **Who answers:** the workspace's own key, then the server's saved AI or its
+  env, looked up when each job runs. An admin can stop offering the server's
+  AI (with "I understand"), and workspaces with their own key carry on.
+- **Providers:** OpenAI or compatible, and Anthropic natively. Jobs still build
+  OpenAI-shaped requests, and `worker/src/ai/anthropic.ts` translates them, so
+  the prompts, saved requests and snapshots didn't change.
+- **Decided:** three models (main, vision, web). Base URLs are the server's
+  alone: an owner setting one could make the worker reach inside the network,
+  and a workspace's key always goes to the provider's own address.
+- **Keys:** AES-256-GCM under `AI_CONFIG_SECRET`, in `workspace_ai_configs` and
+  `server_settings`, never sent back, in job data or in backups, and scrubbed
+  from provider errors. Test and the model list run on the saved key.
+- **`AI_CONFIG_SECRET` is a plain variable, not a Compose secret:** Compose won't
+  start if a secret's variable is missing, which would have stopped every
+  existing install on its next update. An empty `OPENAI_API_KEY` is fine, since
+  Compose then leaves the file out and the worker runs without it.
+- **The backend never gets the env's key:** the worker writes whether it has one
+  to `server_settings` (`ai_env`) when it starts.
+- **Claude's web lookup is two calls:** it can't return a schema along with a web
+  search's citations, so it searches, then a second call fills in the schema.
+- Left out: usage or cost per workspace, a model per job type, and showing the
+  model in the journal (it's recorded, not displayed).
+
+## AI chat in Insights (built)
+
+A **Chat** tab in Insights for asking the AI something of your own, with
+brews, beans, recipes, charts and photos attached (`docs/api/chat.md` §12,
+`docs/api/llm-contract.md` §9e). Five branches: `ai-chat`,
+`ai-chat-attachments`, `ai-chat-photos`, `ai-chat-limits`, `ai-chat-export`,
+then the attach picker, pasted photos, the layout and charts.
+
+- **Streamed replies:** the worker holds the keys, so it calls the model and
+  writes to a Redis stream (`chat-reply:<messageId>`); the backend passes it
+  on as server-sent events, resumable with `Last-Event-ID`. One attempt: a
+  retry would repeat text already read, so a failed reply has **Retry**.
+- **Attachments** go through the analysis's summaries (`toLlmInput`,
+  `beanInput`, `recipeInput`), read afresh every turn, so an edit or delete
+  applies. In full: Settings → AI tunes the analysis and suggestions, not
+  chat. Up to the workspace's `chatMaxAttachments` (default 50). The picker
+  narrows brews by period, bean, recipe, brewer and only mine, with
+  **Select all**; charts go as snapshots of their numbers.
+- **Photos** picked, pasted or dropped, resized as bean photos are and kept
+  with the chat; a chat with photos uses the vision model.
+- **Keeping and purging:** limits on size and age for the server and each
+  person (a person's can't exceed the server's), a daily message limit, and
+  purging. Chat can be turned off for a workspace or one member.
+- **Export and import** of a person's chats as a zip.
+- **Decided:**
+  - Chats are private to the person, owners included, and not in workspace
+    backups (a backup would hand them to whoever downloads it): they have
+    their own export.
+  - Read-only at first: proposals came next (below, "AI chat proposals").
+  - The AI sees only what's attached; it can't look things up itself.
+  - Max size is what a person's chats take on disk, messages and photos
+    together; the server's default is 1 GB, and going over removes their
+    oldest chats first.
+  - Purging chat data takes the "I understand" checkbox; deleting one chat
+    doesn't, and has no confirmation.
+  - Leaving or being removed from a workspace deletes your chats there; the
+    dialogs say so.
+- Still to do: a full test in the browser (backlog 18).
+
+## Copy a chart (built)
+
+Each chart card in Insights has a **Copy** button, so a chart can go into a
+message or a note without a screenshot (`lib/chartImage.ts`, `ChartCard.vue`).
+
+- **A picture of the chart:** the Chart.js canvas as a PNG, drawn onto a solid
+  background in the theme's surface colour (the canvas itself is transparent),
+  with the card's title drawn above it, since the canvas has none. It's drawn
+  at the screen's pixel ratio, so it stays sharp.
+- **While the card shows its table**, Copy copies the rows as tab-separated
+  text, which pastes into a spreadsheet as columns.
+- **Where an image can't go on the clipboard** (no `ClipboardItem`, a page
+  that isn't a secure context, a phone that refuses it), the PNG downloads
+  instead and the button says "Saved". The image is handed to the clipboard
+  as a promise, straight from the click, which Safari requires.
+- The button says "Copied" for two seconds, the same label swap as the
+  menu's Copy link. There's no toast.
+
+## Attach charts to AI chat (built)
+
+The chat's attach picker has a **Charts** tab (`ChartPicker.vue`): every
+chart on the Insights tabs the workspace shows, the Explore charts the person
+added to a tab included, and **Overview totals** (the Overview's tiles as one
+table).
+
+- **The numbers, not a picture:** each chart goes as a snapshot of its
+  title, note, table and what it covers ("Last 30 days · Only mine"), kept
+  on the message (`docs/api/chat.md` §12). The figures are worked out in the
+  browser, so the server can't rebuild them. Capped at 200 rows; past that,
+  the AI is told how many were left out. No migration: it's in the
+  `attachments` column, counts toward the chat's size and goes in the export.
+- **Filters of its own:** the Insights filter bar sits on the Charts tab,
+  starting as the page has it. Changing it there leaves the Insights page
+  alone (`provideStats` with local filters). Charts with their own period
+  follow the picker's.
+- **How it gathers them:** the tab views are drawn out of sight with
+  `CHART_HARVEST` provided; each `ChartCard` hands over its title, note and
+  table instead of drawing (`lib/chartHarvest.ts`). The Overview's tiles moved
+  into `useOverviewTiles` so both can use them.
+- The same chart under the same filters is one attachment (its id is a hash
+  of the two); under other filters, another.
+- Insights' filter bar also got **Reset filters**, shown once a filter is off
+  its default.
+- Still to do: **Ask in chat** on a chart card (backlog 20).
+
+## AI chat proposals (built)
+
+Backlog item 19, branches `chat-proposals` (migration 0096),
+`chat-proposal-cards` and `chat-proposal-form-fix`. A chat reply can carry up
+to 3 proposals, shown as cards that open a form already filled in
+(`docs/api/chat.md` §12 "Proposals", `docs/api/llm-contract.md` §9e).
+
+- **Three kinds:** the next brew (bean, recipe, grind, temperature, ratio),
+  a change to an attached recipe (only what changes), and a new recipe.
+  **Open** fills in the brew page or the recipe form through a store, and
+  nothing is saved until the person saves there; what's gone since is
+  named. **Dismiss** folds a card, with **Undo**, saved on the chat.
+- **A fenced block, not a tool call:** the reply ends with ```` ```proposal ````
+  blocks of JSON, so any OpenAI-compatible server works. The worker holds
+  them back from the stream, takes them out of the saved text, and checks
+  each: refs (`a1`, `a2`, …) only to what's attached, values in range, a
+  grind on the grinder's dial and a ratio in the method's range, as Suggest
+  parameters does. One that fails is dropped.
+- **Later turns** tell the AI what it proposed and what was dismissed.
+- Proposals are on `ai_chat_messages.proposals`, count toward a chat's size
+  and go in the export.
+- Left for later: reviewing how good the suggestions are (backlog 19).
+
+## Web Push from the installed app (built)
+
+Backlog item 39, branch `web-push` (migration 0097). Reminders (rate later,
+steep, rest, low green stock) can arrive as the app's own notifications, as
+one more channel beside ntfy and the others (`docs/api/notifications.md`
+§1b "Web Push").
+
+- **One entry per device:** a new `push_subscriptions` table, since
+  `notification_channels` is one row per kind. Each device has its own on/off,
+  Send test and Remove; every enabled one is notified. A device is turned on
+  from itself (Settings → Notifications → This app), and named from its user
+  agent ("Android · Chrome"). The same endpoint subscribing again updates
+  that device, also when someone else signs in on it.
+- **Server keys from `.env`:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (or
+  `_FILE`) and `VAPID_SUBJECT`, all three or none; half set refuses to start.
+  Without them Web Push is off and saved devices are kept but not sent to
+  (and don't count as a channel for Rate later).
+- **Sending:** `web-push` in `@barista/shared/webPush`, used by Send test and
+  the worker's `deliver()`, which now sends to channels and devices alike. A
+  push service answering 404/410 means the subscription is gone: the device
+  is removed.
+- **Where it can't subscribe**, the section still lists the devices and says
+  why: on iPhone and iPad, add to Home Screen first; plain HTTP; or a browser
+  without push. A service worker that never starts (an untrusted certificate)
+  is reported when subscribing.
+- **Service worker:** still generated by `vite-plugin-pwa`;
+  `workbox.importScripts` loads `public/push-sw.js`, which shows the
+  notification and, on a tap, has an open window go to the link through the
+  router (so a brew in progress asks before leaving), else opens one.
+- Not in a workspace backup (`NOT_BACKED_UP`), like the other channels.
+
+## Coffee used and stock left as a chart card (built)
+
+Backlog item 22, branch `beans-usage-card`. The plain table at the end of
+Insights → Beans is now a chart card (`beans.usage`), so it can be pinned to
+the Overview and attached in chat like the others; the Beans list shows the
+stock at the top.
+
+- **Chart:** a horizontal bar per bean, used and left side by side, the 10
+  most used and the rest as "Other" (as Varieties does). The table view lists
+  every bean in grams; an archived bean says "(archived)" and has "–" left.
+  The table's links to the bean editor went with it.
+- **Sorting:** not added; most used first, as before. ChartCard tables still
+  don't sort.
+- **Beans list:** a compact line above the Active tab's list: the stock in
+  hand, split into unfrozen and frozen (beans with an open freeze period),
+  worked out in the client from `inventoryWeightGrams` and `frozen`.
+- The old table also showed on the Overview whenever any Beans chart was
+  pinned there; as a chart card it only shows when pinned.
+
+## Resizable table columns (built)
+
+Backlog item 41, branch `resizable-columns`. The list tables (Beans,
+Recipes, Grinders, Brewers, Drinks, Ingredients, Water profiles) have
+resizable columns on a wide screen.
+
+- **Resizing:** drag the line at a header's right edge; double-click it to
+  fit the column's widest cell; with the line focused, the arrow keys step
+  16 px (64 with Shift). The last column keeps its width (it's the table's
+  edge). Widths run from 40 to 800 px.
+- **How:** one shared piece, `ColumnResizers.vue` with `useColumnWidths`
+  (`lib/columnWidths.ts`). The handles sit over the header row on the
+  table's own `--cols` grid, so the sort buttons are unchanged. A resized
+  column becomes `minmax(40px, <width>px)` and the flexible ones keep a
+  40 px floor, so on a narrower window the resized ones give way first and
+  no column disappears.
+- **Remembered** per list and workspace on the device, like the sort
+  (`<list>.columns.<workspace>`; Beans shares one set across its tabs). A
+  saved set that no longer matches the table's columns is ignored.
+- **Reset columns:** a link above the table, shown once any column on it
+  has been resized.
+- **Phones:** unchanged; the header row and the handles are hidden there.
+- Hiding and reordering columns were left out: backlog 40.
+
+## Settings nav scrolls on its own (built)
+
+Backlog item 40, branch `settings-nav-scroll`. On a wide screen the Settings
+categories beside the page (`SettingsLayout.vue`) stay within the window:
+when the list is taller (a short laptop screen, or an admin with the Server
+tabs too) it scrolls on its own, separately from the page, so its last
+entries can always be reached.
+
+- **How:** the sticky nav gets a max height of the window less its top and
+  bottom gap, `overflow-y: auto` and `overscroll-behavior: contain`. A little
+  padding, taken back by a negative margin, keeps focus rings from being
+  clipped.
+- **Selected tab in view:** each tab mounts its own layout, so the nav starts
+  at the top again on every switch. When the selected tab is out of view it's
+  scrolled to the middle of the nav (setting the nav's own scroll, so the
+  page doesn't move).
+- **Phones:** unchanged; the nav is its own page there.
+
+## Hide and reorder table columns (built)
+
+Backlog item 40, branch `column-options`. Every list table (Beans, Recipes,
+Grinders, Brewers, Drinks, Ingredients, Water profiles) has a **Columns…**
+link in the row with "Select to export… / Import…" (for every member, not
+just owners), opening a dialog in the style of Sonarr's table options.
+
+- **The dialog** (`ColumnsDialog.vue`): a checkbox per column, and its place
+  by dragging the handle, the ↑/↓ keys on it, or the ▲▼ buttons. The table
+  changes as you go. The name column is listed, greyed out, as always shown
+  and first. "Back to the default columns" undoes it all.
+- **Per device, wide and phone apart** (`lib/tableColumns.ts`): remembered
+  per list and workspace on the device (`<list>.columnChoice.<workspace>`),
+  with a separate choice for phone width (≤ 560 px). On a phone the dialog
+  picks what's on the line under each name; the end column (Added, or the
+  rating on Beans) stays beside the name there. Phones start from what they
+  showed before: Beans keeps roaster, roast and stock; its ❄ column is
+  wide-only, since the mark sits by the name on a phone.
+- **Field settings win:** a column whose field the workspace hides under
+  Settings → Fields drops out of the table and the dialog (Recipes: style;
+  Beans: roast level, process, roast date and the age with it, decaf).
+- **Alignment:** the end column stays right-aligned wherever it's moved;
+  the others stay left-aligned, even when last.
+- **Widths by column:** saved by column id now, so a column keeps its width
+  when moved or hidden and shown again; widths saved by position before
+  carry over. "Reset columns" became **Reset widths**, in the same row.
+- **Shared pieces:** `TableHead.vue` (sort buttons, plain headers for
+  unsortable columns, the resize handles) and each view's `TABLE` list with
+  a cell function, instead of hand-written header and cells.
+
+## Brew problems offered by methods and brewers (built)
+
+Backlog item 8, branch `problems-offered`. A brew problem was for one
+method or every method; now it's offered like a prep item (2026-10-27):
+for every brew, or chosen methods and brewers ("Paper taste" for filter and
+the Oxo Rapid Brewer, not a moka pot).
+
+- **Model:** `brew_problems.method_kinds` (JSON list) plus a
+  `brew_problem_brewers` join table; both empty = every brew. Migration
+  0098 turns each `method_kind` into a one-item list (`null` → `[]`), 0099
+  drops it. The defaults keep their one method, or every brew.
+- **API** (`brew-problems.md` §6b): `methodKinds` and `brewerIds` on the
+  problem, POST and PATCH, brewers checked to be the workspace's; a brew
+  log's problem refs are `{ id, name }`.
+- **Moved to Bar setup → Problems**, next to Prep (the open question):
+  a list page like Prep (reorder, Show archived, select to export, import,
+  a badge saying where each is offered) and an edit page per problem
+  (name, Offered for, Archive/Restore, Delete). Settings → Lists lost the
+  card and points there. The "Offered for" card is one component,
+  `OfferedFor.vue`, on both edit pages.
+- **Brew page and journal** offer problems with `offeredFor`, as prep.
+- **Backups:** version 5 upgrades version 4's `methodKind`; the join table
+  restores after brewers, and a problem export brings its brewers along.
+
+## Repeat brews: bean and recipe as choices (built)
+
+Backlog item 7, branch `repeat-bean-recipe`. A repeat always copied the
+bean and what → brewer → recipe, so repeating with the bag you just opened,
+or the same bean on another recipe, meant changing them by hand
+(2026-11-06). Set aside on 2026-10-27 over whether a repeat without them is
+still a repeat; built since the defaults keep it one.
+
+- **Two new options**, `bean` and `recipe`, first in Settings → Brew setup
+  → Copy when repeating and on by default, so nothing changes unless you
+  switch them off (`docs/api/auth.md` §1 repeatKeeps).
+- **Bean off:** setup keeps the bean it had (remembered, or empty to pick).
+  On, the "newest bag of the same coffee" fallback stays.
+- **Recipe off:** what you're making and the brewer still come from the
+  brew (the open question); the brewer picks its last recipe, as for a new
+  brew. Only what → brewer and the prep checklist are always copied now.
+- **Notes on what couldn't be filled** carry the options they're about
+  (`RepeatNote`, `repeatMissing` in `lib/repeatBrew.ts`), so an archived
+  bean or recipe isn't mentioned when it wouldn't have been copied. This
+  replaces matching on the note's wording in `BrewView`.
+- **Migration 0100** adds `bean` and `recipe` to every saved `repeatKeeps`
+  list, so people who had saved their choices keep copying both.
+
+## Change the brew window for any brew (built)
+
+Backlog item 6, branch `brew-window-any-brew`. Only rapid cold could change
+its target finish on setup; every other brew timed against the recipe's, so
+trying a longer drawdown or a shorter shot meant editing the recipe first
+(2026-11-06).
+
+- **Every timed brew** (all but the long cold styles, which keep "Steep
+  for" in hours) shows the **Target finish** pair on setup; espresso's says
+  **Target shot time**. It starts from the recipe's window for the batch
+  (shifted with `stepTimeScaling`) and follows the batch until it's typed
+  in; "Use it" goes back. The timer uses it.
+- **Always saved** with the brew (`expectedFinishMinSec` / `MaxSec`, no new
+  columns), changed or not, so the journal shows "(target …)" and Insights'
+  early/late judge the window the brew was really timed against, scaled.
+  Older brews without one still fall back to the recipe's.
+- **Setup only:** not during the timer, and `PATCH` still refuses it
+  (`docs/api/brew-logs.md` §6).
+- **Espresso's first-drop window** per brew was left out: it would need its
+  own brew columns.
+- **AI:** the core prompt says to judge the time against the brew's own
+  window, which may differ from the recipe's (`docs/api/llm-contract.md`
+  §9). No new context field.
+- **Settings:** the `brew.window` field and the Repeat brews `window`
+  option are now "Steep or finish time", for any style.
+
+## Prep steps (built)
+
+Backlog item "Prep steps that don't start the timer", branch
+`prep-steps-2` (the parked `prep-steps` work, brought up to date), no
+migration. Rinsing the filter or preheating, written as steps, started the
+timer and pushed every later step. A `tap` step doesn't help: it still runs
+on the brew clock, so its time counts in the brew time, the target window
+and what the AI sees. Contract: `api/recipes.md` §5 (prep steps),
+`timer_architecture.md`.
+
+- **Prep steps:** a `prep` step type for every method, with what to do and
+  an optional countdown, always before the other steps (**Add prep step**
+  puts it there). They're off the clock: planned times, the timer, the
+  finish window and step time scaling leave them out (`scalesWithBatch` is
+  always false).
+- **Timer page:** before Start, they run in the same Previous / Current /
+  Up next cards as the brew steps ("Prep 1 of 2"), each with **Done**; a
+  timed one has **Start 2:00**, a countdown that beeps and vibrates at 0 and
+  moves on. Then "Ready", with the first brew step up next. Start skips any
+  left; the clock stays 0:00 and nothing is saved. A long steep lists them
+  first in its checklist. (A checklist card on brew setup was tried first
+  and moved here.)
+- **Marks:** the timer counts its steps from 1, so step marks (`step_end`,
+  `step_hold`, `step_resume`) are shifted past the prep steps and keep the
+  recipe's `stepOrder`.
+- **Decided:** prep items (the Prep checklist) stay what was done, tracked
+  for the AI; prep steps are the recipe's instructions, with a countdown
+  when timed. Prep steps go to the AI with the other steps (same switch),
+  typed `prep`; AI chat can propose them in a recipe.
+
+## Public menu: branding and sizes (built)
+
+Backlog item 20, branch `menu-branding-sizes`, migration 0102. The guest
+page had one look for every bar, and a drink one price whatever its size
+(2026-11-06). Contract: `api/menu.md` §7b, `api/public-menu.md` §7.
+
+- **Branding**, in Settings → Workspace beside the title: a **tagline**
+  under the title, an **accent colour** (`#rrggbb`) for the title, section
+  headings and rules, and a **logo** above the title. The colour is
+  lightened in dark mode (mixed with white) and Settings warns when it's
+  too light for headings on white (under 3:1). Empty = the app's brown.
+- **Logo:** stored like bean photos (`backend/src/photos.ts`: upright,
+  inside 1024 px, WebP, transparency kept) at
+  `PHOTO_DIR/<workspaceId>/<menuLogoId>.webp`; a new upload gets a new id
+  and removes the old file. Served unauthenticated at
+  `/api/public/menu/:slug/logo/:id`, also while the menu is off, so the
+  preview and Settings can show it: the id is random, so only someone who
+  has seen the menu knows it. The photo sweep keeps it; a `.zip` backup
+  carries it (a JSON one doesn't), restored under a new id.
+- **Several logos** (2026-11-06, migrations 0103/0104: `menu_logo_id`
+  became the list `menu_logo_ids`): up to 6, kept like a bean's photos in
+  Settings (`MenuLogos.vue`): drag ⠿ to reorder, crop or rotate
+  (`PhotoCropDialog.vue` with `transparent`, so a logo's background stays
+  see-through: PNG, up to 2048 px), remove. Only the first shows on the
+  menu; the user chose that over a photo strip or a rotating header, so the
+  others are alternatives to swap in. Each is served at the public logo URL
+  (ids unguessable, as before).
+- **Sizes:** a free list per item (the user's choice over a menu-wide size
+  list or sizes on the drink): up to 6 `{ label, price }`, in order,
+  instead of the single price, never both. Guests see "8 oz 4.00 · 12 oz
+  4.75 USD". Drinks still have one serving size for brewing; menu sizes
+  don't touch it.
+- **Not built:** installing the guest menu as its own app stays an open
+  question (it was the item's; not now, per the user).
+
+
+## Recipes sort by brewer and dose (built)
+
+Backlog item 10, branch `recipe-sort-brewer-dose` (2026-11-07). The Recipes
+table showed Brewer and Dose columns, but only Name, Style and Added sorted.
+
+- **Brewer** sorts by the brewer's name (A–Z / Z–A), **Dose** by the coffee
+  dose in grams (lowest / highest first), the first figure in the Dose
+  cell. Both are in the column headers and the Sort by dropdown; ties fall
+  back to the name, as everywhere else (`sortBy` in `lib/listSort.ts`).
+- **Not done:** checking the other list pages for columns that show but
+  don't sort; ask if one turns up.
+
+
+## Every table column sorts (built)
+
+Branch `sortable-columns` (2026-11-07), following "Recipes sort by brewer
+and dose". Drinks was the one list left with columns that showed but didn't
+sort (Category, Method); the rest already sorted by every column.
+
+- **Drinks:** Category sorts in the categories' order (the one under the
+  list, drink-categories.md §5d), uncategorised last either way; Method in
+  the built-in order (filter, espresso, stovetop, other). Both are in the
+  headers and the Sort by dropdown and give a flat list, like date added;
+  only Name nests variants under their parent.
+- **From now on:** `useTableColumns` (`lib/tableColumns.ts`) takes the
+  list's sort columns and doesn't compile when a table column has none, so
+  a new column comes with its sort or the build fails. The view declares its
+  `TABLE` as `TableColumn<keyof typeof columns>[]` and its sort columns with
+  `satisfies SortColumns<Item>` (a `: TableColumn[]` table, whose ids can't be
+  checked, fails too). The sort columns can have more than the table (Beans:
+  date purchased, variety). `TableHead` makes every header a sort button;
+  `tableColumns.test.ts` holds the type checks.
+
+
+## Notes page (built)
+
+Backlog item 25, branch `notes-page` (2026-11-07). Things that get looked up
+again and again (cleaning powder per litre, descaling the kettle, a
+burr-cleaning routine) lived in a phone note outside the app.
+
+- **What:** Bar setup → **Notes**, after Problems. Titled notes with text
+  formatted like chat replies (`ChatMarkdown.vue`, `lib/markdown.ts`: drawn as
+  elements, never HTML), shared with the workspace. Search matches every word
+  in the title or text; pinned notes come first, then the most recently
+  changed. A note opens in the list; adding, editing and deleting are on its
+  own page. API `docs/api/notes.md` §3h; table `notes` (migration 0105), the
+  body MEDIUMTEXT for up to 20 000 characters.
+- **Scaling amounts:** a line like "20 g per 1 L", "2 tablets per litre" or
+  "1 tbsp / 500 ml" gets a **Scale for** box under the note (ml, cl, dl, L,
+  fl oz; a decimal comma is fine). It's the page's own
+  (`lib/noteScaling.ts`, `NoteScale.vue`); only the last volume is
+  remembered, per note on the device. The default unit follows the volume
+  preference (L, or fl oz).
+- **Decided:** pinning is the workspace's (`pinnedAt` on the note), not a
+  person's. Deleting a note has no "I understand" (nothing uses it, rule 7).
+  Notes are in backups (no version bump: an older file without the table
+  counts as empty) and export or import by list, matched by title, a copy's
+  title numbered.
+- **Not built:** the AI never sees notes. Reminders and recurring tasks
+  ("descale every month", maybe on the brew page) and notes on a piece of
+  equipment became backlog item 25, "Upkeep tasks and reminders".
+
+
+## Notes: calculators instead of automatic scaling (built)
+
+Branch `notes-calculators` (2026-11-07), right after "Notes page". Scaling
+found automatically in the text ("20 g per 1 L") wasn't intentional enough:
+you should be able to write plain notes, and add something to work out on
+purpose. Inspired by Bar Assistant's calculators (inputs and formulas),
+kept general.
+
+- **Notes are blocks:** text and calculators, in any order, as many as
+  needed (up to 50). `notes.body` became `notes.blocks` (JSON): migration
+  0106 turned each body into one text block, 0107 dropped the column.
+  Notes with a body never left `dev`, so backups have no upgrade for them.
+- **Calculators:** inputs (label, key, unit, default) and results (label,
+  key, formula, unit, decimals), worked out in order, so a result can use
+  the ones above it. Formulas: numbers, keys, `+ − * / % ^`, parentheses,
+  `round floor ceil abs sqrt min max`, parsed and worked out by
+  `lib/calc.ts` (never `eval`). Keys come from labels until changed by hand.
+  Templates: blank, amount per volume, ratio, dilution (percent). A new
+  calculator starts from Blank, one input (`DEFAULT_TEMPLATE`, branch
+  `calculator-default-blank`); whether the others keep two is backlog 26.
+- **Using one:** anyone who can read the note types into its inputs; the
+  values are remembered on the device (per note and block) with a Reset,
+  never saved to the note.
+- **Checks:** the editor won't save until every formula works out (unknown
+  or later keys, syntax, labels, keys). The API checks shapes, keys
+  (unique per calculator, ignoring case) and limits, not formulas; the page
+  shows an error for one it can't work out. A note's request may be up to
+  1 MB (the default is 100 kB).
+- **Removed:** the automatic "20 g per 1 L" detection (`lib/noteScaling.ts`,
+  `NoteScale.vue`).
+- **Not built:** unit conversion between inputs (an input's unit is a
+  label), and the AI still never sees notes.
+
+
+## Finish offset for hands-busy brewers (built)
+
+Branch `finish-offset`; was backlog 8 for a moment (added and built the same
+day, so the backlog's numbers are as before).
+
+- **Why:** on some brewers the brew ends while your hands are busy. Pressing
+  an OXO until the hiss, then reaching for the phone, put a few seconds on
+  every brew time, so the target window said "late" and the AI saw a slower
+  brew.
+- **Where it's set:** `finishOffsetSec` (whole seconds −60 to 60; negative adds time, for
+  tapping early) on a brewer
+  (Bar setup → Brewers), and on a recipe to override it: blank = the
+  brewer's, 0 = none for this recipe. Migration 0108. Not on long cold
+  styles (no timer). The recipe field is hideable (`recipe.finishOffset`).
+- **On the timer:** the button reads "Finish & Save · −4 s" (or "· +3 s"). The timer still
+  emits the time as tapped, and the brew page takes the offset off
+  (`lib/finishOffset.ts`), never going back past the last mark or below 0.
+- **On the log form:** under Total time, "−4 s offset" ("+3 s" for a
+  negative one) with Undo beside it until the time is changed by hand. The tapped time is kept in
+  memory until the brew is saved or left, never stored.
+- **Not sent to the AI:** the offset itself isn't in the analysis context;
+  the adjusted time is what the AI already sees.
+- **Not built:** other ways to mark the end (start the countdown before the
+  hiss, a tap-anywhere "done" area). Revisit if a fixed offset isn't enough.
+
+
+## Step temps reach the AI (built)
+
+Branch `step-temps-ai`; was backlog 12. The "brews keep a copy of their
+recipe" question it raised is backlog 12 now.
+
+- **Why:** with `stepTempsFollowBrew` a brew moves the recipe's step temps
+  (`stepTempShiftC`), but the worker read them from the recipe as written.
+  A bloom brewed at 87 °C reached the AI as 85 next to the brew's 96 °C water.
+  The prompt never said how the temps relate.
+- **Analysis:** `scaledToBrew` (`worker/src/context.ts`) now applies the
+  brew's shift with `shiftStepTemps` (`@barista/shared/brew`), on top of
+  the step time scaling. The brew sends `stepTempShiftC`, and the recipe
+  sends `stepTempsFollowBrew` when it's on.
+- **Suggest:** the recipe's step temps go as written, because the next brew
+  hasn't picked a temp yet. Each earlier brew says how far it moved them.
+- **Prompt:** a new `stepTemps` section (editable like the others) is
+  included when a step's temp differs from the recipe's, or when the steps
+  follow the brew. It says what the recipe's, the brew's and each step's
+  temp mean. It also says `suggestedTempDelta` / `tempC` are for the water
+  temp, and step temps follow them only with `stepTempsFollowBrew`.
+- **Hiding it:** both new fields go with the existing `temp` switch
+  (Settings → AI); `stepTempsFollowBrew` also goes with `recipeSteps`.
+
+
+## Brews keep a copy of their recipe (built)
+
+Branch `brew-recipe-copy`; was backlog 12 (raised by the step temps review,
+just above). The backlog's later items moved up one.
+
+- **Why:** a brew pointed at the live recipe, so editing a recipe changed
+  what every old brew was judged against: its targets, steps and step temps.
+  Reordering steps also made old `step_end` / `step_hold` marks point at the
+  wrong step. Deleting a recipe left its brews with none.
+- **What's kept:** `brew_logs.recipe_copy` (JSON, migration 0109): what the
+  timer and the AI judge a brew against (`RecipeCopy`,
+  `@barista/shared/recipeCopy`), as the recipe wrote it. The backend takes
+  it on create, and on `PATCH` when `recipeId` changes to another recipe
+  (`backend/src/recipeCopy.ts`). It's never returned by the API.
+- **Who uses it:** only the AI (`recipeAsBrewed` in `worker/src/context.ts`):
+  analyses and chat brew attachments. The brew's own scaling (water,
+  `stepTempShiftC`) is still applied when it's read. Grind starting points
+  stay live. A deleted recipe's brews keep their copy and its name and style.
+- **Decided against:** showing the copy on brew screens (they and Repeat
+  brew use the current recipe, which is what you want after improving it),
+  copying the whole recipe (notes, grind starting points, finish offset),
+  and backfilling old brews (they'd get the current recipe, which may not be
+  how they were brewed). Brews from before have no copy and use the live
+  recipe as before.
+- **Backups:** the copy goes in every file and is checked against
+  `RecipeCopy`. An older file restores without copies.
+
+
+## Usual grind adjustment per grinder (built)
+
+Branch `grinder-usual-adjustment`; was backlog 5. Per-method or learned
+values are backlog 5 now.
+
+- **Why:** the step size is the smallest move on the dial, so the AI talked
+  in single clicks, while people dial in by a habitual amount (2 clicks on a
+  Comandante, half a number on an Encore), and one click is often too small
+  to taste.
+- **Field:** `grinders.usual_adjustment` (migration 0110), optional, in dial
+  units like the setting (so it works without a step size, stepped or
+  stepless). On the grinder form under the setting range, and in the
+  grinder summary ("0–40, 1 per step, usually 2").
+- **AI:** sent with the grinder in `equipment` for the analysis and Suggest
+  parameters. A new `usualAdjustment` prompt section (editable) appears when
+  a grinder has one: size a grind change by it, more for a big miss, less
+  (down to one step) when the cup is nearly there. It's a hint, not a rule:
+  the grind delta stays the `finer`/`much_finer` enum, so it shapes the
+  wording and Suggest's `grindSetting`. Prompt version `2026-11-a`.
+- **Hiding it:** under the existing Grinder details switch (Settings → AI),
+  with the range and step size; no new switch.
+- **Decided against (for now):** a number per method, and learning it from
+  history (backlog 5).
+
+
+## Target finish window under the steps (built)
+
+Branch `finish-window-follows`; was backlog 8.
+
+- **Why:** the window and the steps are typed separately. A recipe could
+  say 3:00–3:30 while its steps ended at 4:10, so the timer marked every
+  brew slow and the AI saw a target the recipe couldn't reach. The form
+  warned, but the window was in the card above, away from the steps.
+- **The box moved:** the Target finish / Target shot time box is now at the
+  end of the steps card, under the line comparing them ("Steps end at 3:15
+  · Target finish 3:00–3:30", warning-coloured when outside). The first
+  drop window and the finish offset stay in the first card.
+- **Espresso warns like filter:** the "window ends before the steps do"
+  warning at the bottom of the form now covers espresso too (only the
+  pour-to-water check is filter-only).
+- **Espresso's default spread:** a shot's window is closer, so typing one
+  end alone gives the other ±3 s (filter stays ±15 s), in the API
+  (`docs/api/recipes.md` §5, by the recipe's brewer after the request) and
+  the recipe and brew forms.
+- **Decided against:** the window following the steps' end (built and
+  tried; it felt worse than setting it yourself), a second window box by
+  the steps, and confirming on save. The server still doesn't enforce it.
+
+## Yield estimates per brewer (built)
+
+Branch `brewer-retention`; was backlog 8.
+
+- **Why:** the yield estimate (water − retention × dose) never looked at
+  the brewer. The OXO brews of Soup and Zuppa Lunga measured 0.99–1.35 g
+  of water kept per g of coffee against the 2.0–2.05 default, so their
+  estimates came out far too **low** (Soup 80 ml: 36 g estimated, ~68 g
+  measured). Pressing squeezes out water a drip cone leaves in the grounds;
+  an AeroPress behaves the same. V60 brews measured ~2.4.
+- **Bugs fixed:** retention under 1 g/g was thrown out as implausible, so a
+  pressed brew (0.99) and Soup 100 ml's recipe yield (0.9) were ignored and
+  the estimate fell back to the roast default. The floor is now 0.5.
+- **Brewer retention:** `brewers.grounds_retention` (migration 0111), g per
+  g, optional, on the brewer form for non-espresso brewers. Blank = learned:
+  the median of the brewer's latest 20 measured brews, any bean or recipe.
+  The form shows the learned figure with a **Use** button.
+- **Order:** your brews of this bean with this recipe → the recipe's
+  expected yield (roast-adjusted) → the brewer's typed figure → its learned
+  figure → the roast default. The brewer's figure isn't roast-adjusted: the
+  method matters more than the roast.
+- **The recipe's yield stays in charge, with a suggestion:** when the brew
+  page estimates from the recipe's yield but the brewer's figure points
+  more than 10% (and at least 5 g) away, it says so and links to the
+  recipe. The recipe form estimates with the brewer's figure, and a typed
+  yield it clearly disagrees with gets a note next to "Use estimate". The
+  brewer's brews load before a saved recipe is filled in, so a yield saved
+  from the old roast estimate counts as typed and is kept, not overwritten.
+- **Not sent to the AI;** it's an aid for estimating, not brew data.
+- **Left for later:** Insights volume figures still estimate unmeasured
+  brews with the roast default (backlog 13).
+
+## Checks and step guidance for AI recipe proposals (built)
+
+Branch `recipe-proposal-checks`; the first round of backlog 15.
+
+- **Why:** a chat proposal for a V60 once gave two blooms, 11-second pours
+  and 22-second drawdowns. Nothing checked a proposal's steps beyond the
+  value ranges, so a bad plan only showed once opened in the recipe form.
+- **Step checks** (`@barista/shared/recipeChecks`, `recipeStepWarnings`):
+  water targets going back down, the last pour more than 2 g off the
+  recipe's water, a pour faster than 12 g/s or slower than 1 g/s, and the
+  steps ending after the finish window or more than 60 s before it.
+  Espresso: the window only. Loose on purpose: the recipes brewed most
+  (Ramped Bloom with its deliberate double bloom, Soup, Zuppa Lunga,
+  Espresso Pre-Infusion) pass. Soup (100 ml) as saved doesn't: its pour
+  goes to 80 g of its 100 g water, which the recipe form also warns about.
+- **Flagged, not dropped:** a failing `recipeChange` or `newRecipe` keeps
+  `warnings`, listed on its card under "Check the steps before saving". A
+  change is checked as the recipe after it, and only when it touches the
+  steps, the water or the window.
+- **Decided against:** checks on blooms (more than one, or short) and on
+  the final drawdown, since double blooms are deliberate here.
+- **Prompt** (`CHAT_PROMPT_VERSION` 2026-11-b, new): step timing at a
+  kettle's pace, realistic waits and drawdown, water rising to the recipe's,
+  steps ending inside the window, fewer steps over invented precision, a
+  multi-hour steep in the text rather than as a step, the block added when a
+  recipe is asked for, and a variation that differs.
+- **Eval** (`propose`, `compare-propose`): 8 recipes, before and after, on
+  gpt-6-luna. Neither run tripped a check (the V60 case didn't come back);
+  after the change V60 pours slowed from 8-9 g/s to 4-6 g/s, every V60 got a
+  final drawdown step, the cold brew stopped putting its 14-hour steep in a
+  50,400 s step, and no variation was a copy. An earlier run had 4 of 8
+  replies describing a recipe without a card.
+
+## Weekly and monthly recaps (built)
+
+Branches `recaps-insights`, `recaps-banner`, `recaps-notify`, `recaps-ai`
+(and `workspace-timezone`); backlog 18, kept there to review after testing.
+Spec: `docs/api/recaps.md` §11c.
+
+- **Insights → Recap:** a week or month at a glance against the period
+  before (brews, days, average and best ratings, caffeine, volume, coffee
+  used, beans brewed, bought and finished, new recipes, the most used recipe
+  and brewer), worked out in the browser from `/stats`. Steps through
+  periods; yours or everyone's. Weeks start on the person's chosen day, and
+  Insights' weekly charts follow it.
+- **Settings → Recaps** (per person): on or off, weekly / monthly / both,
+  week start, banner and its days (default 3), notification and its time
+  (default 8:00, quarter hours), the AI summary (off / when I ask /
+  automatically, default when I ask). Off, a recap still shows on request.
+- **Brew-page banner:** "Your weekly / monthly / weekly and monthly recap(s)
+  ready", only for periods with your brews; gone when opened, dismissed or
+  after its days (`recapSeen` on the account).
+- **Notification:** a quarter-hourly `recap-tick` on the reminder queue;
+  on the first day of a new period at the person's time in their zone (else
+  the workspace's, else `BREW_TIMEZONE`), one per workspace brewed in,
+  claimed on a `recaps` row (not backed up) so it goes once; retried that
+  day only.
+- **AI summary** (llm-contract.md §9f, `RECAP_PROMPT_VERSION` 2026-11-a):
+  `{ summary, highlights }` from `loadPeriodContext` / `toPeriodInput`
+  (hidden details left out, newest 60 brews), the person's own instructions
+  added. On request (`POST /recaps`, polled) or automatically before the
+  notification, never twice for one row. Eval `recap`: three of the user's
+  weeks on gpt-6-luna, about 2.4–3.5k tokens in, summaries grounded in the
+  brews' notes (grind changes, brewer shift, week-on-week averages).
+- **Workspace time zone** (Settings → Defaults): overrides `BREW_TIMEZONE`
+  for brews logged without an offset, the suggestion's "today", and recap
+  notifications for members without their own.
+
+## Live periods in chat (built)
+
+Branch `chat-period`; was backlog 17. Spec: `docs/api/chat.md` §12,
+"Periods"; `llm-contract.md` §9e.
+
+- **What it is:** the chat picker's Brews filters (period, bean, recipe,
+  brewer, only mine) saved as one attachment, `{ kind: "period", period }`,
+  and run again for every reply, so a long chat about a stretch of brewing
+  sees brews logged, changed or deleted after attaching. One chip ("Brews,
+  last 30 days · Guji · Only mine"); counts as one toward
+  `chatMaxAttachments`. Select all is still there for a fixed list.
+- **Periods:** rolling (last 7 / 30 / 90 days, last year) move with the
+  chat, counted from each reply's day in the workspace's zone; This / Last
+  week (on the person's week start), This / Last month and custom dates are
+  fixed when attached; All time has no dates.
+- **What the AI gets:** `loadPeriodContext` (built for recaps), now with
+  bean, recipe and brewer filters, an open start and its own cap: figures
+  over every brew, the same filters over the period before (the calendar
+  week or month before, else as many days; none for All time), the newest
+  brews in detail and `brewsLeftOut`, plus `filters` by name. In full, as
+  chat attachments are. Chat prompt 2026-11-c says what a period holds.
+- **Cap:** `chatPeriodMaxBrews` (Settings → AI, owners, 10–300, default 60);
+  a person's own lower `periodMaxBrews` under Settings → AI chats. The
+  lower applies.
+- **Token warning:** past about 20k tokens a reply, the picker and the
+  composer say "≈ 40k tokens, sent again with every reply" (per-kind
+  averages measured on the real journal: a brew about 610 tokens, a period
+  brew 190).
+- **Long chats** (raised in review: a period attached early fell out of
+  the 40-message window without a word): a reply is now sent what the whole
+  chat attached, and past 30 messages or about 60k tokens the Chat tab
+  offers **Summarize and continue**, Claude Code's compact for chats: the
+  AI folds all but the newest 10 messages into a summary sent ahead of the
+  rest (migration 0114, `chat.md` §12 "Long chats"). The summary can be
+  edited or cleared from its divider, since a wrong one would otherwise
+  carry forward; one stuck for 10 minutes is marked failed (0115).
+- Left out: a period gives proposals no ref (it isn't one item); other
+  kinds (the beans opened in a period) weren't asked for.
+
+## Pinned chats, one-chat export, chat limit warning (built)
+
+Branch `chat-pins`. Spec: `docs/api/chat.md` §12 ("Pinned chats",
+"Exporting a chat", "The warning").
+
+- **Pins:** `PUT /chats/:chatId/pin` (migration 0116, `pinned_at`). Pinned
+  chats sit in a Pinned group at the top of the chat list, a 📌 on each row
+  to toggle. A pinned chat is kept from the person's own age limit (not
+  the server's) and is deleted for size only after every unpinned one.
+- **Export one chat:** Export ▾ in the chat's header: Markdown built in the
+  browser, PDF through the browser's print dialog (no PDF library, so
+  nothing new to license under the AGPL), and the importable zip from
+  `GET /chats/:chatId/export`, which keeps the pin.
+- **Warning:** small yellow text under the composer at 80% of the size
+  limit, and a week before an age limit would delete the open chat, with
+  a link to Settings → AI chats.
+- **The server's age limit still applies** (raised in review: pinning
+  skipped every age limit, so anyone could keep a chat past an admin's):
+  a pin keeps a chat only from the person's own age limit, and the admin
+  page says so.
+- **Pin limit:** `maxPinned` (server, per person across workspaces,
+  default 20). Pinning past it opens a dialog: unpin the longest pinned
+  chat or one you pick (a swap, `unpin` on the pin route), with Export on
+  each. Lowering it unpins nothing. An import over it brings the extra
+  chats in unpinned.
+- **Saving limits asks first** (raised in review: an admin's Save deleted
+  everyone's chats past a new age limit on the spot, pinned ones too, before
+  any warning): both settings pages preview what a save deletes and
+  confirm with the count (the admin's with "I understand"), and pinned
+  chats a new server age limit catches get a week (`maxDaysSetAt`).
+
+## Journal filters (built)
+
+Branch `journal-filters`. The Journal only filtered by bean, so there was no
+way to find, say, every cold brew. Contract: `api/brew-logs.md` §6 (GET list).
+
+- **Filters:** style, brewer, recipe, bean, period (Insights' ranges, with
+  custom from–to), status (Steeping, Not rated, Not analyzed) and Only my
+  brews, in a folded Filters bar (`FilterBar.vue`, as the chat attach
+  picker) whose line says what's applied, with Clear filters.
+- **Only mine** sits beside the bar, not in it, and starts on (`mine=0` in
+  the URL when off); Clear filters leaves it. Made a rule (CLAUDE.md 13).
+- **API:** the list takes `styleId` (the recipe's style) and `status`;
+  not rated and not analyzed count finished brews only.
+- **In the URL** (`lib/journalFilters.ts`), defaults left out, so Back and
+  reloads keep them and old `?bean=` links still work.
+
+## Brews keep their style (built)
+
+Branch `brew-style`, migration 0118. Whether a brew was a cold brew came from
+the recipe it links to now, so restyling or deleting a recipe moved old brews
+out of Cold brew, and would lock a batch's servings. Contract: `api/brew-logs.md` §6.
+
+- **`brew_logs.style_id`**, like `brewerId`: set from the recipe, follows a
+  change of the brew's recipe, kept otherwise. Backfilled from each brew's
+  recipe (none of the existing brews had a recipe copy to go on).
+- **Uses it:** the Journal's Style filter, the batch check (`isBatchStyle`:
+  the brew's style, else its recipe copy's, else having servings), Insights
+  rows, and the journal entry's batch rows.
+- **Backups:** an older file's brews take their recipe's style on restore.
+
+## Cold brew servings on the journal entry (built)
+
+Branch `servings-ui`, migration 0119. The servings API had no screens.
+Contract: `api/brew-servings.md` §6c; plan in backlog item 14.
+
+- **The batch card** on a finished long cold brew's entry: "Made ≈ 320 g ·
+  poured 200 g · ≈ 120 g left", the servings (when, who, amounts and the
+  strength as drunk, rating, flavors, notes), Log a serving, Batch finished
+  / Reopen. Viewers read it only.
+- **Dilution happens in the glass:** the glass's water starts at the
+  batch's "Served diluted" × what's poured and stops following once typed.
+  **Diluted in the jar** (`brew_logs.jar_water_grams`, on the batch's form)
+  is for a batch diluted as a whole: servings pour ready to drink, a
+  serving's share is poured ÷ jar (yield + water).
+- **Unweighed batch:** the first serving's form asks for the concentrate
+  made (saved on the brew); otherwise the stock shows "≈".
+- **Deleting:** a batch with servings lists them and who logged them and
+  asks for "I understand" (rule 7); a serving deletes with a plain confirm.
+- **Lists:** Journal cards show "≈ 120 g left" or "Finished"; the Brew page
+  has an "In the fridge" card of open batches (on trial).
+
+## Other items on the menu (built)
+
+Branch `menu-custom-items`, migration 0120. A menu item could only be a
+drink, a brewer or the beans block, so a pastry or "ask about our decaf"
+couldn't go on the menu. Contract: `api/menu.md` §7b "Other items",
+`api/public-menu.md` §7; was backlog item 23.
+
+- **Their own list** (`menu_other_items`: name, description), managed in an
+  "Other items" dialog in the builder and offered in the add picker beside
+  drinks and plain brews. A first take kept them inline on the menu item;
+  deleting a section would have erased them, so they became a list.
+- **Placed like drinks** (`itemType: "other"`, `menu_items.other_item_id`):
+  each placement can rename it and has its own price or sizes and
+  Available tick; once per section. No method or ingredients switches.
+- **Deleting:** a section only takes them off it. Deleting an other item
+  takes it off every section, with the usage and "I understand" (rule 7,
+  something else uses it) when it's on the menu.
+- **Left out for now:** a photo, and turning one into a real drink (backlog 23).
+- **Backups and imports:** in `BACKUP_TABLES` above the menu, match key by
+  name.
+
+## Resting beans (built)
+
+Branch `bean-resting`, migration 0121. Resting was a home-roasting idea (a
+roast's `restDays`, Roast mode's Resting tab, a one-off reminder); any bag
+can need to age before it's ready. Contract: `api/beans.md` §4 "Resting",
+`api/notifications.md` §1b "Resting beans", `api/roasts.md` §4f.
+
+- **A third state:** Beans has **Active | Resting | Archived** tabs. A
+  resting bean has `restingUntil` (its ready day) and stays resting past it
+  until someone makes it active; the Resting tab sorts by ready day.
+- **Resting is aging:** freezing stops aging, so a frozen bean is always
+  active. **Make active…** asks **Make active** or **Freeze and make
+  active**; freezing a resting bean ends its rest; a frozen one can't rest.
+- **Brew picker:** a resting bean is offered only with its **Show in the
+  brew picker while resting** box (`restInBrewPicker`), which starts from
+  the person's `restingInBrewPickerDefault` (Settings → Preferences).
+- **Reminders:** to whoever set it resting (`restingBy`), from 8:00 local
+  on its ready day, then every `restReminderRepeatDays` (a per-person
+  setting for all beans, Settings → Notifications; none = once). A tick
+  every 15 minutes (`bean-rest-tick`), like recaps; one message per person
+  and workspace.
+- **Home roasts:** a new roast adds its bean resting for its rest days, or
+  active with **Add to Beans as active**. `restDays` is create-only and no
+  longer stored; editing a roast leaves the bean's rest alone. The
+  migration moved roasts still resting onto their beans.
+- **Backups:** version 6 drops `roasts.restDays` from older files; the
+  bean columns ride along (a restored resting bean reminds the restorer).
+
+## Security audit fixes (built)
+
+A defensive audit of the code (2026-11-15) found 47 issues; the confirmed
+ones are fixed, each with a test that failed first. What changed, and the
+decisions behind it:
+
+- **Sign-up and login:** 5 sign-ups per IP per hour (`REGISTER_LIMIT_PER_HOUR`);
+  login limited per account (10 failures per 15 minutes) as well as per IP;
+  behind a tunnel or CDN set Caddy's `trusted_proxies` first or every
+  visitor counts as one. Common passwords refused; the scrypt cost is stored
+  in each hash. Logout revokes its own token (Redis), other devices stay in.
+  `nosniff` on every API response.
+- **Members:** adding by email is now an **invite the person accepts**
+  (`workspace_invites`, 14 days, 50 pending, 30 sent per hour), always the
+  same `202` reply so addresses can't be probed. Decision: invite + accept,
+  with no "I understand" dialog.
+- **Optional email verification** (`EMAIL_VERIFICATION=true`, off by
+  default so self-hosters without a mail server are unaffected): needs
+  `SMTP_HOST`, `MAIL_FROM`, `APP_URL`; an unconfirmed address can't accept an
+  invite.
+- **Webhooks and push:** loopback, link-local/metadata and this stack's own
+  services are always refused; private LAN addresses are refused unless
+  `ALLOW_PRIVATE_WEBHOOKS=true` (decision: blocked by default, with a hint on
+  the settings page). "Send a test" limited to 10 per hour.
+- **Restore and import:** zip entries read by a bounded reader
+  (`safeUnzip.ts`, no zip bombs); 10 restores/imports per person per hour; 20
+  workspaces per person; restored photos cut to their WebP data; websites must
+  be http(s); future-dated brews refused; imported chat timestamps clamped.
+- **AI spend:** a daily budget per person (100) and per workspace (1000),
+  429 `ai_limit` when spent (`AI_DAILY_USER_UNITS`, `AI_DAILY_WORKSPACE_UNITS`).
+- **Photos and menu:** 100 MP decode cap, 60 uploads per person per hour,
+  `Cache-Control: public, max-age=30` on the public menu.
+
+Left, with the reasons, in `backlog.md` section L (items 54–58). Two need an
+owner decision: a duplicate-email sign-up still answers differently (SEC-32),
+and a push endpoint can still move between accounts (SEC-05).
+
+## Guest brews (built)
+
+Backlog item 67, branch `guest-brews`, migrations 0129–0131, in four
+phases. Every brew used to count as drunk by whoever logged it, so brewing
+for a partner or friends inflated volume and caffeine in Insights and
+recaps.
+
+- **Guests list:** Settings → Guests (`docs/api/guests.md` §2d), per
+  workspace: name, notes, archive. Owners and baristas edit; a guest in use
+  deletes through DeleteDialog. In backups, with a match key for imports.
+- **Who a brew is for** (`docs/api/brew-logs.md` §6, "Who it's for"): the
+  log form's For a guest picker, Me plus named and unnamed guests
+  (`brew_logs.forMe`, `unnamedGuests`, `brew_log_guests`). A hideable field
+  (`brew.forWho`) and a Repeat option (`forWho`). Ticking it unticks Rate
+  later; auto-analyze is unchanged.
+- **Who drank a serving** (`docs/api/brew-servings.md` §6c): Me, a guest
+  or another guest (`brew_servings.forGuest`, `guestId`), starting from the
+  batch's.
+- **Counting** (`docs/api/stats.md` §11, "Who drank it"), on the client in
+  `lib/shares.ts`: equal shares among whoever it was for, or, for a batch
+  with servings, by concentrate poured. Decision: **only logged servings
+  count**, so one glass logged for Sam makes the whole batch Sam's. Volume
+  drunk and caffeine are your share; volume brewed, Brewed for guests and
+  the Brews tab's Who drank it chart are new. Brews, ratings, best brew and
+  coffee used stay with whoever logged it. Recaps gain Brewed for others;
+  the AI summary gets only a count (`brewsForOthers`, always sent), never
+  guest names. Journal cards and the CSV say who it was for.
+- **Decision: no linking yet.** Linking a guest to a member would fill that
+  member's Insights and recaps unasked, so it waits for an invite they
+  accept. Until then Only mine still means brews you logged. Left in
+  `backlog.md` item 67.
+
+## Grinder starting points and methods it can't do (built)
+
+Branch `grinder-starting-points`, migration 0136. A recipe's grind starting
+point was typed by hand for every recipe and grinder, and every grinder
+showed in every picker, an espresso-only grinder included. Contract:
+`api/grinders.md` §3b "Starting points"; was backlog item 10.
+
+- **On the grinder** (three nullable columns on `grinders`): one general
+  **Starting point** (`startingSetting`), used for every method unless a
+  more specific one is added with **Add method/style starting point**
+  (`startingPoints`, JSON: a method's row, style `null`, or one of its
+  styles, never "other"). A style's row beats its method's, which beats the
+  general one. JSON rather than a table, since the keys are fixed enums.
+- **Can't grind for** (`unavailableMethods`, JSON): the grinder is hidden
+  from the grinder pickers of recipes and brews of that method (recipe
+  rows and default grinder, brew setup, brew log edit). Whatever already
+  uses it keeps it, and the server doesn't refuse it. A grinder picked
+  earlier is let go when the method changes, unless it's a repeat's.
+- **Recipes:** adding a grinder to a recipe (or picking another in an empty
+  row) fills in the grinder's starting point for the recipe's style or
+  method; a typed setting is never replaced, and the recipe keeps its own
+  number after that.
+- **Brew setup:** the grinder's starting point is the last fallback, after
+  the suggestion, the last setting and the recipe's own starting point,
+  with its own hint ("Ode's starting point for cold brew").
+- **AI:** unchanged (rule 9 not involved); the recipe's starting points
+  already go to it.
+- **Backups and imports:** the grinders table was already in both; the two
+  JSON columns are in `JSON_SCHEMAS`, checked like the API.
+- **Left out for now:** typical starting points for well-known grinders
+  (pairs with backlog 4, starter data), and offering to update recipes
+  still on an old filled-in value when a grinder's starting point changes.
+
+## Experiment cards in AI chat (built)
+
+Branch `experiment-cards`, no migration (backlog item 22). Research ideas
+that change single steps (a cold or cool bloom, hot-then-cool staging,
+bloom size and length, pour count) come up in a conversation rather than
+as a Suggest output. Contract: `api/chat.md` §12, `api/llm-contract.md`
+§9e.
+
+- **Experiment flag:** a `recipeChange` or `newRecipe` proposal can carry
+  `experiment: true`; its card shows an **Experiment** badge.
+- **Ideas in the prompt:** the chat prompt gets the experiment research
+  findings (`CHAT_EXPERIMENTS`), mostly expert opinion
+  (`docs/research/cold-bloom-low-temp.md`, `agitation-pour-structure.md`).
+- **No new brew fields:** per-step values on a brew stay limited to
+  `stepTempShiftC`.
+
+## Repeat brews restore the targets (built)
+
+Branch `feature/repeat-targets`, migration 0138 (backlog item 59). With
+Repeat brews copying dose and water, a repeat started from what the last brew
+logged, so a 252 g pour for a 250 g target was copied, overshot again, and
+crept up. Contract: `api/brew-logs.md` §6, `api/auth.md` §1 repeatKeeps
+`doseWater`, `api/llm-contract.md` §9.
+
+- **Targets on the brew:** `brew_logs` gains `target_dose_grams`,
+  `target_water_grams` and `target_ice_grams`, saved from the batch the
+  recipe or scale slider set (espresso: the shot's dose only). The actuals
+  stay the record of what went in.
+- **Repeats use the targets:** `repeatAmounts` (`lib/repeatBrew.ts`); an
+  older brew without targets falls back to the actuals.
+- **No recipe:** no batch to aim from, so a repeat's filled-in amounts are
+  saved as the target, whatever is typed over them (else the typed ones).
+  A deliberate change on a no-recipe repeat is kept as the actual, not the
+  target; a brew started without Repeat sets a new one (targets have no
+  edit field).
+- **Chosen over a tolerance snap or a per-recipe setting:** a repeat always
+  restores what that brew aimed for; no new setting.
+- **The AI sees both, always** (not switchable): the `targets` prompt
+  section says a gap is an overshoot, not a new plan, and to suggest going
+  over as the new target when it tasted better.
+
+## Default vessel on recipes and brewers (built)
+
+Branch `recipe-default-vessel`, migration 0141 (backlog item 72). A recipe
+or brewer that always brews into the same carafe now picks it for you.
+Contract: `api/brewers.md` §3 "Default vessel", `api/recipes.md` §5,
+`api/vessels.md` §3g.
+
+- **Columns:** `brewers.default_vessel_id` and `recipes.default_vessel_id`,
+  set null when the vessel is deleted. Its usage counts and the delete
+  dialog include them.
+- **Order, highest first:** a repeated brew's vessel (when Repeat brews
+  keeps it, even a brew weighed directly), the recipe's default, the
+  brewer's, the one last used (when Brew setup remembers it), else
+  directly. Archived vessels are skipped (`firstActiveVessel`,
+  `lib/vessels.ts`).
+- **Recipe form:** a hideable field (`recipe.defaultVessel`). The brewer
+  form has no field registry, so its field is always shown when the
+  workspace has vessels.
+- **Not added:** a recipe can't force "weighed directly" over its brewer's
+  default; not sent to the AI.

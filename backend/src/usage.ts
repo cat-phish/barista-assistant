@@ -11,13 +11,16 @@ import {
   brewers,
   brewLogs,
   brewLogProblems,
+  brewLogGuests,
   brewLogTools,
   brewProblems,
+  brewServings,
   drinkIngredients,
   drinks,
   greenCoffees,
   grinders,
   ingredients,
+  menuOtherItems,
   menuItems,
   prepTools,
   recipeGrindSettings,
@@ -26,6 +29,10 @@ import {
   roastingMachines,
   roasts,
   waterProfiles,
+  vessels,
+  guests,
+  experiments,
+  experimentTemplates,
 } from "@barista/shared/schema";
 import { db } from "./db.js";
 
@@ -124,6 +131,31 @@ export async function brewerMethodUsage(id: string): Promise<Counts> {
 
 // Home roasting (docs/api/roasting-machines.md §3f, green-coffees.md §4e):
 // the roasts that used it keep their record with it unlinked.
+// Brews lose what they were weighed in; recipes and brewers lose it as their default.
+export async function vesselUsage(id: string): Promise<Counts> {
+  const [brewLogCount, recipeCount, brewerCount] = await Promise.all([
+    countWhere(brewLogs, eq(brewLogs.vesselId, id)),
+    countWhere(recipes, eq(recipes.defaultVesselId, id)),
+    countWhere(brewers, eq(brewers.defaultVesselId, id)),
+  ]);
+  return { brewLogCount, recipeCount, brewerCount };
+}
+
+// Brews and cold brew servings made for them keep them as an unnamed guest
+// (docs/api/guests.md §2d).
+export async function guestUsage(id: string): Promise<Counts> {
+  const [brewLogCount, servingCount] = await Promise.all([
+    countWhere(brewLogGuests, eq(brewLogGuests.guestId, id)),
+    countWhere(brewServings, eq(brewServings.guestId, id)),
+  ]);
+  return { brewLogCount, servingCount };
+}
+
+// docs/api/menu.md §7b: the sections that show it lose it.
+export async function otherItemUsage(id: string): Promise<Counts> {
+  return { menuItemCount: await countWhere(menuItems, eq(menuItems.otherItemId, id)) };
+}
+
 export async function roastingMachineUsage(id: string): Promise<Counts> {
   return { roastCount: await countWhere(roasts, eq(roasts.machineId, id)) };
 }
@@ -131,7 +163,16 @@ export async function greenCoffeeUsage(id: string): Promise<Counts> {
   return { roastCount: await countWhere(roasts, eq(roasts.greenCoffeeId, id)) };
 }
 
-const tables = { roastingMachines, greenCoffees, brewers, grinders, waterProfiles, prepTools, brewProblems, recipes, drinks, ingredients, beanProcesses, recipeStyles, brewerMethods } as const;
+// docs/api/experiments.md §6d: runs keep their own copy of a template's options.
+export async function experimentTemplateUsage(id: string): Promise<Counts> {
+  return { experimentCount: await countWhere(experiments, eq(experiments.templateId, id)) };
+}
+// Its brews stay, no longer part of an experiment.
+export async function experimentUsage(id: string): Promise<Counts> {
+  return { brewLogCount: await countWhere(brewLogs, eq(brewLogs.experimentId, id)) };
+}
+
+const tables = { experiments, experimentTemplates, roastingMachines, greenCoffees, brewers, grinders, waterProfiles, vessels, guests, prepTools, brewProblems, recipes, drinks, ingredients, beanProcesses, recipeStyles, brewerMethods, menuOtherItems } as const;
 
 // GET /:<param>/usage on a resource router: the counts above, for any member.
 export function addUsageRoute(

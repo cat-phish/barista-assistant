@@ -2,24 +2,33 @@
 // Brew detail inputs shared by the brew flow's log form and journal editing.
 // Validate with parseBrewDraft (lib/brewDraft.ts); pass its errors in.
 import { computed, ref, watch } from 'vue';
-import type { BrewProblem, FlavorPick, Grinder, MethodKind, PrepTool, RecipeStyle, WaterProfile } from '../api/types';
-import type { BrewDraft, BrewDraftErrors } from '../lib/brewDraft';
-import { brixToTds, extractionYield, usesWater } from '../lib/extraction';
+import type { BrewProblem, FlavorPick, Grinder, Guest, MethodKind, PrepTool, RecipeStyle, Vessel, WaterProfile } from '../api/types';
+import { netYield, type BrewDraft, type BrewDraftErrors } from '../lib/brewDraft';
+import { brixToTds, DEFAULT_EY_ESPRESSO, DEFAULT_EY_FILTER, expectedBrix, expectedTds, extractionYield, usesWater } from '../lib/extraction';
 import { DILUTION_WITH, isColdStyle, STEEP_TEMPS } from '../lib/coldBrew';
 import { formatGrams } from '../lib/format';
 import { grinderRetentionText } from '../lib/grinderRetention';
+import { grinderChoices } from '../lib/grinderStart';
 import { problemsFor, toolsFor } from '../lib/prepTools';
-import { TEMPERATURE_LABELS } from '../lib/units';
-import { usePreferences } from '../composables/usePreferences';
+import { nudgeSpec } from '../lib/nudge';
+import { TEMPERATURE_LABELS, tempText } from '../lib/units';
+import { DEFAULT_PREFERENCES, usePreferences } from '../composables/usePreferences';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import RatingInput from './RatingInput.vue';
+import TasteAttributesInput from './TasteAttributesInput.vue';
 import FlavorWheel from './FlavorWheel.vue';
+import VesselField from './VesselField.vue';
+import NudgeButtons from './NudgeButtons.vue';
+import BrewForWho from './BrewForWho.vue';
+import TimeInput from './TimeInput.vue';
 
 const draft = defineModel<BrewDraft>({ required: true });
 // Hidden fields (Settings → Fields) that this brew already records stay shown.
 const { show, reveal } = useFieldVisibility();
+const showAttributes = computed(() => props.experiment || show('brew.attributes'));
 reveal({
   'brew.yield': draft.value.yieldGrams,
+  'brew.jarWater': draft.value.jarWater,
   'brew.tds': draft.value.tds,
   'brew.temp': draft.value.temp,
   'brew.grinder': draft.value.grinderId,
@@ -29,6 +38,8 @@ reveal({
   'brew.waterProfile': draft.value.waterProfileId,
   'brew.prepTools': draft.value.toolIds,
   'brew.problems': draft.value.problemIds,
+  'brew.forWho': draft.value.forGuests,
+  'brew.attributes': Object.values(draft.value.attributes).some((v) => v !== null),
   'brew.flavors': draft.value.flavors,
   'brew.firstDrop': draft.value.firstDrop,
   'brew.steepTemp': draft.value.steepTemp,
@@ -51,16 +62,18 @@ watch(
 );
 const dilutionShown = computed(() => !props.espresso && (coldStyle.value || props.concentrate || hadDilution.value) && show('brew.dilution'));
 const concentrateNow = computed(() => !coldStyle.value && dilutionShown.value && draft.value.dilution.trim() !== '');
-const { temperatureUnit } = usePreferences();
+const { prefs, temperatureUnit } = usePreferences();
 const props = defineProps<{
   errors: BrewDraftErrors;
   showErrors: boolean;
   grinders: Grinder[];
   waterProfiles?: WaterProfile[]; // the workspace's (docs/api/water-profiles.md §3c)
+  vessels?: Vessel[]; // the workspace's (docs/api/vessels.md §3g)
   prepTools?: PrepTool[]; // the workspace's, in order (docs/api/prep-tools.md §3d)
   problems?: BrewProblem[]; // the workspace's, in order (docs/api/brew-problems.md §6b)
+  guests?: Guest[]; // the workspace's (docs/api/guests.md §2d); missing = who it's for isn't asked
   methodKind?: MethodKind | null; // the recipe's; null = no recipe (every tool shows)
-  brewerId?: string | null; // the recipe's brewer, for the prep tools offered for it
+  brewerId?: string | null; // the recipe's brewer, for the prep tools and problems offered for it
   expectedYieldGrams?: number | null; // the recipe's estimate (espresso: target), shown for comparison
   espresso?: boolean; // shot weight instead of water (docs/api/brew-logs.md §6)
   drinkTasting?: boolean; // the drink has ingredients: rate the brew and the drink apart
@@ -68,17 +81,54 @@ const props = defineProps<{
   iced?: boolean; // the recipe is flash chilled (has ice), so the ice is asked for
   concentrate?: boolean; // the recipe is served diluted, so the dilution is asked for
   savedFlavors?: readonly FlavorPick[]; // editing: the brew's picks as stored (labels of ones the wheel no longer has)
+  // A long cold brew batch (cold brew, Kyoto drip): its yield is the
+  // concentrate made, which its servings and stock are worked out from
+  // (docs/backlog.md item 14), so it's always asked for.
+  batch?: boolean;
+  batchEstimateGrams?: number | null; // the estimate when it isn't weighed
+  // What the nudge buttons fill in on an empty box (lib/nudge.ts):
+  expectedEy?: number | null; // extraction % to expect TDS and Brix from; missing = the default
+  expectedTimeSec?: number | null; // the recipe's target, else your last brew of it
+  expectedTempC?: number | null;
+  experiment?: boolean; // an experiment's cup: its taste attributes are always asked for (docs/api/experiments.md §6d)
 }>();
 
 // Measured yield vs the recipe's estimate, e.g. "+6 g vs expected 220 g".
 const expectedWord = computed(() => (props.espresso ? 'target' : 'expected'));
 const yieldComparison = computed(() => {
   const expected = props.expectedYieldGrams;
-  const measured = Number(draft.value.yieldGrams.replace(',', '.'));
-  if (expected == null || !draft.value.yieldGrams.trim() || !Number.isFinite(measured) || measured <= 0) return '';
+  const measured = netYield(draft.value);
+  if (expected == null || measured === null) return '';
   const diff = Math.round((measured - expected) * 10) / 10;
   return `${diff > 0 ? '+' : diff < 0 ? '−' : '±'}${Math.abs(diff)} g vs ${expectedWord.value} ${formatGrams(expected)} g`;
 });
+
+// In a vessel the box holds the total, so the hint says what that makes.
+const yieldHint = computed(() => {
+  const net = draft.value.vesselId ? netYield(draft.value) : null;
+  const made = net === null ? '' : `Yield ${formatGrams(net)} g`;
+  return [made, yieldComparison.value].filter(Boolean).join(' · ');
+});
+// A batch shows its yield even when it's hidden under Settings → Fields.
+watch(
+  () => props.batch,
+  (batch) => {
+    if (batch) reveal({ 'brew.yield': 'batch' });
+  },
+  { immediate: true },
+);
+const batchHint = computed(() =>
+  props.batch && !draft.value.yieldGrams.trim()
+    ? `Servings and what's left are worked out from it${props.batchEstimateGrams != null ? `; without it, ≈ ${formatGrams(props.batchEstimateGrams)} g is assumed` : ''}`
+    : '',
+);
+// The vessel picker shows while the brew has one, even if hidden under
+// Settings → Fields: its weight is being subtracted.
+watch(
+  () => draft.value.vesselId,
+  (vesselId) => reveal({ 'brew.vessel': vesselId }),
+  { immediate: true },
+);
 
 // Extraction yield from the TDS as typed, e.g. "Extraction ≈ 20.2%", or a hint
 // when the yield it needs is missing.
@@ -93,7 +143,7 @@ const extractionHint = computed(() => {
   const ey = extractionYield({
     tdsPercent: tds,
     doseGrams: num(draft.value.dose) ?? 0,
-    yieldGrams: num(draft.value.yieldGrams),
+    yieldGrams: netYield(draft.value),
     waterGrams: props.espresso ? null : num(draft.value.water),
     style,
   });
@@ -120,10 +170,42 @@ watch(
   },
 );
 
+// Nudge buttons (Settings → Brew setup, docs/api/auth.md §1 nudgeButtons):
+// which fields have them, and what an empty box's first tap fills in.
+const nudges = computed(() => new Set(prefs.value.nudgeButtons ?? DEFAULT_PREFERENCES.nudgeButtons));
+const specs = computed(() => ({
+  dose: nudgeSpec('dose'),
+  water: nudgeSpec('water'),
+  yield: nudgeSpec('yield'),
+  brix: nudgeSpec('brix'),
+  tds: nudgeSpec('tds'),
+  time: nudgeSpec('time'),
+  temp: nudgeSpec('temp', TEMPERATURE_LABELS[temperatureUnit.value]),
+  grind: nudgeSpec('grind'),
+}));
+// In a vessel the box holds the total, so there's no estimate for it.
+const expectedYieldBox = computed(() => (draft.value.vesselId ? null : props.batch ? (props.batchEstimateGrams ?? null) : (props.expectedYieldGrams ?? null)));
+const expectedTdsBox = computed(() => {
+  const beverage = usesWater(props.recipeStyle ?? null) ? num(draft.value.water) : (netYield(draft.value) ?? expectedYieldBox.value);
+  const ey = props.expectedEy ?? (props.espresso ? DEFAULT_EY_ESPRESSO : DEFAULT_EY_FILTER);
+  return expectedTds(num(draft.value.dose), beverage, ey);
+});
+// From the TDS as typed, else the expected one.
+const expectedBrixBox = computed(() => expectedBrix(num(draft.value.tds) ?? expectedTdsBox.value));
+const expectedTempBox = computed(() => {
+  const t = tempText(props.expectedTempC, temperatureUnit.value);
+  return t ? Number(t) : null;
+});
+
 // Flash chilled (docs/api/brew-logs.md §6): brewed onto ice, weighed with it,
 // and no TDS reading, so TDS and Brix are greyed out (and TDS isn't sent;
 // clearing the ice brings a typed one back).
 const onIce = computed(() => !props.espresso && num(draft.value.ice) !== null);
+const yieldNote = computed(() => {
+  if (props.batch) return draft.value.vesselId ? 'vessel and concentrate, after straining' : 'weigh it after straining';
+  if (draft.value.vesselId) return onIce.value ? 'vessel, coffee and ice' : 'vessel and coffee';
+  return '';
+});
 // The Ice field shows for a recipe with ice, and from the moment the brew has
 // some (a repeat, the recipe loading, an old log): it then stays, even if the
 // field is hidden under Settings → Fields or emptied to retype it.
@@ -138,8 +220,9 @@ watch(
   { immediate: true },
 );
 
-// Active grinders, plus the brew's own even if it's since been archived.
-const grinderOptions = computed(() => props.grinders.filter((g) => !g.archivedAt || g.id === draft.value.grinderId));
+// Active grinders that can grind for the recipe's method, plus the brew's own
+// even if it's since been archived or marked as not for it.
+const grinderOptions = computed(() => grinderChoices(props.grinders, props.methodKind, draft.value.grinderId));
 // Grounds out are what goes into the brew, so they fill in the dose.
 function setGroundOut(event: Event): void {
   const text = (event.target as HTMLInputElement).value;
@@ -156,8 +239,8 @@ const rpmPlaceholder = computed(() => {
 });
 // The prep checklist: the tools offered for this method or brewer (lib/prepTools.ts).
 const toolOptions = computed(() => toolsFor(props.prepTools ?? [], { kind: props.methodKind ?? null, brewerId: props.brewerId ?? null }, draft.value.toolIds));
-// What went wrong: the method's and the all-method ones (Settings → Lists → Brew problems).
-const problemOptions = computed(() => problemsFor(props.problems ?? [], props.methodKind ?? null, draft.value.problemIds));
+// What went wrong: the problems offered for this method or brewer (Bar setup → Problems).
+const problemOptions = computed(() => problemsFor(props.problems ?? [], { kind: props.methodKind ?? null, brewerId: props.brewerId ?? null }, draft.value.problemIds));
 // Likewise for water; with none set up, the only choice says so.
 const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w.archivedAt || w.id === draft.value.waterProfileId));
 </script>
@@ -168,23 +251,27 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
       <div class="field">
         <label for="brew-dose">Dose (g)<span class="req" aria-hidden="true">*</span></label>
         <input id="brew-dose" aria-required="true" v-model="draft.dose" inputmode="decimal" :aria-invalid="showErrors && !!errors.dose" />
+        <NudgeButtons v-if="nudges.has('dose')" v-model="draft.dose" :spec="specs.dose" label="Adjust the dose" />
         <span v-if="showErrors && errors.dose" class="field-error">{{ errors.dose }}</span>
       </div>
       <div v-if="espresso" class="field">
-        <label for="brew-yield">Shot weight (g)<span class="req" aria-hidden="true">*</span></label>
+        <label for="brew-yield">{{ draft.vesselId ? 'Total weight (g)' : 'Shot weight (g)' }}<span class="req" aria-hidden="true">*</span></label>
         <input
           id="brew-yield" aria-required="true"
           v-model="draft.yieldGrams"
           inputmode="decimal"
-          :placeholder="expectedYieldGrams != null ? `Target ${formatGrams(expectedYieldGrams)}` : ''"
+          :placeholder="expectedYieldGrams != null && !draft.vesselId ? `Target ${formatGrams(expectedYieldGrams)}` : ''"
           :aria-invalid="showErrors && !!errors.yieldGrams"
         />
+        <NudgeButtons v-if="nudges.has('yield')" v-model="draft.yieldGrams" :spec="specs.yield" :expected="expectedYieldBox" label="Adjust the shot weight" />
         <span v-if="showErrors && errors.yieldGrams" class="field-error">{{ errors.yieldGrams }}</span>
-        <span v-else-if="yieldComparison" class="hint">{{ yieldComparison }}</span>
+        <span v-else-if="yieldHint" class="hint">{{ yieldHint }}</span>
       </div>
-      <div v-else class="field">
+      <VesselField v-if="espresso && show('brew.vessel')" v-model="draft" :vessels="vessels ?? []" />
+      <div v-if="!espresso" class="field">
         <label for="brew-water">{{ onIce ? 'Hot water (g)' : 'Water (g)' }}<span class="req" aria-hidden="true">*</span></label>
         <input id="brew-water" aria-required="true" v-model="draft.water" inputmode="decimal" :aria-invalid="showErrors && !!errors.water" />
+        <NudgeButtons v-if="nudges.has('water')" v-model="draft.water" :spec="specs.water" label="Adjust the water" />
         <span v-if="showErrors && errors.water" class="field-error">{{ errors.water }}</span>
       </div>
       <div v-if="!espresso && show('brew.ice') && (iced || hadIce)" class="field">
@@ -194,27 +281,42 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
         <span v-else class="hint">Brewed onto it. Poured over ice afterwards? Leave empty: that’s a concentrate, set by the recipe’s dilution</span>
       </div>
     </div>
-    <div v-if="!espresso && show('brew.yield')" class="field">
-      <label for="brew-yield">Yield (g) <span class="muted">({{ onIce ? 'weigh the server with the ice' : 'weigh the brewed coffee' }})</span></label>
-      <input
-        id="brew-yield"
-        v-model="draft.yieldGrams"
-        inputmode="decimal"
-        :placeholder="expectedYieldGrams != null ? `Expected ~${formatGrams(expectedYieldGrams)}` : ''"
-        :aria-invalid="showErrors && !!errors.yieldGrams"
-      />
-      <span v-if="showErrors && errors.yieldGrams" class="field-error">{{ errors.yieldGrams }}</span>
-      <span v-else-if="yieldComparison" class="hint">{{ yieldComparison }}</span>
+    <div v-if="!espresso && show('brew.yield')" class="form-row">
+      <div class="field">
+        <label for="brew-yield">{{ draft.vesselId ? 'Total weight (g)' : batch ? 'Concentrate made (g)' : 'Yield (g)' }}<span v-if="yieldNote" class="muted"> ({{ yieldNote }})</span></label>
+        <input
+          id="brew-yield"
+          v-model="draft.yieldGrams"
+          inputmode="decimal"
+          :placeholder="draft.vesselId ? '' : batch && batchEstimateGrams != null ? `≈ ${formatGrams(batchEstimateGrams)}` : expectedYieldGrams != null ? `Expected ~${formatGrams(expectedYieldGrams)}` : ''"
+          :aria-invalid="showErrors && !!errors.yieldGrams"
+        />
+        <NudgeButtons v-if="nudges.has('yield')" v-model="draft.yieldGrams" :spec="specs.yield" :expected="expectedYieldBox" label="Adjust the yield" />
+        <span v-if="showErrors && errors.yieldGrams" class="field-error">{{ errors.yieldGrams }}</span>
+        <span v-else-if="yieldHint" class="hint">{{ yieldHint }}</span>
+        <span v-else-if="batchHint" class="hint">{{ batchHint }}</span>
+      </div>
+      <VesselField v-if="show('brew.vessel')" v-model="draft" :vessels="vessels ?? []" />
+    </div>
+    <div v-if="batch && show('brew.jarWater')" class="form-row">
+      <div class="field">
+        <label for="brew-jar-water">Water added to the jar (g)</label>
+        <input id="brew-jar-water" v-model="draft.jarWater" inputmode="decimal" placeholder="none" :aria-invalid="showErrors && !!errors.jarWater" />
+        <span v-if="showErrors && errors.jarWater" class="field-error">{{ errors.jarWater }}</span>
+        <span v-else class="hint">Only if you diluted the whole batch. Usually each glass is diluted when it's poured</span>
+      </div>
     </div>
     <div v-if="show('brew.tds')" class="form-row">
       <div class="field">
         <label for="brew-brix">Brix (°Bx)</label>
         <input id="brew-brix" v-model="brix" inputmode="decimal" :placeholder="espresso ? 'e.g. 11' : 'e.g. 1.6'" :disabled="onIce" />
+        <NudgeButtons v-if="nudges.has('brix') && !onIce" v-model="brix" :spec="specs.brix" :expected="expectedBrixBox" label="Adjust the Brix" />
         <span class="hint">{{ onIce ? 'Not taken when brewed onto ice' : 'Fills in TDS' }}</span>
       </div>
       <div class="field">
         <label for="brew-tds">{{ concentrateNow ? 'Concentrate TDS (%)' : 'TDS (%)' }}</label>
         <input id="brew-tds" v-model="draft.tds" inputmode="decimal" :placeholder="espresso ? 'e.g. 9.5' : 'e.g. 1.38'" :disabled="onIce" :aria-invalid="showErrors && !!errors.tds" />
+        <NudgeButtons v-if="nudges.has('tds') && !onIce" v-model="draft.tds" :spec="specs.tds" :expected="expectedTdsBox" label="Adjust the TDS" />
         <span v-if="onIce && draft.tds.trim()" class="hint">Not saved while there's ice</span>
         <span v-else-if="showErrors && errors.tds" class="field-error">{{ errors.tds }}</span>
         <span v-else-if="extractionHint && !onIce" class="hint">{{ extractionHint }}</span>
@@ -223,8 +325,11 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
     <div class="form-row">
       <div class="field">
         <label for="brew-time">{{ espresso ? 'Shot time' : 'Total time' }}<span class="req" aria-hidden="true">*</span></label>
-        <input id="brew-time" aria-required="true" v-model="draft.time" inputmode="numeric" placeholder="m:ss" :aria-invalid="showErrors && !!errors.time" />
+        <TimeInput id="brew-time" aria-required="true" v-model="draft.time" placeholder="m:ss" :aria-invalid="showErrors && !!errors.time" />
+        <NudgeButtons v-if="nudges.has('time')" v-model="draft.time" :spec="specs.time" :expected="expectedTimeSec ?? null" label="Adjust the time" />
         <span v-if="showErrors && errors.time" class="field-error">{{ errors.time }}</span>
+        <!-- The brew page's finish offset note, with its Undo. -->
+        <slot name="time-note" />
       </div>
       <div v-if="espresso && show('brew.firstDrop')" class="field">
         <label for="brew-first-drop">First drop (s)</label>
@@ -234,6 +339,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
       <div v-if="show('brew.temp')" class="field">
         <label for="brew-temp">Water temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
         <input id="brew-temp" v-model="draft.temp" inputmode="decimal" :aria-invalid="showErrors && !!errors.temp" />
+        <NudgeButtons v-if="nudges.has('temp')" v-model="draft.temp" :spec="specs.temp" :expected="expectedTempBox" label="Adjust the water temp" />
         <span v-if="showErrors && errors.temp" class="field-error">{{ errors.temp }}</span>
       </div>
     </div>
@@ -248,6 +354,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
       <div v-if="show('brew.grind')" class="field">
         <label for="brew-grind">Grind setting</label>
         <input id="brew-grind" v-model="draft.grind" inputmode="decimal" placeholder="e.g. 20" :aria-invalid="showErrors && !!errors.grind" />
+        <NudgeButtons v-if="nudges.has('grind')" v-model="draft.grind" :spec="specs.grind" label="Adjust the grind setting" />
         <span v-if="showErrors && errors.grind" class="field-error">{{ errors.grind }}</span>
       </div>
       <div v-if="speedGrinder && show('brew.rpm')" class="field">
@@ -315,12 +422,14 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
         </label>
       </div>
     </fieldset>
+    <BrewForWho v-if="guests && show('brew.forWho')" v-model="draft" :guests="guests" :error="showErrors ? errors.forWho : undefined" />
     <!-- A drink with ingredients is tasted twice: the brew on its own (if you
          tried it) and the finished drink, which milk and syrup change. -->
     <fieldset v-if="drinkTasting" class="tasting">
       <legend>The brew <span class="muted">(if you tasted it on its own)</span></legend>
       <RatingInput v-model="draft.rating" name="brew-rating" label="Brew rating" />
       <FlavorWheel v-if="show('brew.flavors')" v-model="draft.flavors" :saved="savedFlavors" label="Brew flavors" />
+      <TasteAttributesInput v-if="showAttributes" v-model="draft.attributes" name="brew-taste" />
       <div class="field">
         <label for="brew-notes">Brew notes</label>
         <textarea id="brew-notes" v-model="draft.notes" rows="2" maxlength="5000" placeholder="e.g. Bright, a bit sharp" />
@@ -338,6 +447,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
     <template v-else>
       <RatingInput v-model="draft.rating" />
       <FlavorWheel v-if="show('brew.flavors')" v-model="draft.flavors" :saved="savedFlavors" />
+      <TasteAttributesInput v-if="showAttributes" v-model="draft.attributes" name="brew-taste" />
       <div class="field">
         <label for="brew-notes">Tasting notes</label>
         <textarea id="brew-notes" v-model="draft.notes" rows="3" maxlength="5000" placeholder="e.g. Sour, thin, drained fast" />

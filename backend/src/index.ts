@@ -2,17 +2,25 @@ import "dotenv/config";
 import { app } from "./app.js";
 import { config } from "./config.js";
 import { pool } from "./db.js";
-import { closeQueue, syncBackupSchedule } from "./queue.js";
+import { closeQueue, syncBackupSchedule, syncBeanRestSchedule, syncRecapSchedule } from "./queue.js";
 import { getBackupSettings } from "./serverSettings.js";
-import { sweepOrphanPhotos } from "./photos.js";
+import { sweepChatPhotos, sweepOrphanPhotos } from "./photos.js";
+import { sweepOrphanSongs } from "./routes/yearSong.js";
+import { pruneAllChats } from "./chatData.js";
 
 const server = app.listen(config.port, () => {
   console.log(`Backend listening on port ${config.port}`);
 });
 
+// Chats past their limits (docs/api/chat.md §12): the worker can't reach the
+// photo files, so this runs here.
+const prune = (): void => void pruneAllChats().catch((err: unknown) => console.error("Chat prune failed:", err instanceof Error ? err.message : err));
+prune();
+setInterval(prune, 3600_000).unref();
+
 // Photo files whose rows are gone (docs/api/bean-photos.md §4c).
-sweepOrphanPhotos()
-  .then((n) => n > 0 && console.log(`Removed ${n} orphaned photo file(s)`))
+Promise.all([sweepOrphanPhotos(), sweepChatPhotos(), sweepOrphanSongs()])
+  .then(([beans, chats, songs]) => beans + chats + songs > 0 && console.log(`Removed ${beans + chats + songs} orphaned photo or song file(s)`))
   .catch((err: unknown) => console.error("Photo sweep failed:", err instanceof Error ? err.message : err));
 
 // The backup schedule follows the saved settings (docs/api/server.md §10),
@@ -20,6 +28,10 @@ sweepOrphanPhotos()
 getBackupSettings()
   .then(syncBackupSchedule)
   .catch((err: unknown) => console.error("Backup schedule not synced:", err instanceof Error ? err.message : err));
+
+// Recap notifications (docs/api/notifications.md §1b, "Recaps").
+syncRecapSchedule().catch((err: unknown) => console.error("Recap schedule not set:", err instanceof Error ? err.message : err));
+syncBeanRestSchedule().catch((err: unknown) => console.error("Resting beans schedule not set:", err instanceof Error ? err.message : err));
 
 function shutdown(signal: string): void {
   console.log(`${signal} received, shutting down`);

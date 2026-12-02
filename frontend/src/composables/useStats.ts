@@ -1,16 +1,18 @@
 // The Insights page's data (docs/api/stats.md §11): the filters live in the URL,
 // StatsView fetches once per change, and each tab reads it with useStats().
 import { computed, inject, provide, reactive, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref } from 'vue';
-import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
+import { useRoute, useRouter, type LocationQuery, type LocationQueryRaw } from 'vue-router';
 import { errorMessage } from '../api/client';
 import { statsApi, type StatsQuery } from '../api/stats';
 import type { InsightChart, InsightLayout, InsightTab, StatsBean, StatsBrew, StatsData, VolumeUnit } from '../api/types';
 import { formatDay, localDateInput } from '../lib/format';
-import { bucketRange, brewVolumeMl, localDay, pickGranularity, type Granularity, type VolumeSource } from '../lib/stats';
+import { brewerRetentions, bucketRange, brewVolumeMl, localDay, pickGranularity, type Granularity, type VolumeSource } from '../lib/stats';
 import { canAdd, isTileId, layoutOrder, newUuid, pinLayoutId, toggleOverview, withoutPin, type LaidOutChart } from '../lib/insightCharts';
 import { CHART_PERIOD_PREFIX, formatChartPeriod, inRange, parseChartPeriod, RANGES, resolveRange, widestRange, type DayRange, type Period, type RangeKey } from '../lib/statsRange';
 import { GRAMS_PER_FL_OZ } from '../lib/scale';
-import { VOLUME_LABELS } from '../lib/units';
+import { formatVolumeIn, VOLUME_LABELS } from '../lib/units';
+import { beanLabel } from '../lib/beans';
+import { filtersText } from '../lib/chartHarvest';
 import { useWorkspaceStore } from '../stores/workspace';
 import { usePreferences } from './usePreferences';
 
@@ -37,6 +39,7 @@ export interface StatsAxis {
   to: string;
   granularity: Granularity;
   buckets: string[];
+  weekStartsOn: number; // weekly buckets start on the person's week start (Settings → Recaps)
 }
 
 // One over-time chart: its own period (null = the page's), and the brews and
@@ -53,6 +56,8 @@ export interface ChartView {
 export interface StatsContext {
   filters: ComputedRef<StatsFilters>;
   setFilters: (change: Partial<StatsFilters>) => void;
+  filtered: ComputedRef<boolean>; // any filter off its default (Reset)
+  resetFilters: () => void;
   loading: Ref<boolean>;
   error: Ref<string>;
   data: Ref<StatsData | null>;
@@ -63,6 +68,9 @@ export interface StatsContext {
   hidden: ComputedRef<ReadonlySet<string>>; // settings.hiddenFields keys, e.g. "brew.tds"
   range: ComputedRef<{ from: string | null; to: string | null }>; // what was asked for; null = open
   chart: (id: string) => ChartView; // call in setup
+  // What a chart's numbers cover, in words (lib/chartHarvest.ts filtersText),
+  // under its own period when it has one.
+  words: (period?: Period | null) => string;
   // The person's added charts (docs/api/stats.md §11b); changes show at once.
   pinned: Ref<InsightChart[]>;
   pinError: Ref<string>;
@@ -84,15 +92,24 @@ export interface StatsContext {
 const KEY: InjectionKey<StatsContext> = Symbol('stats');
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
-// Called once, by StatsView.
-export function provideStats(): StatsContext {
+// Called by StatsView, with the filters in the URL. With `local`, they're
+// kept there instead, apart from the page's (the chat's chart picker,
+// docs/api/chat.md §12): it starts from the page's filters, without the
+// charts' own periods.
+export function provideStats(local?: Ref<LocationQuery>): StatsContext {
   const route = useRoute();
   const router = useRouter();
+  if (local) local.value = Object.fromEntries(Object.entries(route.query).filter(([k]) => FILTER_KEYS.includes(k)));
+  const query = (): LocationQuery => (local ? local.value : route.query);
+  const replace = (next: LocationQueryRaw) => {
+    if (local) local.value = Object.fromEntries(Object.entries(next).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : [])));
+    else void router.replace({ query: next });
+  };
   const workspaces = useWorkspaceStore();
   const { prefs, recipeRoastLevel, hiddenFields } = usePreferences();
 
   const filters = computed<StatsFilters>(() => {
-    const q = route.query;
+    const q = query();
     const range = str(q.range) in RANGES ? (str(q.range) as RangeKey) : 'all';
     const unit = str(q.unit) === 'ml' || str(q.unit) === 'fl_oz' ? (str(q.unit) as VolumeUnit) : prefs.value.volumeUnit;
     const by = str(q.by) in GROUPINGS ? (str(q.by) as Grouping) : 'auto';
@@ -103,20 +120,25 @@ export function provideStats(): StatsContext {
   // A tab's own keys (Explore's picks) and the charts' periods are kept.
   function setFilters(change: Partial<StatsFilters>): void {
     const f = { ...filters.value, ...change };
-    const query: LocationQueryRaw = Object.fromEntries(Object.entries(route.query).filter(([k]) => !FILTER_KEYS.includes(k)));
-    if (f.range !== 'all') query.range = f.range;
+    const next: LocationQueryRaw = Object.fromEntries(Object.entries(query()).filter(([k]) => !FILTER_KEYS.includes(k)));
+    if (f.range !== 'all') next.range = f.range;
     if (f.range === 'custom') {
-      if (f.from) query.from = f.from;
-      if (f.to) query.to = f.to;
+      if (f.from) next.from = f.from;
+      if (f.to) next.to = f.to;
     }
-    if (f.bean) query.bean = f.bean;
-    if (f.recipe) query.recipe = f.recipe;
-    if (f.brewer) query.brewer = f.brewer;
-    if (!f.mine) query.mine = '0';
-    if (f.unit !== prefs.value.volumeUnit) query.unit = f.unit;
-    if (f.by !== 'auto') query.by = f.by;
-    void router.replace({ query });
+    if (f.bean) next.bean = f.bean;
+    if (f.recipe) next.recipe = f.recipe;
+    if (f.brewer) next.brewer = f.brewer;
+    if (!f.mine) next.mine = '0';
+    if (f.unit !== prefs.value.volumeUnit) next.unit = f.unit;
+    if (f.by !== 'auto') next.by = f.by;
+    replace(next);
   }
+
+  // A plain /insights: all of my brews, grouped automatically, in my unit.
+  const defaults = computed<StatsFilters>(() => ({ range: 'all', from: '', to: '', bean: '', recipe: '', brewer: '', mine: true, unit: prefs.value.volumeUnit, by: 'auto' }));
+  // Only mine isn't one Reset puts back (CLAUDE.md rule 13).
+  const filtered = computed(() => (Object.keys(defaults.value) as Array<keyof StatsFilters>).some((k) => k !== 'mine' && filters.value[k] !== defaults.value[k]));
 
   const range = computed(() => resolveRange(filters.value, localDateInput()));
 
@@ -124,7 +146,7 @@ export function provideStats(): StatsContext {
   // them all, and the page's brews are cut back to its own period below.
   const chartPeriods = computed(() => {
     const out = new Map<string, Period>();
-    for (const [k, v] of Object.entries(route.query)) {
+    for (const [k, v] of Object.entries(query())) {
       const p = k.startsWith(CHART_PERIOD_PREFIX) ? parseChartPeriod(v) : null;
       if (p) out.set(k.slice(CHART_PERIOD_PREFIX.length), p);
     }
@@ -276,7 +298,8 @@ export function provideStats(): StatsContext {
     const from = r.from ?? (first ? localDay(first) : today);
     const to = r.to ?? today;
     const granularity = filters.value.by === 'auto' ? pickGranularity(from, to) : filters.value.by;
-    return { from, to, granularity, buckets: bucketRange(from, to, granularity) };
+    const weekStartsOn = prefs.value.weekStartsOn;
+    return { from, to, granularity, weekStartsOn, buckets: bucketRange(from, to, granularity, weekStartsOn) };
   }
 
   function bucketLabel(key: string, g: Granularity): string {
@@ -294,10 +317,10 @@ export function provideStats(): StatsContext {
     return {
       period,
       setPeriod(p) {
-        const query: LocationQueryRaw = { ...route.query };
-        delete query[key];
-        if (p) query[key] = formatChartPeriod(p);
-        void router.replace({ query });
+        const next: LocationQueryRaw = { ...query() };
+        delete next[key];
+        if (p) next[key] = formatChartPeriod(p);
+        replace(next);
       },
       range: chartRange,
       brews: chartBrews,
@@ -306,22 +329,40 @@ export function provideStats(): StatsContext {
     };
   }
 
+  const retentions = computed(() => brewerRetentions(data.value?.lookups.brewers ?? []));
   const volumes = computed(() => {
     const out = new Map<string, { ml: number; source: VolumeSource } | null>();
-    for (const b of brews.value) out.set(b.id, brewVolumeMl(b, beanById.value.get(b.beanId)?.roastLevel ?? null, recipeRoastLevel.value));
+    for (const b of brews.value) {
+      const brewer = b.brewerId ? (retentions.value.get(b.brewerId) ?? null) : null;
+      out.set(b.id, brewVolumeMl(b, beanById.value.get(b.beanId)?.roastLevel ?? null, recipeRoastLevel.value, brewer));
+    }
     return out;
   });
 
   const volumeIn = (ml: number) => (filters.value.unit === 'ml' ? Math.round(ml) : Math.round((ml / GRAMS_PER_FL_OZ) * 10) / 10);
-  function formatVolume(ml: number): string {
-    if (filters.value.unit === 'ml') return ml >= 1000 ? `${(ml / 1000).toFixed(1)} L` : `${Math.round(ml)} ml`;
-    const oz = ml / GRAMS_PER_FL_OZ;
-    return oz >= 128 ? `${(oz / 128).toFixed(1)} gal` : `${oz.toFixed(oz < 10 ? 1 : 0)} ${VOLUME_LABELS.fl_oz}`;
+  const formatVolume = (ml: number): string => formatVolumeIn(ml, filters.value.unit);
+
+  function words(own?: Period | null): string {
+    const f = filters.value;
+    const p = own ?? f;
+    const period = p.range === 'custom' ? `${p.from ? formatDay(p.from) : 'the start'} – ${p.to ? formatDay(p.to) : 'today'}` : RANGES[p.range];
+    const bean = f.bean ? beanById.value.get(f.bean) : undefined;
+    return filtersText({
+      period,
+      bean: bean ? beanLabel(bean) : null,
+      recipe: f.recipe ? (names.value.get(f.recipe) ?? null) : null,
+      brewer: f.brewer ? (names.value.get(f.brewer) ?? null) : null,
+      mine: f.mine,
+      by: f.by === 'auto' ? null : GROUPINGS[f.by],
+      unit: VOLUME_LABELS[f.unit],
+    });
   }
 
   const ctx: StatsContext = {
     filters,
     setFilters,
+    filtered,
+    resetFilters: () => setFilters({ ...defaults.value, mine: filters.value.mine }),
     loading,
     error,
     data,
@@ -332,6 +373,7 @@ export function provideStats(): StatsContext {
     hidden: computed(() => new Set(hiddenFields.value)),
     range,
     chart,
+    words,
     pinned,
     pinError,
     addChart,

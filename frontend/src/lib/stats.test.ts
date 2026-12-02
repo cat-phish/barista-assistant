@@ -4,6 +4,7 @@ import {
   boughtOn,
   brewEY,
   brewRoastAge,
+  brewerRetentions,
   brewVolumeMl,
   bucketOf,
   bucketRange,
@@ -34,7 +35,7 @@ const brew = (fields: Partial<StatsBrew> = {}): StatsBrew => ({
   methodId: null, styleId: null, brewsLike: null, grinderId: null, drinkId: null, toolIds: [], problemIds: [], doseGrams: 15,
   waterGrams: 250, iceGrams: null, yieldGrams: null, servingSize: null, servingUnit: null, drinkServingSize: null, drinkServingUnit: null,
   dilutionRatio: null, timeSec: 150, expectedFinishMinSec: null, expectedFinishMaxSec: null, grindSetting: null, tempC: null,
-  tdsPercent: null, rating: null, drinkRating: null, ...fields,
+  tdsPercent: null, rating: null, drinkRating: null, forMe: true, guestIds: [], unnamedGuests: 0, servings: [], flavors: [], ...fields,
 });
 
 const bean = (fields: Partial<StatsBean> = {}): StatsBean => ({
@@ -67,9 +68,27 @@ describe('brewVolumeMl', () => {
     expect(brewVolumeMl(brew(), null, 'light')).toEqual({ ml: 220, source: 'estimate' }); // 250 − 2.0 × 15
     expect(brewVolumeMl(brew({ waterGrams: 150, iceGrams: 100 }), null, 'light')).toEqual({ ml: 220, source: 'estimate' });
   });
+  it("estimates with the brewer's retention when it has one", () => {
+    expect(brewVolumeMl(brew({ waterGrams: 100, doseGrams: 22 }), 'light', 'light', 1)).toEqual({ ml: 78, source: 'estimate' }); // 100 − 1 × 22
+    expect(brewVolumeMl(brew({ yieldGrams: 90 }), 'light', 'light', 1)).toEqual({ ml: 90, source: 'measured' });
+  });
   it('counts a dilution, and is null with nothing to go on', () => {
     expect(brewVolumeMl(brew({ yieldGrams: 200, dilutionRatio: 1.5 }), null, 'light')).toEqual({ ml: 500, source: 'measured' });
     expect(brewVolumeMl(brew({ waterGrams: null }), null, 'light')).toBeNull();
+  });
+});
+
+describe('brewerRetentions', () => {
+  const m = (doseGrams: number, waterGrams: number, yieldGrams: number) => ({ doseGrams, waterGrams, iceGrams: null, yieldGrams });
+  it('takes the typed figure, else the median of measured brews, else leaves the brewer out', () => {
+    const r = brewerRetentions([
+      { id: 'typed', name: 'T', methodId: null, groundsRetention: 1.2, measured: [m(20, 300, 240)] },
+      { id: 'oxo', name: 'OXO', methodId: null, groundsRetention: null, measured: [m(22, 100, 79), m(22, 100, 78), m(20, 100, 80)] },
+      { id: 'none', name: 'N', methodId: null, groundsRetention: null, measured: [] },
+    ]);
+    expect(r.get('typed')).toBe(1.2);
+    expect(r.get('oxo')).toBeCloseTo(1); // (100−79)/22 = 0.95, 1.0, 1.0 → median 1.0
+    expect(r.has('none')).toBe(false);
   });
 });
 
@@ -130,6 +149,11 @@ describe('time buckets', () => {
     expect(bucketOf('2026-10-19', 'week')).toBe('2026-10-19');
     expect(bucketOf('2026-10-25', 'week')).toBe('2026-10-19');
     expect(bucketOf('2026-10-21', 'month')).toBe('2026-10-01');
+    // Sunday and Saturday weeks (Settings → Recaps → week starts on).
+    expect(bucketOf('2026-10-21', 'week', 0)).toBe('2026-10-18');
+    expect(bucketOf('2026-10-18', 'week', 0)).toBe('2026-10-18');
+    expect(bucketOf('2026-10-21', 'week', 6)).toBe('2026-10-17');
+    expect(bucketRange('2026-10-21', '2026-11-03', 'week', 0)).toEqual(['2026-10-18', '2026-10-25', '2026-11-01']);
   });
   it('lists every bucket so quiet ones show as zero', () => {
     expect(bucketRange('2026-10-30', '2026-11-02', 'day')).toEqual(['2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02']);

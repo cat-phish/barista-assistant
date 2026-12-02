@@ -5,12 +5,16 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { brewerMethodsApi } from '../api/brewerMethods';
 import { brewersApi } from '../api/brewers';
-import type { BrewerMethod } from '../api/types';
+import { vesselsApi } from '../api/vessels';
+import type { BrewerMethod, Vessel } from '../api/types';
 import { ApiError, errorMessage } from '../api/client';
 import AppHeader from '../components/AppHeader.vue';
 import DeleteSection from '../components/DeleteSection.vue';
 import BrewerFields from '../components/BrewerFields.vue';
-import { brewerForm, brewerInput } from '../lib/equipment';
+import { loadBrewerMeasured } from '../lib/brewerRetention';
+import { brewerForm, brewerInput, parseGroundsRetention } from '../lib/equipment';
+import { measuredRetention } from '../lib/scale';
+import { parseFinishOffset } from '../lib/finishOffset';
 import { useWorkspaceStore } from '../stores/workspace';
 
 const props = defineProps<{ id?: string }>(); // set when editing (route param)
@@ -23,7 +27,10 @@ const router = useRouter();
 const editing = computed(() => props.id !== undefined);
 
 const form = ref(brewerForm());
-const methods = ref<BrewerMethod[]>([]); // the workspace's (docs/api/brewer-methods.md §3e)
+const methods = ref<BrewerMethod[]>([]);
+const vessels = ref<Vessel[]>([]); // the workspace's (docs/api/brewer-methods.md §3e)
+// What its measured brews say the grounds keep (docs/api/brewers.md §3).
+const learned = ref<{ retention: number; count: number } | null>(null);
 const loading = ref(true);
 const saving = ref(false);
 const submitted = ref(false);
@@ -43,10 +50,14 @@ onMounted(async () => {
   const ws = workspaces.current?.id;
   if (!ws) return;
   try {
-    const [b, bm] = await Promise.all([
+    const [b, bm, measured, ves] = await Promise.all([
       editing.value ? brewersApi.list(ws) : Promise.resolve(null),
       brewerMethodsApi.list(ws).catch(() => ({ methods: [] })), // the form falls back to the kinds
+      props.id ? loadBrewerMeasured(ws, props.id) : Promise.resolve([]),
+      vesselsApi.list(ws).catch(() => ({ vessels: [] })), // without it, no default vessel
     ]);
+    vessels.value = ves.vessels;
+    learned.value = measuredRetention(measured);
     if (editing.value) {
       const brewer = b?.brewers.find((x) => x.id === props.id);
       if (!brewer) {
@@ -67,7 +78,7 @@ onMounted(async () => {
 async function save(): Promise<void> {
   submitted.value = true;
   const ws = workspaces.current?.id;
-  if (!ws || !form.value.name.trim()) return;
+  if (!ws || !form.value.name.trim() || !parseFinishOffset(form.value.finishOffset).ok || !parseGroundsRetention(form.value.groundsRetention).ok) return;
   saving.value = true;
   error.value = '';
   try {
@@ -91,7 +102,7 @@ async function save(): Promise<void> {
     <p v-if="loading" class="muted" aria-live="polite">Loading…</p>
     <form v-else class="stack" novalidate @submit.prevent="save">
       <section class="card stack">
-        <BrewerFields v-model="form" id-prefix="brewer" :show-errors="submitted" :methods="methods" />
+        <BrewerFields v-model="form" id-prefix="brewer" :show-errors="submitted" :methods="methods" :learned="learned" :vessels="vessels" />
       </section>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <div class="buttons">

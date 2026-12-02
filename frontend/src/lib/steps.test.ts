@@ -2,19 +2,29 @@ import { describe, expect, it } from 'vitest';
 import type { Mark, StepFields } from '../api/types';
 import {
   brewSchedule,
+  finishSpread,
   finishStatus,
   formatFinishWindow,
   insertStepAfter,
   machineNote,
   moveStep,
+  nextTempChange,
   parseFinishWindow,
   parseSteps,
   plannedEnd,
   plannedStarts,
   plannedTimes,
   pourAmounts,
+  prepCountdown,
+  prepLeft,
+  prepSide,
   recipeWarnings,
+  kettleLine,
+  pourStyleLine,
+  proposedStepDrafts,
+  splitPrep,
   stepDraft,
+  type StepDraft,
   stepInstruction,
   stepsTotalLine,
   stepTimeParts,
@@ -24,15 +34,29 @@ import {
 
 const step = (s: Partial<StepFields>): StepFields => ({
   stepType: 'pour', label: null, durationSec: 10, advance: 'auto', targetWaterGrams: null, targetTempC: null,
-  pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, ...s,
+  pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, scalesWithBatch: true,
+  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, ...s,
 });
 const draft = (s: Partial<StepFields> & { water?: string }) => ({ ...stepDraft('k', { durationSec: 10, ...s }), ...(s.water !== undefined ? { water: s.water } : {}) });
 const mark = (kind: Mark['kind'], atSec: number, stepOrder: number | null = null): Mark => ({ kind, stepOrder, atSec });
 
+describe('scalesWithBatch', () => {
+  it('defaults by type, keeps what a saved step says, and goes out with the step', () => {
+    expect(stepDraft('k', { stepType: 'bloom' }).scalesWithBatch).toBe(true);
+    expect(stepDraft('k', { stepType: 'stir' }).scalesWithBatch).toBe(false);
+    expect(stepDraft('k').scalesWithBatch).toBe(true); // a new pour
+    const saved = stepDraft('k', { stepType: 'pour', targetWaterGrams: 100, durationSec: 10, scalesWithBatch: false });
+    expect(saved.scalesWithBatch).toBe(false);
+    expect(parseSteps([saved], 'filter').steps[0]?.scalesWithBatch).toBe(false);
+    const ticked = stepDraft('k', { stepType: 'stir', durationSec: 10, scalesWithBatch: true });
+    expect(parseSteps([ticked], 'filter').steps[0]?.scalesWithBatch).toBe(true);
+  });
+});
+
 describe('step types per kind', () => {
-  it('pour over and espresso get their own types, both get Other', () => {
-    expect(stepTypesFor('filter')).toEqual(['bloom', 'pour', 'swirl', 'stir', 'wait', 'press', 'other']);
-    expect(stepTypesFor('espresso')).toEqual(['preinfusion', 'soak', 'pressure', 'flow', 'other']);
+  it('pour over and espresso get their own types, both get Prep (first) and Other', () => {
+    expect(stepTypesFor('filter')).toEqual(['prep', 'bloom', 'pour', 'swirl', 'stir', 'wait', 'press', 'other']);
+    expect(stepTypesFor('espresso')).toEqual(['prep', 'preinfusion', 'soak', 'pressure', 'flow', 'other']);
   });
 });
 
@@ -92,6 +116,42 @@ describe('parseSteps', () => {
   });
 });
 
+describe('prep steps', () => {
+  const prep = (label: string, duration = '') => ({ ...stepDraft('k', { stepType: 'prep' }), label, duration });
+  it('a label and an optional countdown; nothing else is kept', () => {
+    const { steps, errors } = parseSteps([{ ...prep('Rinse the filter'), temp: '95', advance: 'tap' }, prep(' Preheat ', '2:00'), draft({ stepType: 'swirl' })], 'filter');
+    expect(errors).toEqual({});
+    expect(steps.slice(0, 2)).toEqual([
+      step({ stepType: 'prep', label: 'Rinse the filter', durationSec: null, scalesWithBatch: false }),
+      step({ stepType: 'prep', label: 'Preheat', durationSec: 120, scalesWithBatch: false }),
+    ]);
+    expect(parseSteps([prep('Warm the cup')], 'espresso').errors).toEqual({});
+  });
+  it('need a label, a valid time, and come before the brew steps', () => {
+    expect(parseSteps([prep('')], 'filter').errors[0]).toMatch(/Say what to do/);
+    expect(parseSteps([prep('Preheat', 'soon')], 'filter').errors[0]).toMatch(/Countdown/);
+    expect(parseSteps([draft({ stepType: 'swirl' }), prep('Rinse')], 'filter').errors[1]).toMatch(/go before the brew steps/);
+  });
+  it('split off from the brew steps', () => {
+    const steps = [step({ stepType: 'prep', label: 'Rinse' }), step({ stepType: 'bloom' })];
+    expect(splitPrep(steps)).toEqual({ prep: [steps[0]], brew: [steps[1]] });
+  });
+  it('count down in whole seconds, to 0', () => {
+    expect(prepLeft(1000, 120, 1000)).toBe(120);
+    expect(prepLeft(1000, 120, 1500)).toBe(120); // 119.5 left shows 2:00
+    expect(prepLeft(1000, 120, 31_000)).toBe(90);
+    expect(prepLeft(1000, 120, 500_000)).toBe(0);
+  });
+  it('on the timer page: the side line, and the countdown before and after its start', () => {
+    expect(prepSide(step({ stepType: 'prep', label: 'Preheat', durationSec: 120 }))).toBe('Preheat · 2:00');
+    expect(prepSide(step({ stepType: 'prep', label: 'Rinse the filter', durationSec: null }))).toBe('Rinse the filter');
+    expect(prepCountdown({ durationSec: null }, null, 0)).toEqual({ big: '', small: '', left: null, progress: 0 });
+    expect(prepCountdown({ durationSec: 120 }, null, 5000)).toEqual({ big: '2:00', small: 'countdown', left: 120, progress: 0 });
+    expect(prepCountdown({ durationSec: 120 }, 1000, 31_000)).toEqual({ big: '1:30', small: 'left', left: 90, progress: 0.25 });
+    expect(prepCountdown({ durationSec: 120 }, 1000, 500_000)).toEqual({ big: '0:00', small: 'left', left: 0, progress: 1 });
+  });
+});
+
 describe('planned starts', () => {
   it('add up durations; after a tap or first-drop step they are estimates; after an open step unknown', () => {
     expect(plannedStarts([step({ durationSec: 45, advance: 'tap' }), step({ durationSec: 30 }), step({ durationSec: null })])).toEqual([
@@ -100,6 +160,16 @@ describe('planned starts', () => {
       { at: 75, exact: false },
     ]);
     expect(plannedStarts([step({ durationSec: null, advance: 'first_drop' }), step({})])).toEqual([{ at: 0, exact: true }, null]);
+  });
+  it('prep steps are off the clock: the first brew step starts at 0:00', () => {
+    const steps = [step({ stepType: 'prep', durationSec: 120 }), step({ durationSec: 30 }), step({ durationSec: 60 })];
+    expect(plannedTimes(steps)).toEqual([
+      { start: null, end: null },
+      { start: { at: 0, exact: true }, end: { at: 30, exact: true } },
+      { start: { at: 30, exact: true }, end: { at: 90, exact: true } },
+    ]);
+    expect(plannedEnd(steps)).toEqual({ at: 90, exact: true });
+    expect(plannedEnd([step({ stepType: 'prep' })])).toBeNull();
   });
   it("ends too; a tap step's end is an estimate (its time is a guide)", () => {
     expect(plannedTimes([step({ durationSec: 30 }), step({ durationSec: 45, advance: 'tap' })])).toEqual([
@@ -113,9 +183,16 @@ describe('planned starts', () => {
 });
 
 describe("the builder's step times", () => {
-  const steps = [step({ durationSec: 30 }), step({ durationSec: 45, advance: 'tap' }), step({ durationSec: 60 }), step({ durationSec: null })];
+  const steps = [
+    step({ stepType: 'prep', durationSec: 120 }),
+    step({ durationSec: 30 }),
+    step({ durationSec: 45, advance: 'tap' }),
+    step({ durationSec: 60 }),
+    step({ durationSec: null }),
+  ];
   it('start and end under each step', () => {
     expect(steps.map((_s, i) => stepTimeParts(steps, i))).toEqual([
+      ['Before the timer starts'],
       ['Starts at 0:00', 'Ends at 0:30'],
       ['Starts at 0:30', 'Ends ≈ 1:15'],
       ['Starts ≈ 1:15', 'Ends ≈ 2:15'],
@@ -126,24 +203,138 @@ describe("the builder's step times", () => {
     expect(stepTimeParts(unknown, 1)).toEqual(['Starts after step 1']);
   });
   it('the total against the target finish window', () => {
-    const timed = [step({ durationSec: 60 }), step({ durationSec: 135 })];
+    const timed = [step({ stepType: 'prep', durationSec: 120 }), step({ durationSec: 60 }), step({ durationSec: 135 })];
     expect(stepsTotalLine(timed, { min: 180, max: 210 })).toEqual({ parts: ['Steps end at 3:15', 'Target finish 3:00–3:30'], outside: false });
     expect(stepsTotalLine(timed, { min: 120, max: 150 })).toEqual({ parts: ['Steps end at 3:15', 'Target finish 2:00–2:30'], outside: true });
     expect(stepsTotalLine(timed, { min: 240, max: 270 })?.outside).toBe(true);
     expect(stepsTotalLine(timed, null)).toEqual({ parts: ['Steps end at 3:15'], outside: false });
     expect(stepsTotalLine(steps, { min: 180, max: 210 })).toEqual({ parts: ['Steps run until you finish', 'Target finish 3:00–3:30'], outside: false });
+    expect(stepsTotalLine([step({ stepType: 'prep' })], { min: 180, max: 210 })).toBeNull();
     expect(stepsTotalLine([], null)).toBeNull();
   });
 });
 
 describe('what a card says', () => {
   it('instructions: pour-to with amount, pressure/flow (ramps), pump off', () => {
-    expect(stepInstruction(step({ targetWaterGrams: 150 }), 100, 'g_s')).toBe('Pour to 150 g (+100)');
-    expect(stepInstruction(step({ stepType: 'pressure', pressureBar: 9 }), null, 'g_s')).toBe('9 bar');
-    expect(stepInstruction(step({ stepType: 'pressure', pressureBar: 9, pressureEndBar: 6 }), null, 'g_s')).toBe('9 → 6 bar');
-    expect(stepInstruction(step({ stepType: 'flow', flowRate: 4, flowEndRate: 2 }), null, 'ml_s')).toBe('4 → 2 ml/s');
-    expect(stepInstruction(step({ stepType: 'soak' }), null, 'g_s')).toBe('Pump off');
-    expect(stepInstruction(step({ stepType: 'swirl' }), null, 'g_s')).toBeNull();
+    expect(stepInstruction(step({ targetWaterGrams: 150 }), 100, 'g_s', 'c')).toBe('Pour to 150 g (+100)');
+    expect(stepInstruction(step({ stepType: 'pressure', pressureBar: 9 }), null, 'g_s', 'c')).toBe('9 bar');
+    expect(stepInstruction(step({ stepType: 'pressure', pressureBar: 9, pressureEndBar: 6 }), null, 'g_s', 'c')).toBe('9 → 6 bar');
+    expect(stepInstruction(step({ stepType: 'flow', flowRate: 4, flowEndRate: 2 }), null, 'ml_s', 'c')).toBe('4 → 2 ml/s');
+    expect(stepInstruction(step({ stepType: 'soak' }), null, 'g_s', 'c')).toBe('Pump off');
+    expect(stepInstruction(step({ stepType: 'swirl' }), null, 'g_s', 'c')).toBeNull();
+    expect(stepInstruction(step({ targetWaterGrams: 150, targetTempC: 93 }), 100, 'g_s', 'c')).toBe('Pour to 150 g (+100) at 93 °C');
+    expect(stepInstruction(step({ stepType: 'bloom', targetWaterGrams: 50, targetTempC: 85 }), 50, 'g_s', 'f')).toBe('Pour to 50 g (+50) at 185 °F');
+    expect(stepInstruction(step({ stepType: 'pressure', pressureBar: 9, targetTempC: 93 }), null, 'g_s', 'c')).toBe('9 bar');
+  });
+  it('the kettle setting and the pour style, apart from the pour temp', () => {
+    expect(kettleLine(step({ stepType: 'wait', kettleSetC: 92 }), 'c')).toBe('Set kettle to 92 °C');
+    expect(kettleLine(step({ stepType: 'wait', kettleSetC: 92 }), 'f')).toBe('Set kettle to 198 °F');
+    expect(kettleLine(step({ targetTempC: 93 }), 'c')).toBeNull(); // a pour temp isn't a kettle setting
+    expect(pourStyleLine(step({ pourStyle: 'laminar', pourRateGs: 3 }))).toBe('Laminar · ~3 g/s');
+    expect(pourStyleLine(step({ pourStyle: 'high_flow' }))).toBe('High flow');
+    expect(pourStyleLine(step({ pourRateGs: 4.5 }))).toBe('~4.5 g/s');
+    expect(pourStyleLine(step({}))).toBeNull();
+  });
+  it('parses the kettle, pour style, rate and notes; pour style only on water steps, no kettle on espresso', () => {
+    const drafts = [
+      { ...draft({ stepType: 'bloom', targetWaterGrams: 50 }), pourStyle: 'spiral' as const, pourRate: '4', noteBefore: ' Close switch ' },
+      { ...draft({ stepType: 'wait' }), kettle: '92', noteBefore: 'Open switch', noteAfter: 'Close switch', pourStyle: 'laminar' as const },
+    ];
+    const { steps, errors } = parseSteps(drafts, 'filter');
+    expect(errors).toEqual({});
+    expect(steps.map((s) => [s.kettleSetC, s.pourStyle, s.pourRateGs, s.noteBefore, s.noteAfter])).toEqual([
+      [null, 'spiral', 4, 'Close switch', null],
+      [92, null, null, 'Open switch', 'Close switch'], // a wait isn't poured
+    ]);
+    expect(parseSteps([{ ...draft({ stepType: 'wait' }), kettle: '120' }], 'filter').errors[0]).toMatch(/Set kettle to/);
+    expect(parseSteps([{ ...draft({ stepType: 'pressure', pressureBar: 9 }), kettle: '93' }], 'espresso').steps[0]?.kettleSetC).toBeNull();
+    // A draft keeps them as written.
+    expect(stepDraft('k', { kettleSetC: 92, pourStyle: 'pulse', pourRateGs: 3.5, noteAfter: 'Close switch' })).toMatchObject({ kettle: '92', pourStyle: 'pulse', pourRate: '3.5', noteAfter: 'Close switch' });
+  });
+  it("a chat proposal's steps keep the kettle, pour style and notes it leaves out, from the matching step", () => {
+    const ramped = [
+      stepDraft('a', { stepType: 'bloom', label: 'First bloom', targetWaterGrams: 60, durationSec: 10, noteBefore: 'Close switch' }),
+      stepDraft('b', { stepType: 'wait', durationSec: 20, kettleSetC: 92, noteBefore: 'Open switch', noteAfter: 'Close switch' }),
+      stepDraft('c', { stepType: 'bloom', label: 'Second bloom', targetWaterGrams: 120, durationSec: 10 }),
+      stepDraft('d', { stepType: 'wait', durationSec: 20, noteBefore: 'Open switch' }),
+      stepDraft('e', { stepType: 'pour', targetWaterGrams: 210, durationSec: 10, pourStyle: 'laminar', pourRateGs: 3 }),
+    ];
+    let n = 0;
+    const key = () => `k${++n}`;
+    const shape = (r: { drafts: StepDraft[] }) => r.drafts.map((d) => [d.stepType, d.kettle, d.pourStyle, d.noteBefore, d.noteAfter]);
+    // Numbers changed, and a kettle setting and a note written: those win (null clears).
+    const tweaked = proposedStepDrafts(
+      [
+        { stepType: 'bloom', label: 'First bloom', durationSec: 15, targetWaterGrams: 50 },
+        { stepType: 'wait', durationSec: 25, kettleSetC: 91, noteAfter: null },
+        { stepType: 'bloom', label: 'Second bloom', durationSec: 10, targetWaterGrams: 110 },
+        { stepType: 'wait', durationSec: 20 },
+        { stepType: 'pour', durationSec: 10, targetWaterGrams: 210 },
+      ],
+      ramped, 'c', key,
+    );
+    expect(shape(tweaked)).toEqual([
+      ['bloom', '', '', 'Close switch', ''],
+      ['wait', '91', '', 'Open switch', ''],
+      ['bloom', '', '', '', ''],
+      ['wait', '', '', 'Open switch', ''],
+      ['pour', '', 'laminar', '', ''],
+    ]);
+    expect(tweaked.kept).toEqual([1, 2, 4, 5]);
+    expect(tweaked.drafts.map((d) => d.water)).toEqual(['50', '', '110', '', '210']); // the rest is the proposal's
+    // A bloom and wait added up front: the old steps' values stay on their own steps, not shifted.
+    const added = proposedStepDrafts(
+      [
+        { stepType: 'bloom', label: 'Pre-wet', durationSec: 5, targetWaterGrams: 20 },
+        { stepType: 'wait', durationSec: 10 },
+        { stepType: 'bloom', label: 'First bloom', durationSec: 10, targetWaterGrams: 60 },
+        { stepType: 'wait', durationSec: 20 },
+        { stepType: 'bloom', label: 'Second bloom', durationSec: 10, targetWaterGrams: 120 },
+        { stepType: 'wait', durationSec: 20 },
+        { stepType: 'pour', durationSec: 10, targetWaterGrams: 210 },
+      ],
+      ramped, 'c', key,
+    );
+    expect(shape(added)).toEqual([
+      ['bloom', '', '', '', ''],
+      ['wait', '', '', '', ''],
+      ['bloom', '', '', 'Close switch', ''],
+      ['wait', '92', '', 'Open switch', 'Close switch'],
+      ['bloom', '', '', '', ''],
+      ['wait', '', '', 'Open switch', ''],
+      ['pour', '', 'laminar', '', ''],
+    ]);
+    // The second wait taken out: the first keeps the kettle, the pour keeps its style.
+    const removed = proposedStepDrafts(
+      [
+        { stepType: 'bloom', label: 'First bloom', durationSec: 10, targetWaterGrams: 60 },
+        { stepType: 'wait', durationSec: 20 },
+        { stepType: 'bloom', label: 'Second bloom', durationSec: 10, targetWaterGrams: 120 },
+        { stepType: 'pour', durationSec: 10, targetWaterGrams: 210 },
+      ],
+      ramped, 'c', key,
+    );
+    expect(shape(removed)).toEqual([
+      ['bloom', '', '', 'Close switch', ''],
+      ['wait', '92', '', 'Open switch', 'Close switch'],
+      ['bloom', '', '', '', ''],
+      ['pour', '', 'laminar', '', ''],
+    ]);
+  });
+  it('a change of temperature, on a step that only sets it and on the step before', () => {
+    const bloom = step({ stepType: 'bloom', targetWaterGrams: 50, targetTempC: 85 });
+    const wait = (targetTempC: number | null) => step({ stepType: 'wait', targetTempC });
+    const pour = step({ targetWaterGrams: 250, targetTempC: 93 });
+    const set = [bloom, wait(93), pour];
+    expect(nextTempChange(set, 0, 94, 'c')).toEqual({ next: '93 °C', now: '85 °C' });
+    expect(nextTempChange([pour, bloom], 0, 94, 'c')).toEqual({ next: '85 °C', now: '93 °C' });
+    expect(nextTempChange(set, 1, 94, 'c')).toBeNull(); // same again
+    expect(nextTempChange([bloom, wait(null), pour], 0, 94, 'c')).toBeNull(); // the next step sets none
+    expect(nextTempChange([bloom, wait(null), pour], 1, 94, 'c')).toEqual({ next: '93 °C', now: '85 °C' }); // carried past the wait
+    expect(nextTempChange([wait(null), pour], 0, 94, 'c')).toEqual({ next: '93 °C', now: '94 °C' });
+    expect(nextTempChange([wait(null), pour], 0, null, 'c')).toEqual({ next: '93 °C', now: null });
+    expect(nextTempChange([step({ targetTempC: 93 }), step({ targetTempC: 92.9 })], 0, null, 'f')).toBeNull(); // both 199 °F
+    expect(nextTempChange(set, 2, 94, 'c')).toBeNull(); // last step
   });
   it("notes what the machine can't do", () => {
     const basic = { preinfusion: 'none', flowControl: 'none', pressureControl: 'none' } as const;
@@ -258,6 +449,12 @@ describe('pourAmounts and warnings', () => {
       'The target finish window ends (2:30) before the steps do (3:00).',
     ]);
     expect(recipeWarnings({ waterGrams: 240, finishMaxSec: 200, steps })).toEqual([]);
+    // Prep time isn't brew time.
+    expect(recipeWarnings({ waterGrams: 240, finishMaxSec: 200, steps: [step({ stepType: 'prep', durationSec: 120 }), ...steps] })).toEqual([]);
+    // Espresso (no water): only the shot time against the steps.
+    const shot = [step({ stepType: 'preinfusion', durationSec: 8 }), step({ stepType: 'pressure', durationSec: 22, pressureBar: 9 })];
+    expect(recipeWarnings({ waterGrams: null, finishMaxSec: 20, steps: shot })).toEqual(['The target finish window ends (0:20) before the steps do (0:30).']);
+    expect(recipeWarnings({ waterGrams: null, finishMaxSec: 32, steps: shot })).toEqual([]);
   });
 });
 
@@ -270,6 +467,11 @@ describe('finish window', () => {
     expect(parseFinishWindow('3:20', '3:00')).toMatchObject({ ok: false, error: '"From" is after "to"' });
     expect(parseFinishWindow('x', '')).toMatchObject({ ok: false });
     expect(parseFinishWindow('0:06', '', 3)).toEqual({ ok: true, value: { min: 6, max: 9 } });
+  });
+  it('espresso gets a closer default spread', () => {
+    expect(finishSpread('espresso')).toBe(3);
+    expect(finishSpread('filter')).toBe(15);
+    expect(finishSpread(null)).toBe(15);
   });
   it('formats and reports timer status', () => {
     expect(formatFinishWindow(165, 195)).toBe('2:45–3:15');

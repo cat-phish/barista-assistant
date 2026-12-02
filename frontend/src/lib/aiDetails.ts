@@ -5,7 +5,7 @@ export type AiDetail =
   | 'tds' | 'temp' | 'marks' | 'prepTools' | 'problems' | 'grinderWeights' | 'rpm' | 'drink' | 'water' | 'waterMinerals'
   | 'origin' | 'altitude' | 'variety' | 'process' | 'flavorProfile' | 'roastType' | 'roastLevel' | 'weightLoss' | 'decafBlend' | 'batchNumber'
   | 'recipeSteps' | 'grindStartingPoints' | 'grinderDetails' | 'machine'
-  | 'unratedHistory' | 'analyzeUnrated';
+  | 'unratedHistory' | 'analyzeUnrated' | 'brewProfile' | 'learnedPreferences' | 'experiments';
 
 export const AI_GROUPS = { brew: 'The brew', bean: 'The bean', recipe: 'Recipe and equipment', history: 'History' } as const;
 export type AiGroup = keyof typeof AI_GROUPS;
@@ -42,10 +42,13 @@ export const AI_DETAIL_LIST: AiDetailInfo[] = [
   d('bean', 'batchNumber', 'Batch number', 'Home-roast batches'),
   d('recipe', 'recipeSteps', 'Recipe steps', 'Pours, waits and their targets'),
   d('recipe', 'grindStartingPoints', 'Recipe grind starting points', ''),
-  d('recipe', 'grinderDetails', 'Grinder details', 'Burrs, range, step size…; the grinder’s name is still sent'),
+  d('recipe', 'grinderDetails', 'Grinder details', 'Burrs, range, step size, usual adjustment…; the grinder’s name is still sent'),
   d('recipe', 'machine', 'Espresso machine', 'Pre-infusion, flow and pressure control'),
   d('history', 'unratedHistory', 'Unrated earlier brews', 'Off: Suggest parameters only sends brews with a rating'),
   d('history', 'analyzeUnrated', 'Analyze unrated brews', 'Off: a brew needs a rating before it can be analyzed'),
+  d('history', 'brewProfile', 'Brew profile', 'Figures from all your rated brews: best TDS and EY, rating by temperature and roast age, usual times, how suggested routes went'),
+  d('history', 'learnedPreferences', 'Learned preferences', 'What the AI has learned you like and turn down, the workspace\'s own preferences and your latest likes and dislikes. Off also stops it learning here'),
+  d('history', 'experiments', 'Experiments', 'Your finished experiments\' results (which option won, mean rating and taste), and which option an experiment cup was. Off also keeps them out of learning'),
 ];
 
 export const aiDetailsFor = (group: AiGroup): AiDetailInfo[] => AI_DETAIL_LIST.filter((x) => x.group === group);

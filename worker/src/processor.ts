@@ -1,14 +1,18 @@
+import { learnAfterAnalysis } from "./learnQueue.js";
 import { randomUUID } from "node:crypto";
-import type { AiPreviewJobData, BrewAnalysisJobData, ParameterSuggestionJobData } from "@barista/shared/jobs";
+import type { AiPreviewJobData, BeanReviewJobData, BeanReviewResult, BrewAnalysisJobData, ParameterSuggestionJobData } from "@barista/shared/jobs";
 import { EMPTY_AI_PROMPT, isCustomPrompt } from "@barista/shared/aiPrompt";
-import { analysisRequests, beans, brewLogs, DEFAULT_WORKSPACE_SETTINGS, llmAnalyses, parameterSuggestions, users, withDefaults, workspaces, type AiRequest, type WorkspaceSettings } from "@barista/shared/schema";
+import { analysisRequests, beans, brewLogs, DEFAULT_WORKSPACE_SETTINGS, llmAnalyses, parameterSuggestions, users, withDefaults, workspaces, type AiRequest, type SuggestMatch, type WorkspaceSettings } from "@barista/shared/schema";
+import type { AiDetail } from "@barista/shared/aiDetails";
 import { and, count, eq, gte } from "drizzle-orm";
+import { loadBeanReviewContext } from "./beanReview.js";
 import { loadBrewContext } from "./context.js";
 import { db } from "./db.js";
-import { config } from "./config.js";
-import { analysisSent, analyzeWithLlm, PROMPT_VERSION, requestSuggestion, suggestionSent } from "./llm.js";
+import { resolveAi } from "./ai/resolve.js";
+import { analysisSent, analyzeWithLlm, beanReviewSent, PROMPT_VERSION, requestBeanReview, requestSuggestion, suggestionSent } from "./llm.js";
 import type { PromptCustom } from "./prompt.js";
-import { loadSuggestContext } from "./suggestContext.js";
+import { loadResearch } from "./research.js";
+import { loadSuggestContext, type SuggestContext } from "./suggestContext.js";
 
 // The brew's workspace and its settings: what it keeps from the AI
 // (Settings → AI, docs/api/llm-contract.md §9 "What the AI sees") and
@@ -25,13 +29,16 @@ async function workspaceOf(brewLogId: string): Promise<{ workspaceId: string; se
 
 // A person's own AI prompt (docs/api/auth.md §1c), with a one-off note: an
 // analysis uses its brew's barista's, a suggestion the asker's. Nobody (a
-// deleted account) means the defaults.
-export async function promptFor(userId: string | null, note: string | null | undefined): Promise<PromptCustom> {
+// deleted account) means the defaults. With a workspace, their research
+// settings and the workspace's (docs/api/research.md §1f) come too.
+export async function promptFor(userId: string | null, note: string | null | undefined, workspaceId?: string | null): Promise<PromptCustom> {
   const [row] = userId ? await db.select({ aiPrompt: users.aiPrompt }).from(users).where(eq(users.id, userId)) : [];
-  return { prompt: row?.aiPrompt ?? EMPTY_AI_PROMPT, note: note || null };
+  const custom: PromptCustom = { prompt: row?.aiPrompt ?? EMPTY_AI_PROMPT, note: note || null };
+  if (workspaceId) custom.research = await loadResearch(userId, workspaceId);
+  return custom;
 }
 // Saved with the result, so a customized prompt's results can be told apart.
-const versionFor = (custom: PromptCustom): string => (isCustomPrompt(custom.prompt, custom.note) ? `${PROMPT_VERSION}+custom` : PROMPT_VERSION);
+const versionFor = (custom: PromptCustom): string => (isCustomPrompt(custom.prompt, custom.note) || custom.research?.customized ? `${PROMPT_VERSION}+custom` : PROMPT_VERSION);
 
 // Automatic analyses the workspace made in the last 24 hours (the daily cap).
 async function autoAnalysesToday(workspaceId: string): Promise<number> {
@@ -65,7 +72,10 @@ export type JobResult = { status: "saved"; id: string } | { status: "skipped"; r
 
 // One brew-analysis job. Throwing makes BullMQ retry (docs/api/llm-contract.md §9).
 export async function processBrewAnalysis({ brewLogId, auto = false, note }: BrewAnalysisJobData): Promise<JobResult> {
-  const context = await loadBrewContext(brewLogId);
+  const ws = await workspaceOf(brewLogId);
+  const settings = ws?.settings ?? DEFAULT_WORKSPACE_SETTINGS;
+  const hidden = new Set(settings.aiHidden);
+  const context = await loadBrewContext(brewLogId, { profile: hidden });
   if (!context) {
     // Deleted after queueing: nothing to analyze, and retrying won't change that.
     return { status: "skipped", reason: "brew log no longer exists" };
@@ -77,9 +87,6 @@ export async function processBrewAnalysis({ brewLogId, auto = false, note }: Bre
     return { status: "skipped", reason: "still steeping" };
   }
 
-  const ws = await workspaceOf(brewLogId);
-  const settings = ws?.settings ?? DEFAULT_WORKSPACE_SETTINGS;
-  const hidden = new Set(settings.aiHidden);
   // The workspace only analyzes rated brews (the API refuses to queue an
   // unrated one; this covers a job queued before the switch).
   if (hidden.has("analyzeUnrated") && context.brew.rating === null && context.brew.drinkRating === null) {
@@ -99,12 +106,13 @@ export async function processBrewAnalysis({ brewLogId, auto = false, note }: Bre
     }
   }
 
-  const custom = await promptFor(ws?.baristaId ?? null, note);
-  const analysis = await analyzeWithLlm(context, hidden, custom);
+  const custom = await promptFor(ws?.baristaId ?? null, note, ws?.workspaceId);
+  const ai = await resolveAi(ws?.workspaceId, "analysis");
+  const analysis = await analyzeWithLlm(ai, context, hidden, custom);
 
   const analysisId = randomUUID();
   try {
-    await db.insert(llmAnalyses).values({ id: analysisId, brewLogId, ...analysis, auto, model: config.openaiModel, promptVersion: versionFor(custom), request: analysisSent(context, hidden, custom) });
+    await db.insert(llmAnalyses).values({ id: analysisId, brewLogId, ...analysis, auto, model: ai.models.main, promptVersion: versionFor(custom), request: analysisSent(context, hidden, custom) });
   } catch (err) {
     // The log may have been deleted while the LLM call was running (FK violation).
     if ((await loadBrewContext(brewLogId)) === null) {
@@ -113,6 +121,7 @@ export async function processBrewAnalysis({ brewLogId, auto = false, note }: Bre
     throw err;
   }
   await settleRequest(brewLogId, null);
+  if (ws) await learnAfterAnalysis(ws.baristaId, ws.workspaceId, hidden); // docs/api/llm-contract.md §9g
   return { status: "saved", id: analysisId };
 }
 
@@ -120,7 +129,7 @@ export async function processBrewAnalysis({ brewLogId, auto = false, note }: Bre
 // what for; the result goes back into it. Throwing makes BullMQ retry.
 export async function processParameterSuggestion({ suggestionId }: ParameterSuggestionJobData): Promise<JobResult> {
   const [row] = await db
-    .select({ suggestion: parameterSuggestions, settings: workspaces.settings })
+    .select({ suggestion: parameterSuggestions, workspaceId: workspaces.id, settings: workspaces.settings })
     .from(parameterSuggestions)
     .innerJoin(beans, eq(parameterSuggestions.beanId, beans.id))
     .innerJoin(workspaces, eq(beans.workspaceId, workspaces.id))
@@ -129,18 +138,20 @@ export async function processParameterSuggestion({ suggestionId }: ParameterSugg
   if (row.suggestion.status !== "pending") return { status: "skipped", reason: `already ${row.suggestion.status}` };
 
   const hidden = new Set(withDefaults(DEFAULT_WORKSPACE_SETTINGS, row.settings ?? null).aiHidden);
-  const context = await loadSuggestContext(row.suggestion, { ratedOnly: hidden.has("unratedHistory") });
+  const context = await loadSuggestContext(row.suggestion, { ratedOnly: hidden.has("unratedHistory"), profile: hidden });
   if (!context) return { status: "skipped", reason: "bean no longer exists" };
 
-  const custom = await promptFor(row.suggestion.requestedBy, row.suggestion.note);
-  const { suggestion } = await requestSuggestion(context, hidden, custom);
+  const custom = await promptFor(row.suggestion.requestedBy, row.suggestion.note, row.workspaceId);
+  const ai = await resolveAi(row.workspaceId, "suggest");
+  const { suggestion } = await requestSuggestion(ai, context, hidden, custom);
   await db
     .update(parameterSuggestions)
     .set({
       ...suggestion,
       status: "done",
       brewCount: context.brews.length,
-      model: config.openaiModel,
+      matches: matchCounts(context),
+      model: ai.models.main,
       promptVersion: versionFor(custom),
       request: suggestionSent(context, hidden, custom),
       completedAt: new Date(),
@@ -149,25 +160,54 @@ export async function processParameterSuggestion({ suggestionId }: ParameterSugg
   return { status: "saved", id: suggestionId };
 }
 
+// Best match: how many brews came from each tier; null for an explicit source.
+function matchCounts(context: SuggestContext): Partial<Record<SuggestMatch, number>> | null {
+  if (context.source !== "auto") return null;
+  const out: Partial<Record<SuggestMatch, number>> = {};
+  for (const b of context.brews) if (b.match) out[b.match] = (out[b.match] ?? 0) + 1;
+  return out;
+}
+
+// The bean's workspace and what it keeps from the AI; null when the bean is gone.
+async function beanWorkspace(beanId: string): Promise<{ workspaceId: string; hidden: Set<AiDetail> } | null> {
+  const [row] = await db.select({ workspaceId: workspaces.id, settings: workspaces.settings }).from(beans).innerJoin(workspaces, eq(beans.workspaceId, workspaces.id)).where(eq(beans.id, beanId));
+  return row ? { workspaceId: row.workspaceId, hidden: new Set(withDefaults(DEFAULT_WORKSPACE_SETTINGS, row.settings ?? null).aiHidden) } : null;
+}
+const hiddenFor = async (beanId: string): Promise<Set<AiDetail> | null> => (await beanWorkspace(beanId))?.hidden ?? null;
+
+// A draft of a bean's Review (docs/api/analysis.md §8e): the answer goes back
+// to the waiting request, nothing is stored. null: the bean is gone or no
+// brews match. Not retried (the person tries again).
+export async function processBeanReview(data: BeanReviewJobData): Promise<BeanReviewResult | null> {
+  const ws = await beanWorkspace(data.beanId);
+  const context = ws && (await loadBeanReviewContext(data));
+  if (!context) return null;
+  const draft = await requestBeanReview(await resolveAi(ws!.workspaceId, "writing"), context, ws!.hidden, await promptFor(data.requestedBy, data.note));
+  return { ...draft, brewCount: context.brews.length };
+}
+
 // A preview (docs/api/analysis.md §8d): what the job would send, built the
 // same way (analysisSent / suggestionSent), without calling the AI. null
 // when the brew or bean is gone.
 export async function processAiPreview(data: AiPreviewJobData): Promise<AiRequest | null> {
   if (data.kind === "analysis") {
-    const context = await loadBrewContext(data.brewLogId);
-    if (!context) return null;
     const ws = await workspaceOf(data.brewLogId);
-    return analysisSent(context, new Set((ws?.settings ?? DEFAULT_WORKSPACE_SETTINGS).aiHidden), await promptFor(ws?.baristaId ?? null, data.note));
+    const hidden = new Set((ws?.settings ?? DEFAULT_WORKSPACE_SETTINGS).aiHidden);
+    const context = await loadBrewContext(data.brewLogId, { profile: hidden });
+    if (!context) return null;
+    // With the research the job would use (docs/api/research.md §1f, SEC-03).
+    return analysisSent(context, hidden, await promptFor(ws?.baristaId ?? null, data.note, ws?.workspaceId));
   }
-  const [row] = await db
-    .select({ settings: workspaces.settings })
-    .from(beans)
-    .innerJoin(workspaces, eq(beans.workspaceId, workspaces.id))
-    .where(eq(beans.id, data.suggestion.beanId));
-  if (!row) return null;
-  const hidden = new Set(withDefaults(DEFAULT_WORKSPACE_SETTINGS, row.settings ?? null).aiHidden);
-  const context = await loadSuggestContext(data.suggestion, { ratedOnly: hidden.has("unratedHistory") });
-  return context ? suggestionSent(context, hidden, await promptFor(data.suggestion.requestedBy, data.suggestion.note)) : null;
+  if (data.kind === "beanReview") {
+    const hidden = await hiddenFor(data.review.beanId);
+    const context = hidden && (await loadBeanReviewContext(data.review));
+    return context ? beanReviewSent(context, hidden!, await promptFor(data.review.requestedBy, data.review.note)) : null;
+  }
+  const sws = await beanWorkspace(data.suggestion.beanId);
+  if (!sws) return null;
+  const { hidden } = sws;
+  const context = await loadSuggestContext(data.suggestion, { ratedOnly: hidden.has("unratedHistory"), profile: hidden });
+  return context ? suggestionSent(context, hidden, await promptFor(data.suggestion.requestedBy, data.suggestion.note, sws.workspaceId)) : null;
 }
 
 // Every attempt failed: the brew page shows why, with "Try again".

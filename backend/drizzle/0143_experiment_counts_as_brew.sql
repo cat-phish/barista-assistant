@@ -1,0 +1,1 @@
+ALTER TABLE `brew_logs` ADD `experiment_counts_as_brew` boolean DEFAULT false NOT NULL;

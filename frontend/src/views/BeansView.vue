@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// Beans (docs/api/beans.md §4) as a table, split into Active and Archived
-// tabs: filter, sort by any of BEAN_SORT_COLUMNS (headers or the dropdown); a
+// Beans (docs/api/beans.md §4) as a table, split into Active, Resting and
+// Archived tabs: filter, sort by any of BEAN_SORT_COLUMNS (headers or the dropdown); a
 // row expands to its details and actions. Archiving an unrated bean asks for a
 // rating, and unrated archived beans keep asking until rated.
 import { computed, onMounted, ref, watch } from 'vue';
 import { beanProcessesApi } from '../api/beanProcesses';
-import { beansApi } from '../api/beans';
+import { beansApi, type BeanBrewSummary } from '../api/beans';
+import { greenCoffeesApi } from '../api/greenCoffees';
 import { ApiError, errorMessage } from '../api/client';
 import type { Bean, BeanProcess } from '../api/types';
 import AppHeader from '../components/AppHeader.vue';
@@ -14,8 +15,12 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ListControls from '../components/ListControls.vue';
 import ListDataBar from '../components/ListDataBar.vue';
 import { useSelection } from '../composables/useSelection';
+import BeanReviewDialog from '../components/BeanReviewDialog.vue';
+import BrewAverageHint from '../components/BrewAverageHint.vue';
 import RatingInput from '../components/RatingInput.vue';
 import RatingStars from '../components/RatingStars.vue';
+import ColumnsDialog from '../components/ColumnsDialog.vue';
+import TableHead from '../components/TableHead.vue';
 import {
   beanFilter,
   beanFilterOptions,
@@ -31,6 +36,9 @@ import {
   periodsLatestFirst,
   pricePerGram,
   roastAgeDays,
+  beanState,
+  beanStock,
+  restReady,
   restingUntil,
   roastLabel,
   varietyLabel,
@@ -39,16 +47,22 @@ import {
   type BeanSortColumn,
 } from '../lib/beans';
 import { formatAdded, formatDay, formatListDay, localDateInput, toDateInput } from '../lib/format';
-import { isSortKey, recallView, rememberView, sortArrow, sortBy, sortLabel, sortColumnOptions, toggleHeader } from '../lib/listSort';
+import type { FieldKey } from '../lib/fields';
+import { useTableColumns, type TableColumn } from '../lib/tableColumns';
+import { isSortKey, recallView, rememberView, sortBy, sortColumnOptions } from '../lib/listSort';
+import { reviewChange } from '../lib/beanReview';
 import { effectiveRoastAge } from '../lib/roastAge';
+import { formatWeight } from '../lib/stats';
+import { formatStock, greenStockTotal } from '../lib/roasting';
 import { usePreferences } from '../composables/usePreferences';
+import { useAiAvailable } from '../composables/useAiAvailable';
 import { useWorkspaceStore } from '../stores/workspace';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 
-const props = defineProps<{ archived?: boolean }>(); // the Archived tab (route prop)
+const props = defineProps<{ state?: 'resting' | 'archived' }>(); // the Resting or Archived tab (route prop)
 
 const workspaces = useWorkspaceStore();
-const { altitudeUnit, roastScale } = usePreferences();
+const { altitudeUnit, roastScale, settings, prefs } = usePreferences();
 const beans = ref<Bean[]>([]);
 const processes = ref<BeanProcess[]>([]); // the workspace's list, for names
 // Photos (docs/api/bean-photos.md §4c): the cover in the row, all of them in
@@ -59,24 +73,42 @@ const viewing = ref<{ bean: Bean; photoId: string } | null>(null);
 const loading = ref(true);
 const error = ref('');
 
-const tab = computed(() => (props.archived ? 'archived' : 'active'));
-const inTab = computed(() => beans.value.filter((b) => (b.archivedAt !== null) === !!props.archived));
-const archivedCount = computed(() => beans.value.filter((b) => b.archivedAt !== null).length);
+const tab = computed(() => props.state ?? 'active');
+const archived = computed(() => tab.value === 'archived');
+const resting = computed(() => tab.value === 'resting');
+const inTab = computed(() => beans.value.filter((b) => beanState(b) === tab.value));
+// Active and Resting tabs: the stock on hand, resting coffee included
+// (docs/api/beans.md §4, "Stock"), and with home roasting and the
+// showGreenStock preference on, the green coffee left (docs/api/auth.md §1).
+const stock = computed(() => beanStock(beans.value));
+const showGreen = computed(() => settings.value.homeRoasting && prefs.value.showGreenStock);
+const greenGrams = ref<number | null>(null); // null = not loaded (or failed): no figure
+async function loadGreen(): Promise<void> {
+  const id = workspaces.current?.id;
+  if (!id || !showGreen.value) return;
+  try {
+    greenGrams.value = greenStockTotal((await greenCoffeesApi.list(id)).greenCoffees);
+  } catch {
+    greenGrams.value = null; // the bean figures still show
+  }
+}
+watch(showGreen, () => void loadGreen());
 
 // View choices, remembered per workspace and tab. The default matches the
 // old list (by roaster).
 const viewKey = (what: string) => `beans.${tab.value}.${what}.${workspaces.current?.id ?? ''}`;
 const DEFAULT_SORT = 'roaster_asc';
+const defaultSort = () => (resting.value ? 'ready_asc' : DEFAULT_SORT); // soonest ready first
 const processName = (id: string | null) => (id ? (processes.value.find((p) => p.id === id)?.name ?? null) : null);
 const BEAN_SORT_COLUMNS = computed(() => beanSortColumns(processName));
 const sortChoices = sortColumnOptions(beanSortColumns());
 const filter = ref<BeanFilter>('all');
 const filterOptions = computed(() => beanFilterOptions(inTab.value, filter.value));
-const sort = ref(DEFAULT_SORT);
+const sort = ref(defaultSort());
 // The view is reused across tabs, so restore that tab's choices when it changes.
 function restoreView(): void {
   const savedSort = recallView(viewKey('sort'));
-  sort.value = isSortKey(savedSort, BEAN_SORT_COLUMNS.value) ? savedSort : DEFAULT_SORT;
+  sort.value = isSortKey(savedSort, BEAN_SORT_COLUMNS.value) ? savedSort : defaultSort();
   const savedFilter = recallView(viewKey('filter'));
   filter.value = isBeanFilter(savedFilter) ? savedFilter : 'all';
   openId.value = null;
@@ -90,7 +122,7 @@ const filterName = computed(() => {
   return filter.value.includes(':') ? label : label.toLowerCase(); // a variety keeps its spelling
 });
 const shown = computed(() => sortBy(inTab.value.filter(beanFilter(filter.value).test), sort.value, BEAN_SORT_COLUMNS.value, (b) => b.beanName));
-const unrated = computed(() => (props.archived ? inTab.value.filter((b) => b.rating === null) : []));
+const unrated = computed(() => (archived.value ? inTab.value.filter((b) => b.rating === null) : []));
 
 async function load(): Promise<void> {
   const id = workspaces.current?.id;
@@ -107,6 +139,7 @@ async function load(): Promise<void> {
 }
 onMounted(async () => {
   restoreView();
+  void loadGreen();
   await load();
 });
 
@@ -210,24 +243,44 @@ const rateTarget = ref<Bean | null>(null);
 const rateMode = ref<'archive' | 'rate'>('rate');
 const rateValue = ref<number | null>(null);
 const rateError = ref('');
+const rateSummary = ref<BeanBrewSummary | null>(null);
+const rateReview = ref('');
+// "Suggest with AI" (docs/api/analysis.md §8e) needs brews to read.
+const suggestingReview = ref(false);
+const aiAvailable = useAiAvailable();
+const canSuggestReview = computed(() => aiAvailable.value && settings.value.beanReviews && workspaces.canEdit && (rateSummary.value?.brewCount ?? 0) > 0);
+// What the dialog would change besides the rating.
+const rateReviewChange = computed(() => (rateTarget.value && show('bean.review') ? reviewChange(rateReview.value, rateTarget.value.review) : {}));
 const rating = ref(false);
 function openRating(bean: Bean, mode: 'archive' | 'rate'): void {
   rateTarget.value = bean;
   rateMode.value = mode;
   rateValue.value = null;
   rateError.value = '';
+  rateSummary.value = null;
+  rateReview.value = bean.review ?? '';
+  suggestingReview.value = false;
+  const ws = workspaces.current?.id;
+  if (!ws) return;
+  beansApi
+    .brewSummary(ws, bean.id)
+    .then((summary) => {
+      if (rateTarget.value?.id === bean.id) rateSummary.value = summary;
+    })
+    .catch(() => undefined); // only a hint
 }
 async function saveRating(withRating: boolean): Promise<void> {
   const ws = workspaces.current?.id;
   const bean = rateTarget.value;
   if (!ws || !bean) return;
   const value = withRating ? rateValue.value : null;
-  if (rateMode.value === 'rate' && value === null) return;
+  if (rateMode.value === 'rate' && value === null && !('review' in rateReviewChange.value)) return;
   rating.value = true;
   rateError.value = '';
   try {
     const input = {
       ...(value !== null ? { rating: value } : {}),
+      ...rateReviewChange.value,
       ...(rateMode.value === 'archive' ? { archived: true } : {}),
     };
     replace((await beansApi.update(ws, bean.id, input)).bean);
@@ -249,30 +302,62 @@ function openFreeze(bean: Bean) {
 }
 
 
-// Table columns, each a sort column (BEAN_SORT_COLUMNS). On phones the
-// headers hide and the wide-only cells drop out (the frozen mark moves next
-// to the name); the Sort by dropdown still has every column.
-const HEADERS: Array<{ id: BeanSortColumn; text: string; title?: string; class?: string }> = [
-  { id: 'name', text: 'Coffee' },
-  { id: 'frozen', text: '❄', title: 'Frozen', class: 'center' },
-  { id: 'roaster', text: 'Roaster' },
-  { id: 'roast', text: 'Roast' },
-  { id: 'process', text: 'Process' },
-  { id: 'roastDate', text: 'Roasted', title: 'Roast date' },
-  { id: 'age', text: 'Age', title: 'Days off roast (not counting frozen days)' },
-  { id: 'decaf', text: 'Caf', title: 'Caffeinated / decaf' },
-  { id: 'stock', text: 'Stock' },
-  { id: 'added', text: 'Added' },
-  { id: 'rating', text: 'Rating', class: 'end' },
+// Table columns, each a sort column (BEAN_SORT_COLUMNS): shown, hidden and
+// moved in the Columns dialog, resizable from the header (ColumnResizers);
+// the same on every tab. A phone starts from roaster, roast and stock under
+// the name, rating beside it; the frozen mark sits by the name there, so its
+// column is wide-only. A field the workspace hides takes its column along
+// (Age goes with the roast date). The Sort by dropdown still has every column.
+const TABLE: TableColumn<BeanSortColumn>[] = [
+  { id: 'name', label: 'Coffee', track: 'minmax(0, 1.6fr)' },
+  { id: 'frozen', label: 'Frozen', header: '❄', title: 'Frozen', class: 'center', track: '1.5rem', wideOnly: true },
+  { id: 'roaster', label: 'Roaster', track: 'minmax(0, 1.2fr)' },
+  { id: 'roast', label: 'Roast', track: 'minmax(0, 1fr)' },
+  { id: 'batch', label: 'Batch no.', header: 'Batch', track: '3.5rem', phone: false },
+  { id: 'process', label: 'Process', track: 'minmax(0, 1.1fr)', phone: false },
+  { id: 'roastDate', label: 'Roast date', header: 'Roasted', title: 'Roast date', track: '4.5rem', phone: false },
+  { id: 'age', label: 'Age', title: 'Days off roast (not counting frozen days)', track: '3.25rem', phone: false },
+  { id: 'decaf', label: 'Caf / decaf', header: 'Caf', title: 'Caffeinated / decaf', track: '3.5rem', phone: false },
+  { id: 'stock', label: 'Stock', track: '4rem' },
+  { id: 'added', label: 'Added', title: 'Date added', track: '4.5rem', phone: false },
+  { id: 'rating', label: 'Rating', track: '5.5rem', end: true },
 ];
-const TABLE_COLS =
-  'minmax(0, 1.6fr) 1.5rem minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.1fr) 4.5rem 3.25rem 3.5rem 4rem 4.5rem 5.5rem';
+const COLUMN_FIELDS: Partial<Record<BeanSortColumn, FieldKey>> = {
+  roast: 'bean.roastLevel',
+  batch: 'bean.batchNumber',
+  process: 'bean.process',
+  roastDate: 'bean.roastDate',
+  age: 'bean.roastDate',
+  decaf: 'bean.decaf',
+};
+const table = useTableColumns({
+  key: 'beans',
+  workspace: () => workspaces.current?.id ?? '',
+  columns: TABLE,
+  sortColumns: beanSortColumns(), // the headers' first click; the values come from BEAN_SORT_COLUMNS
+  available: (id) => {
+    const field = COLUMN_FIELDS[id as BeanSortColumn];
+    return !field || show(field);
+  },
+});
+const choosingColumns = ref(false);
 
 // "12 d" off roast, frozen days excluded; "–" without a roast date.
 function ageCell(bean: Bean): string {
   const days = roastAgeDays(bean);
   return days === null ? '–' : `${days} d`;
 }
+const beanCell = (bean: Bean, id: string): string => {
+  if (id === 'roaster') return bean.roasterName;
+  if (id === 'roast') return roastLabel(bean, roastScale.value) ?? '–';
+  if (id === 'batch') return bean.batchNumber ?? '–';
+  if (id === 'process') return processName(bean.processId) ?? '–';
+  if (id === 'roastDate') return bean.roastDate ? formatListDay(bean.roastDate) : '–';
+  if (id === 'age') return ageCell(bean);
+  if (id === 'decaf') return bean.decaf ? 'Decaf' : 'Caf';
+  if (id === 'stock') return `${bean.inventoryWeightGrams} g`;
+  return formatAdded(bean.createdAt);
+};
 
 // "Colombia · Huila · Finca El Paraíso · 1,950 m"
 function originLabel(bean: Bean): string | null {
@@ -407,6 +492,66 @@ async function confirmFreeze(): Promise<void> {
     freezing.value = false;
   }
 }
+// Resting (docs/api/beans.md §4, "Resting"): an active, unfrozen bean rests
+// until a day; a resting one is made active, or frozen, which makes it active.
+const restTarget = ref<Bean | null>(null);
+const restOn = ref('');
+const restInPicker = ref(true);
+const restError = ref('');
+const restSaving = ref(false);
+const plusDays = (n: number) => {
+  const [y, m, d] = localDateInput().split('-').map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d! + n)).toISOString().slice(0, 10);
+};
+function askRest(bean: Bean): void {
+  restTarget.value = bean;
+  restOn.value = bean.restingUntil ?? plusDays(7);
+  restInPicker.value = bean.restingUntil ? bean.restInBrewPicker : prefs.value.restingInBrewPickerDefault;
+  restError.value = '';
+}
+async function saveRest(): Promise<void> {
+  const ws = workspaces.current?.id;
+  const bean = restTarget.value;
+  if (!ws || !bean || !restOn.value) return;
+  restSaving.value = true;
+  restError.value = '';
+  try {
+    replace((await beansApi.update(ws, bean.id, { restingUntil: restOn.value, restInBrewPicker: restInPicker.value })).bean);
+    restTarget.value = null;
+    openId.value = null;
+  } catch (err) {
+    restError.value = errorMessage(err);
+  } finally {
+    restSaving.value = false;
+  }
+}
+const activateTarget = ref<Bean | null>(null);
+const activateError = ref('');
+const activating = ref(false);
+function askActivate(bean: Bean): void {
+  activateTarget.value = bean;
+  activateError.value = '';
+}
+async function activate(freeze: boolean): Promise<void> {
+  const ws = workspaces.current?.id;
+  const bean = activateTarget.value;
+  if (!ws || !bean) return;
+  activating.value = true;
+  activateError.value = '';
+  try {
+    // Freezing ends the rest by itself (a frozen bean is active).
+    const { bean: updated } = freeze ? await beansApi.freeze(ws, bean.id, localDateInput()) : await beansApi.update(ws, bean.id, { restingUntil: null });
+    replace(updated);
+    activateTarget.value = null;
+    openId.value = null;
+  } catch (err) {
+    activateError.value = errorMessage(err);
+  } finally {
+    activating.value = false;
+  }
+}
+const restBadge = (bean: Bean) => (restReady(bean) ? 'Ready' : 'Resting');
+
 // Select mode for exporting some items (components/ExportBar.vue).
 const selection = useSelection();
 </script>
@@ -428,13 +573,29 @@ const selection = useSelection();
           <p>No archived beans.</p>
           <p>Archive a bean when it's finished: it leaves the brew picker and the menu, and its brews stay in the journal.</p>
         </template>
+        <template v-else-if="resting">
+          <p>No resting beans.</p>
+          <p>Rest a fresh bag until it's ready to brew: you can get a reminder that morning (Settings → Notifications). Home roasts rest here too.</p>
+        </template>
         <template v-else>
-          <p>{{ archivedCount ? 'No active beans.' : 'No beans yet.' }}</p>
+          <p>{{ beans.length ? 'No active beans.' : 'No beans yet.' }}</p>
           <p v-if="workspaces.canEdit">Add the coffee you're brewing to start logging brews.</p>
         </template>
       </div>
 
       <template v-else>
+        <dl v-if="!archived" class="stock" aria-label="Coffee in stock">
+          <div><dt>Stock</dt><dd>{{ formatWeight(stock.total) }}</dd></div>
+          <div>
+            <dt>Ready</dt>
+            <dd>
+              {{ formatWeight(stock.ready) }}<span v-if="stock.frozen" class="stock-frozen" :title="`${formatWeight(stock.frozen)} frozen`"> (<span aria-hidden="true">❄ </span><span class="visually-hidden">frozen </span>{{ formatWeight(stock.frozen) }})</span>
+            </dd>
+          </div>
+          <div><dt>Resting</dt><dd>{{ formatWeight(stock.resting) }}</dd></div>
+          <div v-if="showGreen && greenGrams !== null"><dt>Green</dt><dd>{{ formatStock(greenGrams) }}</dd></div>
+        </dl>
+
         <section v-if="unrated.length && workspaces.canEdit" class="card rate-prompt" aria-labelledby="rate-prompt-title">
           <h2 id="rate-prompt-title">{{ unrated.length === 1 ? '1 archived bean needs' : `${unrated.length} archived beans need` }} a rating</h2>
           <p class="muted small">How it was helps you decide whether to buy it again.</p>
@@ -448,51 +609,38 @@ const selection = useSelection();
 
         <ListControls v-model:filter="filter" v-model:sort="sort" :sort-columns="sortChoices" :id-prefix="`beans-${tab}`" filter-label="Show" :filter-options="filterOptions" />
 
-        <ListDataBar list="beans" noun="beans" :selection="selection" :visible-ids="shown.map((x) => x.id)" @imported="load()" />
+        <ListDataBar list="beans" noun="beans" :selection="selection" :visible-ids="shown.map((x) => x.id)" @imported="load()">
+          <template v-if="shown.length">
+            <button v-if="table.widths.resized" class="btn-link widths-reset" type="button" @click="table.widths.reset()">Reset widths</button>
+            <button class="btn-link" type="button" @click="choosingColumns = true">Columns…</button>
+          </template>
+        </ListDataBar>
+        <ColumnsDialog :open="choosingColumns" :state="table" noun="bean" @close="choosingColumns = false" />
         <p v-if="rowError" class="form-error" role="alert">{{ rowError }}</p>
-        <p v-if="shown.length === 0" class="card empty">No {{ filterName }} {{ archived ? 'archived ' : '' }}beans.</p>
-        <div v-else class="data-table" :style="{ '--cols': TABLE_COLS }">
-          <div class="data-row data-head">
-            <button
-              v-for="h in HEADERS"
-              :key="h.id"
-              class="data-th"
-              :class="h.class"
-              type="button"
-              :title="h.title"
-              :aria-label="sortLabel(sort, h.id, h.title ?? h.text)"
-              @click="sort = toggleHeader(sort, h.id, BEAN_SORT_COLUMNS)"
-            >
-              {{ h.text }} <span aria-hidden="true">{{ sortArrow(sort, h.id) }}</span>
-            </button>
-          </div>
+        <p v-if="shown.length === 0" class="card empty">No {{ filterName }} {{ archived ? 'archived ' : resting ? 'resting ' : '' }}beans.</p>
+        <div v-else class="data-table" :style="{ '--cols': table.widths.template }">
+          <TableHead v-model:sort="sort" :state="table" />
           <div v-for="bean in shown" :key="bean.id" class="data-item" :class="{ open: openId === bean.id }">
             <button class="data-row" type="button" :aria-expanded="selection.selecting ? undefined : openId === bean.id" :aria-pressed="selection.selecting ? selection.has(bean.id) : undefined" @click="selection.selecting ? selection.toggle(bean.id) : toggle(bean.id)">
               <span class="data-td primary"><span v-if="selection.selecting" class="tick" aria-hidden="true">{{ selection.has(bean.id) ? '☑' : '☐' }}</span>
                 <img v-if="show('bean.photos') && bean.photos[0]" class="cover-thumb" :src="photoSrc(bean, bean.photos[0].id)" alt="" loading="lazy" />
                 {{ bean.beanName }}{{ batchSuffix(bean) }}<span v-if="openFreeze(bean)" class="frozen-mark phone-only" aria-label="frozen"> ❄</span>
-                <span v-if="restingUntil(bean)" class="badge resting" :title="`Resting until ${formatListDay(restingUntil(bean)!)}`">Resting</span>
+                <span v-if="restingUntil(bean)" class="badge resting" :class="{ ready: restReady(bean) }" :title="`Ready ${formatListDay(restingUntil(bean)!)}`">{{ restBadge(bean) }}</span>
               </span>
-              <span class="data-td wide-only center">
-                <span v-if="openFreeze(bean)" class="frozen-mark" title="Frozen" aria-label="Frozen">❄</span>
-              </span>
-              <span class="data-td first-on-phone">{{ bean.roasterName }}</span>
-              <span class="data-td">{{ roastLabel(bean, roastScale) ?? '–' }}</span>
-              <span class="data-td wide-only">{{ processName(bean.processId) ?? '–' }}</span>
-              <span class="data-td wide-only">{{ bean.roastDate ? formatListDay(bean.roastDate) : '–' }}</span>
-              <span class="data-td wide-only">{{ ageCell(bean) }}</span>
-              <span class="data-td wide-only" :title="bean.decaf ? 'Decaf' : 'Caffeinated'">{{ bean.decaf ? 'Decaf' : 'Caf' }}</span>
-              <span class="data-td">{{ bean.inventoryWeightGrams }} g</span>
-              <span class="data-td wide-only">{{ formatAdded(bean.createdAt) }}</span>
-              <span class="data-td end">
-                <RatingStars v-if="bean.rating !== null" :rating="bean.rating" />
-                <span v-else class="muted">{{ archived ? 'Unrated' : '–' }}</span>
+              <span v-for="col in table.shown.slice(1)" :key="col.id" class="data-td" :class="[col.class, { end: table.isEnd(col) }]" :title="col.id === 'decaf' ? (bean.decaf ? 'Decaf' : 'Caffeinated') : undefined">
+                <span v-if="col.id === 'frozen'"><span v-if="openFreeze(bean)" class="frozen-mark" title="Frozen" aria-label="Frozen">❄</span></span>
+                <template v-else-if="col.id === 'rating'">
+                  <RatingStars v-if="bean.rating !== null" :rating="bean.rating" />
+                  <span v-else class="muted">{{ archived ? 'Unrated' : '–' }}</span>
+                </template>
+                <template v-else>{{ beanCell(bean, col.id) }}</template>
               </span>
             </button>
             <div v-if="openId === bean.id" class="data-details">
               <div class="badges">
                 <span v-if="openFreeze(bean)" class="badge frozen">Frozen</span>
-                <span v-if="restingUntil(bean)" class="badge resting">Resting until {{ formatListDay(restingUntil(bean)!) }}</span>
+                <span v-if="restingUntil(bean)" class="badge resting">{{ restReady(bean) ? `Ready since ${formatListDay(restingUntil(bean)!)}` : `Resting until ${formatListDay(restingUntil(bean)!)}` }}</span>
+                <span v-if="restingUntil(bean)" class="badge">{{ bean.restInBrewPicker ? 'In the brew picker' : 'Not in the brew picker' }}</span>
                 <span v-if="bean.decaf" class="badge">Decaf</span>
                 <span v-if="bean.roastType" class="badge">{{ ROAST_TYPES[bean.roastType].label }} roast</span>
                 <span v-if="bean.blendType" class="badge">{{ BLEND_TYPES[bean.blendType].label }}</span>
@@ -530,14 +678,21 @@ const selection = useSelection();
                 <span v-if="bean.greenSupplier">Green from {{ bean.greenSupplier }}</span>
                 <span v-if="bean.archivedAt">Archived {{ formatAdded(bean.archivedAt) }}</span>
               </p>
+              <p v-if="bean.review" class="notes">{{ bean.review }}</p>
               <p v-if="bean.notes" class="notes muted">{{ bean.notes }}</p>
               <div v-if="workspaces.canEdit" class="data-actions">
                 <template v-if="bean.archivedAt">
                   <button v-if="bean.rating === null" class="btn-link" type="button" @click="openRating(bean, 'rate')">Rate</button>
                   <button class="btn-link" type="button" :disabled="busyId === bean.id" @click="setArchived(bean, false)">Unarchive</button>
                 </template>
+                <template v-else-if="restingUntil(bean)">
+                  <button class="btn-link" type="button" @click="askActivate(bean)">Make active…</button>
+                  <button class="btn-link" type="button" @click="askRest(bean)">Change rest…</button>
+                  <button class="btn-link" type="button" :disabled="busyId === bean.id" @click="askArchive(bean)">Archive</button>
+                </template>
                 <template v-else>
                   <button class="btn-link" type="button" @click="askFreeze(bean)">{{ openFreeze(bean) ? 'Thaw' : 'Freeze' }}</button>
+                  <button v-if="!openFreeze(bean)" class="btn-link" type="button" @click="askRest(bean)">Rest…</button>
                   <button class="btn-link" type="button" :disabled="busyId === bean.id" @click="askArchive(bean)">Archive</button>
                 </template>
                 <RouterLink class="btn-link" :to="{ name: 'bean-new', query: { from: bean.id } }">Duplicate</RouterLink>
@@ -562,16 +717,34 @@ const selection = useSelection();
     </p>
     <p v-else>How was {{ rateTarget && beanTitle(rateTarget) }}?</p>
     <RatingInput v-model="rateValue" name="archive-rating" label="Rating" />
+    <BrewAverageHint :summary="rateSummary" />
+    <div v-if="show('bean.review')" class="field rate-review">
+      <div class="rate-review-head">
+        <label for="rate-review">Review</label>
+        <button v-if="canSuggestReview" class="btn-link small" type="button" @click="suggestingReview = true">Suggest with AI</button>
+      </div>
+      <textarea id="rate-review" v-model="rateReview" rows="3" maxlength="2000" placeholder="e.g. Bright and juicy on the V60, a bit thin as espresso. Would buy again." />
+    </div>
     <p v-if="rateError" class="form-error" role="alert">{{ rateError }}</p>
     <template #actions>
       <template v-if="rateMode === 'archive'">
         <button class="btn btn-primary" type="button" :disabled="rating || rateValue === null" @click="saveRating(true)">Rate and archive</button>
         <button class="btn btn-secondary" type="button" :disabled="rating" @click="saveRating(false)">Skip rating</button>
       </template>
-      <button v-else class="btn btn-primary" type="button" :disabled="rating || rateValue === null" @click="saveRating(true)">Save rating</button>
+      <button v-else class="btn btn-primary" type="button" :disabled="rating || (rateValue === null && !('review' in rateReviewChange))" @click="saveRating(true)">Save</button>
       <button class="btn btn-secondary" type="button" :disabled="rating" @click="rateTarget = null">Cancel</button>
     </template>
   </ConfirmDialog>
+  <BeanReviewDialog
+    v-if="rateTarget && rateSummary"
+    :open="suggestingReview"
+    :bean-id="rateTarget.id"
+    :summary="rateSummary"
+    offer-rating
+    @close="suggestingReview = false"
+    @use-review="(text) => (rateReview = text)"
+    @use-rating="(value) => (rateValue = value)"
+  />
 
   <ConfirmDialog :open="editTarget !== null" title="Edit the latest freeze" @cancel="editTarget = null">
     <form id="freeze-edit-form" class="stack" @submit.prevent="saveFreezeEdit('save')">
@@ -659,6 +832,39 @@ const selection = useSelection();
     </template>
   </ConfirmDialog>
 
+  <ConfirmDialog :open="restTarget !== null" :title="restTarget?.restingUntil ? 'Change the rest' : 'Rest this bean?'" @cancel="restTarget = null">
+    <form id="rest-form" class="stack" @submit.prevent="saveRest">
+      <p>{{ restTarget && beanTitle(restTarget) }} moves to Resting while it ages. It stays there until you make it active.</p>
+      <div class="field">
+        <label for="rest-on">Ready on<span class="req" aria-hidden="true">*</span></label>
+        <input id="rest-on" v-model="restOn" aria-required="true" type="date" required />
+      </div>
+      <label class="checkbox">
+        <input v-model="restInPicker" type="checkbox" />
+        Show in the brew picker while resting
+      </label>
+      <p class="muted small">You get a reminder the morning it's ready, if rest reminders are on in Settings → Notifications.</p>
+      <p v-if="restError" class="form-error" role="alert">{{ restError }}</p>
+    </form>
+    <template #actions>
+      <button class="btn btn-primary" type="submit" form="rest-form" :disabled="restSaving || !restOn">{{ restTarget?.restingUntil ? 'Save' : 'Rest' }}</button>
+      <button class="btn btn-secondary" type="button" :disabled="restSaving" @click="restTarget = null">Cancel</button>
+    </template>
+  </ConfirmDialog>
+
+  <ConfirmDialog :open="activateTarget !== null" title="Make this bean active?" @cancel="activateTarget = null">
+    <p>
+      {{ activateTarget && beanTitle(activateTarget) }} moves to Active.
+      Freeze it to stop its roast age here; it stays active while frozen.
+    </p>
+    <p v-if="activateError" class="form-error" role="alert">{{ activateError }}</p>
+    <template #actions>
+      <button class="btn btn-primary" type="button" :disabled="activating" @click="activate(false)">Make active</button>
+      <button class="btn btn-secondary" type="button" :disabled="activating" @click="activate(true)">Freeze and make active</button>
+      <button class="btn btn-secondary" type="button" :disabled="activating" @click="activateTarget = null">Cancel</button>
+    </template>
+  </ConfirmDialog>
+
   <ConfirmDialog :open="viewing !== null" :title="viewing ? `${viewing.bean.roasterName} ${viewing.bean.beanName}` : ''" @cancel="viewing = null">
     <img v-if="viewing" class="photo-large" :src="photoSrc(viewing.bean, viewing.photoId)" alt="" />
     <template #actions>
@@ -713,10 +919,6 @@ p {
 .small {
   font-size: 0.9rem;
 }
-/* Eleven columns need more than the usual 640px page. */
-.page.wide {
-  max-width: 1150px;
-}
 .center {
   text-align: center;
 }
@@ -724,15 +926,8 @@ p {
   display: none;
 }
 @media (max-width: 560px) {
-  .wide-only {
-    display: none;
-  }
   .phone-only {
     display: inline;
-  }
-  /* The hidden frozen cell comes first, so the roaster would get the "·". */
-  .first-on-phone::before {
-    content: none !important;
   }
 }
 .frozen-mark,
@@ -775,9 +970,41 @@ p {
 .facts.small {
   font-size: 0.85rem;
 }
+.rate-review {
+  margin-top: var(--space-3);
+}
+.rate-review-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
 .notes {
   font-size: 0.9rem;
   white-space: pre-line;
+}
+.stock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-2);
+  font-size: 0.9rem;
+}
+.stock div {
+  display: flex;
+  gap: var(--space-1);
+}
+.stock dt {
+  color: var(--text-muted);
+}
+.stock dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.stock-frozen {
+  font-weight: 400;
+  color: var(--text-muted);
 }
 .rate-prompt {
   display: flex;

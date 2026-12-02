@@ -8,18 +8,27 @@ import { beansApi } from '../api/beans';
 import { analysisApi, brewLogsApi, suggestionsApi } from '../api/brews';
 import { ApiError, errorMessage } from '../api/client';
 import { recipesApi } from '../api/recipes';
-import { MAX_SUGGEST_BREWS, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, type AlternativeKind, type Bean, type BrewLog, type Recipe, type BrewerMethod, type SuggestionBatch, type SuggestionRequest, type SuggestSource, type SuggestedAlternative } from '../api/types';
+import { workspacesApi } from '../api/workspaces';
+import { MAX_SUGGEST_BREWS, SUGGEST_ALTERNATIVES, type AlternativeKind, type Bean, type BrewLog, type Recipe, type BrewerMethod, type SuggestionBatch, type SuggestionRequest, type SuggestSource, type SuggestedAlternative } from '../api/types';
 import AnalysisCard from '../components/AnalysisCard.vue';
+import FilterBar from '../components/FilterBar.vue';
+import SuggestHistory from '../components/SuggestHistory.vue';
 import AiNoteField from '../components/AiNoteField.vue';
+import FeedbackDialog, { type FeedbackPart } from '../components/FeedbackDialog.vue';
 import AiRequestDialog from '../components/AiRequestDialog.vue';
 import RepeatBrewPicker from '../components/RepeatBrewPicker.vue';
-import { recentByMade, repeatLabel, repeatPlan } from '../lib/repeatBrew';
+import FridgeCard from '../components/FridgeCard.vue';
+import RecapBanner from '../components/RecapBanner.vue';
+import { type Amounts, brewTargets, repeatAmounts, repeatLabel, repeatMissing, repeatPlan } from '../lib/repeatBrew';
 import { rememberedSize, rememberedTools, rememberKeyFor, stillActive, storedSize, storedTools, type Remembered } from '../lib/rememberSetup';
 import { grindersApi } from '../api/grinders';
+import { vesselsApi } from '../api/vessels';
 import { waterProfilesApi } from '../api/waterProfiles';
 import { prepToolsApi } from '../api/prepTools';
 import { brewProblemsApi } from '../api/brewProblems';
+import { guestsApi } from '../api/guests';
 import { defaultWaterProfileId } from '../lib/water';
+import { expectedEy } from '../lib/extraction';
 import { brewerMethodsApi } from '../api/brewerMethods';
 import { brewersApi } from '../api/brewers';
 import { drinksApi } from '../api/drinks';
@@ -44,8 +53,11 @@ import {
   setupMissing,
   switchPlan,
 } from '../lib/brewChoice';
-import type { Brewer, BrewProblem, Drink, DrinkCategory, Grinder, Mark, MethodKind, NotificationChannel, PrepTool, RememberKey, ServingUnit, WaterProfile } from '../api/types';
+import type { Brewer, BrewProblem, Drink, DrinkCategory, Experiment, ExperimentOption, Grinder, Guest, Mark, MethodKind, PrepTool, RememberKey, ServingUnit, Vessel, WaterProfile } from '../api/types';
+import { experimentsApi } from '../api/experiments';
+import { optionName, stepGrind } from '../lib/experiments';
 import { METHOD_KINDS } from '../lib/equipment';
+import { grinderCanDo, grinderChoices, grinderStartingPoint, startPointLabel } from '../lib/grinderStart';
 import { convertSize, defaultSize, formatSize, SERVING_UNITS, sizeFactor, type Size } from '../lib/servings';
 import AppHeader from '../components/AppHeader.vue';
 import BrewFields from '../components/BrewFields.vue';
@@ -53,12 +65,14 @@ import BrewTimer from '../components/BrewTimer.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import FinishDrinkCard from '../components/FinishDrinkCard.vue';
 import { useBrewSessionStore } from '../stores/brewSession';
-import { formatMark, heldSec } from '../lib/marks';
+import { afterPrep, formatMark, heldSec } from '../lib/marks';
+import { applyFinishOffset, finishOffsetFor, formatFinishOffset } from '../lib/finishOffset';
 import { recipePrep, toolsFor } from '../lib/prepTools';
-import { formatFinishWindow, parseFinishWindow, stepTitle } from '../lib/steps';
+import { finishSpread, formatFinishWindow, parseFinishWindow, splitPrep, stepTitle } from '../lib/steps';
 import { useAnalysis } from '../composables/useAnalysis';
 import { formatClock } from '../lib/analysisStatus';
-import { emptyDraft, parseBrewDraft } from '../lib/brewDraft';
+import { emptyDraft, parseBrewDraft, setVessel } from '../lib/brewDraft';
+import { firstActiveVessel } from '../lib/vessels';
 import { hoursText, isColdStyle, isLongStyle, parseSteepWindow, STEEP_TEMPS, steepWindowText } from '../lib/coldBrew';
 import type { BrewLogInput, Reminder } from '../api/brews';
 import { notificationsApi } from '../api/notifications';
@@ -67,31 +81,41 @@ import { useAuthStore } from '../stores/auth';
 import { DEFAULT_PREFERENCES } from '../composables/usePreferences';
 import { grinderRetentionText } from '../lib/grinderRetention';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
-import { batchSuffix, beanLabel as pickerLabel, restingUntil } from '../lib/beans';
+import { batchSuffix, beanLabel as pickerLabel, inBrewPicker, restReady, restingUntil, roastAgeDays } from '../lib/beans';
 import { formatDay, formatDoseLine, formatGrams, formatGrind, formatListDay, formatTime, formatWhen } from '../lib/format';
-import { ALTERNATIVE_LABELS, CONFIDENCE_LABELS, chooseGrind, heldForRatio, rememberedSource, SUGGEST_SOURCE_LABELS, sourceNeeds, startingParameters, suggestionFitsGrinder, type GrindSource, type StartingParameters } from '../lib/suggest';
+import { ALTERNATIVE_LABELS, BEAN_FILTER_LABELS, CONFIDENCE_LABELS, chooseGrind, filtersSummary, filtersToSource, findingTitles, heldForRatio, matchesSummary, METHOD_FILTER_LABELS, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, type SuggestFilters, startingParameters, suggestionFitsGrinder, withRoute, type GrindSource, type RouteValues, type StartingParameters } from '../lib/suggest';
 import { useParameterSuggestion } from '../composables/useParameterSuggestion';
+import { useAiAvailable } from '../composables/useAiAvailable';
 import { useWorkspaceStore } from '../stores/workspace';
-import { brewRetention, factorText, linkRatio, ratioText as formatRatio, ratioWater, ROAST_LEVELS, SCALE_SLIDER, scaleBatch, scaleShot, scaleSteps, scaleStepTimes, shiftWindow, sliderDose, sliderPosition, waterShare, type MeasuredBrew, type ScaleField } from '../lib/scale';
-import { formatTemp, tempText, TEMPERATURE_LABELS, VOLUME_LABELS, volumeUnits } from '../lib/units';
+import { useChatProposalStore } from '../stores/chatProposal';
+import type { ChatBrewProposal } from '../api/chats';
+import { brewerRetention, brewRetention, estimateYield, factorText, linkRatio, ratioText as formatRatio, ratioWater, ROAST_LEVELS, SCALE_SLIDER, scaleBatch, scaleShot, scaleSteps, scaleStepTimes, shiftStepTemps, shiftWindow, sliderDose, sliderPosition, waterShare, yieldMismatch, type MeasuredBrew, type ScaleField } from '../lib/scale';
+import { loadBrewerMeasured, toMeasured } from '../lib/brewerRetention';
+import { formatTemp, formatTempChange, parseTemp, tempText, TEMPERATURE_LABELS, VOLUME_LABELS, volumeUnits } from '../lib/units';
 import { usePreferences } from '../composables/usePreferences';
+import TimeInput from '../components/TimeInput.vue';
 
 // 'steep': starting a long cold brew (a checklist, then it's saved steeping).
 type Stage = 'setup' | 'timing' | 'log' | 'steep' | 'saved';
 
 const workspaces = useWorkspaceStore();
+const aiAvailable = useAiAvailable();
 const route = useRoute();
 const router = useRouter();
 const { prefs, settings, temperatureUnit, recipeRoastLevel, aiHidden } = usePreferences();
 const stage = ref<Stage>('setup');
+const stepTempsFollow = ref(false);
+const brewTempShift = ref<number | null>(null); // as this brew left setup
 const loading = ref(true);
 const loadError = ref('');
 const beans = ref<Bean[]>([]);
 const recipes = ref<Recipe[]>([]);
 const grinders = ref<Grinder[]>([]);
 const waterProfiles = ref<WaterProfile[]>([]);
+const vessels = ref<Vessel[]>([]);
 const prepTools = ref<PrepTool[]>([]);
 const problems = ref<BrewProblem[]>([]);
+const guests = ref<Guest[]>([]); // who a brew can be for (docs/api/guests.md §2d)
 const brewers = ref<Brewer[]>([]);
 
 // Setup
@@ -140,6 +164,7 @@ watch(brewerId, (id) => {
   if (id && kind) remember(`brewBrewer.${kind}`, id); // the last brewer used for this kind
   recipeId.value = pickRecipe(recipeChoices.value, drink.value, recallRecipe(), recipeId.value);
   draft.toolIds = startingTools();
+  setVessel(draft, newBrewVessel()); // the brewer's default, with no recipe or the same one
 });
 // The last recipe used on each brewer.
 const recallRecipe = () => (brewerId.value ? recall(`brewRecipe.${brewerId.value}`) : null);
@@ -190,7 +215,7 @@ function sizeToBatch(): void {
   else lead.value = { field: 'water', text: formatGrams(Math.round(r.targetWaterGrams * sizeScale.value)) };
 }
 const bean = computed(() => beans.value.find((b) => b.id === beanId.value) ?? null);
-// A home roast still resting (docs/api/roasts.md §4f): brewing it is fine, just early.
+// A resting bean offered in the picker (docs/api/beans.md §4, "Resting"): brewing it is fine, just early.
 const beanRestingUntil = computed(() => (bean.value ? restingUntil(bean.value) : null));
 watch(beanId, (id) => remember('beanId', id));
 const recipe = computed(() => recipes.value.find((r) => r.id === recipeId.value) ?? null);
@@ -198,6 +223,28 @@ const recipe = computed(() => recipes.value.find((r) => r.id === recipeId.value)
 // the earlier brews picked (which, and how many), filled in when they come.
 const suggester = useParameterSuggestion();
 const suggestion = computed(() => (suggester.suggestion.value ? startingParameters(suggester.suggestion.value) : null));
+// "Follows …" names a workspace finding by its title; another person's own
+// finding isn't called yours (docs/api/research.md §1f, SEC-04).
+const wsFindingTitles = ref<Record<string, string>>({});
+watch(suggestion, async (s) => {
+  const ws = workspaces.current?.id;
+  if (!ws || !s?.routes.some((r) => r.findings.some((k) => k.startsWith('own.')))) return;
+  try {
+    wsFindingTitles.value = Object.fromEntries((await workspacesApi.research(ws)).research.own.map((f) => [f.id, f.title]));
+  } catch {
+    // The labels fall back to the generic ones.
+  }
+});
+const routeFindings = (keys: readonly string[]) => findingTitles(keys, { workspace: wsFindingTitles.value, mine: !!auth.user && suggester.suggestion.value?.requestedBy === auth.user.id });
+// A route's values go into the brew only once its "Use these values" is
+// tapped; the brew then records the suggestion and route it came from.
+const usedRoute = ref<number | null>(null);
+const suggestionUsed = computed(() => usedRoute.value !== null);
+const usedSuggestion = computed(() => (suggestion.value && usedRoute.value !== null ? withRoute(suggestion.value, usedRoute.value) : null));
+function suggestionLink(): { suggestionId: string; suggestionRoute: number } | Record<string, never> {
+  const p = usedSuggestion.value;
+  return p && usedRoute.value !== null ? { suggestionId: p.id, suggestionRoute: usedRoute.value } : {};
+}
 
 // Espresso recipes record dose → shot weight instead of water (docs/api/brew-logs.md §6).
 const espresso = computed(() => recipe.value?.brewer.kind === 'espresso');
@@ -228,7 +275,7 @@ onMounted(async () => {
   const ws = workspaces.current?.id;
   if (!ws) return;
   try {
-    const [b, r, g, m, d, c, w, t, bm, bp] = await Promise.all([
+    const [b, r, g, m, d, c, w, t, bm, bp, ve, gu] = await Promise.all([
       beansApi.list(ws),
       recipesApi.list(ws),
       grindersApi.list(ws),
@@ -239,17 +286,23 @@ onMounted(async () => {
       prepToolsApi.list(ws),
       brewerMethodsApi.list(ws).catch(() => ({ methods: [] })), // brewers then group by kind
       brewProblemsApi.list(ws).catch(() => ({ problems: [] })), // without it, no problems checklist
+      vesselsApi.list(ws),
+      guestsApi.list(ws).catch(() => ({ guests: [] as Guest[] })), // without it, who it's for isn't asked
     ]);
+    vessels.value = ve.vessels;
+    guests.value = gu.guests;
     problems.value = bp.problems;
     methods.value = bm.methods;
     drinks.value = d.drinks;
     categories.value = c.categories;
-    beans.value = b.beans.filter((x) => !x.archivedAt); // archived beans can't be brewed (§4)
+    // Archived beans can't be brewed, nor resting ones unless offered (§4).
+    beans.value = b.beans.filter(inBrewPicker);
     recipes.value = r.recipes;
     grinders.value = g.grinders;
     waterProfiles.value = w.waterProfiles;
     prepTools.value = t.tools;
     draft.waterProfileId = newBrewWater();
+    setVessel(draft, newBrewVessel());
     brewers.value = m.brewers;
     beanId.value = stillActive(recall('beanId'), beans.value) ?? (beans.value.length === 1 ? (beans.value[0]?.id ?? '') : '');
     const saved = recall('grinderId');
@@ -267,9 +320,41 @@ onMounted(async () => {
   if (repeatId && !loadError.value) {
     await nextTick();
     try {
-      await applyRepeat((await brewLogsApi.get(ws, repeatId)).brewLog);
+      const { brewLog } = await brewLogsApi.get(ws, repeatId);
+      // Only your own brews repeat (the picker and buttons offer no others).
+      if (brewLog.brewedBy?.id === auth.user?.id) await applyRepeat(brewLog);
+      else repeatError.value = 'Only your own brews can be repeated.';
     } catch (err) {
       repeatError.value = `Couldn't load that brew to repeat: ${errorMessage(err)}`;
+    }
+    void router.replace({ name: 'brew' });
+  }
+  // A chat proposal (docs/api/chat.md §12, "Proposals"): /brew?proposal,
+  // handed over by the card. Gone after a reload, so setup starts as usual.
+  if (route.query.proposal !== undefined) {
+    const proposal = chatProposals.take('brew');
+    if (proposal && !loadError.value) {
+      await nextTick();
+      await applyProposal(proposal);
+    }
+    void router.replace({ name: 'brew' });
+  }
+  // An experiment's cup (docs/api/experiments.md §6d): /brew?experiment=<id>&option=<key>.
+  const expId = typeof route.query.experiment === 'string' ? route.query.experiment : null;
+  const optionKey = typeof route.query.option === 'string' ? route.query.option : null;
+  if (expId && optionKey && !loadError.value) {
+    try {
+      const { experiment } = await experimentsApi.get(ws, expId);
+      const option = experiment.options.find((o) => o.key === optionKey);
+      if (experiment.userId !== auth.user?.id) experimentError.value = 'Only your own experiments can be brewed for.';
+      else if (experiment.status !== 'open') experimentError.value = 'That experiment is finished. Reopen it to brew for it.';
+      else if (!option) experimentError.value = 'That experiment has no such option.';
+      else {
+        await nextTick();
+        await applyExperiment(experiment, option);
+      }
+    } catch (err) {
+      experimentError.value = `Couldn't load that experiment: ${errorMessage(err)}`;
     }
     void router.replace({ name: 'brew' });
   }
@@ -283,6 +368,7 @@ watch(recipe, (r) => {
   draft.ice = r?.targetIceGrams != null ? formatGrams(r.targetIceGrams) : '';
   draft.yieldGrams = ''; // measured after brewing
   draft.temp = tempText(r?.targetTempC, temperatureUnit.value);
+  stepTempsFollow.value = r?.stepTempsFollowBrew ?? false;
   // Cold styles: where it steeps and how it's served, as the recipe says.
   draft.steepTemp = r?.steepTemp ?? '';
   draft.dilution = r?.dilutionRatio != null ? String(r.dilutionRatio) : '';
@@ -294,6 +380,7 @@ watch(recipe, (r) => {
   // (last used) one.
   const preferred = r?.defaultGrinderId;
   if (preferred && activeGrinders.value.some((x) => x.id === preferred)) draft.grinderId = preferred;
+  setVessel(draft, newBrewVessel());
   draft.toolIds = startingTools();
   suggester.reset(); // a suggestion is for the recipe it was asked with
 });
@@ -402,14 +489,7 @@ async function loadMeasured(): Promise<void> {
   if (ws && beanId.value && recipeId.value) {
     try {
       const { brewLogs } = await brewLogsApi.list(ws, { beanId: beanId.value, limit: 50 });
-      list = brewLogs
-        .filter((l) => l.recipe?.id === recipeId.value)
-        .flatMap((l) =>
-          l.actualWaterGrams !== null && l.actualYieldGrams !== null
-            ? [{ actualDoseGrams: l.actualDoseGrams, actualWaterGrams: l.actualWaterGrams, actualIceGrams: l.actualIceGrams, actualYieldGrams: l.actualYieldGrams }]
-            : [],
-        )
-        .slice(0, 10);
+      list = toMeasured(brewLogs.filter((l) => l.recipe?.id === recipeId.value)).slice(0, 10);
     } catch {
       list = []; // the estimate falls back to roast level
     }
@@ -418,7 +498,84 @@ async function loadMeasured(): Promise<void> {
 }
 watch([beanId, recipeId], () => void loadMeasured());
 
-const retention = computed(() => brewRetention({ roastLevel: bean.value?.roastLevel ?? null, recipeRoastLevel: recipeRoastLevel.value, recipe: filterRecipe.value, measured: measured.value }));
+// What the log form's nudge buttons fill in on an empty box (lib/nudge.ts,
+// docs/api/auth.md §1 nudgeButtons): your past brews give the extraction to
+// expect TDS and Brix from, and this recipe's last time and temperature
+// when it has no target. Only loaded when one of those buttons is on.
+const myBrews = ref<BrewLog[]>([]);
+const myRecipeBrews = ref<BrewLog[]>([]);
+let myBrewsRequest = 0;
+const nudgesNeedHistory = computed(() => (prefs.value.nudgeButtons ?? []).some((k) => k === 'tds' || k === 'brix' || k === 'time' || k === 'temp'));
+async function loadMyBrews(): Promise<void> {
+  const ws = workspaces.current?.id;
+  const request = ++myBrewsRequest;
+  let all: BrewLog[] = [];
+  let forRecipe: BrewLog[] = [];
+  if (ws && recipeId.value && nudgesNeedHistory.value) {
+    try {
+      [all, forRecipe] = await Promise.all([
+        brewLogsApi.list(ws, { mine: true, limit: 100 }).then((r) => r.brewLogs),
+        brewLogsApi.list(ws, { mine: true, recipeId: recipeId.value, limit: 50 }).then((r) => r.brewLogs),
+      ]);
+    } catch {
+      all = []; // the buttons fall back to the defaults
+      forRecipe = [];
+    }
+  }
+  if (request === myBrewsRequest) {
+    myBrews.value = all;
+    myRecipeBrews.value = forRecipe;
+  }
+}
+watch([recipeId, nudgesNeedHistory], () => void loadMyBrews());
+const nudgeEy = computed(() =>
+  expectedEy([...myRecipeBrews.value, ...myBrews.value.filter((l) => l.recipeId !== recipeId.value)], {
+    recipeId: recipeId.value || null,
+    methodKind: recipe.value?.brewer.kind ?? null,
+    espresso: espresso.value,
+  }),
+);
+const lastRecipeBrew = computed(() => myRecipeBrews.value.find((l) => !l.steeping) ?? null);
+const nudgeTimeSec = computed(() => {
+  const r = recipe.value;
+  if (r?.expectedFinishMinSec != null && r.expectedFinishMaxSec != null) return Math.round((r.expectedFinishMinSec + r.expectedFinishMaxSec) / 2);
+  return lastRecipeBrew.value?.actualTimeSec ?? null;
+});
+const nudgeTempC = computed(() => recipe.value?.targetTempC ?? lastRecipeBrew.value?.actualTempC ?? null);
+
+// Then the brewer's own figure (docs/api/brewers.md §3): typed, or learned
+// from its measured brews with any bean or recipe.
+const retentionBrewer = computed(() => (filterRecipe.value ? (brewers.value.find((b) => b.id === recipe.value?.brewer.id) ?? null) : null));
+const brewerMeasured = ref<MeasuredBrew[]>([]);
+let brewerRequest = 0;
+watch(
+  () => retentionBrewer.value?.id ?? null,
+  async (id) => {
+    const ws = workspaces.current?.id;
+    const request = ++brewerRequest;
+    const list = ws && id ? await loadBrewerMeasured(ws, id) : [];
+    if (request === brewerRequest) brewerMeasured.value = list;
+  },
+  { immediate: true },
+);
+const brewerInput = computed(() => (retentionBrewer.value ? { typed: retentionBrewer.value.groundsRetention, measured: brewerMeasured.value } : null));
+
+// The recipe's yield is the estimate, but the brewer's brews point well away
+// from it (a pressed OXO keeps far less than the roast default the recipe was
+// estimated with): suggest updating the recipe, with its numbers as written.
+const recipeYieldHint = computed(() => {
+  const r = filterRecipe.value;
+  const id = recipe.value?.id;
+  const b = brewerRetention(brewerInput.value);
+  if (retention.value.source.kind !== 'recipe' || !r || !id || r.expectedYieldGrams === null || !b) return null;
+  const brewerYield = estimateYield(r.targetDoseGrams, ratioWater(r.targetWaterGrams, r.targetIceGrams), b.retention);
+  if (!yieldMismatch(r.expectedYieldGrams, brewerYield)) return null;
+  return { more: brewerYield > r.expectedYieldGrams, brewerYield, recipeYield: r.expectedYieldGrams, recipeId: id };
+});
+
+const retention = computed(() =>
+  brewRetention({ roastLevel: bean.value?.roastLevel ?? null, recipeRoastLevel: recipeRoastLevel.value, recipe: filterRecipe.value, measured: measured.value, brewer: brewerInput.value }),
+);
 const customRatio = computed(() => ratio.value?.value);
 const batch = computed(() => {
   if (!filterRecipe.value) return null;
@@ -454,7 +611,7 @@ const setupMissingText = computed(() =>
     noRecipes: !!brewerId.value && !recipeChoices.value.length,
     sizeMissing: !!baseSize.value && !madeSize.value,
     batchInvalid: !!recipe.value && (espresso.value ? !shot.value : !batch.value),
-    finishError: rapidCold.value && !!windowError.value.finish,
+    finishError: !longStyle.value && !!windowError.value.finish,
     steepError: longStyle.value && !!windowError.value.steep,
   }),
 );
@@ -488,6 +645,9 @@ const scaled = computed(() => {
 const retentionNote = computed(() => {
   const s = retention.value.source;
   if (s.kind === 'measured') return `from ${s.count === 1 ? 'your measured brew' : `${s.count} of your measured brews`} of this bean with this recipe`;
+  const brewerName = retentionBrewer.value?.name ?? 'this brewer';
+  if (s.kind === 'brewer') return `from ${s.count === 1 ? 'your measured brew' : `${s.count} of your measured brews`} with the ${brewerName}`;
+  if (s.kind === 'brewerTyped') return `from the ${brewerName}'s grounds retention`;
   const roast = bean.value?.roastLevel
     ? `a ${ROAST_LEVELS[s.roastLevel].label.toLowerCase()} roast`
     : "a light roast (set the bean's roast level for a closer estimate)";
@@ -504,8 +664,19 @@ const grindNote = computed(() => {
 
 // Grinders: pick from active ones, add inline, remember the last one per workspace.
 const NEW_GRINDER = '__new__';
-const activeGrinders = computed(() => grinders.value.filter((x) => !x.archivedAt));
+// The method being brewed: the recipe's brewer's, else the chosen coffee's.
+// Grinders that can't grind for it are left out (docs/api/grinders.md §3b).
+const brewKind = computed<MethodKind | null>(() => recipe.value?.brewer.kind ?? itemKind.value);
+const activeGrinders = computed(() => grinders.value.filter((x) => !x.archivedAt && grinderCanDo(x, brewKind.value)));
+// The picker also keeps the grinder already chosen (a repeat's, say).
+const grinderPicks = computed(() => grinderChoices(grinders.value, brewKind.value, draft.grinderId));
 const grinder = computed(() => grinders.value.find((x) => x.id === draft.grinderId) ?? null);
+// A grinder picked earlier that can't do the new method is let go, unless
+// it's the grinder of the brew being repeated.
+watch(brewKind, (kind) => {
+  const g = grinder.value;
+  if (g && !grinderCanDo(g, kind) && repeatGrind.value?.grinderId !== g.id) draft.grinderId = '';
+});
 // The last brew's choices, remembered per workspace on this device; which
 // ones is up to the person (Settings → Brew setup, lib/rememberSetup.ts).
 const savedKey = (what: Remembered) => `brewlog.${what}.${workspaces.current?.id ?? ''}`;
@@ -561,6 +732,8 @@ async function addGrinder(): Promise<void> {
 const lastSetting = ref<{ grindSetting: number; grindRpm: number | null; timestamp: string } | null>(null);
 // The grind of the brew being repeated, with the grinder and recipe it goes with.
 const repeatGrind = ref<{ grinderId: string; recipeId: string; grind: string; rpm: string } | null>(null);
+// The grind a chat proposal set, kept while its grinder and recipe are chosen.
+const proposalGrind = ref<{ grinderId: string; recipeId: string; grind: string } | null>(null);
 const grindSource = ref<GrindSource>('none');
 let grindRequest = 0;
 async function refreshGrind(): Promise<void> {
@@ -585,15 +758,36 @@ async function refreshGrind(): Promise<void> {
     grindSource.value = 'repeat';
     return;
   }
-  const choice = chooseGrind({ lastSetting: remembering('grind') ? (last?.grindSetting ?? null) : null, suggestion: suggestion.value, grinderId, recipe: recipe.value });
+  const proposed = proposalGrind.value;
+  if (proposed && proposed.grinderId === grinderId && proposed.recipeId === recipeId.value) {
+    draft.grind = proposed.grind;
+    draft.rpm = '';
+    grindSource.value = 'proposal';
+    return;
+  }
+  const choice = chooseGrind({
+    lastSetting: remembering('grind') ? (last?.grindSetting ?? null) : null,
+    suggestion: usedSuggestion.value,
+    grinderId,
+    recipe: recipe.value,
+    grinder: grinder.value,
+    kind: brewKind.value,
+    style: recipe.value?.style?.brewsLike ?? null,
+  });
   draft.grind = choice.value;
   grindSource.value = choice.source;
   // The speed goes with the setting it came with (variable-speed grinders).
-  const rpm = choice.source === 'last' ? last?.grindRpm : choice.source === 'suggestion' ? suggestion.value?.grindRpm : null;
+  const rpm = choice.source === 'last' ? last?.grindRpm : choice.source === 'suggestion' ? usedSuggestion.value?.grindRpm : null;
   draft.rpm = rpm != null ? String(rpm) : '';
 }
 watch([recipeId, () => draft.grinderId], () => {
   if (draft.grinderId !== NEW_GRINDER) void refreshGrind();
+});
+// What the grinder's starting point was for: "cold brew", "espresso", "every method".
+const grinderStartFor = computed(() => {
+  const g = grinder.value;
+  const start = g ? grinderStartingPoint(g, brewKind.value, recipe.value?.style?.brewsLike ?? null) : null;
+  return startPointLabel(start?.point ?? null);
 });
 const grindPlaceholder = computed(() =>
   'e.g. 20',
@@ -606,15 +800,26 @@ const suggestedFor = computed(() => {
 });
 watch(beanId, () => suggester.reset());
 
-// Which earlier brews to send: the workspace's default (Settings → AI), else
-// the last one picked here.
-const suggestSource = ref<SuggestSource>('beanRecipe');
+// Which earlier brews to send, as filters like Repeat a brew's: none is best
+// match, falling back across recipes, brewers and similar beans. Each visit
+// starts on the workspace's default (Settings → AI); a filter isn't kept.
+const suggestFilters = reactive<SuggestFilters>({ bean: '', method: '' });
+const suggestSource = computed<SuggestSource>(() => filtersToSource(suggestFilters));
+const suggestFiltered = computed(() => suggestSource.value !== 'auto');
+// Only mine (on by default, outside the filters, which Clear leaves alone):
+// your own brews in the history and what's sent; off for a shop's shared history.
+const onlyMine = ref(true);
+function clearSuggestFilters(): void {
+  Object.assign(suggestFilters, { bean: '', method: '' });
+}
+// The history panel: this bean on the recipe and brewer chosen now.
+const historyBrewerId = computed(() => recipe.value?.brewer.id ?? (brewerId.value || null));
 const suggestMax = ref(5);
 const suggestAlts = ref<AlternativeKind[]>([]); // what else to suggest
 watch(
   () => workspaces.current?.id,
   () => {
-    suggestSource.value = rememberedSource(recall('compareWith'), recall('suggestSource')) ?? settings.value.suggestSource;
+    Object.assign(suggestFilters, sourceToFilters(settings.value.suggestSource));
     const savedMax = Number(recall('suggestMax'));
     suggestMax.value = Number.isInteger(savedMax) && savedMax >= 1 && savedMax <= MAX_SUGGEST_BREWS ? savedMax : settings.value.suggestMaxBrews;
     const savedAlts = recall('suggestAlternatives'); // "none" when none were ticked
@@ -635,7 +840,6 @@ function suggest(): void {
   const ws = workspaces.current?.id;
   const body = suggestBody();
   if (!ws || !body) return;
-  remember('compareWith', suggestSource.value);
   remember('suggestMax', String(suggestMax.value));
   remember('suggestAlternatives', suggestAlts.value.join(',') || 'none');
   void suggester.ask(ws, body);
@@ -653,6 +857,7 @@ function suggestBody(): SuggestionRequest | null {
     batch: plannedBatch(),
     note: suggestNote.value.trim() || undefined,
     alternatives: SUGGEST_ALTERNATIVES.filter((k) => suggestAlts.value.includes(k)),
+    mine: onlyMine.value,
   };
 }
 // Something else the AI suggested, if it's still here to switch to.
@@ -702,12 +907,68 @@ async function loadSent() {
   const s = suggester.suggestion.value;
   return ws && s ? (await suggestionsApi.sent(ws, s.id)).request : null;
 }
+// A route's grind and temperature, shown before they're used.
+function routeValues(p: RouteValues): string {
+  const parts: string[] = [];
+  if (p.grindSetting !== null) parts.push(`Grind ${formatGrind(p.grindSetting)}${p.grindRpm !== null ? ` at ${p.grindRpm} rpm` : ''}`);
+  if (p.tempC !== null) parts.push(formatTemp(p.tempC, temperatureUnit.value));
+  return parts.join(' · ');
+}
 // What the suggested ratio kept, for the card ("your 300 g of water").
 const ratioKept = ref('');
-watch(suggestion, (p) => {
-  if (p) applySuggestion(p);
-  else ratioKept.value = '';
+// A new suggestion (or none) waits to be used; filling the brew in is a tap.
+// By id: a vote saved on this one returns it again, and keeps the route used.
+watch(() => suggestion.value?.id, () => {
+  usedRoute.value = null;
+  ratioKept.value = '';
 });
+// Likes and dislikes (§8b Feedback), in a dialog behind a small link, with
+// Learn about me on (docs/api/auth.md §1d). Each saved vote returns the
+// suggestion with it.
+const canFeedback = computed(() => !!suggester.suggestion.value && !!workspaces.current && prefs.value.learnAboutMe);
+const feedbackOpen = ref(false);
+const feedbackSaving = ref(false);
+const feedbackError = ref('');
+const feedbackParts = computed((): FeedbackPart[] => {
+  const s = suggester.suggestion.value;
+  if (!s) return [];
+  const routes = s.routes ?? [];
+  const whole: FeedbackPart = { key: 'all', label: routes.length > 1 ? 'The suggestion as a whole' : 'This suggestion', vote: s.feedback?.suggestion?.vote ?? null, reason: s.feedback?.suggestion?.reason ?? '' };
+  if (routes.length < 2) return [whole];
+  return [whole, ...routes.map((r, i): FeedbackPart => ({ key: String(i), label: r.label, vote: s.feedback?.routes[i]?.vote ?? null, reason: s.feedback?.routes[i]?.reason ?? '' }))];
+});
+const feedbackMark = computed(() => {
+  const f = suggester.suggestion.value?.feedback;
+  const votes = [f?.suggestion, ...(f?.routes ?? [])].filter((v) => v);
+  return votes.length ? votes.map((v) => (v!.vote === 'up' ? '👍' : '👎')).join('') : '';
+});
+async function saveFeedback(parts: FeedbackPart[]): Promise<void> {
+  const s = suggester.suggestion.value;
+  const ws = workspaces.current?.id;
+  if (!s || !ws) return;
+  feedbackSaving.value = true;
+  feedbackError.value = '';
+  const before = feedbackParts.value; // each save replaces the suggestion
+  try {
+    for (const [i, p] of parts.entries()) {
+      const was = before[i];
+      if (was && was.vote === p.vote && was.reason === p.reason.trim()) continue;
+      const { suggestion: saved } = await suggestionsApi.vote(ws, s.id, { route: p.key === 'all' ? null : Number(p.key), vote: p.vote, reason: p.vote ? p.reason.trim() || null : null });
+      if (suggester.suggestion.value?.id === saved.id) suggester.suggestion.value = saved;
+    }
+    feedbackOpen.value = false;
+  } catch (e) {
+    feedbackError.value = errorMessage(e);
+  } finally {
+    feedbackSaving.value = false;
+  }
+}
+function useSuggestion(route: number): void {
+  const p = suggestion.value;
+  if (!p) return;
+  usedRoute.value = route;
+  applySuggestion(withRoute(p, route));
+}
 
 function applySuggestion(p: StartingParameters): void {
   if (p.tempC !== null) draft.temp = tempText(p.tempC, temperatureUnit.value);
@@ -747,14 +1008,30 @@ function heldText(): string {
   return field === 'yieldOz' ? `${text} fl oz cup` : `${text} ml cup`;
 }
 
-// Pour targets follow the water; with the recipe's stepTimeScaling, pour and
-// wait times do too, and the finish window moves by what they gain or lose
+// Prep steps come first on the timer page, before Start (docs/api/recipes.md
+// §5); the brew clock runs the brew steps after them.
+const recipeSteps = computed(() => splitPrep(recipe.value?.steps ?? []));
+// Pour targets follow the water; with the recipe's stepTimeScaling, the times
+// of steps that scale do too, and the finish window moves by what they gain or lose
 // (docs/api/recipes.md §5).
 const timed = computed(() => {
   const factor = batch.value?.factor ?? 1;
-  return scaleStepTimes(scaleSteps(recipe.value?.steps ?? [], factor), factor, espresso.value ? null : (recipe.value?.stepTimeScaling ?? null));
+  return scaleStepTimes(scaleSteps(recipeSteps.value.brew, factor), factor, espresso.value ? null : (recipe.value?.stepTimeScaling ?? null));
 });
-const timerSteps = computed(() => timed.value.steps);
+const timerSteps = computed(() => shiftStepTemps(timed.value.steps, stepTempShift.value));
+// The temperature set up for this brew, or the recipe's.
+const timerWaterTemp = computed(() => {
+  const set = draft.temp.trim() ? parseTemp(draft.temp, temperatureUnit.value) : null;
+  return set?.ok ? set.value : (recipe.value?.targetTempC ?? null);
+});
+// A recipe's step temps can follow this brew's water temp, by the same degrees
+// (docs/api/recipes.md §5). Loaded from the recipe; this brew can change it.
+const tempsFollowable = computed(() => !longStyle.value && recipe.value?.targetTempC != null && recipe.value.steps.some((s) => s.targetTempC !== null));
+const stepTempShift = computed(() => {
+  const target = recipe.value?.targetTempC ?? null;
+  if (!stepTempsFollow.value || !tempsFollowable.value || target === null || timerWaterTemp.value === null) return null;
+  return Math.round((timerWaterTemp.value - target) * 10) / 10 || null;
+});
 // "+0:37", "−0:12"
 const timeShiftText = computed(() => `${timed.value.shiftSec < 0 ? '−' : '+'}${formatTime(Math.abs(timed.value.shiftSec))}`);
 const timerDose = computed(() => (espresso.value ? shot.value?.dose : batch.value?.dose) ?? recipe.value?.targetDoseGrams ?? 0);
@@ -774,6 +1051,11 @@ const firstDropWindow = computed(() => {
   return r && r.firstDropMinSec !== null && r.firstDropMaxSec !== null ? { min: r.firstDropMinSec, max: r.firstDropMaxSec } : null;
 });
 const marks = ref<Mark[]>([]);
+// Finish offset (lib/finishOffset.ts): the recipe's, else its brewer's.
+const finishOffset = computed(() => finishOffsetFor(recipe.value, brewers.value.find((b) => b.id === (recipe.value?.brewer.id ?? brewerId.value)) ?? null));
+// The Finish tap before the offset came off, for the log form's Undo. Kept
+// only until the brew is saved or left; never sent.
+const finishTap = ref<{ seconds: number; marks: Mark[]; adjusted: number; takenOff: number } | null>(null);
 // "Bloom ended 0:52 · Pour held 0:12 · Pour logged 1:30": the steps' real
 // times, shown on the log form; a step's holds as one total, at its first.
 const timerSec = ref(0); // the timer's time, where a hold left open ends
@@ -794,6 +1076,9 @@ const stepMarksLine = computed(() =>
 function leaveSetup(next: Stage): void {
   if (draft.grinderId === NEW_GRINDER) draft.grinderId = '';
   marks.value = [];
+  finishTap.value = null;
+  // Fixed here: the log form's temperature is what was measured, not this.
+  brewTempShift.value = stepTempShift.value;
   stage.value = next;
 }
 // Long cold styles (lib/coldBrew.ts) have no timer: Start steep saves the brew
@@ -809,18 +1094,29 @@ const readyFrom = computed(() => {
 
 // The window this brew aims for (docs/api/brew-logs.md §6): the recipe's,
 // which can be changed before it starts, and is saved with the brew. Long
-// styles steep for hours (the ready reminder comes at its start); rapid cold
-// runs the timer in minutes. Both are set on setup.
-const rapidCold = computed(() => recipe.value?.style?.brewsLike === 'rapid_cold');
+// styles steep for hours (the ready reminder comes at its start); every other
+// brew times against a target finish (espresso: the shot time). Both are set
+// on setup.
 const windowText = reactive({ steepFrom: '', steepTo: '', finishFrom: '', finishTo: '' });
+// The recipe's finish window for this batch: with stepTimeScaling it moves by
+// what the steps gain or lose. Followed until it's changed for this brew.
+const recipeFinish = computed(() => shiftWindow(recipe.value?.expectedFinishMinSec ?? null, recipe.value?.expectedFinishMaxSec ?? null, timed.value.shiftSec));
+const finishEdited = ref(false);
+function setFinishText(min: number | null, max: number | null): void {
+  windowText.finishFrom = min !== null ? formatTime(min) : '';
+  windowText.finishTo = max !== null ? formatTime(max) : '';
+}
+watch(recipeFinish, (w) => {
+  if (!finishEdited.value) setFinishText(w.min, w.max);
+});
 function resetWindow(r: Recipe | null = recipe.value): void {
   windowText.steepFrom = hoursText(r?.steepMinHours ?? null);
   windowText.steepTo = hoursText(r?.steepMaxHours ?? null);
-  windowText.finishFrom = r?.expectedFinishMinSec != null ? formatTime(r.expectedFinishMinSec) : '';
-  windowText.finishTo = r?.expectedFinishMaxSec != null ? formatTime(r.expectedFinishMaxSec) : '';
+  finishEdited.value = false;
+  setFinishText(recipeFinish.value.min, recipeFinish.value.max);
 }
 const steepParsed = computed(() => parseSteepWindow(windowText.steepFrom, windowText.steepTo));
-const finishParsed = computed(() => parseFinishWindow(windowText.finishFrom, windowText.finishTo));
+const finishParsed = computed(() => parseFinishWindow(windowText.finishFrom, windowText.finishTo, finishSpread(recipe.value?.brewer.kind)));
 const windowError = computed(() => ({ steep: steepParsed.value.ok ? '' : steepParsed.value.error, finish: finishParsed.value.ok ? '' : finishParsed.value.error }));
 const steepRange = computed(() => (steepParsed.value.ok ? steepParsed.value.value : null));
 const finishRange = computed(() => (finishParsed.value.ok ? finishParsed.value.value : null));
@@ -831,22 +1127,25 @@ const recipeSteepNote = computed(() => {
   const changed = (steepRange.value?.min ?? null) !== (r?.steepMinHours ?? null) || (steepRange.value?.max ?? null) !== (r?.steepMaxHours ?? null);
   return changed ? steepWindowText(r?.steepMinHours ?? null, r?.steepMaxHours ?? null) || 'none' : '';
 });
+// "The recipe's: 3:00–3:30", while it's been changed ("for this batch" when scaled).
 const recipeFinishNote = computed(() => {
-  const r = recipe.value;
-  const changed = (finishRange.value?.min ?? null) !== (r?.expectedFinishMinSec ?? null) || (finishRange.value?.max ?? null) !== (r?.expectedFinishMaxSec ?? null);
-  return changed ? (formatFinishWindow(r?.expectedFinishMinSec ?? null, r?.expectedFinishMaxSec ?? null) ?? 'none') : '';
+  const r = recipeFinish.value;
+  const changed = (finishRange.value?.min ?? null) !== r.min || (finishRange.value?.max ?? null) !== r.max;
+  return changed ? (formatFinishWindow(r.min, r.max) ?? 'none') : '';
 });
-// The timer's target: rapid cold's own, else the recipe's.
-const timerFinish = computed(() =>
-  rapidCold.value
-    ? (finishRange.value ?? { min: null, max: null })
-    : shiftWindow(recipe.value?.expectedFinishMinSec ?? null, recipe.value?.expectedFinishMaxSec ?? null, timed.value.shiftSec),
-);
-// What's saved with the brew; other styles leave it out.
+// The timer's target: this brew's (the recipe's for the batch unless changed).
+const timerFinish = computed(() => finishRange.value ?? { min: null, max: null });
+// What's saved with the brew: the steep window for a long style, else the
+// finish window the timer used.
 function windowValues(): Pick<BrewLogInput, 'steepMinHours' | 'steepMaxHours' | 'expectedFinishMinSec' | 'expectedFinishMaxSec'> {
   if (longStyle.value) return { steepMinHours: steepRange.value?.min ?? null, steepMaxHours: steepRange.value?.max ?? null };
-  if (rapidCold.value) return { expectedFinishMinSec: finishRange.value?.min ?? null, expectedFinishMaxSec: finishRange.value?.max ?? null };
-  return {};
+  return { expectedFinishMinSec: timerFinish.value.min, expectedFinishMaxSec: timerFinish.value.max };
+}
+
+// No recipe: what a repeat filled in, or else what was typed (brewTargets).
+function plainTarget(values: Pick<BrewLogInput, 'actualDoseGrams' | 'actualWaterGrams' | 'actualIceGrams'>): Amounts | null {
+  if (recipe.value) return null;
+  return repeatFrom.value?.target ?? { dose: values.actualDoseGrams, water: values.actualWaterGrams, ice: values.actualIceGrams };
 }
 
 async function startSteep(): Promise<void> {
@@ -868,10 +1167,13 @@ async function startSteep(): Promise<void> {
       servingUnit: drink.value ? (madeSize.value?.unit ?? null) : null,
       utcOffsetMinutes: -new Date().getTimezoneOffset(),
       ...values,
+      ...brewTargets(batch.value, shot.value, plainTarget(values)),
       ...windowValues(),
+      ...suggestionLink(),
+      ...experimentLink(),
       steeping: true,
     });
-    rememberBrew(values);
+    if (!experimentCup.value) rememberBrew(values);
     savedLogId.value = brewLog.id;
     steepStarted.value = {
       at: brewLog.timestamp,
@@ -891,9 +1193,11 @@ function logWithoutTimer(): void {
   draft.time = '';
   leaveSetup('log');
 }
-function onTimerComplete(seconds: number, timerMarks: Mark[] = []): void {
+function onTimerComplete(tapSeconds: number, tapMarks: Mark[] = []): void {
+  const { seconds, marks: timerMarks, takenOff } = applyFinishOffset(tapSeconds, tapMarks, finishOffset.value);
+  finishTap.value = takenOff ? { seconds: tapSeconds, marks: tapMarks, adjusted: seconds, takenOff } : null;
   draft.time = formatTime(seconds);
-  marks.value = timerMarks;
+  marks.value = afterPrep(timerMarks, recipeSteps.value.prep.length);
   timerSec.value = seconds;
   // The first drop goes in the log's field, where it can be fixed or typed in.
   const drop = timerMarks.find((m) => m.kind === 'first_drop');
@@ -953,28 +1257,41 @@ const aiNeedsRating = computed(() => savedUnrated.value && aiHidden.value.includ
 // reminders are on (Settings → Notifications), ticked to start or not as set
 // there, and greyed out while no service is on to deliver the reminder.
 const auth = useAuthStore();
-const notifyChannels = ref<NotificationChannel[]>([]);
+const notifyChannels = ref<{ enabled: boolean }[]>([]); // channels and Web Push devices
 const userPrefs = computed(() => auth.user?.preferences ?? DEFAULT_PREFERENCES);
 const deliverable = computed(() => canRemind(userPrefs.value, notifyChannels.value));
 const rateLater = ref(false);
+// A brew for guests is usually rated by them, later or not at all (backlog 67).
+watch(
+  () => draft.forGuests,
+  (on) => {
+    if (on) rateLater.value = false;
+  },
+);
 watch(stage, (s) => {
-  if (s === 'log') rateLater.value = userPrefs.value.rateLaterDefault;
+  if (s === 'log') rateLater.value = userPrefs.value.rateLaterDefault && !draft.forGuests;
 });
 const reminder = ref<'queued' | 'off' | 'unavailable' | null>(null); // for the brew just saved
 notificationsApi
   .list()
-  .then((r) => (notifyChannels.value = r.channels))
+  .then((r) => (notifyChannels.value = [...r.channels, ...r.pushDevices]))
   .catch(() => (notifyChannels.value = [])); // without it, brews just save without Rate later
 
 // What this brew used, for the next one (Settings → Brew setup).
-function rememberBrew(values: Pick<BrewLogInput, 'grinderId' | 'waterProfileId' | 'toolIds'>): void {
+function rememberBrew(values: Pick<BrewLogInput, 'grinderId' | 'waterProfileId' | 'toolIds' | 'actualYieldGrams' | 'vesselId'>): void {
   if (values.grinderId) remember('grinderId', values.grinderId);
   if (values.waterProfileId) remember('waterProfileId', values.waterProfileId);
+  if (values.actualYieldGrams != null) remember('vesselId', values.vesselId ?? 'direct');
   remember(`prepTools.${brewerId.value || 'none'}`, storedTools(values.toolIds ?? []));
   if (drink.value && madeSize.value) remember(`size.${drink.value.id}`, storedSize(madeSize.value));
 }
 // New brews start on the water last used, if remembered, else the default (§3c).
 const newBrewWater = () => stillActive(recall('waterProfileId'), waterProfiles.value) ?? defaultWaterProfileId(waterProfiles.value);
+// What a new brew is weighed in: the recipe's default vessel, else the
+// brewer's, else the one last used if remembered, else directly. A repeat
+// that keeps its vessel sets it after this (applyRepeat).
+const newBrewVessel = () =>
+  firstActiveVessel(vessels.value, [recipe.value?.defaultVesselId, brewers.value.find((b) => b.id === brewerId.value)?.defaultVesselId, recall('vesselId')]);
 // The prep a new brew starts with: the recipe's default prep (docs/api/recipes.md
 // §5 prepToolIds, the active ones still offered for its brewer), else the tools
 // last ticked with this brewer if remembered, else none. A repeat ticks its
@@ -1003,7 +1320,11 @@ async function save(): Promise<void> {
       // So the AI dates the brew by this device's calendar day, like freeze dates.
       utcOffsetMinutes: -new Date().getTimezoneOffset(),
       ...values,
+      ...brewTargets(batch.value, shot.value, plainTarget(values)), // what it aimed for; a repeat restores it
+      stepTempShiftC: brewTempShift.value,
       ...windowValues(),
+      ...suggestionLink(),
+      ...experimentLink(),
       ...(remind ? { remindToRate: true } : {}),
       // The steps' real times, plus the first drop from the log's field. A time
       // typed shorter than a tap drops that tap.
@@ -1012,7 +1333,7 @@ async function save(): Promise<void> {
         ...(parsed.value.firstDropSec !== null ? [{ kind: 'first_drop' as const, stepOrder: null, atSec: parsed.value.firstDropSec }] : []),
       ],
     });
-    rememberBrew(values);
+    if (!experimentCup.value) rememberBrew(values);
     savedLogId.value = brewLog.id;
     savedUnrated.value = values.rating === null && (values.drinkRating ?? null) === null;
     savedDueAt.value = brewLog.analysisDueAt;
@@ -1034,8 +1355,20 @@ function requestAnalysis(): void {
   if (ws && savedLogId.value) void requestAi(ws, savedLogId.value, null, analyzeNote.value.trim() || undefined);
 }
 
+// Back to the time as tapped. The note goes once the time is changed by hand.
+const finishOffsetNote = computed(() => (finishTap.value && draft.time === formatTime(finishTap.value.adjusted) ? finishTap.value : null));
+function undoFinishOffset(): void {
+  const tap = finishTap.value;
+  if (!tap) return;
+  draft.time = formatTime(tap.seconds);
+  marks.value = afterPrep(tap.marks, recipeSteps.value.prep.length);
+  timerSec.value = tap.seconds;
+  finishTap.value = null;
+}
+
 function brewAgain(): void {
   resetAi();
+  finishTap.value = null;
   stage.value = 'setup';
   savedLogId.value = null;
   savedDueAt.value = null;
@@ -1051,18 +1384,127 @@ function brewAgain(): void {
   suggester.reset();
   repeatFrom.value = null;
   repeatGrind.value = null;
+  fromChat.value = null;
+  proposalGrind.value = null;
+  experimentCup.value = null;
   void loadRecent(); // the brew just saved is now the latest
   void refreshGrind(); // the brew just saved is now the "last setting"
+}
+
+// An experiment's cup: its bean and recipe (the option's own for a recipe
+// experiment, else the base), then the baseline it holds steady, then the
+// option's one change on top. The cup is saved
+// with the experiment and option, and stays out of Insights and the AI's
+// history unless countsAsBrew is ticked. Its values aren't remembered.
+const experimentCup = ref<{ experiment: Experiment; option: ExperimentOption; missing: string[] } | null>(null);
+const experimentCountsAsBrew = ref(false);
+const experimentError = ref('');
+async function applyExperiment(e: Experiment, o: ExperimentOption): Promise<void> {
+  const missing: string[] = [];
+  repeatFrom.value = null;
+  fromChat.value = null;
+  if (e.bean) {
+    if (beans.value.some((b) => b.id === e.bean!.id && !b.archivedAt)) beanId.value = e.bean.id;
+    else missing.push(`The coffee (${e.bean.roasterName} ${e.bean.beanName}) is archived.`);
+  }
+  await nextTick();
+  const recipeTo = o.recipeId ?? e.recipe?.id ?? null;
+  if (recipeTo) {
+    const plan = switchPlan('recipe', recipeTo, { brewers: brewers.value, recipes: recipes.value, drink: drink.value });
+    if (plan) {
+      what.value = plan.what;
+      await nextTick();
+      item.value = plan.item;
+      await nextTick();
+      brewerId.value = plan.brewerId;
+      await nextTick();
+      recipeId.value = plan.recipeId;
+      await nextTick();
+    } else missing.push("The recipe is gone or archived.");
+  }
+  const b = e.baseline;
+  if (e.grinder) {
+    if (activeGrinders.value.some((g) => g.id === e.grinder!.id)) draft.grinderId = e.grinder.id;
+    else missing.push(`The grinder (${e.grinder.name}) is archived, so the grind isn't set.`);
+  }
+  await nextTick();
+  const tempC = o.tempC ?? b.tempC;
+  if (tempC !== null) draft.temp = tempText(tempC, temperatureUnit.value);
+  const dose = o.doseGrams ?? b.doseGrams;
+  if (dose !== null) {
+    if (shotRecipe.value || filterRecipe.value) lead.value = { field: 'dose', text: formatGrams(dose) };
+    else draft.dose = formatGrams(dose);
+  }
+  const ratio = o.ratio ?? b.ratio;
+  if (ratio !== null) applyRatio(ratio);
+  const water = o.waterProfileId ?? b.waterProfile?.id;
+  if (water) draft.waterProfileId = water;
+  // The grind: the base, moved by the option's steps (after the grinder's own pre-fill).
+  if (b.grindSetting !== null && draft.grinderId === e.grinder?.id) {
+    await refreshGrind();
+    const base = formatGrind(b.grindSetting);
+    draft.grind = o.grindSteps !== undefined ? (stepGrind(base, o.grindSteps, grinder.value) ?? base) : base;
+    draft.rpm = '';
+    grindSource.value = 'none';
+  }
+  experimentCountsAsBrew.value = false;
+  experimentCup.value = { experiment: e, option: o, missing };
+}
+function experimentLink(): { experimentId: string; experimentOption: string; experimentCountsAsBrew: boolean } | Record<string, never> {
+  const c = experimentCup.value;
+  return c ? { experimentId: c.experiment.id, experimentOption: c.option.key, experimentCountsAsBrew: experimentCountsAsBrew.value } : {};
+}
+
+// A chat proposal's next brew: its bean and recipe (switched to as an
+// alternative is), then its grind, temperature and ratio, as a suggestion's
+// are filled in. What's gone or archived since is named and left as it is.
+const chatProposals = useChatProposalStore();
+const fromChat = ref<{ title: string; missing: string[] } | null>(null);
+async function applyProposal(p: ChatBrewProposal): Promise<void> {
+  const missing: string[] = [];
+  experimentCup.value = null;
+  if (p.beanId) {
+    if (beans.value.some((b) => b.id === p.beanId && !b.archivedAt)) beanId.value = p.beanId;
+    else missing.push(`The bean (${p.beanLabel ?? 'unnamed'}) isn't in stock any more.`);
+  }
+  await nextTick();
+  if (p.recipeId) {
+    const plan = switchPlan('recipe', p.recipeId, { brewers: brewers.value, recipes: recipes.value, drink: drink.value });
+    if (plan) {
+      what.value = plan.what;
+      await nextTick();
+      item.value = plan.item;
+      await nextTick();
+      brewerId.value = plan.brewerId;
+      await nextTick();
+      recipeId.value = plan.recipeId;
+      await nextTick();
+    } else missing.push(`The recipe (${p.recipeLabel ?? 'unnamed'}) is gone or archived.`);
+  }
+  if (p.grinderId && p.grindSetting !== null) {
+    if (activeGrinders.value.some((g) => g.id === p.grinderId)) {
+      draft.grinderId = p.grinderId;
+      proposalGrind.value = { grinderId: p.grinderId, recipeId: recipeId.value, grind: formatGrind(p.grindSetting) };
+    } else missing.push(`The grinder (${p.grinderLabel ?? 'unnamed'}) is gone or archived, so the grind isn't set.`);
+  }
+  await nextTick();
+  if (p.tempC !== null) draft.temp = tempText(p.tempC, temperatureUnit.value);
+  if (p.ratio !== null) applyRatio(p.ratio);
+  void refreshGrind();
+  fromChat.value = { title: p.title, missing };
 }
 
 // Repeat a brew (lib/repeatBrew.ts): quick buttons for the latest brew of
 // each of the last 3 things made, "Pick a brew…" for any other, and
 // /brew?repeat=<id> from the journal. Setup is filled from the brew; the
 // timer starts as usual.
-const recentLogs = ref<BrewLog[]>([]);
-const quickRepeats = computed(() => recentByMade(recentLogs.value, brewers.value));
+// The quick repeat buttons, picked by the server over every brew
+// (docs/api/brew-logs.md, GET …/repeats), grouped as Settings → Brew setup says.
+const quickRepeats = ref<BrewLog[]>([]);
 const pickerOpen = ref(false);
-const repeatFrom = ref<{ log: BrewLog; missing: string[] } | null>(null);
+// target: a no-recipe repeat's filled-in amounts, saved as the new brew's
+// target (brewTargets), whatever is typed over them.
+const repeatFrom = ref<{ log: BrewLog; missing: string[]; target?: Amounts } | null>(null);
 const repeatError = ref('');
 // The repeated brew's notes, shown on the log form when you keep them as a reminder.
 const repeatNotes = computed(
@@ -1072,17 +1514,21 @@ async function loadRecent(): Promise<void> {
   const ws = workspaces.current?.id;
   if (!ws) return;
   try {
-    recentLogs.value = (await brewLogsApi.list(ws, { limit: 30 })).brewLogs;
+    quickRepeats.value = (await brewLogsApi.repeats(ws, userPrefs.value.repeatButtonsBy)).brewLogs;
   } catch {
-    recentLogs.value = []; // the buttons are a shortcut; the picker still loads
+    quickRepeats.value = []; // the buttons are a shortcut; the picker still loads
   }
 }
+watch(() => userPrefs.value.repeatButtonsBy, () => void loadRecent());
 // Each choice is set once the previous one's watcher has run (a drink picks
 // its default brewer and recipe, a recipe resets the batch), so the brew's
 // own choices win. Then its amounts, after the recipe has set its own.
 async function applyRepeat(log: BrewLog): Promise<void> {
   pickerOpen.value = false;
   repeatError.value = '';
+  fromChat.value = null;
+  proposalGrind.value = null;
+  experimentCup.value = null;
   const plan = repeatPlan(log, {
     beans: beans.value,
     brewers: brewers.value,
@@ -1090,25 +1536,26 @@ async function applyRepeat(log: BrewLog): Promise<void> {
     recipes: recipes.value,
     grinders: grinders.value,
     waterProfiles: waterProfiles.value,
+    vessels: vessels.value,
+    guests: guests.value,
   });
   // Only mention what's gone if it would have been copied.
   const kept = new Set(userPrefs.value.repeatKeeps);
-  const missing = plan.missing.filter(
-    (m) => !(m.startsWith('The grinder') && !kept.has('grinder') && !kept.has('grind')) && !(m.startsWith('The water') && !kept.has('waterProfile')),
-  );
-  repeatFrom.value = { log, missing };
+  repeatFrom.value = { log, missing: repeatMissing(plan, kept) };
   repeatGrind.value =
     plan.grinderId && log.actualGrindSetting !== null
       ? { grinderId: plan.grinderId, recipeId: plan.recipeId, grind: formatGrind(log.actualGrindSetting), rpm: log.grindRpm === null ? '' : String(log.grindRpm) }
       : null;
-  if (plan.beanId) beanId.value = plan.beanId;
+  // The bean and recipe are choices too; left out, setup keeps its bean and
+  // the brewer's watcher picks its last recipe, as for a new brew.
+  if (kept.has('bean') && plan.beanId) beanId.value = plan.beanId;
   what.value = plan.what;
   await nextTick();
   if (plan.item) item.value = plan.item;
   await nextTick();
   if (plan.brewerId) brewerId.value = plan.brewerId;
   await nextTick();
-  if (plan.recipeId) recipeId.value = plan.recipeId;
+  if (kept.has('recipe') && plan.recipeId) recipeId.value = plan.recipeId;
   await nextTick();
   if (repeatGrind.value) repeatGrind.value.recipeId = recipeId.value; // another recipe if the brew's is gone
   // What else it copies is yours to choose (Settings → Brew setup,
@@ -1119,27 +1566,32 @@ async function applyRepeat(log: BrewLog): Promise<void> {
   } else startSize();
   // Filter: the brew's dose, water and ice (so the ratio and the ice are the
   // ones it had); espresso: its dose, with the shot weight at the recipe's ratio.
+  // The ones it aimed for, not what was poured (repeatAmounts).
+  const amounts = repeatAmounts(log);
   if (!kept.has('doseWater')) {
     resetBatch();
     sizeToBatch();
-  } else if (filterRecipe.value && log.actualWaterGrams !== null) {
-    const r = ratioWater(log.actualWaterGrams, log.actualIceGrams) / log.actualDoseGrams;
-    lead.value = { field: 'dose', text: formatGrams(log.actualDoseGrams) };
+  } else if (filterRecipe.value && amounts.water !== null) {
+    const r = ratioWater(amounts.water, amounts.ice) / amounts.dose;
+    lead.value = { field: 'dose', text: formatGrams(amounts.dose) };
     ratio.value = { text: formatRatio(r), value: r };
-    share.value = waterShare(log.actualWaterGrams, log.actualIceGrams);
+    share.value = waterShare(amounts.water, amounts.ice);
   } else if (shotRecipe.value) {
-    lead.value = { field: 'dose', text: formatGrams(log.actualDoseGrams) };
+    lead.value = { field: 'dose', text: formatGrams(amounts.dose) };
     ratio.value = null;
   } else {
-    draft.dose = formatGrams(log.actualDoseGrams);
-    draft.water = log.actualWaterGrams === null ? '' : formatGrams(log.actualWaterGrams);
-    draft.ice = log.actualIceGrams === null ? '' : formatGrams(log.actualIceGrams);
+    draft.dose = formatGrams(amounts.dose);
+    draft.water = amounts.water === null ? '' : formatGrams(amounts.water);
+    draft.ice = amounts.ice === null ? '' : formatGrams(amounts.ice);
+    if (repeatFrom.value) repeatFrom.value.target = amounts;
   }
   draft.temp = tempText(kept.has('temp') ? log.actualTempC : (recipe.value?.targetTempC ?? null), temperatureUnit.value);
+  stepTempsFollow.value = kept.has('temp') ? log.stepTempShiftC !== null : (recipe.value?.stepTempsFollowBrew ?? false);
   if (kept.has('grinder')) draft.grinderId = plan.grinderId; // else the one setup already has
   // The grind follows only on the brew's own grinder (repeatGrind checks it).
   if (!kept.has('grind')) repeatGrind.value = null;
   draft.waterProfileId = kept.has('waterProfile') && plan.waterProfileId ? plan.waterProfileId : newBrewWater();
+  setVessel(draft, kept.has('vessel') ? plan.vessel : newBrewVessel());
   // Cold styles: where it steeped goes with the temperature; the dilution
   // has its own switch. Otherwise the recipe's (set when the recipe was chosen).
   if (kept.has('temp') && log.steepTemp) draft.steepTemp = log.steepTemp;
@@ -1152,14 +1604,17 @@ async function applyRepeat(log: BrewLog): Promise<void> {
     windowText.steepFrom = hoursText(log.steepMinHours);
     windowText.steepTo = hoursText(log.steepMaxHours);
   }
-  if (kept.has('window') && rapidCold.value && log.expectedFinishMinSec !== null && log.expectedFinishMaxSec !== null) {
-    windowText.finishFrom = formatTime(log.expectedFinishMinSec);
-    windowText.finishTo = formatTime(log.expectedFinishMaxSec);
+  if (kept.has('window') && !longStyle.value && log.expectedFinishMinSec !== null && log.expectedFinishMaxSec !== null) {
+    setFinishText(log.expectedFinishMinSec, log.expectedFinishMaxSec);
+    finishEdited.value = true;
   }
   const activeTools = new Set(prepTools.value.filter((t) => !t.archivedAt).map((t) => t.id));
   draft.toolIds = log.tools.map((t) => t.id).filter((id) => activeTools.has(id)); // always: that brew's prep, not the recipe's
   draft.problemIds = []; // what went wrong is noted for each brew
   draft.flavors = []; // tasted each brew
+  // Who it's for; off, just you (as a new brew).
+  const forWho = kept.has('forWho') ? { forMe: log.forMe, guestIds: plan.guestIds, unnamedGuests: log.unnamedGuests } : { forMe: true, guestIds: [], unnamedGuests: 0 };
+  Object.assign(draft, forWho, { forGuests: !forWho.forMe || forWho.guestIds.length > 0 || forWho.unnamedGuests > 0 });
   draft.beanIn = kept.has('grinderWeights') && log.beanWeightInGrams !== null ? formatGrams(log.beanWeightInGrams) : '';
   draft.groundOut = kept.has('grinderWeights') && log.groundWeightOutGrams !== null ? formatGrams(log.groundWeightOutGrams) : '';
   await nextTick();
@@ -1184,9 +1639,11 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
 
     <!-- 1. Setup -->
     <template v-else-if="stage === 'setup'">
+      <RecapBanner />
       <h1>New brew</h1>
+      <FridgeCard />
       <!-- Repeat a brew: fills setup from an earlier one (lib/repeatBrew.ts). -->
-      <section v-if="recentLogs.length" class="repeat" aria-labelledby="repeat-label">
+      <section v-if="quickRepeats.length" class="repeat" aria-labelledby="repeat-label">
         <span id="repeat-label" class="batch-label">Repeat a brew</span>
         <div class="repeat-row">
           <button v-for="l in quickRepeats" :key="l.id" class="btn btn-secondary repeat-btn" type="button" @click="applyRepeat(l)">
@@ -1202,7 +1659,28 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         </p>
       </section>
       <p v-if="repeatError" class="form-error" role="alert">{{ repeatError }}</p>
-      <RepeatBrewPicker :open="pickerOpen" :beans="beans" @close="pickerOpen = false" @pick="applyRepeat" />
+      <p v-if="experimentError" class="form-error" role="alert">{{ experimentError }}</p>
+      <section v-if="experimentCup" class="card stack experiment-cup" aria-live="polite">
+        <p>
+          A cup for <RouterLink :to="{ name: 'experiment', params: { id: experimentCup.experiment.id } }">{{ experimentCup.experiment.name }}</RouterLink>:
+          <strong>{{ optionName(experimentCup.option) }}</strong>. Keep everything else as it is.
+          <template v-for="m in experimentCup.missing" :key="m"> {{ m }}</template>
+        </p>
+        <p v-if="experimentCup.option.restDays !== undefined" class="muted small">
+          Brew it about {{ experimentCup.option.restDays }} days off roast<template v-if="bean && roastAgeDays(bean) !== null">; this coffee is {{ roastAgeDays(bean) }} days off roast today</template>.
+        </p>
+        <label class="checkbox">
+          <input v-model="experimentCountsAsBrew" type="checkbox" />
+          Count as a normal brew
+        </label>
+        <span class="hint">Otherwise it stays out of Insights and the AI's history; recaps count it as an experiment</span>
+        <button type="button" class="btn-link small" @click="experimentCup = null">Not for the experiment</button>
+      </section>
+      <p v-if="fromChat" class="muted small" aria-live="polite">
+        Filled from AI chat: {{ fromChat.title }}. Check it before you brew.
+        <template v-for="m in fromChat.missing" :key="m"> {{ m }}</template>
+      </p>
+      <RepeatBrewPicker :open="pickerOpen" :beans="beans" :recipes="recipes" :brewers="brewers" @close="pickerOpen = false" @pick="applyRepeat" />
       <section class="card stack" aria-labelledby="brewing">
         <h2 id="brewing">What you're brewing</h2>
         <div class="field">
@@ -1211,7 +1689,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
             <option value="" disabled>Choose a bean…</option>
             <option v-for="b in beans" :key="b.id" :value="b.id">{{ pickerLabel(b) }}{{ restingUntil(b) ? ' (resting)' : '' }}</option>
           </select>
-          <span v-if="beanRestingUntil" class="hint"><span class="badge resting">Resting until {{ formatListDay(beanRestingUntil) }}</span></span>
+          <span v-if="beanRestingUntil && bean" class="hint"><span class="badge resting" :class="{ ready: restReady(bean) }">{{ restReady(bean) ? `Resting, ready since ${formatListDay(beanRestingUntil)}` : `Resting until ${formatListDay(beanRestingUntil)}` }}</span></span>
         </div>
         <div class="field">
           <label for="what">What are you making?<span class="req" aria-hidden="true">*</span></label>
@@ -1279,7 +1757,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
           </label>
           <select id="grinder" v-model="draft.grinderId" @change="onGrinderChange">
             <option value="">No grinder</option>
-            <option v-for="g in activeGrinders" :key="g.id" :value="g.id">{{ g.name }}</option>
+            <option v-for="g in grinderPicks" :key="g.id" :value="g.id">{{ g.name }}{{ g.archivedAt ? ' (archived)' : '' }}</option>
             <option v-if="workspaces.canEdit" :value="NEW_GRINDER">+ Add a new grinder…</option>
           </select>
         </div>
@@ -1293,15 +1771,45 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         </div>
       </section>
 
-      <section class="card stack" aria-labelledby="ai-suggestion">
+      <!-- Without a model, the bean's history on its own: it isn't the AI's. -->
+      <section v-if="!aiAvailable && bean && workspaces.current" class="card stack" aria-labelledby="bean-history">
+        <h2 id="bean-history">This bean so far</h2>
+        <label class="checkbox small"><input v-model="onlyMine" type="checkbox" /> Only mine</label>
+        <SuggestHistory :workspace-id="workspaces.current.id" :bean-id="bean.id" :recipe-id="recipe?.id ?? null" :brewer-id="historyBrewerId" :mine="onlyMine" />
+      </section>
+
+      <section v-if="aiAvailable" class="card stack" aria-labelledby="ai-suggestion">
         <h2 id="ai-suggestion">AI suggestion</h2>
-        <div class="suggest-pick">
-          <div class="field">
-            <label for="suggest-source">Compare with</label>
-            <select id="suggest-source" v-model="suggestSource">
-              <option v-for="src in SUGGEST_SOURCES" :key="src" :value="src">{{ SUGGEST_SOURCE_LABELS[src] }}</option>
-            </select>
+        <fieldset class="suggest-alts" :disabled="!!suggestBlocked">
+          <legend class="muted small">Also suggest</legend>
+          <div class="suggest-alts-options">
+            <label v-for="k in SUGGEST_ALTERNATIVES" :key="k" class="checkbox small">
+              <input v-model="suggestAlts" type="checkbox" :value="k" />
+              {{ ALTERNATIVE_LABELS[k] }}
+            </label>
           </div>
+        </fieldset>
+        <label class="checkbox small"><input v-model="onlyMine" type="checkbox" /> Only mine</label>
+        <SuggestHistory v-if="bean && workspaces.current" :workspace-id="workspaces.current.id" :bean-id="bean.id" :recipe-id="recipe?.id ?? null" :brewer-id="historyBrewerId" :mine="onlyMine" />
+        <FilterBar :summary="filtersSummary(suggestFilters)" describe="Compare with">
+          <div class="suggest-filters">
+            <div class="field">
+              <label for="suggest-bean">Bean</label>
+              <select id="suggest-bean" v-model="suggestFilters.bean">
+                <option v-for="(label, v) in BEAN_FILTER_LABELS" :key="v" :value="v">{{ label }}</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="suggest-method">Recipe or brewer</label>
+              <select id="suggest-method" v-model="suggestFilters.method">
+                <option v-for="(label, v) in METHOD_FILTER_LABELS" :key="v" :value="v">{{ label }}</option>
+              </select>
+            </div>
+            <button v-if="suggestFiltered" class="btn-link small" type="button" @click="clearSuggestFilters">Clear filters</button>
+          </div>
+          <p class="muted small">No filters: best match, this bean first, then other recipes, brewers and similar beans. A filter sends only its own brews.</p>
+        </FilterBar>
+        <div class="suggest-pick">
           <div class="field suggest-max">
             <label for="suggest-max">Up to</label>
             <select id="suggest-max" v-model.number="suggestMax">
@@ -1312,28 +1820,54 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
             {{ suggester.state.value === 'waiting' ? 'Asking the AI…' : 'Suggest parameters' }}
           </button>
         </div>
-        <fieldset class="suggest-alts" :disabled="!!suggestBlocked">
-          <legend class="muted small">Also suggest</legend>
-          <label v-for="k in SUGGEST_ALTERNATIVES" :key="k" class="checkbox small">
-            <input v-model="suggestAlts" type="checkbox" :value="k" />
-            {{ ALTERNATIVE_LABELS[k] }}
-          </label>
-        </fieldset>
         <AiNoteField v-if="!suggestBlocked" id="suggest-note" v-model="suggestNote" />
         <button v-if="!suggestBlocked" class="btn-link small preview-link" type="button" @click="previewing = 'suggest'">Preview what's sent</button>
         <p v-if="suggestBlocked" class="muted small">{{ suggestBlocked }}</p>
         <p v-if="suggester.state.value === 'error'" class="form-error" role="alert">{{ suggester.error.value }}</p>
         <p v-else-if="suggester.state.value === 'slow'" class="muted" aria-live="polite">Still working on it. Try again in a moment.</p>
         <template v-else-if="suggestion">
+          <div v-if="suggestion.recap" class="recap">
+            <p class="small"><strong>Last time</strong></p>
+            <p>{{ suggestion.recap }}</p>
+          </div>
           <p v-if="suggestion.nextStep" class="next">
             <strong>This brew:</strong> {{ suggestion.nextStep }}
             <span v-if="suggestion.confidence" class="badge" :class="`conf-${suggestion.confidence}`">{{ CONFIDENCE_LABELS[suggestion.confidence] }}</span>
           </p>
           <p class="reasoning">“{{ suggestion.reasoning }}”</p>
-          <p v-if="suggestion.ratio !== null" class="small">
-            Ratio 1:{{ formatRatio(suggestion.ratio) }}<template v-if="ratioKept">, keeping your {{ ratioKept }}</template>.
-          </p>
-          <p v-else class="muted small">Your batch and its ratio stay as they are.</p>
+          <ul class="routes">
+            <template v-for="(r, i) in suggestion.routes" :key="i">
+              <li v-if="usedRoute === null || usedRoute === i" class="route">
+                <p v-if="suggestion.routes.length > 1" class="small">
+                  <strong>{{ r.label }}</strong>
+                  <span v-if="i === 0" class="muted"> · main pick</span>
+                </p>
+                <p v-if="r.why" class="small">{{ r.why }}</p>
+                <p v-if="routeValues(r)" class="small">{{ routeValues(r) }}</p>
+                <p v-if="r.ratio !== null" class="small">
+                  Ratio 1:{{ formatRatio(r.ratio) }}<template v-if="usedRoute === i && ratioKept">, keeping your {{ ratioKept }}</template>.
+                </p>
+                <p v-else class="muted small">Your batch and its ratio stay as they are.</p>
+                <p v-if="routeFindings(r.findings).length" class="muted small">Follows: {{ routeFindings(r.findings).join('; ') }}</p>
+                <button v-if="usedRoute === null" class="btn btn-primary" type="button" @click="useSuggestion(i)">Use these values</button>
+              </li>
+            </template>
+          </ul>
+          <button v-if="canFeedback" class="btn-link small suggest-vote" type="button" @click="feedbackOpen = true">
+            Feedback<template v-if="feedbackMark"> · {{ feedbackMark }}</template>
+          </button>
+          <FeedbackDialog
+            :open="feedbackOpen"
+            title="Feedback on this suggestion"
+            :parts="feedbackParts"
+            :saving="feedbackSaving"
+            :error="feedbackError"
+            @close="feedbackOpen = false"
+            @save="saveFeedback"
+          />
+          <div v-if="!suggestionUsed" class="suggest-use">
+            <button class="btn btn-secondary" type="button" @click="suggester.reset()">Dismiss</button>
+          </div>
           <div v-if="suggestion.alternatives.length" class="alternatives">
             <p class="small"><strong>Or try</strong></p>
             <ul>
@@ -1347,12 +1881,13 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
           </div>
           <p v-else-if="suggester.suggestion.value?.alternativesAsked?.length" class="muted small">Nothing else stood out to try.</p>
           <p v-if="suggestedFor" class="note small">
-            The grind was suggested for {{ suggestedFor }}, so it isn't filled in for {{ grinder?.name ?? 'no grinder' }}.
+            The grind was suggested for {{ suggestedFor }}, so it {{ suggestionUsed ? "isn't" : "won't be" }} filled in for {{ grinder?.name ?? 'no grinder' }}.
           </p>
           <p class="muted small">
-            <template v-if="suggestion.brewCount">Based on {{ suggestion.brewCount }} earlier {{ suggestion.brewCount === 1 ? 'brew' : 'brews' }} ({{ SUGGEST_SOURCE_LABELS[suggestion.source].toLowerCase() }}).</template>
+            <template v-if="suggestion.brewCount">Based on {{ suggestion.brewCount }} earlier {{ suggestion.brewCount === 1 ? 'brew' : 'brews' }} ({{ matchesSummary(suggestion.matches) ?? SUGGEST_SOURCE_LABELS[suggestion.source].toLowerCase() }}).</template>
             <template v-else>No earlier brews to compare yet, so it's from the recipe and the bean alone.</template>
-            Filled in below; change anything you like.
+            <template v-if="suggestionUsed">Filled in below; change anything you like.</template>
+            <template v-else>Nothing below changes until you use these values.</template>
           </p>
           <button v-if="suggester.suggestion.value?.hasRequest" class="btn-link small" type="button" @click="showSent = true">What was sent to the AI</button>
           <AiRequestDialog :open="showSent" :load="loadSent" @close="showSent = false" />
@@ -1436,17 +1971,27 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
             Yield estimated {{ retentionNote }}.
             <template v-if="scaled">
               Pours scale ×{{ Math.round(batch.factor * 100) / 100 }} with the water;
-              <template v-if="timed.shiftSec">pour and wait times follow ({{ timeShiftText }} in all, and the target finish).</template>
+              <template v-if="timed.shiftSec">pour and wait times follow ({{ timeShiftText }} in all<template v-if="!finishEdited">, and the target finish</template>).</template>
               <template v-else>step times stay the same.</template>
             </template>
           </p>
           <button v-if="scaled" class="btn-link small batch-reset" type="button" @click="resetBatch">Reset to recipe</button>
+          <p v-if="recipeYieldHint" class="note small">
+            Your {{ retentionBrewer?.name }} brews yield {{ recipeYieldHint.more ? 'more' : 'less' }} than this recipe expects
+            (≈{{ formatGrams(recipeYieldHint.brewerYield) }} g against {{ formatGrams(recipeYieldHint.recipeYield) }} g).
+            <RouterLink v-if="workspaces.canEdit" :to="{ name: 'recipe-edit', params: { id: recipeYieldHint.recipeId } }">Update the recipe?</RouterLink>
+          </p>
           <p v-if="grindNote" class="note small">{{ grindNote }}</p>
         </div>
         <div v-if="show('brew.temp') || show('brew.grind')" class="form-row">
           <div v-if="show('brew.temp')" class="field">
             <label for="setup-temp">Water temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
             <input id="setup-temp" v-model="draft.temp" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? 'e.g. 201' : 'e.g. 94'" />
+            <label v-if="tempsFollowable && show('brew.stepTempsFollow')" class="checkbox">
+              <input v-model="stepTempsFollow" type="checkbox" />
+              Step temps follow
+            </label>
+            <span v-if="stepTempShift !== null" class="hint">Step temps {{ formatTempChange(stepTempShift, temperatureUnit) }}</span>
           </div>
           <div v-if="show('brew.grind')" class="field">
             <label for="setup-grind">Grind setting</label>
@@ -1462,8 +2007,12 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
           <p v-else-if="grindSource === 'repeat' && repeatFrom" class="muted small grind-hint">
             From the brew you're repeating ({{ repeatLabel(repeatFrom.log).when }}). Adjust as you dial in.
           </p>
+          <p v-else-if="grindSource === 'proposal'" class="muted small grind-hint">The grind proposed in AI chat for {{ grinder?.name }}. Adjust as you dial in.</p>
           <p v-else-if="grindSource === 'recipe'" class="muted small grind-hint">
             The recipe's approximate starting point for {{ grinder?.name }}. Adjust to taste; next time your own setting is used.
+          </p>
+          <p v-else-if="grindSource === 'grinder'" class="muted small grind-hint">
+            {{ grinder?.name }}'s starting point for {{ grinderStartFor }}. Adjust to taste; next time your own setting is used.
           </p>
         </template>
         <div v-if="grinder?.variableSpeed && show('brew.rpm')" class="field">
@@ -1510,23 +2059,23 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
           </span>
           <span v-else-if="steepWindow" class="hint">You get a reminder when it opens (Settings → Notifications).</span>
         </fieldset>
-        <!-- Rapid cold: the timer's target for this brew, the recipe's to start with. -->
-        <fieldset v-if="rapidCold && show('brew.window')" class="window">
-          <legend>Target finish</legend>
+        <!-- Every other brew: the timer's target for this brew (espresso: the shot time), the recipe's for the batch to start with. -->
+        <fieldset v-if="!longStyle && show('brew.window')" class="window">
+          <legend>{{ espresso ? 'Target shot time' : 'Target finish' }}</legend>
           <div class="window-row">
             <div class="field">
               <label for="finish-from">From</label>
-              <input id="finish-from" v-model="windowText.finishFrom" inputmode="numeric" placeholder="m:ss" :aria-invalid="!!windowError.finish" />
+              <TimeInput id="finish-from" v-model="windowText.finishFrom" placeholder="m:ss" :aria-invalid="!!windowError.finish" @input="finishEdited = true" />
             </div>
             <span class="dash" aria-hidden="true">–</span>
             <div class="field">
               <label for="finish-to">To</label>
-              <input id="finish-to" v-model="windowText.finishTo" inputmode="numeric" placeholder="m:ss" :aria-invalid="!!windowError.finish" />
+              <TimeInput id="finish-to" v-model="windowText.finishTo" placeholder="m:ss" :aria-invalid="!!windowError.finish" @input="finishEdited = true" />
             </div>
           </div>
           <span v-if="windowError.finish" class="field-error">{{ windowError.finish }}</span>
           <span v-else-if="recipeFinishNote" class="hint">
-            For this brew. The recipe's: {{ recipeFinishNote }}.
+            For this brew. The recipe's{{ timed.shiftSec ? ', for this batch' : '' }}: {{ recipeFinishNote }}.
             <button class="btn-link small" type="button" @click="resetWindow()">Use it</button>
           </span>
         </fieldset>
@@ -1569,6 +2118,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :recipe-name="recipe?.name ?? 'Brew'"
         :subtitle="timerSubtitle"
         :steps="timerSteps"
+        :prep-steps="recipeSteps.prep"
         :espresso="espresso"
         :method-kind="recipe?.brewer.kind ?? itemKind"
         :flow-unit="recipe?.flowUnit ?? 'g_s'"
@@ -1576,6 +2126,8 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :expected-finish-max-sec="timerFinish.max"
         :first-drop-window="firstDropWindow"
         :machine="machine"
+        :water-temp-c="timerWaterTemp"
+        :finish-offset-sec="finishOffset"
         @complete="onTimerComplete"
       />
     </template>
@@ -1587,9 +2139,9 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       <p class="muted">
         {{ beanLabel }}<template v-if="recipe"> · {{ recipe.name }}</template> · {{ draft.dose }} g : {{ draft.water }} g<template v-if="draft.grind"> · grind {{ draft.grind }}</template>
       </p>
-      <section v-if="timerSteps.length" class="card stack">
+      <section v-if="recipeSteps.prep.length || timerSteps.length" class="card stack">
         <h2>Steps</h2>
-        <label v-for="(st, i) in timerSteps" :key="i" class="checkbox">
+        <label v-for="(st, i) in [...recipeSteps.prep, ...timerSteps]" :key="i" class="checkbox">
           <input type="checkbox" />
           {{ stepTitle(st) }}<template v-if="st.targetWaterGrams !== null"> · to {{ formatGrams(st.targetWaterGrams) }} g</template>
         </label>
@@ -1620,7 +2172,14 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       </section>
       <section class="card">
         <p v-if="stepMarksLine" class="muted small marks-line">{{ stepMarksLine }}</p>
-        <BrewFields v-model="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :prep-tools="prepTools" :problems="problems" :method-kind="recipe?.brewer.kind ?? null" :brewer-id="recipe?.brewer.id ?? null" :expected-yield-grams="expectedYield" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="recipe?.style?.brewsLike ?? null" :iced="recipe?.targetIceGrams != null" :concentrate="recipe?.dilutionRatio != null" />
+        <BrewFields v-model="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="recipe?.brewer.kind ?? null" :brewer-id="recipe?.brewer.id ?? null" :expected-yield-grams="expectedYield" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="recipe?.style?.brewsLike ?? null" :iced="recipe?.targetIceGrams != null" :concentrate="recipe?.dilutionRatio != null" :expected-ey="nudgeEy" :expected-time-sec="nudgeTimeSec" :expected-temp-c="nudgeTempC" :experiment="!!experimentCup">
+          <template #time-note>
+            <span v-if="finishOffsetNote" class="hint offset-note" aria-live="polite">
+              {{ formatFinishOffset(finishOffsetNote.takenOff) }} offset
+              <button class="btn-link small" type="button" @click="undoFinishOffset">Undo</button>
+            </span>
+          </template>
+        </BrewFields>
       </section>
       <p v-if="saveError" class="form-error" role="alert">{{ saveError }}</p>
       <div v-if="userPrefs.rateReminders" class="rate-later">
@@ -1640,6 +2199,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
     <template v-else>
       <section class="card stack saved">
         <h1>{{ steepStarted ? 'Steeping ✓' : 'Brew saved ✓' }}</h1>
+        <RouterLink v-if="experimentCup" class="btn btn-secondary" :to="{ name: 'experiment', params: { id: experimentCup.experiment.id } }">Back to {{ experimentCup.experiment.name }}</RouterLink>
         <!-- A long cold brew: finished and rated later, from the journal. -->
         <template v-if="steepStarted">
           <p v-if="readyFrom" class="muted">Ready from {{ readyFrom }} ({{ steepStarted.window }}).</p>
@@ -1652,14 +2212,14 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         <!-- Rate later: the AI waits for the rating, offered with it on the entry. -->
         <template v-else-if="reminder">
           <p v-if="reminder === 'queued'" class="muted">
-            We'll remind you to rate it in {{ formatDelay(userPrefs.rateReminderMinutes) }}. The AI suggestion comes with the rating.
+            We'll remind you to rate it in {{ formatDelay(userPrefs.rateReminderMinutes) }}.<template v-if="aiAvailable"> The AI suggestion comes with the rating.</template>
           </p>
           <p v-else class="form-error" role="alert">
             The reminder couldn't be set{{ reminder === 'off' ? ': no notification service is on (Settings → Notifications)' : '' }}. Rate it from the journal when you're ready.
           </p>
         </template>
-        <p v-else-if="aiNeedsRating" class="muted">Rate it in the journal to get an AI suggestion: this workspace only analyzes rated brews.</p>
-        <template v-else>
+        <p v-else-if="aiNeedsRating && aiAvailable" class="muted">Rate it in the journal to get an AI suggestion: this workspace only analyzes rated brews.</p>
+        <template v-else-if="aiAvailable">
           <p v-if="aiState === 'queued' && savedDueAt" class="muted" aria-live="polite">
             An AI suggestion for your next brew of {{ beanLabel }} is on its way at {{ formatClock(savedDueAt) }}. It'll show here and in the journal.
           </p>
@@ -1700,6 +2260,12 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
 </template>
 
 <style scoped>
+/* Under Total time: the offset, with Undo beside it. */
+.offset-note {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
 .notes-reminder h2 {
   font-size: 1rem;
   margin: 0 0 var(--space-1);
@@ -1789,18 +2355,68 @@ p {
 .suggest-pick .suggest-max {
   flex: 0 1 7rem;
 }
-.suggest-alts {
+.suggest-vote {
+  align-self: flex-start;
+}
+.routes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+.route {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+.route + .route {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+}
+.route p {
+  margin: 0;
+}
+.suggest-use {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-2);
+}
+/* Also suggest: a label over one row of checkboxes, wrapping on a phone. */
+.suggest-alts {
   border: none;
   padding: 0;
   margin: 0;
+  min-width: 0;
 }
 .suggest-alts legend {
-  float: left;
-  margin-right: var(--space-1);
+  padding: 0;
+  margin-bottom: var(--space-1);
+}
+.suggest-alts-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.suggest-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--space-2);
+  align-items: end;
+}
+.suggest-filters select {
+  width: 100%;
+  min-width: 0;
+}
+.suggest-filters .btn-link {
+  justify-self: start;
+}
+.recap {
+  display: grid;
+  gap: var(--space-1);
+}
+.recap p {
+  margin: 0;
 }
 .alternatives ul {
   margin: var(--space-1) 0;
@@ -1882,6 +2498,8 @@ p {
   min-height: var(--tap);
   margin: 0;
   accent-color: var(--brand);
+  /* A vertical swipe over it scrolls the page; only a sideways drag moves it. */
+  touch-action: pan-y;
 }
 /* ×1 sits a third of the way along: (1 − 0.5) / (2 − 0.5). */
 .scale-ends {

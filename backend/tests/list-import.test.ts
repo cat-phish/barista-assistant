@@ -134,6 +134,33 @@ describe("import by list", () => {
     expect(names((await other.agent.get(`${tbase}/recipes`)).body.recipes)).toEqual(["House V60", "House V60 (2)"]);
   });
 
+  it("vessels export picked ones, import by name, and a brew brings its own", async () => {
+    const { owner, ws, base, bean } = await source();
+    const vessel = async (name: string, weightGrams: number) => (await owner.agent.post(`${base}/vessels`).send({ name, weightGrams })).body.vessel.id as string;
+    const carafe = await vessel("Carafe", 312.5);
+    await vessel("Mug", 280);
+    const picked = await exportOf(owner, base, { lists: ["vessels"], ids: { vessels: [carafe] } });
+    expect(names(picked.tables.vessels)).toEqual(["Carafe"]);
+
+    const other = await newUser();
+    const target = await newWorkspace(other);
+    const tbase = `/api/workspaces/${target.id}`;
+    await other.agent.post(`${tbase}/vessels`).send({ name: "carafe", weightGrams: 100 });
+    const done = await other.agent.post(`${tbase}/import`).send({ file: await exportOf(owner, base, { lists: ["vessels"] }) });
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    const listed = (await other.agent.get(`${tbase}/vessels`)).body.vessels as Array<{ name: string; weightGrams: number }>;
+    expect(listed.map((v) => [v.name, v.weightGrams])).toEqual([["carafe", 100], ["Mug", 280]]); // matched by name, the rest added
+
+    const log = await newBrewLog(owner, ws.id, bean, { actualYieldGrams: 225, vesselId: carafe, vesselWeightGrams: 312.5 });
+    const third = await newUser();
+    const thirdWs = await newWorkspace(third);
+    const brews = await exportOf(owner, base, { lists: ["brew_logs"], ids: { brew_logs: [log] } });
+    expect(names(brews.tables.vessels)).toEqual(["Carafe"]);
+    expect((await third.agent.post(`/api/workspaces/${thirdWs.id}/import`).send({ file: brews })).status).toBe(200);
+    const imported = (await third.agent.get(`/api/workspaces/${thirdWs.id}/brew-logs`)).body.brewLogs;
+    expect(imported[0]).toMatchObject({ actualYieldGrams: 225, vesselWeightGrams: 312.5, vessel: { name: "Carafe" } });
+  });
+
   it("a prep tool brings the brewers it's offered for, matched by name", async () => {
     const { owner, ws, base } = await source();
     const v60 = await brewerId(owner, ws.id, "V60");
@@ -149,6 +176,47 @@ describe("import by list", () => {
     expect((await other.agent.post(`${tbase}/import`).send({ file })).status).toBe(200);
     const imported = (await other.agent.get(`${tbase}/prep-tools`)).body.tools.find((t: { name: string }) => t.name === "Paper sandwich");
     expect(imported).toMatchObject({ methodKinds: ["espresso"], brewerIds: [await brewerId(other, target.id, "V60")] });
+  });
+
+  it("a brew problem brings the brewers it's offered for, matched by name", async () => {
+    const { owner, ws, base } = await source();
+    const v60 = await brewerId(owner, ws.id, "V60");
+    const problem = (await owner.agent.post(`${base}/brew-problems`).send({ name: "Paper taste", methodKinds: ["espresso"], brewerIds: [v60] })).body.problem.id as string;
+    const file = await exportOf(owner, base, { lists: ["brew_problems"], ids: { brew_problems: [problem] } });
+    expect(names(file.tables.brew_problems)).toEqual(["Paper taste"]);
+    expect(names(file.tables.brewers)).toEqual(["V60"]);
+    expect(file.tables.brew_problem_brewers).toHaveLength(1);
+
+    const other = await newUser();
+    const target = await newWorkspace(other);
+    const tbase = `/api/workspaces/${target.id}`;
+    expect((await other.agent.post(`${tbase}/import`).send({ file })).status).toBe(200);
+    const imported = (await other.agent.get(`${tbase}/brew-problems`)).body.problems.find((p: { name: string }) => p.name === "Paper taste");
+    expect(imported).toMatchObject({ methodKinds: ["espresso"], brewerIds: [await brewerId(other, target.id, "V60")] });
+  });
+
+  it("notes export picked ones, import matched by title, and copy with the title numbered", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const base = `/api/workspaces/${ws.id}`;
+    const note = async (title: string, text: string) => (await owner.agent.post(`${base}/notes`).send({ title, blocks: [{ id: "t1", type: "text", text }] })).body.note.id as string;
+    const descaling = await note("Descaling", "20 g citric acid per 1 L");
+    await note("Burr cleaning", "Every 3 months");
+    const picked = await exportOf(owner, base, { lists: ["notes"], ids: { notes: [descaling] } });
+    expect(picked.tables.notes.map((n: { title: string }) => n.title)).toEqual(["Descaling"]);
+
+    const other = await newUser();
+    const target = await newWorkspace(other);
+    const tbase = `/api/workspaces/${target.id}`;
+    await other.agent.post(`${tbase}/notes`).send({ title: "descaling", blocks: [{ id: "t1", type: "text", text: "theirs" }] });
+    const done = await other.agent.post(`${tbase}/import`).send({ file: await exportOf(owner, base, { lists: ["notes"] }) });
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    expect(done.body.tables.find((t: { table: string }) => t.table === "notes")).toEqual({ table: "notes", added: ["Burr cleaning"], matched: [{ name: "Descaling", existing: "descaling" }] });
+    const listed = (await other.agent.get(`${tbase}/notes`)).body.notes as Array<{ title: string; blocks: Array<{ text: string }> }>;
+    expect(listed.map((n) => [n.title, n.blocks[0]!.text]).sort()).toEqual([["Burr cleaning", "Every 3 months"], ["descaling", "theirs"]]);
+
+    const copy = await owner.agent.post(`${base}/import`).send({ file: picked, lists: ["notes"], duplicates: "copy" });
+    expect(copy.body.tables.find((t: { table: string }) => t.table === "notes").added).toEqual(["Descaling (2)"]);
   });
 
   it("a bean copied back into its own workspace gets its bean name numbered, its process reused", async () => {

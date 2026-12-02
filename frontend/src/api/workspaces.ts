@@ -1,7 +1,35 @@
 import { api } from './client';
-import type { Workspace, WorkspaceSettings, WorkspaceWithRole } from './types';
+import type { AiCheck, AiFeature, AiOverrides, AiOverridesInput, AiProvider } from './server';
+import type { ResearchDraft, ResearchPut, Workspace, WorkspaceResearch, WorkspaceSettings, WorkspaceWithRole } from './types';
+
+// docs/api/workspaces.md §2d: who answers the workspace's AI jobs.
+export interface AiConfig {
+  available: boolean;
+  source: 'workspace' | 'server' | 'env' | null;
+  model: string | null;
+  own: { provider: AiProvider; keyLast4: string; model: string; visionModel: string | null; webModel: string | null; overrides: AiOverrides } | null; // owners only
+  canSaveKeys: boolean;
+}
+export interface AiConfigInput {
+  provider: AiProvider;
+  apiKey?: string;
+  model: string;
+  visionModel?: string | null;
+  webModel?: string | null;
+  overrides?: AiOverridesInput;
+}
 
 export const workspacesApi = {
+  aiConfig: (id: string) => api.get<AiConfig>(`/api/workspaces/${id}/ai-config`),
+  saveAiConfig: (id: string, input: AiConfigInput) => api.put<AiConfig>(`/api/workspaces/${id}/ai-config`, input),
+  removeAiConfig: (id: string) => api.delete<AiConfig>(`/api/workspaces/${id}/ai-config`),
+  // Research settings (docs/api/research.md §1f): the workspace's defaults and shared findings.
+  research: (id: string) => api.get<WorkspaceResearch>(`/api/workspaces/${id}/research`),
+  setResearch: (id: string, body: ResearchPut) => api.put<WorkspaceResearch>(`/api/workspaces/${id}/research`, body),
+  // Pasted text turned into draft findings by the workspace's AI (§1f, "Drafts"); nothing saved. 409 ai_not_configured, 429 ai_limit.
+  researchDrafts: (id: string, text: string) => api.post<{ drafts: ResearchDraft[] }>(`/api/workspaces/${id}/research/draft`, { text }),
+  aiModels: (id: string, feature?: AiFeature) => api.post<AiCheck>(`/api/workspaces/${id}/ai-config/models`, feature ? { feature } : {}),
+  testAi: (id: string, feature?: AiFeature) => api.post<AiCheck>(`/api/workspaces/${id}/ai-config/test`, feature ? { feature } : {}),
   list: () => api.get<{ workspaces: WorkspaceWithRole[] }>('/api/workspaces'),
   create: (name: string, slug: string) => api.post<{ workspace: Workspace }>('/api/workspaces', { name, slug }),
   // Owners only (docs/api/workspaces.md §2).

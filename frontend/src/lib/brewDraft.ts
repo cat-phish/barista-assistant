@@ -1,23 +1,33 @@
 // Editable brew details (log form and journal edit), validated with the same
 // rules as the API (docs/api/brew-logs.md §6). Unit-tested in brewDraft.test.ts.
 import type { BrewLogInput } from '../api/brews';
-import type { BrewLog, DilutionWith, Grinder, Mark, MethodKind, SteepTemp, TemperatureUnit } from '../api/types';
+import type { BrewLog, DilutionWith, Grinder, Mark, MethodKind, SteepTemp, TasteAttribute, TemperatureUnit, Vessel } from '../api/types';
 import { formatGrams, formatGrind, formatTime, GRIND_SETTING, parseDecimal, parseTime } from './format';
 import { parseMark } from './marks';
 import { parseTemp, tempText } from './units';
+
+export const noAttributes = (): Record<TasteAttribute, number | null> => ({ sweetness: null, acidity: null, body: null, bitterness: null, clarity: null });
 
 export interface BrewDraft {
   dose: string;
   water: string; // unused for espresso; the hot water for flash chilled
   ice: string; // flash chilled: g in the server ('' = none); unused for espresso
-  yieldGrams: string; // measured beverage weight: optional, but the shot weight (required) for espresso
+  yieldGrams: string; // the weight typed: optional, but the shot weight (required) for espresso. With a vessel, the total: netYield is the yield
+  vesselId: string; // what it's weighed in; '' = weighed directly
+  vesselGrams: number | null; // the weight to subtract: set with setVessel
   tds: string; // % ('' = not measured); not sent with ice
   temp: string;
   grinderId: string; // '' = none
   waterProfileId: string; // '' = none recorded
   toolIds: string[]; // prep tools ticked (§3d); unticked to start
   problemIds: string[]; // what went wrong (§6b); unticked to start
+  // Who it's for (§6): forGuests is the "For a guest" box; off, it's yours alone.
+  forGuests: boolean;
+  forMe: boolean; // with forGuests: you drank some too (on to start)
+  guestIds: string[]; // named guests (§2d)
+  unnamedGuests: number; // 0-50
   flavors: string[]; // the coffee's flavors: keys from the wheel (§6), in wheel order
+  attributes: Record<TasteAttribute, number | null>; // 1–5 each, null = not scored (§6)
   firstDrop: string; // espresso: seconds, e.g. "7.4" ('' = not recorded); from the timer's tap or typed
   grind: string;
   rpm: string; // grinder speed ('' = not recorded); only sent for a variable-speed grinder
@@ -26,6 +36,7 @@ export interface BrewDraft {
   steepTemp: SteepTemp | ''; // cold styles: fridge or room ('' = not recorded)
   dilution: string; // cold styles: served 1 : this ('' = neat / not recorded)
   dilutedWith: DilutionWith | '';
+  jarWater: string; // a long batch diluted in the jar: water added, g ('' = none)
   time: string; // m:ss
   rating: number | null; // the coffee tasted on its own
   notes: string;
@@ -33,30 +44,57 @@ export interface BrewDraft {
   drinkNotes: string;
 }
 
+// The yield typed, less the vessel: null if it isn't a weight above 0. As a
+// number, for the form's hints; parseBrewDraft checks the text.
+export function netYield(d: Pick<BrewDraft, 'yieldGrams' | 'vesselId' | 'vesselGrams'>): number | null {
+  const typed = Number(d.yieldGrams.replace(',', '.'));
+  if (!d.yieldGrams.trim() || !Number.isFinite(typed)) return null;
+  const net = d.vesselId && d.vesselGrams !== null ? minusVessel(typed, d.vesselGrams) : typed;
+  return net > 0 ? net : null;
+}
+const minusVessel = (total: number, vessel: number) => Math.round((total - vessel) * 100) / 100;
+
+// Weighing in a vessel (null = directly). The typed number stays: it's now
+// read as the total, or the other way round.
+export function setVessel(d: Pick<BrewDraft, 'vesselId' | 'vesselGrams'>, vessel: Pick<Vessel, 'id' | 'weightGrams'> | null): void {
+  d.vesselId = vessel?.id ?? '';
+  d.vesselGrams = vessel?.weightGrams ?? null;
+}
+
 export type BrewValues = Omit<BrewLogInput, 'beanId' | 'recipeId'>;
-export type BrewDraftErrors = Partial<Record<'dose' | 'water' | 'ice' | 'yieldGrams' | 'tds' | 'temp' | 'time' | 'firstDrop' | 'rpm' | 'beanIn' | 'groundOut' | 'grind' | 'dilution', string>>;
+export type BrewDraftErrors = Partial<Record<'dose' | 'water' | 'ice' | 'yieldGrams' | 'tds' | 'temp' | 'time' | 'firstDrop' | 'rpm' | 'beanIn' | 'groundOut' | 'grind' | 'dilution' | 'jarWater' | 'forWho', string>>;
 
 // What the RPM is checked against: the brew's grinder (null = none chosen).
 export type RpmGrinder = Pick<Grinder, 'variableSpeed' | 'rpmMin' | 'rpmMax'> | null;
 
 export function emptyDraft(): BrewDraft {
-  return { dose: '', water: '', ice: '', yieldGrams: '', tds: '', temp: '', grinderId: '', waterProfileId: '', toolIds: [], problemIds: [], flavors: [], firstDrop: '', grind: '', rpm: '', beanIn: '', groundOut: '', steepTemp: '', dilution: '', dilutedWith: '', time: '', rating: null, notes: '', drinkRating: null, drinkNotes: '' };
+  return { dose: '', water: '', ice: '', yieldGrams: '', vesselId: '', vesselGrams: null, tds: '', temp: '', grinderId: '', waterProfileId: '', toolIds: [], problemIds: [], forGuests: false, forMe: true, guestIds: [], unnamedGuests: 0, flavors: [], attributes: noAttributes(), firstDrop: '', grind: '', rpm: '', beanIn: '', groundOut: '', steepTemp: '', dilution: '', dilutedWith: '', jarWater: '', time: '', rating: null, notes: '', drinkRating: null, drinkNotes: '' };
 }
 
 // temp is text in the person's unit (°C stored); see lib/units.ts.
 export function draftFromLog(log: BrewLog, tempUnit: TemperatureUnit = 'c'): BrewDraft {
+  const vessel = log.vesselId && log.vesselWeightGrams !== null ? { id: log.vesselId, weightGrams: log.vesselWeightGrams } : null;
   return {
     dose: formatGrams(log.actualDoseGrams),
     water: log.actualWaterGrams === null ? '' : formatGrams(log.actualWaterGrams),
     ice: log.actualIceGrams === null ? '' : formatGrams(log.actualIceGrams),
-    yieldGrams: log.actualYieldGrams === null ? '' : formatGrams(log.actualYieldGrams),
+    // With a vessel, the total as weighed: the weight saved then, whatever
+    // the vessel weighs now.
+    yieldGrams: log.actualYieldGrams === null ? '' : formatGrams(vessel ? minusVessel(log.actualYieldGrams, -vessel.weightGrams) : log.actualYieldGrams),
+    vesselId: vessel?.id ?? '',
+    vesselGrams: vessel?.weightGrams ?? null,
     tds: log.tdsPercent === null ? '' : String(log.tdsPercent),
     temp: tempText(log.actualTempC, tempUnit),
     grinderId: log.grinderId ?? '',
     waterProfileId: log.waterProfileId ?? '',
     toolIds: log.tools.map((t) => t.id),
     problemIds: log.problems.map((p) => p.id),
+    forGuests: !log.forMe || log.guests.length > 0 || log.unnamedGuests > 0,
+    forMe: log.forMe,
+    guestIds: log.guests.map((g) => g.id),
+    unnamedGuests: log.unnamedGuests,
     flavors: log.flavors.map((f) => f.key),
+    attributes: { sweetness: log.sweetness, acidity: log.acidity, body: log.body, bitterness: log.bitterness, clarity: log.clarity },
     firstDrop: firstDropOf(log.marks),
     grind: log.actualGrindSetting === null ? '' : formatGrind(log.actualGrindSetting),
     rpm: log.grindRpm === null ? '' : String(log.grindRpm),
@@ -65,6 +103,7 @@ export function draftFromLog(log: BrewLog, tempUnit: TemperatureUnit = 'c'): Bre
     steepTemp: log.steepTemp ?? '',
     dilution: log.dilutionRatio === null ? '' : String(log.dilutionRatio),
     dilutedWith: log.dilutedWith ?? '',
+    jarWater: log.jarWaterGrams === null ? '' : formatGrams(log.jarWaterGrams),
     time: formatTime(log.actualTimeSec),
     rating: log.rating,
     notes: log.tastingNotes ?? '',
@@ -101,6 +140,9 @@ export function parseBrewDraft(
     : espresso
       ? ({ ok: false, error: 'Enter the shot weight' } as const)
       : null;
+  // Weighed in a vessel: what was typed is the total (docs/api/brew-logs.md §6).
+  const vessel = d.vesselId && d.vesselGrams !== null ? { id: d.vesselId, grams: d.vesselGrams } : null;
+  const net = yieldGrams?.ok && vessel ? minusVessel(yieldGrams.value, vessel.grams) : (yieldGrams?.ok ? yieldGrams.value : null);
   // A brew made onto ice takes no TDS (docs/api/brew-logs.md §6).
   const tds = !ice && d.tds.trim() ? parseDecimal(d.tds, { scale: 2, min: 0, max: 30, exclusiveMin: true }) : null;
   const temp = d.temp.trim() ? parseTemp(d.temp, tempUnit) : null;
@@ -118,6 +160,7 @@ export function parseBrewDraft(
   if (!water.ok) errors.water = water.error;
   if (ice && !ice.ok) errors.ice = ice.error;
   if (yieldGrams && !yieldGrams.ok) errors.yieldGrams = yieldGrams.error;
+  else if (vessel && net !== null && net <= 0) errors.yieldGrams = `Less than the vessel's ${formatGrams(vessel.grams)} g`;
   if (tds && !tds.ok) errors.tds = tds.error;
   if (temp && !temp.ok) errors.temp = temp.error;
   if (!time.ok) errors.time = time.error;
@@ -125,14 +168,18 @@ export function parseBrewDraft(
   else if (firstDrop?.ok && time.ok && firstDrop.value > time.value) errors.firstDrop = 'After the end of the shot';
   if (grind && !grind.ok) errors.grind = grind.error;
   if (dilution && !dilution.ok) errors.dilution = dilution.error;
+  const jarWater = d.jarWater.trim() ? parseDecimal(d.jarWater, { scale: 1, min: 0, max: 10000, exclusiveMax: true }) : null;
+  if (jarWater && !jarWater.ok) errors.jarWater = jarWater.error;
   if (beanIn && !beanIn.ok) errors.beanIn = beanIn.error;
   if (groundOut && !groundOut.ok) errors.groundOut = groundOut.error;
   else if (groundOut?.ok && beanIn?.ok && groundOut.value > beanIn.value) errors.groundOut = 'More than the beans weighed in';
   if (rpm && !rpm.ok) errors.rpm = rpm.error;
+  const forOthers = d.forGuests ? d.guestIds.length + d.unnamedGuests : 0;
+  if (d.forGuests && !d.forMe && forOthers === 0) errors.forWho = 'Pick who it was for';
   else if (rpm?.ok && grinder?.rpmMin != null && grinder.rpmMax != null && (rpm.value < grinder.rpmMin || rpm.value > grinder.rpmMax)) {
     errors.rpm = `Outside the grinder's range (${grinder.rpmMin}–${grinder.rpmMax})`;
   }
-  if (Object.keys(errors).length > 0 || !dose.ok || !water.ok || (ice && !ice.ok) || (yieldGrams && !yieldGrams.ok) || !time.ok || (tds && !tds.ok) || (temp && !temp.ok) || (rpm && !rpm.ok) || (beanIn && !beanIn.ok) || (groundOut && !groundOut.ok) || (grind && !grind.ok) || (dilution && !dilution.ok)) {
+  if (Object.keys(errors).length > 0 || !dose.ok || !water.ok || (ice && !ice.ok) || (yieldGrams && !yieldGrams.ok) || !time.ok || (tds && !tds.ok) || (temp && !temp.ok) || (rpm && !rpm.ok) || (beanIn && !beanIn.ok) || (groundOut && !groundOut.ok) || (grind && !grind.ok) || (dilution && !dilution.ok) || (jarWater && !jarWater.ok)) {
     return { errors, values: null, firstDropSec: null };
   }
 
@@ -143,14 +190,20 @@ export function parseBrewDraft(
       actualDoseGrams: dose.value,
       actualWaterGrams: water.value,
       actualIceGrams: ice?.ok ? ice.value : null,
-      actualYieldGrams: yieldGrams?.ok ? yieldGrams.value : null,
+      actualYieldGrams: net,
+      vesselId: vessel && net !== null ? vessel.id : null,
+      vesselWeightGrams: vessel && net !== null ? vessel.grams : null,
       tdsPercent: tds?.ok ? tds.value : null,
       actualTempC: temp?.ok ? temp.value : null,
       grinderId: d.grinderId || null,
       waterProfileId: d.waterProfileId || null,
       toolIds: [...d.toolIds],
       problemIds: [...d.problemIds],
+      forMe: !d.forGuests || d.forMe,
+      guestIds: d.forGuests ? [...d.guestIds] : [],
+      unnamedGuests: d.forGuests ? d.unnamedGuests : 0,
       flavors: [...d.flavors],
+      ...d.attributes,
       actualGrindSetting: grind?.ok ? grind.value : null,
       grindRpm: rpm?.ok ? rpm.value : null,
       beanWeightInGrams: beanIn?.ok ? beanIn.value : null,
@@ -158,6 +211,7 @@ export function parseBrewDraft(
       steepTemp: d.steepTemp || null,
       dilutionRatio: dilution?.ok ? dilution.value : null,
       dilutedWith: dilution?.ok ? d.dilutedWith || null : null,
+      jarWaterGrams: jarWater?.ok ? jarWater.value : null,
       actualTimeSec: time.value,
       rating: d.rating,
       tastingNotes: d.notes.trim() || null,

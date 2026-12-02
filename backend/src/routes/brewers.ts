@@ -7,6 +7,7 @@ import { db } from "../db.js";
 import { isDuplicateEntryError, parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { addUsageRoute, brewerUsage } from "../usage.js";
+import { vesselInWorkspace } from "./vessels.js";
 import {
   brewerMethods,
   brewers,
@@ -18,7 +19,7 @@ import {
   type Brewer,
   type MethodKind,
 } from "@barista/shared/schema";
-import { optionalText, updateSchema } from "../validation.js";
+import { decimalSchema, optionalText, updateSchema } from "../validation.js";
 
 // docs/api/brewers.md §3: what makes the coffee (V60, AeroPress, an espresso
 // machine). Espresso brewers record their capabilities; the menu fields put
@@ -52,6 +53,12 @@ const brewerFields = {
   preinfusion: z.enum(PREINFUSION_MODES),
   flowControl: z.enum(PROFILE_CONTROLS),
   pressureControl: z.enum(PROFILE_CONTROLS),
+  // Seconds taken off the brew time at Finish & Save (docs/api/brewers.md §3).
+  finishOffsetSec: z.number().int().min(-60).max(60).nullable(),
+  // Water the grounds keep, g/g, for the yield estimate (docs/api/brewers.md §3).
+  groundsRetention: decimalSchema({ min: 0.3, max: 3.5, scale: 2 }).nullable(),
+  // Weighed in for a new brew with it; a recipe's own wins (docs/api/brewers.md §3).
+  defaultVesselId: z.uuid().nullable(),
 };
 
 const createBrewerSchema = z.object({
@@ -61,6 +68,9 @@ const createBrewerSchema = z.object({
   preinfusion: brewerFields.preinfusion.default("none"),
   flowControl: brewerFields.flowControl.default("none"),
   pressureControl: brewerFields.pressureControl.default("none"),
+  finishOffsetSec: brewerFields.finishOffsetSec.default(null),
+  groundsRetention: brewerFields.groundsRetention.default(null),
+  defaultVesselId: brewerFields.defaultVesselId.default(null),
 })
   // Brewers have no category or menu fields any more (the menu builder, §7b):
   // an old client sending them gets a 400 rather than a silent drop.
@@ -77,9 +87,14 @@ const summary = {
   preinfusion: brewers.preinfusion,
   flowControl: brewers.flowControl,
   pressureControl: brewers.pressureControl,
+  finishOffsetSec: brewers.finishOffsetSec,
+  groundsRetention: brewers.groundsRetention,
+  defaultVesselId: brewers.defaultVesselId,
   archivedAt: brewers.archivedAt,
   createdAt: brewers.createdAt,
 };
+
+const NOT_A_VESSEL = "defaultVesselId: not a vessel in this workspace";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -149,6 +164,10 @@ brewersRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Brew
     sendError(res, 400, method.error);
     return;
   }
+  if (body.defaultVesselId && !(await vesselInWorkspace(db, body.defaultVesselId, workspaceId))) {
+    sendError(res, 400, NOT_A_VESSEL);
+    return;
+  }
   try {
     await db.insert(brewers).values({ id, workspaceId, ...body, ...method });
   } catch (err) {
@@ -179,6 +198,7 @@ brewersRouter.patch("/:brewerId", async (req: Request<BrewerParams>, res: Respon
       if (!brewer) return { status: "not_found" } as const;
       const method = fields.methodId !== undefined || fields.kind !== undefined ? await resolveMethod(tx, workspaceId, fields) : null;
       if (method && "error" in method) return { status: "invalid", error: method.error } as const;
+      if (fields.defaultVesselId && !(await vesselInWorkspace(tx, fields.defaultVesselId, workspaceId))) return { status: "invalid", error: NOT_A_VESSEL } as const;
       if (method && method.kind !== brewer.kind) {
         const { recipeCount } = await usage(tx, brewer.id);
         if (recipeCount > 0) return { status: "in_use", recipeCount } as const;

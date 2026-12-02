@@ -1,13 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import type { Brewer, Grinder, MachineCapabilities } from '../api/types';
-import { adjustmentLabel, burrLabel, grinderForm, grinderSummary, machineSummary, parseGrinderForm, pickCopyBrewer, powerLabel, RECIPE_STYLES, STYLES_BY_KIND } from './equipment';
+import { adjustmentLabel, brewerForm, brewerInput, parseGroundsRetention, burrLabel, grinderForm, grinderSummary, machineSummary, parseGrinderForm, powerLabel, RECIPE_STYLES, STYLES_BY_KIND } from './equipment';
 
-const c40: Grinder = {
-  id: 'g', name: 'C40', notes: null, adjustment: 'stepped', settingMin: 0, settingMax: 40, stepSize: 1,
-  burrType: 'conical', burrSizeMm: 39, power: 'manual', variableSpeed: false, rpmMin: null, rpmMax: null, archivedAt: null, createdAt: '2026-10-20T00:00:00.000Z',
+const c40WithStart: Grinder = {
+  id: 'g', name: 'C40', notes: null, adjustment: 'stepped', settingMin: 0, settingMax: 40, stepSize: 1, usualAdjustment: null,
+  burrType: 'conical', burrSizeMm: 39, power: 'manual', variableSpeed: false, rpmMin: null, rpmMax: null,
+  startingSetting: 22, startingPoints: [{ method: 'espresso', style: null, setting: 8 }, { method: 'filter', style: 'cold_brew', setting: 30.5 }], unavailableMethods: ['stovetop'],
+  archivedAt: null, createdAt: '2026-10-20T00:00:00.000Z',
 };
 
+const c40 = c40WithStart;
+
 describe('grinder form', () => {
+  it('starting points: rows need a target and a setting, once each, not for a method it cannot do', () => {
+    const base = { ...grinderForm(), name: 'G' };
+    const rows = (startRows: Array<{ target: string; setting: string }>, unavailableMethods: Grinder['unavailableMethods'] & object = []) =>
+      parseGrinderForm({ ...base, startRows, unavailableMethods }).errors.startRows;
+    expect(rows([{ target: '', setting: '8' }])).toEqual({ 0: 'Choose a method or style' });
+    expect(rows([{ target: 'espresso', setting: '' }])).toEqual({ 0: 'Enter a setting' });
+    expect(rows([{ target: 'espresso', setting: '8' }, { target: 'espresso', setting: '9' }])).toEqual({ 1: 'Already listed' });
+    expect(rows([{ target: 'espresso/soup', setting: '8' }], ['espresso'])?.[0]).toMatch(/not for espresso/);
+    expect(parseGrinderForm({ ...base, startingSetting: 'x' }).errors.startingSetting).toBeTruthy();
+    expect(parseGrinderForm(base).values).toMatchObject({ startingSetting: null, startingPoints: null, unavailableMethods: null });
+  });
+
   it('round-trips a grinder and blanks become null', () => {
     const { id: _id, archivedAt: _archived, createdAt: _added, ...fields } = c40;
     expect(parseGrinderForm(grinderForm(c40)).values).toEqual(fields);
@@ -19,6 +35,8 @@ describe('grinder form', () => {
     expect(parseGrinderForm({ ...base, settingMin: '0' }).errors.range).toMatch(/both ends/);
     expect(parseGrinderForm({ ...base, settingMin: '10', settingMax: '5' }).errors.range).toMatch(/more than/);
     expect(parseGrinderForm({ ...base, stepSize: '0' }).errors.stepSize).toBeTruthy();
+    expect(parseGrinderForm({ ...base, usualAdjustment: '0' }).errors.usualAdjustment).toBeTruthy();
+    expect(parseGrinderForm({ ...base, usualAdjustment: '0,5' }).values).toMatchObject({ usualAdjustment: 0.5 });
     expect(parseGrinderForm({ ...base, burrSizeMm: '38.5' }).errors.burrSizeMm).toBeTruthy();
     expect(parseGrinderForm({ ...base, name: ' ' }).errors.name).toBe('Required');
   });
@@ -38,24 +56,17 @@ describe('grinder form', () => {
 
 describe('summaries', () => {
   it('describe what is recorded', () => {
+    const c40 = { ...c40WithStart, unavailableMethods: null };
     expect(grinderSummary(c40)).toBe('Stepped · 0–40, 1 per step · Conical 39 mm · Hand grinder');
+    expect(grinderSummary({ ...c40, usualAdjustment: 2 })).toBe('Stepped · 0–40, 1 per step, usually 2 · Conical 39 mm · Hand grinder');
+    expect(grinderSummary({ ...c40, settingMin: null, settingMax: null, stepSize: null, usualAdjustment: 0.5 })).toMatch(/^Stepped · usually 0\.5 ·/);
     expect(grinderSummary({ ...c40, power: 'electric', variableSpeed: true, rpmMin: 300, rpmMax: 1500 })).toMatch(/Variable speed 300–1500 RPM$/);
     expect(grinderSummary({ ...c40, variableSpeed: true })).toMatch(/· Variable speed$/);
-    expect(grinderSummary({ ...c40, adjustment: null, settingMin: null, settingMax: null, stepSize: null, burrType: null, burrSizeMm: null, power: null })).toBe('');
+    expect(grinderSummary({ ...c40, unavailableMethods: ['espresso', 'stovetop'] })).toMatch(/· Not for espresso, stovetop$/);
+    expect(grinderSummary({ ...c40, adjustment: null, settingMin: null, settingMax: null, stepSize: null, usualAdjustment: null, burrType: null, burrSizeMm: null, power: null })).toBe('');
     const m: MachineCapabilities = { preinfusion: 'manual', flowControl: 'manual', pressureControl: 'none' };
     expect(machineSummary(m)).toBe('Pre-infusion: manual · Flow: manual');
     expect(machineSummary({ ...m, preinfusion: 'none', flowControl: 'none' })).toBe('No pre-infusion, flow or pressure control');
-  });
-});
-
-describe('duplicating a recipe', () => {
-  const brewer = (id: string, kind: Brewer['kind'], archivedAt: string | null = null) =>
-    ({ id, kind, archivedAt }) as Brewer;
-  it('starts on another active brewer of the same kind, else the original', () => {
-    const original = { id: 'dl', kind: 'espresso' } as const;
-    expect(pickCopyBrewer([brewer('dl', 'espresso'), brewer('v60', 'filter'), brewer('lm', 'espresso')], original)).toBe('lm');
-    expect(pickCopyBrewer([brewer('dl', 'espresso'), brewer('old', 'espresso', '2026-01-01')], original)).toBe('dl');
-    expect(pickCopyBrewer([], original)).toBe('dl');
   });
 });
 
@@ -75,5 +86,43 @@ describe('recipe styles', () => {
     expect(STYLES_BY_KIND.filter).toEqual(['pour_over', 'immersion', 'hybrid', 'cold_brew', 'rapid_cold', 'kyoto_drip', 'other']);
     expect(STYLES_BY_KIND.espresso).toEqual(['standard', 'soup', 'other']);
     for (const st of [...STYLES_BY_KIND.filter, ...STYLES_BY_KIND.espresso]) expect(RECIPE_STYLES[st]).toBeTruthy();
+  });
+});
+
+describe('brewer form', () => {
+  it('the finish offset goes to text and back; blank is none', () => {
+    const oxo: Brewer = {
+      id: 'b', name: 'OXO', kind: 'filter', methodId: 'm', notes: null, finishOffsetSec: 4, groundsRetention: null,
+      preinfusion: 'none', flowControl: 'none', pressureControl: 'none', defaultVesselId: null, archivedAt: null, createdAt: '2026-11-08T00:00:00.000Z',
+    };
+    const form = brewerForm(oxo);
+    expect(form.finishOffset).toBe('4');
+    expect(brewerInput(form).finishOffsetSec).toBe(4);
+    expect(brewerInput({ ...form, finishOffset: ' ' }).finishOffsetSec).toBeNull();
+    expect(brewerForm().finishOffset).toBe('');
+  });
+
+  it('the default vessel: blank is none', () => {
+    expect(brewerForm().defaultVesselId).toBe('');
+    expect(brewerInput(brewerForm()).defaultVesselId).toBeNull();
+    expect(brewerInput({ ...brewerForm(), defaultVesselId: 'v' }).defaultVesselId).toBe('v');
+  });
+
+  it('the grounds retention: blank is learned, decimals to 2, espresso keeps none', () => {
+    const oxo: Brewer = {
+      id: 'b', name: 'OXO', kind: 'filter', methodId: 'm', notes: null, finishOffsetSec: null, groundsRetention: 1.1,
+      preinfusion: 'none', flowControl: 'none', pressureControl: 'none', defaultVesselId: null, archivedAt: null, createdAt: '2026-11-08T00:00:00.000Z',
+    };
+    const form = brewerForm(oxo);
+    expect(form.groundsRetention).toBe('1.1');
+    expect(brewerInput(form).groundsRetention).toBe(1.1);
+    expect(brewerInput({ ...form, groundsRetention: '1,05' }).groundsRetention).toBe(1.05);
+    expect(brewerInput({ ...form, groundsRetention: '' }).groundsRetention).toBeNull();
+    expect(brewerInput({ ...form, kind: 'espresso' }).groundsRetention).toBeNull();
+    expect(brewerForm().groundsRetention).toBe('');
+    expect(parseGroundsRetention(' ')).toEqual({ ok: true, value: null });
+    expect(parseGroundsRetention('0.2').ok).toBe(false);
+    expect(parseGroundsRetention('1.125').ok).toBe(false);
+    expect(parseGroundsRetention('4').ok).toBe(false);
   });
 });

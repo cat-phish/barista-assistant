@@ -1,10 +1,11 @@
 // Recipe steps: the types, editor validation (mirrors the API, docs/api/README.md
 // §5), what each step's card says, and the timer's schedule. Steps run back to
 // back: each starts when the previous one actually ended. Tested in steps.test.ts.
-import type { FlowUnit, MachineCapabilities, Mark, MethodKind, StepAdvance, StepFields, StepType, TemperatureUnit } from '../api/types';
+import type { FlowUnit, MachineCapabilities, Mark, MethodKind, PourStyle, StepAdvance, StepFields, StepType, TemperatureUnit } from '../api/types';
 import { formatGrams, formatTime, parseDecimal, parseTime, type Parsed } from './format';
 import { holdsOf } from './marks';
-import { parseTemp, tempText } from './units';
+import { scalesByDefault } from './scale';
+import { formatTemp, parseTemp, tempText } from './units';
 
 type Rule = 'required' | 'optional' | 'none';
 interface StepTypeInfo {
@@ -16,6 +17,8 @@ interface StepTypeInfo {
   waiting: boolean; // nothing to do: plain card instead of the warm "do this" one
 }
 export const STEP_TYPES: Record<StepType, StepTypeInfo> = {
+  // Done before the timer starts: a checklist item, with an optional countdown.
+  prep: { label: 'Prep (before the timer)', espresso: 'both', water: 'none', pressure: 'none', flow: 'none', waiting: false },
   bloom: { label: 'Bloom', espresso: false, water: 'required', pressure: 'none', flow: 'none', waiting: false },
   pour: { label: 'Pour', espresso: false, water: 'required', pressure: 'none', flow: 'none', waiting: false },
   swirl: { label: 'Swirl', espresso: false, water: 'none', pressure: 'none', flow: 'none', waiting: false },
@@ -58,19 +61,70 @@ export function stepTitle(step: { stepType: StepType; label: string | null }): s
   return step.label?.trim() || STEP_TYPES[step.stepType].label;
 }
 
+// Prep steps come first and are done before the timer starts; the timer and
+// every planned time use the brew steps after them.
+export const isPrep = (step: { stepType: StepType }): boolean => step.stepType === 'prep';
+export function splitPrep<T extends { stepType: StepType }>(steps: readonly T[]): { prep: T[]; brew: T[] } {
+  return { prep: steps.filter(isPrep), brew: steps.filter((s) => !isPrep(s)) };
+}
+
 // ---- What a step's card says -----------------------------------------------------
 
 const num = (n: number) => formatGrams(n); // drops trailing zeros: 9, 6.5
 const ramp = (from: number, to: number | null, unit: string) => (to === null || to === from ? `${num(from)} ${unit}` : `${num(from)} → ${num(to)} ${unit}`);
 
-// The instruction: "Pour to 150 g (+100)", "9 → 6 bar", "4 → 2 g/s", "Pump off".
-export function stepInstruction(step: StepFields, amount: number | null, flowUnit: FlowUnit): string | null {
-  if (step.targetWaterGrams !== null) return `Pour to ${formatGrams(step.targetWaterGrams)} g${amount !== null ? ` (+${formatGrams(amount)})` : ''}`;
+// The instruction: "Pour to 150 g (+100) at 93 °C", "9 → 6 bar", "4 → 2 g/s", "Pump off".
+export function stepInstruction(step: StepFields, amount: number | null, flowUnit: FlowUnit, tempUnit: TemperatureUnit): string | null {
+  if (step.targetWaterGrams !== null) {
+    const temp = step.targetTempC !== null ? ` at ${formatTemp(step.targetTempC, tempUnit)}` : '';
+    return `Pour to ${formatGrams(step.targetWaterGrams)} g${amount !== null ? ` (+${formatGrams(amount)})` : ''}${temp}`;
+  }
   if (step.pressureBar !== null) return ramp(step.pressureBar, step.pressureEndBar, 'bar');
   if (step.flowRate !== null) return ramp(step.flowRate, step.flowEndRate, FLOW_UNITS[flowUnit]);
   if (step.stepType === 'soak') return 'Pump off';
   return null;
 }
+
+// docs/api/recipes.md §5: how a bloom or pour step is poured.
+export const POUR_STYLES: Record<PourStyle, string> = {
+  center: 'Center',
+  spiral: 'Spiral',
+  pulse: 'Pulse',
+  laminar: 'Laminar',
+  high_flow: 'High flow',
+};
+export const isWaterStep = (stepType: StepType): boolean => stepType === 'bloom' || stepType === 'pour';
+// "Laminar · ~3 g/s", "Spiral", "~3 g/s".
+export function pourStyleLine(step: Pick<StepFields, 'pourStyle' | 'pourRateGs'>): string | null {
+  const parts = [step.pourStyle ? POUR_STYLES[step.pourStyle] : null, step.pourRateGs !== null ? `~${formatGrams(step.pourRateGs)} g/s` : null].filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
+}
+// The kettle setting at the step's start, apart from the pour temp: "Set kettle to 92 °C".
+export function kettleLine(step: Pick<StepFields, 'kettleSetC'>, tempUnit: TemperatureUnit): string | null {
+  return step.kettleSetC === null ? null : `Set kettle to ${formatTemp(step.kettleSetC, tempUnit)}`;
+}
+
+// The water's temperature going into step `index`: the latest step before it
+// that set one, or the brew's. Compared as shown, so a difference that rounds
+// away in °F isn't a change.
+function tempBefore(steps: readonly StepFields[], index: number, waterTempC: number | null): number | null {
+  for (let i = index - 1; i >= 0; i--) {
+    const c = steps[i]!.targetTempC;
+    if (c !== null) return c;
+  }
+  return waterTempC;
+}
+function tempChange(steps: readonly StepFields[], index: number, waterTempC: number | null, tempUnit: TemperatureUnit): { next: string; now: string | null } | null {
+  const c = steps[index]?.targetTempC ?? null;
+  if (c === null) return null;
+  const before = tempBefore(steps, index, waterTempC);
+  const next = formatTemp(c, tempUnit);
+  const now = before === null ? null : formatTemp(before, tempUnit);
+  return next === now ? null : { next, now };
+}
+// Up next's callout: the step after `index` changes the temperature.
+export const nextTempChange = (steps: readonly StepFields[], index: number, waterTempC: number | null, tempUnit: TemperatureUnit) =>
+  tempChange(steps, index + 1, waterTempC, tempUnit);
 
 // What the chosen machine can't do for this step (the step still runs on time).
 export function machineNote(step: StepFields, machine: MachineCapabilities | null): string | null {
@@ -95,13 +149,15 @@ export function pourAmounts(steps: Array<{ targetWaterGrams: number | null }>): 
 // When each step is planned to start and end (from the durations), and
 // whether that's exact: a tap or first-drop step's time is a guide, so its end
 // and everything after it are estimates; after a step with no duration
-// they're unknown (null).
+// they're unknown (null). Prep steps are off the clock: null, and they don't
+// move it.
 type Planned = { at: number; exact: boolean } | null;
-type Timed = Pick<StepFields, 'durationSec' | 'advance'>;
+type Timed = Pick<StepFields, 'stepType' | 'durationSec' | 'advance'>;
 export function plannedTimes(steps: readonly Timed[]): Array<{ start: Planned; end: Planned }> {
   let at: number | null = 0;
   let exact = true;
   return steps.map((s) => {
+    if (isPrep(s)) return { start: null, end: null };
     const start = at === null ? null : { at, exact };
     if (s.advance === 'tap' || s.advance === 'first_drop') exact = false;
     at = at === null || s.durationSec === null ? null : at + s.durationSec;
@@ -109,8 +165,12 @@ export function plannedTimes(steps: readonly Timed[]): Array<{ start: Planned; e
   });
 }
 export const plannedStarts = (steps: readonly Timed[]): Planned[] => plannedTimes(steps).map((t) => t.start);
-// When the steps are planned to end (null: open-ended, or no steps).
-export const plannedEnd = (steps: readonly Timed[]): Planned => plannedTimes(steps).at(-1)?.end ?? null;
+// When the brew steps are planned to end (null: open-ended, or no brew steps).
+export function plannedEnd(steps: readonly Timed[]): Planned {
+  const times = plannedTimes(steps);
+  for (let i = steps.length - 1; i >= 0; i -= 1) if (!isPrep(steps[i] as Timed)) return times[i]?.end ?? null;
+  return null;
+}
 
 // The recipe builder's line under a step, in parts the form separates with a
 // dot: ["Starts at 0:30", "Ends at 1:15"], ["Starts ≈ 1:00", "Ends ≈ 1:45"]
@@ -119,6 +179,7 @@ export function stepTimeParts(steps: readonly Timed[], i: number): string[] {
   const s = steps[i];
   const times = plannedTimes(steps)[i];
   if (!s || !times) return [];
+  if (isPrep(s)) return ['Before the timer starts'];
   const { start, end } = times;
   const from = start ? `Starts ${start.exact ? 'at' : '≈'} ${formatTime(start.at)}` : `Starts after step ${i}`;
   if (end) return [from, `Ends ${end.exact ? 'at' : '≈'} ${formatTime(end.at)}`];
@@ -128,13 +189,38 @@ export function stepTimeParts(steps: readonly Timed[], i: number): string[] {
 
 // The line under the step list, in parts the form separates with a dot:
 // ["Steps end at 3:15", "Target finish 3:00–3:30"]; outside when the planned
-// end falls outside the window. null without steps.
+// end falls outside the window. null without brew steps.
 export function stepsTotalLine(steps: readonly Timed[], finish: { min: number; max: number } | null): { parts: string[]; outside: boolean } | null {
-  if (!steps.length) return null;
+  if (!steps.some((s) => !isPrep(s))) return null;
   const end = plannedEnd(steps);
   const parts = [end ? `Steps end ${end.exact ? 'at' : '≈'} ${formatTime(end.at)}` : 'Steps run until you finish'];
   if (finish) parts.push(`Target finish ${formatFinishWindow(finish.min, finish.max)}`);
   return { parts, outside: !!(end && finish && (end.at < finish.min || end.at > finish.max)) };
+}
+
+// A prep step's countdown: whole seconds left (0 = done).
+export function prepLeft(startedAtMs: number, durationSec: number, nowMs: number): number {
+  return Math.max(0, Math.ceil(durationSec - (nowMs - startedAtMs) / 1000));
+}
+
+// The timer page's prep cards, before Start (docs/timer_architecture.md §3).
+// Previous / Up next: "Preheat · 2:00", or the label alone when untimed.
+export function prepSide(step: { stepType: StepType; label: string | null; durationSec: number | null }): string {
+  return step.durationSec ? `${stepTitle(step)} · ${formatTime(step.durationSec)}` : stepTitle(step);
+}
+// The current prep card's right side: nothing untimed; the full time before
+// its countdown starts; then the time left (left: seconds, 0 = done) and how
+// far along it is (0..1).
+export function prepCountdown(
+  step: { durationSec: number | null },
+  startedAtMs: number | null,
+  nowMs: number,
+): { big: string; small: string; left: number | null; progress: number } {
+  const sec = step.durationSec;
+  if (!sec) return { big: '', small: '', left: null, progress: 0 };
+  if (startedAtMs === null) return { big: formatTime(sec), small: 'countdown', left: sec, progress: 0 };
+  const left = prepLeft(startedAtMs, sec, nowMs);
+  return { big: formatTime(left), small: 'left', left, progress: Math.min(1, Math.max(0, (nowMs - startedAtMs) / 1000 / sec)) };
 }
 
 // ---- Editor -----------------------------------------------------------------
@@ -151,13 +237,20 @@ export interface StepDraft {
   pressureEnd: string;
   flow: string; // recipe's flow unit
   flowEnd: string;
+  scalesWithBatch: boolean; // kept while the recipe's scaling is off
+  kettle: string; // "Set kettle to", in the person's temperature unit
+  pourStyle: PourStyle | '';
+  pourRate: string; // g/s
+  noteBefore: string;
+  noteAfter: string;
 }
 
 export function stepDraft(key: string, s?: Partial<StepFields>, tempUnit: TemperatureUnit = 'c'): StepDraft {
   const text = (n: number | null | undefined) => (n == null ? '' : formatGrams(n));
+  const stepType = s?.stepType ?? 'pour';
   return {
     key,
-    stepType: s?.stepType ?? 'pour',
+    stepType,
     label: s?.label ?? '',
     duration: s?.durationSec == null ? '' : formatTime(s.durationSec),
     advance: s?.advance ?? 'auto',
@@ -167,7 +260,87 @@ export function stepDraft(key: string, s?: Partial<StepFields>, tempUnit: Temper
     pressureEnd: text(s?.pressureEndBar),
     flow: text(s?.flowRate),
     flowEnd: text(s?.flowEndRate),
+    scalesWithBatch: s?.scalesWithBatch ?? scalesByDefault(stepType),
+    kettle: tempText(s?.kettleSetC, tempUnit),
+    pourStyle: s?.pourStyle ?? '',
+    pourRate: text(s?.pourRateGs),
+    noteBefore: s?.noteBefore ?? '',
+    noteAfter: s?.noteAfter ?? '',
   };
+}
+
+// A chat proposal's steps over the form's (docs/api/chat.md §12): a kettle
+// setting, pour style or rate, or note it leaves out keeps the matching old
+// step's; null clears it. Steps are matched in order and only to one of the
+// same type, preferring the same label, weight and time, so a step added or
+// removed doesn't move them onto the wrong step. kept: the step numbers
+// (1-based) that kept something, for the form to point out.
+const KEPT = [
+  ['kettleSetC', 'kettle'],
+  ['pourStyle', 'pourStyle'],
+  ['pourRateGs', 'pourRate'],
+  ['noteBefore', 'noteBefore'],
+  ['noteAfter', 'noteAfter'],
+] as const;
+// How alike two steps of the same type are; 0 for different types.
+function likeness(a: StepDraft, b: StepDraft): number {
+  if (a.stepType !== b.stepType) return 0;
+  let score = 1;
+  if (a.label.trim() && a.label.trim().toLowerCase() === b.label.trim().toLowerCase()) score += 2;
+  if (a.water && a.water === b.water) score += 1;
+  if (a.duration && a.duration === b.duration) score += 0.5;
+  return score;
+}
+// The best in-order matching (proposed index → old index): the most alike
+// pairs, never crossing, so the steps either side of an added one stay matched.
+export function matchSteps(proposed: readonly StepDraft[], old: readonly StepDraft[]): Array<number | null> {
+  const n = proposed.length;
+  const m = old.length;
+  const best = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      const pair = likeness(proposed[i]!, old[j]!);
+      best[i]![j] = Math.max(best[i + 1]![j]!, best[i]![j + 1]!, pair > 0 ? pair + best[i + 1]![j + 1]! : 0);
+    }
+  }
+  const match: Array<number | null> = new Array(n).fill(null);
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    const pair = likeness(proposed[i]!, old[j]!);
+    if (pair > 0 && best[i]![j] === pair + best[i + 1]![j + 1]!) {
+      match[i] = j;
+      i += 1;
+      j += 1;
+    } else if (best[i]![j] === best[i + 1]![j]) i += 1;
+    else j += 1;
+  }
+  return match;
+}
+export function proposedStepDrafts(
+  proposed: ReadonlyArray<Partial<StepFields> & { stepType: StepType }>,
+  current: readonly StepDraft[],
+  tempUnit: TemperatureUnit,
+  key: () => string,
+): { drafts: StepDraft[]; kept: number[] } {
+  const drafts = proposed.map((p) => stepDraft(key(), p, tempUnit));
+  const match = matchSteps(drafts, current);
+  const kept: number[] = [];
+  const out = drafts.map((draft, i) => {
+    const j = match[i];
+    if (j == null) return draft;
+    const old = current[j]!;
+    const next: StepDraft = { ...draft };
+    let any = false;
+    for (const [field, text] of KEPT) {
+      if (proposed[i]![field] !== undefined || !old[text]) continue;
+      Object.assign(next, { [text]: old[text] });
+      any = true;
+    }
+    if (any) kept.push(i + 1);
+    return next;
+  });
+  return { drafts: out, kept };
 }
 
 export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUnit: TemperatureUnit = 'c'): { steps: StepFields[]; errors: Record<number, string> } {
@@ -175,6 +348,7 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
   const errors: Record<number, string> = {};
   let lastWater: number | null = null;
   let firstDrops = 0;
+  let brewing = false; // past the prep steps
   const optional = (text: string, opts: Parameters<typeof parseDecimal>[1]) => (text.trim() ? parseDecimal(text, opts) : null);
   const profile = { scale: 1, min: 0, max: 20 };
 
@@ -182,6 +356,39 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
     const rules = stepRules(d.stepType, kind);
     const last = i === drafts.length - 1;
     const duration = d.duration.trim() ? parseTime(d.duration) : null;
+    // No kettle on espresso; pour style and rate on bloom and pour steps only.
+    const kettle = kind !== 'espresso' && d.kettle.trim() ? parseTemp(d.kettle, tempUnit) : null;
+    const pours = isWaterStep(d.stepType);
+    const pourRate = pours ? optional(d.pourRate, { scale: 1, min: 0, max: 50, exclusiveMin: true }) : null;
+    const extras = {
+      kettleSetC: kettle?.ok ? kettle.value : null,
+      pourStyle: pours && d.pourStyle ? d.pourStyle : null,
+      pourRateGs: pourRate?.ok ? pourRate.value : null,
+      noteBefore: d.noteBefore.trim() || null,
+      noteAfter: d.noteAfter.trim() || null,
+    };
+    const extrasError = kettle && !kettle.ok ? `Set kettle to: ${kettle.error}` : pourRate && !pourRate.ok ? `Pour rate: ${pourRate.error}` : '';
+    // Prep: what to do before the timer starts, with an optional countdown.
+    if (d.stepType === 'prep') {
+      const error = brewing
+        ? 'Prep steps go before the brew steps'
+        : !d.label.trim()
+          ? 'Say what to do (the label)'
+          : duration && !duration.ok
+            ? `Countdown: ${duration.error}`
+            : extrasError;
+      if (error) errors[i] = error;
+      else {
+        steps.push({
+          stepType: 'prep', label: d.label.trim(), durationSec: duration?.ok ? duration.value : null, advance: 'auto',
+          targetWaterGrams: null, targetTempC: null, pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null,
+          scalesWithBatch: false, // off the clock: never scales
+          ...extras,
+        });
+      }
+      return;
+    }
+    brewing = true;
     const water = rules.water === 'none' ? null : optional(d.water, { scale: 2, min: 0, max: 10000, exclusiveMin: true, exclusiveMax: true });
     const temp = d.temp.trim() ? parseTemp(d.temp, tempUnit) : null;
     const pressure = rules.pressure === 'none' ? null : optional(d.pressure, profile);
@@ -207,6 +414,7 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
     else if ([pressure, pressureEnd, flow, flowEnd].some((p) => p && !p.ok)) error = 'Pressure and flow: 0–20, one decimal';
     else if ((pressureEnd && !pressure) || (flowEnd && !flow)) error = 'A ramp needs a starting value';
     else if (pressure && flow) error = 'Set pressure or flow, not both';
+    else if (extrasError) error = extrasError;
 
     if (error) {
       errors[i] = error;
@@ -225,6 +433,8 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
       pressureEndBar: value(pressureEnd),
       flowRate: value(flow),
       flowEndRate: value(flowEnd),
+      scalesWithBatch: d.scalesWithBatch,
+      ...extras,
     });
     if (targetWaterGrams !== null) lastWater = targetWaterGrams;
   });
@@ -269,6 +479,11 @@ export function insertStepAfter(drafts: StepDraft[], afterIndex: number, key: st
 // ---- Target finish window ---------------------------------------------------
 
 export const FINISH_DEFAULT_SPREAD_SEC = 15; // same default as the API
+export const ESPRESSO_FINISH_DEFAULT_SPREAD_SEC = 3; // a shot's window is closer
+// The finish window's default spread for a brewer kind (docs/api/recipes.md §5).
+export function finishSpread(kind: MethodKind | null | undefined): number {
+  return kind === 'espresso' ? ESPRESSO_FINISH_DEFAULT_SPREAD_SEC : FINISH_DEFAULT_SPREAD_SEC;
+}
 // Espresso first-drop window default spread (docs/api/recipes.md §5).
 export const FIRST_DROP_DEFAULT_SPREAD_SEC = 3;
 

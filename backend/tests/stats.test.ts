@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import * as schema from "@barista/shared/schema";
 import { db } from "../src/db.js";
+import { eq } from "drizzle-orm";
 import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace, styleId } from "./helpers.js";
 
 describe("stats (docs/api/stats.md §11)", () => {
@@ -54,10 +55,88 @@ describe("stats (docs/api/stats.md §11)", () => {
       }),
     ]);
     expect(res.body.brews[0]).not.toHaveProperty("tastingNotes");
-    expect(res.body.lookups.recipes).toEqual([{ id: recipe, name: "House V60", expectedFinishMinSec: 165, expectedFinishMaxSec: 195 }]);
+    expect(res.body.lookups.recipes).toEqual([{ id: recipe, name: "House V60", expectedFinishMinSec: 165, expectedFinishMaxSec: 195, createdAt: expect.any(String) }]);
     expect(res.body.lookups.methods).toContainEqual({ id: method, name: expect.any(String) });
     expect(res.body.lookups.tools).toContainEqual({ id: rdt, name: "RDT" });
     expect(res.body.lookups.problems).toContainEqual({ id: fast, name: "Fast drawdown" });
+  });
+
+  it("says who each brew was for, and who drank a batch's servings (backlog 67)", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const base = `/api/workspaces/${ws.id}`;
+    const sam = (await owner.agent.post(`${base}/guests`).send({ name: "Sam" })).body.guest.id as string;
+    const v60 = await brewerId(owner, ws.id, "V60");
+    const coldStyle = await styleId(owner, ws.id, "filter", "cold_brew");
+    const cold = (await owner.agent.post(`${base}/recipes`).send({ name: "Fridge", brewerId: v60, styleId: coldStyle, targetDoseGrams: 40, targetWaterGrams: 400 })).body.recipe.id as string;
+    const bean = await newBean(owner, ws.id);
+    const mine = await newBrewLog(owner, ws.id, bean);
+    const shared = await newBrewLog(owner, ws.id, bean, { guestIds: [sam], unnamedGuests: 1 });
+    const batch = await newBrewLog(owner, ws.id, bean, { recipeId: cold, actualDoseGrams: 40, actualWaterGrams: 400, actualYieldGrams: 310 });
+    await owner.agent.post(`${base}/brew-logs/${batch}/servings`).send({ concentrateGrams: 100, timestamp: "2026-11-01T10:00:00.000Z" });
+    await owner.agent.post(`${base}/brew-logs/${batch}/servings`).send({ concentrateGrams: 50, guestId: sam, timestamp: "2026-11-01T11:00:00.000Z" });
+
+    const res = await owner.agent.get(`${base}/stats`);
+    const row = (id: string) => (res.body.brews as Array<{ id: string }>).find((b) => b.id === id);
+    expect(row(mine)).toMatchObject({ forMe: true, guestIds: [], unnamedGuests: 0, servings: [] });
+    expect(row(shared)).toMatchObject({ forMe: true, guestIds: [sam], unnamedGuests: 1, servings: [] });
+    expect(row(batch)).toMatchObject({
+      servings: [
+        { guestId: null, forGuest: false, concentrateGrams: 100 },
+        { guestId: sam, forGuest: true, concentrateGrams: 50 },
+      ],
+    });
+    expect(res.body.lookups.guests).toEqual([{ id: sam, name: "Sam" }]);
+  });
+
+  it("sends the flavors picked on each brew, by label (backlog 65)", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const bean = await newBean(owner, ws.id);
+    const picked = await newBrewLog(owner, ws.id, bean, { flavors: ["fruity.citrus.lemon", "sweet"] });
+    const plain = await newBrewLog(owner, ws.id, bean);
+    const res = await owner.agent.get(`/api/workspaces/${ws.id}/stats`);
+    const row = (id: string) => (res.body.brews as Array<{ id: string; flavors: string[] }>).find((b) => b.id === id)!;
+    expect([...row(picked).flavors].sort()).toEqual(["Lemon", "Sweet"]);
+    expect(row(plain).flavors).toEqual([]);
+  });
+
+  it("sends each brewer's typed retention and its latest measured brews, whatever the filters", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const base = `/api/workspaces/${ws.id}`;
+    const [v60, press] = [await brewerId(owner, ws.id, "V60"), await brewerId(owner, ws.id, "Aeropress")];
+    expect((await owner.agent.patch(`${base}/brewers/${v60}`).send({ groundsRetention: 2.2 })).status).toBe(200);
+    const pressRecipe = (await owner.agent.post(`${base}/recipes`).send({ name: "Pressed", brewerId: press, targetDoseGrams: 22, targetWaterGrams: 100 })).body.recipe.id as string;
+    const bean = await newBean(owner, ws.id);
+    await newBrewLog(owner, ws.id, bean, { recipeId: pressRecipe, timestamp: "2026-10-01T08:00:00.000Z", actualDoseGrams: 22, actualWaterGrams: 100, actualYieldGrams: 78 });
+    await newBrewLog(owner, ws.id, bean, { recipeId: pressRecipe, timestamp: "2026-10-02T08:00:00.000Z", actualDoseGrams: 22, actualWaterGrams: 100, actualYieldGrams: 80 });
+    await newBrewLog(owner, ws.id, bean, { recipeId: pressRecipe, timestamp: "2026-10-03T08:00:00.000Z", actualDoseGrams: 22, actualWaterGrams: 100 }); // not measured
+
+    const res = await owner.agent.get(`${base}/stats?from=2026-10-03`);
+    expect(res.status).toBe(200);
+    const list = res.body.lookups.brewers as Array<{ id: string; groundsRetention: number | null; measured: unknown[] }>;
+    expect(list.find((b) => b.id === v60)).toMatchObject({ groundsRetention: 2.2, measured: [] });
+    expect(list.find((b) => b.id === press)).toMatchObject({
+      groundsRetention: null,
+      measured: [
+        { doseGrams: 22, waterGrams: 100, iceGrams: null, yieldGrams: 80 },
+        { doseGrams: 22, waterGrams: 100, iceGrams: null, yieldGrams: 78 },
+      ],
+    });
+  });
+
+  it("gives each brew the style it was brewed as, kept when its recipe is restyled", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const base = `/api/workspaces/${ws.id}`;
+    const v60 = await brewerId(owner, ws.id, "V60");
+    const [cold, pourOver] = [await styleId(owner, ws.id, "filter", "cold_brew"), await styleId(owner, ws.id, "filter", "pour_over")];
+    const recipe = (await owner.agent.post(`${base}/recipes`).send({ name: "Fridge", brewerId: v60, styleId: cold, targetDoseGrams: 40, targetWaterGrams: 400 })).body.recipe.id as string;
+    await newBrewLog(owner, ws.id, await newBean(owner, ws.id), { recipeId: recipe, actualDoseGrams: 40, actualWaterGrams: 400 });
+    expect((await owner.agent.patch(`${base}/recipes/${recipe}`).send({ styleId: pourOver })).status).toBe(200);
+    const res = await owner.agent.get(`${base}/stats`);
+    expect(res.body.brews[0]).toMatchObject({ styleId: cold, brewsLike: "cold_brew" });
   });
 
   it("filters by local date, bean, recipe, brewer and mine; leaves steeping brews out", async () => {
@@ -138,5 +217,23 @@ describe("stats (docs/api/stats.md §11)", () => {
     const theirs = await newWorkspace(stranger);
     await newBrewLog(stranger, theirs.id, await newBean(stranger, theirs.id));
     expect((await owner.agent.get(url)).body.brews).toHaveLength(1);
+  });
+});
+
+describe("stats days follow the workspace's time zone (CLAUDE.md rule 16)", () => {
+  it("a brew without its own offset is dated by the workspace zone, and sent with that zone's offset", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    await db.update(schema.workspaces).set({ settings: { timeZone: "Pacific/Auckland" } }).where(eq(schema.workspaces.id, ws.id));
+    const bean = await newBean(owner, ws.id);
+    const log = await newBrewLog(owner, ws.id, bean, { timestamp: "2026-11-01T20:00:00.000Z" }); // 2 Nov, 09:00 in Auckland
+    await db.update(schema.brewLogs).set({ utcOffsetMinutes: null }).where(eq(schema.brewLogs.id, log));
+    const on = async (day: string) => (await owner.agent.get(`/api/workspaces/${ws.id}/stats?from=${day}&to=${day}`)).body.brews as Array<{ id: string; utcOffsetMinutes: number }>;
+    expect(await on("2026-11-01")).toEqual([]);
+    expect(await on("2026-11-02")).toEqual([expect.objectContaining({ id: log, utcOffsetMinutes: 780 })]);
+    // The Journal's date filter agrees.
+    const journal = async (day: string) => ((await owner.agent.get(`/api/workspaces/${ws.id}/brew-logs?from=${day}&to=${day}`)).body.brewLogs as Array<{ id: string }>).map((b) => b.id);
+    expect(await journal("2026-11-01")).toEqual([]);
+    expect(await journal("2026-11-02")).toEqual([log]);
   });
 });

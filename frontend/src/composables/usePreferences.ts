@@ -2,6 +2,7 @@ import { computed } from 'vue';
 import type { UserPreferences, WorkspaceSettings } from '../api/types';
 import { useAuthStore } from '../stores/auth';
 import { useWorkspaceStore } from '../stores/workspace';
+import { DEFAULT_BEAN_CARRY } from '../lib/beanCarry';
 
 // The defaults match the API's (DEFAULT_PREFERENCES / DEFAULT_WORKSPACE_SETTINGS
 // in @barista/shared), for the moment before /me or the workspace has loaded.
@@ -14,14 +15,29 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   rateReminders: true,
   rateReminderMinutes: 15,
   rateLaterDefault: false,
-  repeatKeeps: ['size', 'doseWater', 'temp', 'grinder', 'grind', 'waterProfile', 'dilution', 'window'],
+  repeatKeeps: ['bean', 'recipe', 'size', 'doseWater', 'temp', 'grinder', 'grind', 'waterProfile', 'dilution', 'window', 'forWho'],
+  repeatButtonsBy: 'made',
   rememberSetup: ['what', 'brewer', 'recipe', 'bean', 'grinder', 'grind'],
   startDelays: {},
+  nudgeButtons: ['dose', 'water'],
   steepReminders: true,
   restReminders: true,
+  restReminderRepeatDays: null,
+  restingInBrewPickerDefault: true,
   greenStockAlerts: true,
+  showGreenStock: false,
+  weekStartsOn: 1,
+  recapBanners: { weekly: true, monthly: true, yearly: true, yearInCoffee: true },
+  recapBannerDays: 3,
+  recapPushes: { weekly: true, monthly: true, yearly: true, yearInCoffee: true },
+  recapNotifyTime: '08:00',
+  timeZone: null,
+  recapAutoSummaries: { weekly: false, monthly: false, yearly: false, yearInCoffee: false },
+  recapSeen: {},
+  yearMusic: false,
+  learnAboutMe: true,
 };
-export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = { recipeRoastLevel: 'light', roastScale: 'names', ratingStep: 'half', hiddenFields: [], aiHidden: [], autoAnalyze: false, autoAnalyzeDelayMinutes: 10, autoAnalyzeDailyCap: null, suggestSource: 'beanRecipe', suggestMaxBrews: 5, suggestAlternatives: [], readLabels: true, labelWebLookup: false, labelWebContext: 'high', homeRoasting: false, homeRoasterName: 'Home roast', restDays: { filter: 7, espresso: 14, omni: 10 } };
+export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = { recipeRoastLevel: 'light', roastScale: 'names', ratingStep: 'half', hiddenFields: [], aiHidden: [], aiPreferences: [], autoAnalyze: false, autoAnalyzeDelayMinutes: 10, autoAnalyzeDailyCap: null, suggestSource: 'auto', suggestMaxBrews: 5, suggestAlternatives: [], beanReviews: true, beanReviewMaxBrews: 10, beanReviewRatedOnly: true, beanReviewBrewers: 'all', aiChat: true, chatMaxAttachments: 50, chatPeriodMaxBrews: 60, readLabels: true, labelWebLookup: false, labelWebContext: 'high', homeRoasting: false, homeRoasterName: 'Home roast', restDays: { filter: 7, espresso: 14, omni: 10 }, batchAddBeans: false, beanCarryOver: DEFAULT_BEAN_CARRY, timeZone: null };
 
 // The signed-in person's display units and the current workspace's settings.
 export function usePreferences() {
