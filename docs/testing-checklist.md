@@ -103,3 +103,13 @@ The security work and older changes on `testing` aren't listed.
       else the brewer's, else yours. (c2c4c9d, 2026-12-02)
 - [ ] On a phone, the quick entry pop-up sits at the top and its buttons
       stay above the keyboard. (9fe20c0, 2026-12-02)
+
+## 2026-12-02: `32bd5de..cc7daea`
+
+- [ ] As a viewer: Insights → Recap links "The bar's 2026 in coffee"
+      and the slides show everyone's brews with no Only my brews box.
+      Owner turns off Settings → Defaults → "Viewers see the bar's year":
+      the link goes and the slides say it isn't shared. (bcd5a8e, 2026-12-02)
+- [ ] From 7 December, a viewer's brew page shows "The bar's 2026 in
+      coffee is ready." and on 7 December they get the push; neither
+      with the switch off. (cc7daea, 2026-12-02)
