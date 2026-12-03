@@ -69,3 +69,13 @@ The security work and older changes on `testing` aren't listed.
 - [ ] Repeat a brew → Pick a brew: filters go brewer, recipe, bean;
       recipes are grouped by brewer, picking a recipe sets its brewer.
       (0b2d94f, 2026-12-02)
+
+## 2026-12-02: `023c4a3..27e3d2d`
+
+- [ ] Recipes: set "Variant of" on a recipe (or Duplicate one); sorted by
+      name, variants nest under their parent, other sorts say "variant
+      of …"; deleting a parent moves its variants up. A list export of a
+      variant brings its parent. (106a252, 2026-12-02)
+- [ ] AI chat with a name set (Settings → AI chats): the name shows above
+      each reply and in the empty chat's heading; with none set, nothing
+      changes. (27e3d2d, 2026-12-02)
