@@ -125,6 +125,13 @@ function onEnter(e: KeyboardEvent): void {
   background: var(--surface);
   color: var(--text);
 }
+/* Touch screens: at the top, so the on-screen keyboard doesn't cover the buttons. */
+@media (pointer: coarse) {
+  .quick {
+    margin-top: var(--space-3);
+    margin-bottom: auto;
+  }
+}
 .quick::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
