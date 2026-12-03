@@ -1,12 +1,23 @@
 #!/bin/sh
-# Pushing testing must add to docs/testing-checklist.md (CLAUDE.md rule 11).
+# Pushing testing must add to docs/testing-checklist.md (CLAUDE.md rule 11),
+# unless it only changes tooling: tests, test config, docs, hooks, scripts.
 zero=0000000000000000000000000000000000000000
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ "$remote_ref" = refs/heads/testing ] || continue
   [ "$local_sha" = "$zero" ] && continue
   [ "$remote_sha" = "$zero" ] && continue
   git diff --quiet "$remote_sha" "$local_sha" -- docs/testing-checklist.md 2>/dev/null || continue
-  echo "pre-push: this push of testing doesn't change docs/testing-checklist.md." >&2
+  # What the test server runs: app code, and a workspace's dependencies (not
+  # its scripts).
+  app=$(git diff --name-only "$remote_sha" "$local_sha" -- frontend backend worker shared docker-compose.yml \
+    ':(exclude,glob)**/*.test.ts' ':(exclude,glob)**/tests/**' \
+    ':(exclude,glob)**/tsconfig.test.json' ':(exclude,glob)**/vitest.config.ts' ':(exclude,glob)*/package.json')
+  for pkg in $(git diff --name-only "$remote_sha" "$local_sha" -- ':(glob)*/package.json'); do
+    deps() { git show "$1:$pkg" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let j={};try{j=JSON.parse(s)}catch{}console.log(JSON.stringify([j.dependencies,j.devDependencies]))})'; }
+    [ "$(deps "$remote_sha")" = "$(deps "$local_sha")" ] || app="$app $pkg"
+  done
+  [ -z "$app" ] && continue
+  echo "pre-push: this push of testing changes the app but not docs/testing-checklist.md." >&2
   echo "Add a section for it first (CLAUDE.md rule 11)." >&2
   exit 1
 done
