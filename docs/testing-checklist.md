@@ -204,3 +204,14 @@ to try on the test server.
       price. A date before the purchase date, or in the future, is refused.
       Settings → Fields → hide Received date: the input goes away.
       (953f007, 2026-12-02)
+
+## 2026-12-03: `7c6d22d..6c8b08b`
+
+- [ ] Brew with quick entry on and Yield as a step, on a recipe or brewer
+      with a default vessel: after Finish, the yield step shows **Weighed**
+      set to that vessel, the title reads "Total weight (g)", and typing a
+      weight shows "Yield <net> g" under it. Switch to Directly: the title
+      goes back to Yield / Shot weight. Save: the brew has the vessel and
+      net yield. Settings → Fields → hide Vessel: the picker goes away.
+      Buttons: Back top left (greyed on the first step), Next / Save brew
+      top right, Full form full width below. (6c8b08b, 2026-12-03)
