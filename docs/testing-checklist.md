@@ -189,3 +189,8 @@ The security work and older changes on `testing` aren't listed.
       notes), and "Preview what's sent" shows `servings` on the brew.
       Settings → AI → Cold brew servings off: they're no longer sent.
       (f62d114, 2026-12-02)
+
+## 2026-12-02: `de3ae85..0433040`
+
+Test tooling only (`npm test` type-checks the frontend tests too): nothing
+to try on the test server.
