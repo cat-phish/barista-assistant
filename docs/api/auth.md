@@ -313,8 +313,9 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
 - `learnAboutMe` (default `true`): Learn about me (§1d). Off, nothing is
   learned, likes and dislikes are refused (`409`) and hidden, and neither
   their learned list nor their votes go to the AI; the list is kept.
-- `chatName` (default `null`): what the AI chat calls itself, on its
-  replies, in the Markdown export and in the chat's prompt
+- `chatName` (default `null`): what the AI chat calls itself: above
+  each reply and in the empty chat's heading and hint when set, on the
+  replies' badge, in the Markdown export and in the chat's prompt
   (`llm-contract.md` §9e), as a nickname only: the AI answers to it but
   doesn't act like anyone it names. Control characters removed, trimmed, inner
   spaces made one, up to 40 characters (`MAX_CHAT_NAME`); blank is `null`,

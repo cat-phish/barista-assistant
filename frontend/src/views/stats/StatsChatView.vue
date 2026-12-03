@@ -39,6 +39,9 @@ const { settings } = usePreferences();
 const auth = useAuthStore();
 // The name and picture the person gave the chat (docs/api/auth.md §1).
 const responder = computed(() => chatResponder(auth.user));
+// Your own name for the chat when you've set one (Settings → AI chats), else "the AI".
+const named = computed(() => !!auth.user?.preferences.chatName);
+const responderLabel = computed(() => (named.value ? responder.value.name : 'the AI'));
 const workspaceId = computed(() => workspaces.current?.id ?? null);
 
 const chats = ref<Chat[]>([]);
@@ -570,8 +573,8 @@ onBeforeUnmount(stopSummaryPoll);
 
       <div ref="thread" class="thread" aria-live="polite" @scroll="onScroll">
         <div v-if="!messages.length" class="welcome">
-          <h3>Ask about your coffee</h3>
-          <p class="muted">Attach brews, beans or recipes for the AI to look at, or a photo of a puck or a bag. Only you can see your chats.</p>
+          <h3>Ask {{ named ? `${responder.name} ` : '' }}about your coffee</h3>
+          <p class="muted">Attach brews, beans or recipes for {{ responderLabel }} to look at, or a photo of a puck or a bag. Only you can see your chats.</p>
           <div v-if="composing" class="suggestions">
             <button v-for="s in SUGGESTIONS" :key="s" type="button" class="suggestion" @click="suggest(s)">{{ s }}</button>
           </div>
@@ -580,6 +583,7 @@ onBeforeUnmount(stopSummaryPoll);
         <div class="message" :class="m.role">
           <span v-if="m.role === 'assistant'" class="who" aria-hidden="true"><img v-if="responder.avatarUrl" :src="responder.avatarUrl" alt="" width="28" height="28" /><template v-else>{{ responder.badge }}</template></span>
           <div class="bubble">
+            <span v-if="m.role === 'assistant' && named" class="responder-name">{{ responder.name }}</span>
             <ChatAttachChips :attachments="m.attachments" class="message-chips" />
             <div v-if="m.photos.length" class="photos">
               <img v-for="p in m.photos" :key="p.id" :src="photoUrl(p.id)" :width="p.width" :height="p.height" alt="Photo you sent" loading="lazy" />
@@ -588,7 +592,7 @@ onBeforeUnmount(stopSummaryPoll);
               <ChatMarkdown v-if="m.role === 'assistant'" :source="m.content" />
               <p v-else class="text">{{ m.content }}</p>
             </template>
-            <span v-if="m.status === 'pending' && !m.content" class="typing" role="status" :aria-label="`${responder.name === 'AI' ? 'The AI' : responder.name} is writing`"><span></span><span></span><span></span></span>
+            <span v-if="m.status === 'pending' && !m.content" class="typing" role="status" :aria-label="`${named ? responder.name : 'The AI'} is writing`"><span></span><span></span><span></span></span>
             <div v-if="m.status === 'failed'" class="failed" role="alert">
               <span>{{ m.error ?? 'The reply failed' }}.</span>
               <button v-if="composing" type="button" class="btn-link" @click="retry(m)">Retry</button>
@@ -870,6 +874,13 @@ onBeforeUnmount(stopSummaryPoll);
 .message.user .bubble {
   border-bottom-right-radius: 4px;
   background: var(--brand-tint);
+}
+.responder-name {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 .message.assistant .bubble {
   border: 1px solid var(--border);
