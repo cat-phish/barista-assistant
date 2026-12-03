@@ -108,7 +108,9 @@
     Every push of `testing` also adds a section to
     `docs/testing-checklist.md` (in the `dev` commit being pushed) with one
     unticked item per user-visible change, written as what to try on the
-    test server, with its commit(s) and date. Don't merge into `main` a
+    test server, with its commit(s) and date. A push that changes no app
+    code (only tests, test config, docs, hooks or scripts) needs no
+    section; `.githooks/pre-push` checks this. Don't merge into `main` a
     commit an unticked item needs: merge `testing` only up to just before
     the oldest unticked item, as the checklist explains; after the merge,
     tag it with the date and delete the items it carried.

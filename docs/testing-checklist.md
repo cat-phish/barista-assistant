@@ -6,7 +6,9 @@ goes to `main` (CLAUDE.md rule 11).
 - **On each push of `testing`:** add a section at the bottom, headed with
   the date and the `dev` commit range, with one `- [ ]` item per
   user-visible change, written as what to try (where to go, what to do,
-  what should happen). Backend-only or docs-only changes need no item.
+  what should happen). Backend-only or docs-only changes need no item. A
+  push with no app code at all (only tests, test config, docs, hooks,
+  scripts) needs no section; the pre-push hook lets it through.
   Each item ends with its commit and date, `(<sha>, YYYY-MM-DD)`, or
   `(<first>..<last>, YYYY-MM-DD)` when it took several; the date is its
   last commit's. Items go oldest first, by their first commit.
