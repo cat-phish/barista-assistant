@@ -4,7 +4,7 @@
 // It edits the brew page's draft; Save brew is the log form's own Save, and
 // Full form closes it with what was typed kept. Built on the native <dialog>
 // like ConfirmDialog.vue.
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { QuickKey } from '../api/types';
 import type { BrewDraft } from '../lib/brewDraft';
 import { brixToTds } from '../lib/extraction';
@@ -56,19 +56,18 @@ watch(brix, (b) => {
 function focusStep(): void {
   void nextTick(() => dialog.value?.querySelector<HTMLElement>('.step input, .step textarea')?.focus());
 }
-watch(
-  () => props.open,
-  (open) => {
-    if (open && !dialog.value?.open) {
-      at.value = 0;
-      brix.value = '';
-      dialog.value?.showModal();
-      focusStep();
-    }
-    if (!open && dialog.value?.open) dialog.value.close();
-  },
-  { flush: 'post' },
-);
+function sync(open: boolean): void {
+  if (open && !dialog.value?.open) {
+    at.value = 0;
+    brix.value = '';
+    dialog.value?.showModal();
+    focusStep();
+  }
+  if (!open && dialog.value?.open) dialog.value.close();
+}
+watch(() => props.open, sync, { flush: 'post' });
+// The log form mounts it already open after Finish, so no change to watch.
+onMounted(() => sync(props.open));
 function go(by: -1 | 1): void {
   at.value = Math.min(Math.max(at.value + by, 0), props.steps.length - 1);
   focusStep();
