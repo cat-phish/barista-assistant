@@ -2195,7 +2195,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       </section>
       <section class="card">
         <p v-if="stepMarksLine" class="muted small marks-line">{{ stepMarksLine }}</p>
-        <QuickEntryDialog v-model="draft" :open="quickOpen" :steps="quickEntrySteps" :espresso="espresso" :saving="saving" @save="quickSave" @full-form="quickOpen = false" />
+        <QuickEntryDialog v-model="draft" :open="quickOpen" :steps="quickEntrySteps" :espresso="espresso" :vessels="vessels" :saving="saving" @save="quickSave" @full-form="quickOpen = false" />
         <BrewFields v-model="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="recipe?.brewer.kind ?? null" :brewer-id="recipe?.brewer.id ?? null" :expected-yield-grams="expectedYield" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="recipe?.style?.brewsLike ?? null" :iced="recipe?.targetIceGrams != null" :concentrate="recipe?.dilutionRatio != null" :expected-ey="nudgeEy" :expected-time-sec="nudgeTimeSec" :expected-temp-c="nudgeTempC" :experiment="!!experimentCup">
           <template #time-note>
             <span v-if="finishOffsetNote" class="hint offset-note" aria-live="polite">

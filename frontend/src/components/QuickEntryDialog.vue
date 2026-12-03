@@ -5,21 +5,25 @@
 // Full form closes it with what was typed kept. Built on the native <dialog>
 // like ConfirmDialog.vue.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import type { QuickKey } from '../api/types';
-import type { BrewDraft } from '../lib/brewDraft';
+import type { QuickKey, Vessel } from '../api/types';
+import { netYield, type BrewDraft } from '../lib/brewDraft';
 import { brixToTds } from '../lib/extraction';
+import { formatGrams } from '../lib/format';
 import { nudgeSpec } from '../lib/nudge';
 import { quickLabel, quickNudge } from '../lib/quickEntry';
 import { TEMPERATURE_LABELS } from '../lib/units';
+import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { usePreferences } from '../composables/usePreferences';
 import NudgeButtons from './NudgeButtons.vue';
 import RatingInput from './RatingInput.vue';
 import TimeInput from './TimeInput.vue';
+import VesselField from './VesselField.vue';
 
 const draft = defineModel<BrewDraft>({ required: true });
-const props = defineProps<{ open: boolean; steps: QuickKey[]; espresso: boolean; saving?: boolean }>();
+const props = defineProps<{ open: boolean; steps: QuickKey[]; espresso: boolean; vessels: Vessel[]; saving?: boolean }>();
 const emit = defineEmits<{ (e: 'save'): void; (e: 'full-form'): void }>();
 const { prefs, temperatureUnit } = usePreferences();
+const { show } = useFieldVisibility();
 
 const dialog = ref<HTMLDialogElement | null>(null);
 const at = ref(0);
@@ -33,7 +37,7 @@ const nudge = computed(() => {
 const label = computed(() => {
   switch (key.value) {
     case 'water': return 'Water (g)';
-    case 'yield': return props.espresso ? 'Shot weight (g)' : 'Yield (g)';
+    case 'yield': return draft.value.vesselId ? 'Total weight (g)' : props.espresso ? 'Shot weight (g)' : 'Yield (g)';
     case 'brix': return 'Brix (°Bx)';
     case 'tds': return 'TDS (%)';
     case 'time': return props.espresso ? 'Shot time' : 'Total time';
@@ -45,6 +49,12 @@ const label = computed(() => {
 // The text fields a step edits directly (the others have their own inputs).
 const TEXT: Partial<Record<QuickKey, 'water' | 'yieldGrams' | 'tds' | 'temp' | 'grind' | 'firstDrop'>> = { water: 'water', yield: 'yieldGrams', tds: 'tds', temp: 'temp', grind: 'grind', firstDrop: 'firstDrop' };
 const textField = computed(() => TEXT[key.value]);
+// The yield step says what it's weighed in, as the log form does (VesselField).
+const vesselShown = computed(() => key.value === 'yield' && show('brew.vessel') && props.vessels.some((v) => !v.archivedAt || v.id === draft.value.vesselId));
+const netHint = computed(() => {
+  const net = key.value === 'yield' && draft.value.vesselId ? netYield(draft.value) : null;
+  return net === null ? '' : `Yield ${formatGrams(net)} g`;
+});
 
 // Brix fills in TDS, as on the log form.
 const brix = ref('');
@@ -88,7 +98,8 @@ function onEnter(e: KeyboardEvent): void {
     <!-- One step's input. A scale reading could go here later (backlog 9). -->
     <div class="step field">
       <label v-if="textField" class="visually-hidden" :for="`quick-${key}`">{{ label }}</label>
-      <input v-if="textField" :id="`quick-${key}`" v-model="draft[textField]" inputmode="decimal" />
+      <input v-if="textField" :id="`quick-${key}`" v-model="draft[textField]" inputmode="decimal" :aria-describedby="netHint ? 'quick-net' : undefined" />
+      <span v-if="netHint" id="quick-net" class="muted small">{{ netHint }}</span>
       <template v-else-if="key === 'brix'">
         <input id="quick-brix" v-model="brix" inputmode="decimal" :aria-label="label" aria-describedby="quick-brix-hint" />
         <span id="quick-brix-hint" class="muted small">Fills in TDS{{ draft.tds ? ` (now ${draft.tds}%)` : '' }}</span>
@@ -107,11 +118,12 @@ function onEnter(e: KeyboardEvent): void {
       <NudgeButtons v-else-if="nudge && key === 'time'" v-model="draft.time" :spec="nudge" :label="`Adjust the ${label}`" />
       <NudgeButtons v-else-if="nudge && textField" v-model="draft[textField]" :spec="nudge" :label="`Adjust the ${label}`" />
     </div>
+    <VesselField v-if="vesselShown" id="quick-vessel" v-model="draft" :vessels="vessels" />
     <div class="actions">
-      <button v-if="at > 0" class="btn btn-secondary" type="button" @click="go(-1)">Back</button>
+      <button class="btn btn-secondary" type="button" :disabled="at === 0" @click="go(-1)">Back</button>
       <button v-if="!last" class="btn btn-primary" type="button" @click="go(1)">Next</button>
       <button v-else class="btn btn-primary" type="button" :disabled="saving" @click="emit('save')">Save brew</button>
-      <button class="btn btn-secondary" type="button" @click="emit('full-form')">Full form</button>
+      <button class="btn btn-secondary full" type="button" @click="emit('full-form')">Full form</button>
     </div>
   </dialog>
 </template>
@@ -146,12 +158,13 @@ h2 {
   font-size: 0.85rem;
 }
 .actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: var(--space-2);
   margin-top: var(--space-4);
 }
-.actions .btn {
-  flex: 1 1 auto;
+/* Back left, Next right, Full form across underneath. */
+.actions .full {
+  grid-column: 1 / -1;
 }
 </style>
