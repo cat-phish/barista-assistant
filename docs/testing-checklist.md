@@ -60,3 +60,12 @@ The security work and older changes on `testing` aren't listed.
       they're hidden. (0cebdb8, 2026-11-30)
 - [ ] Suggest parameters: the ratio advice says which way to move for
       more or less body. (edceb31, 2026-12-01)
+
+## 2026-12-02: `edceb31..0b2d94f`
+
+- [ ] Settings → AI chats, "Who answers": give the chat a name and a
+      picture; replies, the typing label and the Markdown export use them,
+      and another member doesn't see your picture. (c5f2e00, 2026-12-02)
+- [ ] Repeat a brew → Pick a brew: filters go brewer, recipe, bean;
+      recipes are grouped by brewer, picking a recipe sets its brewer.
+      (0b2d94f, 2026-12-02)
