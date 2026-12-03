@@ -196,3 +196,11 @@ The security work and older changes on `testing` aren't listed.
 
 Test tooling only (`npm test` type-checks the frontend tests too): nothing
 to try on the test server.
+
+## 2026-12-02: `c2f151f..f00fbd1`
+
+- [ ] Roasting → Green coffee: edit one and set a **Received date**. It
+      saves, and the list shows "Received <date>" after the supplier and
+      price. A date before the purchase date, or in the future, is refused.
+      Settings → Fields → hide Received date: the input goes away.
+      (953f007, 2026-12-02)
