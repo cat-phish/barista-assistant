@@ -8,6 +8,7 @@ import { errorMessage } from '../api/client';
 import { greenCoffeesApi } from '../api/greenCoffees';
 import type { BeanProcess, GreenCoffee } from '../api/types';
 import AppHeader from '../components/AppHeader.vue';
+import { formatListDay } from '../lib/format';
 import { ORIGIN_AREAS } from '../lib/origins';
 import { formatStock, greenPrice, greenStock } from '../lib/roasting';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -96,7 +97,7 @@ async function setArchived(g: GreenCoffee, archived: boolean): Promise<void> {
               <!-- Decorative: the numbers beside it say the same. -->
               <span v-if="greenStock(g).percent !== null" class="bar" aria-hidden="true"><span :style="{ width: `${greenStock(g).percent}%` }" /></span>
             </div>
-            <span v-if="greenPrice(g) || g.supplier" class="muted small">{{ [g.supplier, greenPrice(g)].filter(Boolean).join(' · ') }}</span>
+            <span v-if="greenPrice(g) || g.supplier || g.receivedDate" class="muted small">{{ [g.supplier, greenPrice(g), g.receivedDate && `Received ${formatListDay(g.receivedDate)}`].filter(Boolean).join(' · ') }}</span>
             <div v-if="workspaces.canEdit" class="actions">
               <RouterLink class="btn-link" :to="{ name: 'green-coffee-edit', params: { id: g.id } }">Edit</RouterLink>
               <button class="btn-link" type="button" :disabled="busyId === g.id" @click="setArchived(g, !g.archivedAt)">{{ g.archivedAt ? 'Restore' : 'Archive' }}</button>

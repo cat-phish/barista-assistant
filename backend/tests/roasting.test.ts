@@ -77,6 +77,7 @@ describe("green coffees", () => {
       weightBoughtGrams: 2270,
       lowStockGrams: 500,
       purchaseDate: "2026-10-01",
+      receivedDate: "2026-10-06",
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(res.body.greenCoffee).toMatchObject({
@@ -90,6 +91,7 @@ describe("green coffees", () => {
       weightLeftGrams: 2270,
       lowStockGrams: 500,
       purchaseDate: "2026-10-01",
+      receivedDate: "2026-10-06",
       archivedAt: null,
     });
     const bare = (await owner.agent.post(greens).send({ name: "Mystery" })).body.greenCoffee;
@@ -103,6 +105,7 @@ describe("green coffees", () => {
     const { owner, base, greens } = await setup();
     expect((await owner.agent.post(greens).send({ name: "A", priceAmount: 10 })).body.error).toMatch(/priceCurrency/);
     expect((await owner.agent.post(greens).send({ name: "A", purchaseDate: "2099-01-01" })).status).toBe(400);
+    expect((await owner.agent.post(greens).send({ name: "A", receivedDate: "2099-01-01" })).status).toBe(400);
     expect((await owner.agent.post(greens).send({ name: "A", weightLeftGrams: -1 })).status).toBe(400);
 
     const mine = (await owner.agent.post(`${base}/bean-processes`).send({ name: "Koji" })).body.process.id;

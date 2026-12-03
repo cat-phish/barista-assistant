@@ -463,6 +463,7 @@ export interface GreenCoffeeDetails {
   weightLeftGrams: number;
   lowStockGrams: number | null; // below it, the stock is low; null = never
   purchaseDate: string | null; // YYYY-MM-DD
+  receivedDate: string | null; // YYYY-MM-DD: when the supplier delivered it
   notes: string | null;
 }
 export interface GreenCoffee extends GreenCoffeeDetails {

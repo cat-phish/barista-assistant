@@ -1,0 +1,1 @@
+ALTER TABLE `green_coffees` ADD `received_date` date;

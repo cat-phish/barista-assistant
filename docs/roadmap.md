@@ -3192,3 +3192,16 @@ Backlog item 24's last step (branch `servings-ai`, 2026-12-02, prompt
   and a `servings` prompt section says how to read them: the batch as it
   was drunk, a drift across glasses as ageing, a better-rated dilution as a
   hint for the recipe's `dilutionRatio` (`docs/api/llm-contract.md` §9).
+
+## Received date on green coffee (built)
+Backlog item 60 (branch `green-received-date`, 2026-12-02).
+
+- Green coffees get an optional **Received date**: when the supplier
+  delivered it, beside the purchase date (migration 0147,
+  `docs/api/green-coffees.md` §4e). Not in the future, and the form refuses
+  one before the purchase date.
+- Hideable under Settings → Fields (`green.receivedDate`), shown in the
+  Green coffee list after the supplier and price, and backed up with the
+  table.
+- Decided: green coffee only, since roasted beans already have a roast date
+  and a purchase date; and display only, not sent to the AI.

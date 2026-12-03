@@ -65,6 +65,7 @@ export interface GreenForm {
   left: string; // grams; blank on a new one = what was bought
   lowStock: string; // grams
   purchaseDate: string; // YYYY-MM-DD
+  receivedDate: string; // YYYY-MM-DD
   notes: string;
 }
 
@@ -88,6 +89,7 @@ export function greenForm(altitudeUnit: AltitudeUnit, g?: GreenCoffee, currency 
     left: grams(g?.weightLeftGrams),
     lowStock: grams(g?.lowStockGrams),
     purchaseDate: g?.purchaseDate ?? '',
+    receivedDate: g?.receivedDate ?? '',
     notes: g?.notes ?? '',
   };
 }
@@ -110,6 +112,8 @@ export function parseGreenForm(f: GreenForm, altitudeUnit: AltitudeUnit, today =
   if (left && !left.ok) errors.left = left.error;
   if (low && !low.ok) errors.lowStock = low.error;
   if (f.purchaseDate && f.purchaseDate > today) errors.purchaseDate = 'Can’t be in the future';
+  if (f.receivedDate && f.receivedDate > today) errors.receivedDate = 'Can’t be in the future';
+  else if (f.receivedDate && f.purchaseDate && f.receivedDate < f.purchaseDate) errors.receivedDate = 'Can’t be before the purchase date';
   if (Object.keys(errors).length) return { errors, values: null };
   const boughtGrams = bought?.ok ? bought.value : null;
   return {
@@ -132,6 +136,7 @@ export function parseGreenForm(f: GreenForm, altitudeUnit: AltitudeUnit, today =
       weightLeftGrams: left?.ok ? left.value : (boughtGrams ?? 0),
       lowStockGrams: low?.ok ? low.value : null,
       purchaseDate: f.purchaseDate || null,
+      receivedDate: f.receivedDate || null,
       notes: text(f.notes),
     },
   };

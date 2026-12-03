@@ -98,6 +98,7 @@ onMounted(async () => {
         'green.price': green.priceAmount,
         'green.lowStock': green.lowStockGrams,
         'green.purchaseDate': green.purchaseDate,
+        'green.receivedDate': green.receivedDate,
         'green.notes': green.notes,
       });
     }
@@ -242,6 +243,11 @@ async function save(): Promise<void> {
           <label for="green-purchased">Purchase date</label>
           <input id="green-purchased" v-model="form.purchaseDate" type="date" :max="today" :aria-invalid="submitted && !!errors.purchaseDate" />
           <span v-if="submitted && errors.purchaseDate" class="field-error">{{ errors.purchaseDate }}</span>
+        </div>
+        <div v-if="show('green.receivedDate')" class="field short">
+          <label for="green-received">Received date</label>
+          <input id="green-received" v-model="form.receivedDate" type="date" :max="today" :aria-invalid="submitted && !!errors.receivedDate" />
+          <span v-if="submitted && errors.receivedDate" class="field-error">{{ errors.receivedDate }}</span>
         </div>
       </section>
 

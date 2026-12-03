@@ -650,6 +650,7 @@ export const greenCoffees = mysqlTable(
     weightLeftGrams: int("weight_left_grams").default(0).notNull(),
     lowStockGrams: int("low_stock_grams"), // null = never low
     purchaseDate: date("purchase_date", { mode: "string" }), // YYYY-MM-DD
+    receivedDate: date("received_date", { mode: "string" }), // YYYY-MM-DD: when the supplier delivered it
     notes: text("notes"),
     archivedAt: timestamp("archived_at"), // null = active
     createdAt: timestamp("created_at").defaultNow().notNull(),
