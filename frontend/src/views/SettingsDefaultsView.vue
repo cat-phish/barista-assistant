@@ -78,14 +78,21 @@ async function set(changes: Partial<WorkspaceSettings>, where: Where): Promise<b
 const ROAST_TYPE_KEYS = Object.keys(ROAST_TYPES) as RoastType[];
 const roasterName = ref('');
 const restDays = ref<Record<RoastType, string>>({ filter: '', espresso: '', omni: '' });
+const roastedLow = ref(''); // blank = no low roasted stock notice
+const savedRoastedLow = computed(() => (settings.value.roastedLowStockGrams === null ? '' : String(settings.value.roastedLowStockGrams)));
 function resetRoasting(): void {
   roasterName.value = settings.value.homeRoasterName;
+  roastedLow.value = savedRoastedLow.value;
   restDays.value = Object.fromEntries(ROAST_TYPE_KEYS.map((t) => [t, String(settings.value.restDays[t])])) as Record<RoastType, string>;
 }
-watch(() => [settings.value.homeRoasterName, settings.value.restDays], resetRoasting, { immediate: true });
+watch(() => [settings.value.homeRoasterName, settings.value.restDays, settings.value.roastedLowStockGrams], resetRoasting, { immediate: true });
 const roastingErrors = computed(() => {
-  const errors: Partial<Record<RoastType | 'name', string>> = {};
+  const errors: Partial<Record<RoastType | 'name' | 'low', string>> = {};
   if (!roasterName.value.trim()) errors.name = 'Required';
+  if (roastedLow.value.trim()) {
+    const low = parseDecimal(roastedLow.value, { scale: 0, min: 1, max: 1_000_000 });
+    if (!low.ok) errors.low = low.error;
+  }
   for (const t of ROAST_TYPE_KEYS) {
     const days = parseDecimal(restDays.value[t], { scale: 0, min: 0, max: MAX_REST_DAYS });
     if (!days.ok) errors[t] = days.error;
@@ -93,7 +100,7 @@ const roastingErrors = computed(() => {
   return errors;
 });
 const roastingChanged = computed(
-  () => roasterName.value.trim() !== settings.value.homeRoasterName || ROAST_TYPE_KEYS.some((t) => restDays.value[t].trim() !== String(settings.value.restDays[t])),
+  () => roasterName.value.trim() !== settings.value.homeRoasterName || roastedLow.value.trim() !== savedRoastedLow.value || ROAST_TYPE_KEYS.some((t) => restDays.value[t].trim() !== String(settings.value.restDays[t])),
 );
 // Batch add's carry-over boxes (docs/api/workspaces.md §2, beanCarryOver),
 // kept in the shared order.
@@ -104,7 +111,8 @@ function setCarry(key: BeanCarryKey, on: boolean): void {
 async function saveRoasting(): Promise<void> {
   if (Object.keys(roastingErrors.value).length) return;
   const days = Object.fromEntries(ROAST_TYPE_KEYS.map((t) => [t, Number(restDays.value[t])])) as Record<RoastType, number>;
-  await set({ homeRoasterName: roasterName.value.trim(), restDays: days }, 'roasting');
+  const low = roastedLow.value.trim() ? Number(roastedLow.value) : null;
+  await set({ homeRoasterName: roasterName.value.trim(), restDays: days, roastedLowStockGrams: low }, 'roasting');
 }
 </script>
 
@@ -188,6 +196,12 @@ async function saveRoasting(): Promise<void> {
           </div>
           <p class="muted small">Each roast starts from its type's days, and can change its own.</p>
         </fieldset>
+        <div class="field">
+          <label for="roasted-low">Roasted coffee low at (g)</label>
+          <input id="roasted-low" v-model="roastedLow" inputmode="numeric" placeholder="e.g. 250" :disabled="!isOwner || saving" aria-describedby="roasted-low-hint" :aria-invalid="!!roastingErrors.low" />
+          <span v-if="roastingErrors.low" class="field-error">{{ roastingErrors.low }}</span>
+          <span id="roasted-low-hint" class="muted small">Brews use up a bean's stock. When one takes your home roasts (frozen ones too) below this, whoever logged it is told it's time to roast. Blank turns it off.</span>
+        </div>
         <div v-if="isOwner && roastingChanged" class="buttons">
           <button class="btn btn-secondary" type="button" :disabled="saving" @click="resetRoasting">Undo</button>
           <button class="btn btn-primary" type="submit" :disabled="saving || Object.keys(roastingErrors).length > 0">Save</button>

@@ -259,7 +259,7 @@ async function setPref(changes: Partial<Pick<UserPreferences, 'rateReminders' | 
       <h2 id="roast-reminders">Home roasting</h2>
       <label class="checkbox">
         <input type="checkbox" :checked="prefs.greenStockAlerts" :disabled="prefSaving" @change="setPref({ greenStockAlerts: ($event.target as HTMLInputElement).checked })" />
-        Tell me when a roast takes a green coffee below its low-stock amount
+        Tell me when a roast takes a green coffee below its low-stock amount, or a brew takes the home roasts below the workspace's low amount
       </label>
     </section>
 

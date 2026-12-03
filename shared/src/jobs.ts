@@ -269,6 +269,15 @@ export interface GreenLowJobData {
   userId: string;
 }
 
+// Low roasted stock (docs/api/notifications.md §1b): sent right away when a
+// brew takes the workspace's home roasts below roastedLowStockGrams.
+export const ROASTED_LOW_JOB = "roasted-low";
+
+export interface RoastedLowJobData {
+  workspaceId: string;
+  userId: string;
+}
+
 // Recap notifications (docs/api/notifications.md §1b, "Recaps"): a job
 // scheduler on the reminder queue runs the tick every quarter hour; it
 // notifies whoever's recap time has come.

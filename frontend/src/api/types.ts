@@ -123,6 +123,7 @@ export interface WorkspaceSettings {
   homeRoasting: boolean;
   homeRoasterName: string; // the roaster name on beans roasts create
   restDays: Record<RoastType, number>; // days a roast rests, by roast type (0–60)
+  roastedLowStockGrams: number | null; // below it, a brew sends a low roasted stock notice; null = off
   batchAddBeans: boolean; // the Add bean page's "Add several batches" (beans.md §4)
   beanCarryOver: BeanCarryKey[]; // its "Carry over" boxes that start ticked
   timeZone: string | null; // IANA name; null = the server's BREW_TIMEZONE, else UTC

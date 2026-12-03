@@ -1,16 +1,18 @@
-import { and, eq } from "drizzle-orm";
-import type { GreenLowJobData, RateReminderJobData, SteepReminderJobData } from "@barista/shared/jobs";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { GreenLowJobData, RateReminderJobData, RoastedLowJobData, SteepReminderJobData } from "@barista/shared/jobs";
 import { sendNotification, type NotificationMessage } from "@barista/shared/notify";
 import { PushGoneError, sendWebPush, vapidFromEnv } from "@barista/shared/webPush";
 import {
   beans,
   brewers,
+  DEFAULT_WORKSPACE_SETTINGS,
   brewLogs,
   userPreferences,
   drinks,
   greenCoffees,
   notificationChannels,
   pushSubscriptions,
+  roasts,
   users,
   withDefaults,
   workspaceMembers,
@@ -172,6 +174,36 @@ export async function processGreenLow({ greenCoffeeId, userId }: GreenLowJobData
       title: green.weightLeftGrams > 0 ? "Green coffee running low" : "Green coffee used up",
       message: green.weightLeftGrams > 0 ? `${green.name} · ${green.weightLeftGrams} g left` : `${green.name} · none left`,
       url: config.appUrl ? `${config.appUrl}/roast/green` : null,
+    },
+    send,
+    push
+  );
+}
+
+// Low roasted stock (docs/api/notifications.md §1b): the workspace's home
+// roasts, every bean a roast made and not archived, below its threshold.
+export async function processRoastedLow({ workspaceId, userId }: RoastedLowJobData, send: Send = sendNotification, push: Push = sendWebPush): Promise<ReminderResult> {
+  const [ws] = await db.select({ settings: workspaces.settings }).from(workspaces).where(eq(workspaces.id, workspaceId));
+  if (!ws) return { status: "skipped", reason: "workspace deleted" };
+  const settings = withDefaults(DEFAULT_WORKSPACE_SETTINGS, ws.settings);
+  const threshold = settings.homeRoasting ? settings.roastedLowStockGrams : null;
+  if (threshold === null) return { status: "skipped", reason: "threshold off" };
+  const [row] = await db
+    .select({ grams: sql<string | null>`SUM(${beans.inventoryWeightGrams})` })
+    .from(beans)
+    .where(and(eq(beans.workspaceId, workspaceId), isNull(beans.archivedAt), inArray(beans.id, db.select({ id: roasts.beanId }).from(roasts).where(eq(roasts.workspaceId, workspaceId)))));
+  const grams = Number(row?.grams ?? 0);
+  if (grams >= threshold) return { status: "skipped", reason: "not low any more" };
+  if (!(await isMember(userId, workspaceId))) return { status: "skipped", reason: "no longer a member" };
+  const prefs = await preferencesOf(userId);
+  if (!prefs) return { status: "skipped", reason: "user deleted" };
+  if (!prefs.greenStockAlerts) return { status: "skipped", reason: "stock alerts off" };
+  return deliver(
+    userId,
+    {
+      title: grams > 0 ? "Roasted coffee running low" : "Roasted coffee used up",
+      message: `${grams > 0 ? `${grams} g` : "None"} of your home roasts left: time for the next roast`,
+      url: config.appUrl ? `${config.appUrl}/roast/new` : null,
     },
     send,
     push

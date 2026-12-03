@@ -8,7 +8,7 @@ each with its own on/off. Today they deliver **rate-later reminders**: a
 brew saved with "Rate later" (§6 `remindToRate`) gets a reminder after the
 person's delay, unless it has been rated by then; **steep reminders** for
 cold brews; **resting beans** that are ready; and, for home roasting,
-**low green stock** notices.
+**low green stock** and **low roasted stock** notices.
 
 Channels belong to a person, not a workspace: they're under
 `/api/auth/me/…` like preferences (§1), and nobody else can see them.
@@ -286,6 +286,24 @@ Sends "Test from Barista-Assistant" to the device, enabled or not.
   - link `<APP_URL>/roast/green`.
 - **In the app:** the Green tab marks it Low or None left, and the roast's
   page says so too (§4f).
+
+## Low roasted stock
+
+- **Preference:** the same `greenStockAlerts` (auth.md §1).
+- **Queuing:** when logging or editing a brew (§6, "Bean stock") takes the
+  workspace's home roasts from at or above its `roastedLowStockGrams`
+  (`workspaces.md` §2; with `homeRoasting` on) to below it, a job
+  (`roasted-low`, data `{ workspaceId, userId }`, no delay) goes to whoever
+  saved the brew, with `greenStockAlerts` on and an enabled channel. The
+  home roasts are every bean a roast made (§4f) that isn't archived, frozen
+  ones too. It never fails the save.
+- **Sending:** skipped if the workspace was deleted, home roasting or the
+  threshold is off, the home roasts aren't below it any more, the person
+  left the workspace, or the alerts were turned off. Otherwise:
+  - title "Roasted coffee running low" ("Roasted coffee used up" at 0 g);
+  - message "180 g of your home roasts left: time for the next roast"
+    ("None of your home roasts left: …");
+  - link `<APP_URL>/roast/new`.
 
 ## Recaps
 

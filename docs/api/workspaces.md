@@ -143,6 +143,11 @@ Every workspace in a response carries `settings`, defaults filled in
   roast rests before it's ready, by roast type (`ROAST_TYPES`), each an
   integer 0–60. Sent as the whole map. A roast starts from its type's
   days and can change its own.
+- `roastedLowStockGrams` (integer 1–1,000,000 or `null`, default `null`):
+  with home roasting on, a brew that takes the home roasts (every bean a
+  roast made, not archived) below it sends whoever logged it a notice
+  (`notifications.md` §1b, "Low roasted stock"); `null` is off. Set under
+  Settings → **Defaults** with the roasting settings.
 - `batchAddBeans` (boolean, default `false`): whether the Add bean page
   offers **Add several batches**: one bean after another, with **Carry
   over** boxes for what the next batch keeps (`beans.md` §4, "Frontend

@@ -3141,3 +3141,21 @@ Contract: `api/brewers.md` §3 "Default vessel", `api/recipes.md` §5,
   workspace has vessels.
 - **Not added:** a recipe can't force "weighed directly" over its brewer's
   default; not sent to the AI.
+
+## Brews use up bean stock, and low roasted stock (built)
+
+Backlog item 39 (branch `roasted-low`, 2026-12-02).
+
+- **Brews use up stock** (`docs/api/brew-logs.md` §6, "Bean stock"), for
+  every bean: a brew takes `beanWeightInGrams` when weighed, else the dose,
+  in whole grams, never below 0. Edits move the difference (between beans
+  too), deleting gives the grams back. This reverses the earlier rule that
+  logging a brew didn't touch stock. Restores and list imports don't.
+  `backend/src/beanStock.ts`.
+- **Low roasted stock** (`notifications.md` §1b): one workspace threshold,
+  `roastedLowStockGrams` (Settings → Defaults, with roasting; blank is off),
+  against every home roast not archived, frozen ones included. A brew that
+  crosses it queues `roasted-low` for whoever logged it, under the same
+  `greenStockAlerts` switch as green stock (one "stock alerts" choice rather
+  than a second switch). Links to a new roast.
+

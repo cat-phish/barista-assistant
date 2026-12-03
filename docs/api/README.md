@@ -10,7 +10,7 @@ means drinks, wherever you see it (code comments use
 | § | File | Covers |
 | --- | --- | --- |
 | §1 | [auth.md](auth.md) | Authentication (JWT in httpOnly Cookie) |
-| §1b | [notifications.md](notifications.md) | Notification channels, Web Push devices and reminders (rate later, steep, rest, low green stock, recaps) |
+| §1b | [notifications.md](notifications.md) | Notification channels, Web Push devices and reminders (rate later, steep, rest, low green and roasted stock, recaps) |
 | §1c | [auth.md](auth.md) | Your AI prompt (per person) and the one-off note |
 | §1d | [auth.md](auth.md) | Learned preferences (per person, and the workspace's) |
 | §1e | [auth.md](auth.md) | Email verification (optional, `EMAIL_VERIFICATION`) |

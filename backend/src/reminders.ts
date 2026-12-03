@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { userPreferences, notificationChannels, pushSubscriptions, users } from "@barista/shared/schema";
 import { webPushSettings } from "./config.js";
 import { db } from "./db.js";
-import { enqueueGreenLow, enqueueRateReminder, enqueueSteepReminder } from "./queue.js";
+import { enqueueGreenLow, enqueueRoastedLow, enqueueRateReminder, enqueueSteepReminder } from "./queue.js";
 
 // Rate later (docs/api/notifications.md §1b): the delay in minutes if the
 // person has reminders on and at least one enabled channel, else null.
@@ -78,5 +78,17 @@ export async function alertGreenLow(userId: string, greenCoffeeId: string): Prom
     await enqueueGreenLow({ greenCoffeeId, userId });
   } catch (err) {
     console.error(`Low-stock notice for ${greenCoffeeId} not queued:`, err instanceof Error ? err.message : err);
+  }
+}
+
+// A brew took the workspace's home roasts below roastedLowStockGrams: tell
+// whoever logged it, right away, under the same switch as green stock.
+// Never fails the save.
+export async function alertRoastedLow(userId: string, workspaceId: string): Promise<void> {
+  if (!(await preferencesOf(userId))?.greenStockAlerts || !(await hasEnabledChannel(userId))) return;
+  try {
+    await enqueueRoastedLow({ workspaceId, userId });
+  } catch (err) {
+    console.error(`Low roasted stock notice for ${workspaceId} not queued:`, err instanceof Error ? err.message : err);
   }
 }

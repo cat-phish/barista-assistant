@@ -221,7 +221,8 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
   resting is offered in the brew picker while it rests
   (`beans.md` §4 `restInBrewPicker`), unless the form says.
 - `greenStockAlerts` (default `true`): tell when a roast you save takes a
-  green coffee below its `lowStockGrams` (§1b).
+  green coffee below its `lowStockGrams`, or a brew you save takes the home
+  roasts below the workspace's `roastedLowStockGrams` (§1b).
 - `showGreenStock` (default `false`): when the workspace has home roasting
   on, the stock row on Beans also shows the green coffee left (the
   `weightLeftGrams` of green coffees not archived; `beans.md` §4, "Stock").

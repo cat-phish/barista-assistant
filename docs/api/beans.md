@@ -113,7 +113,7 @@ is no age.
   `400` for any other id), `roastLevel` (one of
   `ROAST_LEVELS`: `light`, `medium_light`, `medium`, `medium_dark`, `dark`;
   see `detailedRoastLevel` below) and `roastDate` (ISO date or datetime) are
-  optional and nullable. `inventoryWeightGrams` is an integer ≥ 0 (default `0`).
+  optional and nullable. `inventoryWeightGrams` is an integer ≥ 0 (default `0`); brews use it up (§6, "Bean stock").
   `showOnPublicMenu` defaults to `true`.
 
   Optional details, all nullable except `decaf`:

@@ -64,6 +64,7 @@ export const workspaceSettingsObject = z
     homeRoasting: z.boolean(),
     homeRoasterName: z.string().trim().min(1).max(255),
     restDays: z.object(restDayShape).strict(),
+    roastedLowStockGrams: z.number().int().min(1).max(1_000_000).nullable(),
     batchAddBeans: z.boolean(), // the Add bean page's batch mode
     beanCarryOver: z
       .array(z.enum(BEAN_CARRY_KEYS))

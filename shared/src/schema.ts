@@ -217,6 +217,10 @@ export interface WorkspaceSettings {
   // Days a roast rests before it's ready, by roast type; each roast starts
   // from these and can change its own.
   restDays: Record<RoastType, number>;
+  // Below this many grams of home-roasted coffee in stock (every home roast
+  // not archived, frozen ones too), a brew that crosses it sends whoever
+  // logged it a notice (docs/api/notifications.md §1b). null = off.
+  roastedLowStockGrams: number | null;
   // Batch add (docs/api/workspaces.md §2): the Add bean page offers "Add
   // several batches", one bean after another (docs/api/beans.md §4). Off by
   // default. beanCarryOver: the "Carry over" boxes that start ticked.
@@ -314,6 +318,7 @@ export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   homeRoasting: false,
   homeRoasterName: "Home roast",
   restDays: { filter: 7, espresso: 14, omni: 10 },
+  roastedLowStockGrams: null,
   batchAddBeans: false,
   beanCarryOver: DEFAULT_BEAN_CARRY,
   timeZone: null,

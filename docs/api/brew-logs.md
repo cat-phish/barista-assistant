@@ -448,7 +448,15 @@ SQL, so only the picked brews are sent.
 - **Errors:** `400` invalid body, or `beanId`/`recipeId`/`grinderId`/
   `waterProfileId`/`vesselId`/`toolIds`/`problemIds`/`guestIds` not in this
   workspace, or the brew is for nobody; `403` viewer.
-- Logging a brew does **not** change the bean's `inventoryWeightGrams`.
+- **Bean stock:** logging a brew takes its grams from the bean's
+  `inventoryWeightGrams`: `beanWeightInGrams` when given, else
+  `actualDoseGrams`, rounded to whole grams, never below 0. A `PATCH` that
+  changes the bean or either weight gives the old grams back to the old bean
+  and takes the new ones; a `DELETE` gives them back (so a bean emptied to 0
+  can come back above what was really left). Backup restores and list
+  imports don't change stock. A brew that takes the workspace's home roasts
+  below `roastedLowStockGrams` sends a notice (`notifications.md` §1b,
+  "Low roasted stock").
 
 ## `PATCH /api/workspaces/:workspaceId/brew-logs/:brewLogId`
 

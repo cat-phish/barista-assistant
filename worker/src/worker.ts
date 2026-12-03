@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { RESEARCH_DRAFT_QUEUE, type ResearchDraftJobData, type ResearchDraftResult, PREFERENCES_QUEUE, type PreferencesJobData, AI_CHECK_QUEUE, AI_PREVIEW_QUEUE, BEAN_REVIEW_QUEUE, BREW_ANALYSIS_QUEUE, CHAT_QUEUE, CHAT_SUMMARY_JOB, LABEL_READ_QUEUE, MAINTENANCE_QUEUE, PARAMETER_SUGGESTION_QUEUE, RECAP_SUMMARY_QUEUE, REMINDER_QUEUE, RECAP_TICK_JOB, STEEP_REMINDER_JOB, BEAN_REST_TICK_JOB, LEGACY_REST_REMINDER_JOB, GREEN_LOW_JOB, type AiCheckJobData, type AiCheckResult, type AiPreviewJobData, type BeanReviewJobData, type BeanReviewResult, type BrewAnalysisJobData, type ChatJobData, type ChatSummaryJobData, type DbBackupJobData, type LabelReadJobData, type LabelReadResult, type ParameterSuggestionJobData, type RecapSummaryJobData, type GreenLowJobData, type RateReminderJobData, type RecapTickJobData, type BeanRestTickJobData, type SteepReminderJobData } from "@barista/shared/jobs";
+import { RESEARCH_DRAFT_QUEUE, type ResearchDraftJobData, type ResearchDraftResult, PREFERENCES_QUEUE, type PreferencesJobData, AI_CHECK_QUEUE, AI_PREVIEW_QUEUE, BEAN_REVIEW_QUEUE, BREW_ANALYSIS_QUEUE, CHAT_QUEUE, CHAT_SUMMARY_JOB, LABEL_READ_QUEUE, MAINTENANCE_QUEUE, PARAMETER_SUGGESTION_QUEUE, RECAP_SUMMARY_QUEUE, REMINDER_QUEUE, RECAP_TICK_JOB, STEEP_REMINDER_JOB, BEAN_REST_TICK_JOB, LEGACY_REST_REMINDER_JOB, GREEN_LOW_JOB, ROASTED_LOW_JOB, type AiCheckJobData, type AiCheckResult, type AiPreviewJobData, type BeanReviewJobData, type BeanReviewResult, type BrewAnalysisJobData, type ChatJobData, type ChatSummaryJobData, type DbBackupJobData, type LabelReadJobData, type LabelReadResult, type ParameterSuggestionJobData, type RecapSummaryJobData, type GreenLowJobData, type RoastedLowJobData, type RateReminderJobData, type RecapTickJobData, type BeanRestTickJobData, type SteepReminderJobData } from "@barista/shared/jobs";
 import { UnrecoverableError, Worker, type Job } from "bullmq";
 import { Redis } from "ioredis";
 import { config } from "./config.js";
@@ -11,7 +11,7 @@ import { failRecapSummary, writeRecapSummary, type RecapSummaryResult } from "./
 import { learnPreferences, type LearnResult } from "./learnPreferences.js";
 import { processResearchDraft } from "./researchDraft.js";
 import { closeLearnQueue } from "./learnQueue.js";
-import { processGreenLow, processRateReminder, processSteepReminder, type ReminderResult } from "./reminders.js";
+import { processGreenLow, processRoastedLow, processRateReminder, processSteepReminder, type ReminderResult } from "./reminders.js";
 import { processBeanRestTick, type BeanRestTickResult } from "./beanRest.js";
 import { runDbBackup, type BackupResult } from "./dbBackup.js";
 import { readLabel } from "./label.js";
@@ -160,7 +160,7 @@ aiChecks.on("error", (err) => console.error("AI check worker error:", err.messag
 // Reminders (docs/api/notifications.md §1b): delayed jobs, sent once due.
 // The job name says which: rate later, a cold brew's steep done, a green
 // coffee running low, or the quarter-hourly recap and resting-bean ticks.
-type ReminderData = RateReminderJobData | SteepReminderJobData | GreenLowJobData | RecapTickJobData | BeanRestTickJobData;
+type ReminderData = RateReminderJobData | SteepReminderJobData | GreenLowJobData | RoastedLowJobData | RecapTickJobData | BeanRestTickJobData;
 type ReminderOutcome = ReminderResult | RecapTickResult | BeanRestTickResult;
 function runReminder(job: Job<ReminderData>): Promise<ReminderOutcome> {
   switch (job.name) {
@@ -180,6 +180,8 @@ function runReminder(job: Job<ReminderData>): Promise<ReminderOutcome> {
       return Promise.resolve({ status: "skipped", reason: "resting moved to beans" });
     case GREEN_LOW_JOB:
       return processGreenLow(job.data as GreenLowJobData);
+    case ROASTED_LOW_JOB:
+      return processRoastedLow(job.data as RoastedLowJobData);
     default:
       return processRateReminder(job.data as RateReminderJobData);
   }

@@ -1595,30 +1595,9 @@ Home roasting). Paused here; these are what's next.
 
 ### 39. Running low on roasted coffee
 
-- **Status:** planned (decided 2026-12-02; waits for recipe variants to be
-  committed so it starts on a clean tree).
-- **Why:** the low notice covers green coffee; running out of roasted coffee
-  is what actually interrupts brewing.
-- **Approach:**
-  - **Brews use up stock** (every bean, not only home roasts): this reverses
-    `brew-logs.md` §6 "Logging a brew does **not** change the bean's
-    `inventoryWeightGrams`". A brew takes `beanWeightInGrams` when set, else
-    `actualDoseGrams`. Edits follow: a changed weight or a move to another
-    bean adjusts both beans by the difference; deleting a brew puts its
-    grams back. Never below 0 (`GREATEST(0, …)`, as roasts do for green).
-    Backup restores and list imports don't touch stock.
-  - **One threshold per workspace** (a workspace setting, grams, `null` =
-    off), compared with all home-roasted beans not archived, ready and
-    resting together.
-  - **The notice:** when a brew takes that total from at or above the
-    threshold to below it, a job (like `green-low`,
-    `docs/api/notifications.md` §1b) goes to whoever logged it, with its own
-    preference (default on) and an enabled channel; link to the beans page,
-    suggesting the next roast.
-- **Size:** M (brews changing stock is most of it).
-- **Depends on:** nothing; pairs with 38's plans.
-- **Open questions:** the preference's name and the setting's place in
-  Settings; whether frozen home roasts count toward the total.
+- **Status:** done (branch `roasted-low`; roadmap: "Brews use up bean
+  stock, and low roasted stock"). Left open: a threshold per green coffee,
+  and the notice suggesting a roast plan once 38 exists.
 
 ### 40. Green coffee details and restocks
 

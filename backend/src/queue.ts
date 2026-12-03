@@ -13,6 +13,7 @@ import {
   STEEP_REMINDER_JOB,
   steepReminderJobId,
   GREEN_LOW_JOB,
+  ROASTED_LOW_JOB,
   RECAP_SUMMARY_JOB,
   RECAP_SUMMARY_QUEUE,
   recapSummaryJobId,
@@ -26,6 +27,7 @@ import {
   RECAP_TICK_SCHEDULER,
   type BrewAnalysisJobData,
   type GreenLowJobData,
+  type RoastedLowJobData,
   type RecapTickJobData,
   type RateReminderJobData,
   type SteepReminderJobData,
@@ -339,8 +341,11 @@ export function enqueueSteepReminder(data: SteepReminderJobData, delayMs: number
 export function enqueueGreenLow(data: GreenLowJobData): Promise<void> {
   return enqueueReminder(GREEN_LOW_JOB, undefined, data, 0);
 }
+export function enqueueRoastedLow(data: RoastedLowJobData): Promise<void> {
+  return enqueueReminder(ROASTED_LOW_JOB, undefined, data, 0);
+}
 
-type ReminderJobData = RateReminderJobData | SteepReminderJobData | GreenLowJobData | RecapTickJobData | BeanRestTickJobData;
+type ReminderJobData = RateReminderJobData | SteepReminderJobData | GreenLowJobData | RoastedLowJobData | RecapTickJobData | BeanRestTickJobData;
 async function enqueueReminder(name: string, jobId: string | undefined, data: ReminderJobData, delayMs: number): Promise<void> {
   await withTimeout(() =>
     reminderQueue.add(name, data, {

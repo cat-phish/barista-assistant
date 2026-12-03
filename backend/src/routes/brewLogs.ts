@@ -10,6 +10,7 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireMembership, WRITE_ROLES, type Role } from "../auth/membership.js";
 import { db } from "../db.js";
+import { beanUse, moveBeanStock } from "../beanStock.js";
 import { parseBody, parseQuery, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import {
@@ -53,7 +54,7 @@ import { LEXICON_KEY, LEXICON_LIMITS, type FlavorPick } from "@barista/shared/fl
 import { flavorPicks, resolveSaved, type SavedPick } from "../flavorPicks.js";
 import { decimalSchema, grindSettingSchema, optionalText, ratingSchema, updateSchema } from "../validation.js";
 import { ANALYSIS_COLUMNS, type AnalysisRow } from "../aiRequest.js";
-import { remindToRate, remindWhenSteeped, type ReminderOutcome } from "../reminders.js";
+import { alertRoastedLow, remindToRate, remindWhenSteeped, type ReminderOutcome } from "../reminders.js";
 import { autoAnalyzeOnEdited, autoAnalyzeOnSave } from "../autoAnalyze.js";
 import { cancelWaitingAnalysis } from "../queue.js";
 import { recipeCopy } from "../recipeCopy.js";
@@ -947,6 +948,7 @@ brewLogsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Cre
   if (!body) return;
 
   const id = randomUUID();
+  let roastedLow = false;
   const refError = await db.transaction(async (tx) => {
     const error = (await referencesInWorkspace(tx, workspaceId, body)) ?? (await suggestionError(tx, workspaceId, body)) ?? (await experimentError(tx, workspaceId, userId, body));
     if (error) return error;
@@ -986,6 +988,7 @@ brewLogsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Cre
     await insertProblems(tx, id, problemIds);
     await insertGuests(tx, id, guestIds);
     await insertFlavors(tx, id, picks);
+    roastedLow = await moveBeanStock(tx, workspaceId, null, beanUse(body));
     return null;
   });
 
@@ -999,6 +1002,7 @@ brewLogsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Cre
   if (!brewLog) {
     throw new Error(`Brew log ${id} missing after insert`);
   }
+  if (roastedLow) await alertRoastedLow(userId, workspaceId);
   const reminder = body.remindToRate ? await remindToRate(userId, id) : undefined;
   const steepReminder = body.steeping ? await remindWhenSteeped(userId, id, brewLog.steepMinHours, brewLog.timestamp) : undefined;
   res.status(201).json({ brewLog, ...(reminder ? { reminder } : {}), ...(steepReminder ? { steepReminder } : {}) });
@@ -1019,6 +1023,8 @@ brewLogsRouter.patch(
       const [log] = await tx
         .select({
           userId: brewLogs.userId,
+          beanId: brewLogs.beanId,
+          actualDoseGrams: brewLogs.actualDoseGrams,
           recipeId: brewLogs.recipeId,
           grinderId: brewLogs.grinderId,
           grindRpm: brewLogs.grindRpm,
@@ -1142,7 +1148,8 @@ brewLogsRouter.patch(
         await tx.delete(brewLogFlavors).where(eq(brewLogFlavors.brewLogId, brewLogId));
         await insertFlavors(tx, brewLogId, picks);
       }
-      return { status: "updated", before: { rating: log.rating, drinkRating: log.drinkRating, steeping: log.steeping } } as const;
+      const roastedLow = await moveBeanStock(tx, workspaceId, beanUse(log), beanUse({ ...log, ...fields }));
+      return { status: "updated", roastedLow, before: { rating: log.rating, drinkRating: log.drinkRating, steeping: log.steeping } } as const;
     });
 
     if (outcome.status === "not_found") {
@@ -1158,6 +1165,7 @@ brewLogsRouter.patch(
       return;
     }
 
+    if (outcome.roastedLow) await alertRoastedLow(callerId, workspaceId);
     const [brewLog] = await loadBrewLogs(eq(brewLogs.id, brewLogId));
     if (!brewLog) {
       sendError(res, 404, "Brew log not found");
@@ -1178,7 +1186,7 @@ brewLogsRouter.delete("/:brewLogId", async (req: Request<BrewLogParams>, res: Re
 
   const outcome = await db.transaction(async (tx) => {
     const [log] = await tx
-      .select({ userId: brewLogs.userId })
+      .select({ userId: brewLogs.userId, beanId: brewLogs.beanId, actualDoseGrams: brewLogs.actualDoseGrams, beanWeightInGrams: brewLogs.beanWeightInGrams })
       .from(brewLogs)
       .where(logInWorkspace(req.params))
       .for("update");
@@ -1186,6 +1194,7 @@ brewLogsRouter.delete("/:brewLogId", async (req: Request<BrewLogParams>, res: Re
     if (!canModify(role, callerId, log.userId)) return "forbidden" as const;
 
     await tx.delete(brewLogs).where(eq(brewLogs.id, brewLogId));
+    await moveBeanStock(tx, workspaceId, beanUse(log), null); // its grams go back
     return "deleted" as const;
   });
 

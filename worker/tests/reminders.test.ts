@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { config } from "../src/config.js";
 import { db } from "../src/db.js";
-import { processGreenLow, processRateReminder, processSteepReminder } from "../src/reminders.js";
+import { processGreenLow, processRateReminder, processRoastedLow, processSteepReminder } from "../src/reminders.js";
 
 // docs/api/notifications.md §1b: real database, fake sending.
 let userId: string;
@@ -121,6 +121,40 @@ describe("processGreenLow", () => {
     await db.update(greenCoffees).set({ weightLeftGrams: 80 }).where(eq(greenCoffees.id, greenCoffeeId));
     await db.update(users).set({ preferences: { greenStockAlerts: false } }).where(eq(users.id, userId));
     expect(await processGreenLow({ greenCoffeeId, userId }, send)).toEqual({ status: "skipped", reason: "stock alerts off" });
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("processRoastedLow", () => {
+  it("says how much home roast is left; skips it once above the threshold, or with it off", async () => {
+    const { roastId } = await roasting({ roastedAt: new Date("2026-10-01T12:00:00Z") });
+    const [r] = await db.select({ workspaceId: roasts.workspaceId }).from(roasts).where(eq(roasts.id, roastId));
+    const workspaceId = r!.workspaceId;
+    const beanId = randomUUID();
+    await db.insert(beans).values({ id: beanId, workspaceId, roasterName: "Home roast", beanName: "Guji", inventoryWeightGrams: 90 });
+    await db.insert(beans).values({ id: randomUUID(), workspaceId, roasterName: "Onyx", beanName: "Bought", inventoryWeightGrams: 500 }); // not a home roast
+    await db.update(roasts).set({ beanId }).where(eq(roasts.id, roastId));
+    await db.update(workspaces).set({ settings: { homeRoasting: true, roastedLowStockGrams: 200 } }).where(eq(workspaces.id, workspaceId));
+    const send = vi.fn().mockResolvedValue(undefined);
+    expect(await processRoastedLow({ workspaceId, userId }, send)).toMatchObject({ status: "sent", channels: 2 });
+    expect(send.mock.calls[0]![2]).toEqual({
+      title: "Roasted coffee running low",
+      message: "90 g of your home roasts left: time for the next roast",
+      url: config.appUrl ? `${config.appUrl}/roast/new` : null,
+    });
+    await db.update(beans).set({ inventoryWeightGrams: 0 }).where(eq(beans.id, beanId));
+    await processRoastedLow({ workspaceId, userId }, send);
+    expect(send.mock.calls.at(-1)![2]).toMatchObject({ title: "Roasted coffee used up", message: "None of your home roasts left: time for the next roast" });
+
+    send.mockClear();
+    await db.update(beans).set({ inventoryWeightGrams: 300 }).where(eq(beans.id, beanId));
+    expect(await processRoastedLow({ workspaceId, userId }, send)).toEqual({ status: "skipped", reason: "not low any more" });
+    await db.update(beans).set({ inventoryWeightGrams: 90 }).where(eq(beans.id, beanId));
+    await db.update(workspaces).set({ settings: { homeRoasting: true, roastedLowStockGrams: null } }).where(eq(workspaces.id, workspaceId));
+    expect(await processRoastedLow({ workspaceId, userId }, send)).toEqual({ status: "skipped", reason: "threshold off" });
+    await db.update(workspaces).set({ settings: { homeRoasting: true, roastedLowStockGrams: 200 } }).where(eq(workspaces.id, workspaceId));
+    await db.update(users).set({ preferences: { greenStockAlerts: false } }).where(eq(users.id, userId));
+    expect(await processRoastedLow({ workspaceId, userId }, send)).toEqual({ status: "skipped", reason: "stock alerts off" });
     expect(send).not.toHaveBeenCalled();
   });
 });
