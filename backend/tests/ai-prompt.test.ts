@@ -35,7 +35,7 @@ describe("your AI prompt", () => {
 
   it("refuses locked or unknown sections, and text too long", async () => {
     const me = await newUser();
-    const send = (body: unknown) => me.agent.put(URL).send(body);
+    const send = (body: object) => me.agent.put(URL).send(body);
     expect((await send({ instructions: null, overrides: { output: "Answer in prose." } })).body.error).toMatch(/can't be changed/);
     expect((await send({ instructions: null, overrides: { nonsense: "x" } })).body.error).toMatch(/not a prompt section/);
     expect((await send({ instructions: "x".repeat(2001), overrides: {} })).status).toBe(400);
