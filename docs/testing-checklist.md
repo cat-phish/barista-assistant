@@ -13,7 +13,9 @@ goes to `main` (CLAUDE.md rule 11).
 - **While testing:** tick an item (`- [x]`) once it works. If it doesn't,
   leave it unticked with a note under it; the fix's own push adds a
   "retest" item.
-- **Merging into `main`, part by part:** `testing` is one straight line,
+- **Merging into `main`, part by part:** (the "Built: try in practice"
+  section doesn't count here: its items are already on `main`.)
+  `testing` is one straight line,
   so `main` can take it up to any commit. Find the oldest unticked item;
   the merge point is the commit just before its first commit. If that
   point falls inside a ticked item's range, move it back to just before
@@ -26,6 +28,72 @@ goes to `main` (CLAUDE.md rule 11).
   middle with cherry-pick.
 
 <!-- Sections go below, oldest first. -->
+
+## Built: try in practice (already on `main`)
+
+Moved from the backlog: built and merged long ago, but not yet used for
+real. These are already on `main`, so they don't hold up a merge; tick
+them once they've been tried, and fix what turns up on a branch off `dev`.
+
+- [ ] Installed app on an Android phone and an iPhone: trust the CA from
+      `http://<address>:42070/ca.crt` (fix the README steps where wrong);
+      install it (name, icon, standalone window, portrait lock); with the
+      server stopped, the app shell, public menu and seen bean photos
+      still open; a rate-later reminder's link opens the installed app on
+      Android (note it if Android only made a shortcut); a rebuild
+      mid-brew applies only after Save or Cancel, and on its own with no
+      brew running (hourly check in an open app); the session survives
+      closing and reopening. (cccd49c..78c0ebf, 2026-10-30)
+- [ ] Espresso dose and shot weight suggestions: run the eval on real
+      shots (`npm run eval -w worker -- snapshot`, then `run --label
+      after` and `compare baseline after`, llm-contract.md §9): the ratio
+      changes when the grind is right but the cup is off, the grind when
+      the shot ran fast or slow, sizes are sensible (about 0.5–1 g dose, a
+      few grams of shot weight), never both or a dose the basket can't
+      hold, and filter brews never get them. In the app: the suggestion
+      card ("Dose +0.5 g", "Shot weight +4 g") and journal entry; Suggest
+      parameters sets the shot's dose, ratio and target weight (an
+      unweighed shot only gets the dose), with a recipe that differs from
+      the analyzed brew, and Reset to recipe still works. Rate a few 👍/👎.
+      Reword the espresso section in `worker/src/prompt.ts` if needed (bump
+      `PROMPT_VERSION`). Open: should pre-infusion and profile become
+      fields, and should the brew page say it changed the shot because of
+      the suggestion? (4145dfb, 2026-10-23)
+- [ ] AI chat, on a desktop and a phone, with both AI providers: formatted
+      replies (tables, lists, code, links; HTML shown as text), streaming,
+      reconnecting mid-reply, Retry on a failed reply; the attach picker
+      (each tab, Brews filters, Select all and the `chatMaxAttachments`
+      limit, unticking, folded chips, Charts under their own filters);
+      photos picked, pasted and dropped, with the vision model; the phone
+      drawer and full-screen layout; Settings → AI (attachment limit), AI
+      chats (a person's and the server's limits), purging, export and
+      import, and the workspace's and a member's on/off switches.
+      (3336ffb..7376e32, 2026-11-01)
+- [ ] Cold brew batches: log servings from a batch (journal entry and "In
+      the fridge" on the Brew page), edit and delete them, a batch diluted
+      in the jar, Batch finished asks for the concentrate made and Reopen
+      undoes it, "≈ … left" / "Finished" on Journal cards, deleting a batch
+      with servings asks for "I understand". In Insights and recaps, once a
+      batch has servings only they count (each its share of the dose, on
+      the day and under whoever logged it), and unmeasured volume uses the
+      brewer's retention. Decide whether to keep the "In the fridge" card.
+      (e87a84e..5353d13, 2026-11-09)
+- [ ] Weekly and monthly recaps, after a testing period: the figures match
+      the other Insights tabs for the same dates, the tiles are right (or
+      something's missing: problems logged, grind changes, beans coming
+      into their rest window), period navigation and Only my brews work,
+      Settings → Recaps is clear; the banner shows when expected (not for
+      an empty week) and opening, dismissing and the day limit clear it;
+      the notification arrives once, on time in your time zone, with the
+      right figures and a link to the right recap; the AI summary is right
+      and worth reading, automatic mode is worth its tokens (`npm run eval
+      -w worker -- recap`, llm-contract.md §9f), and decide whether its
+      prompt should be editable. (ff90ffe..cbe9d7c, 2026-11-09)
+- [ ] Grinder starting points: a general and per method/style starting
+      point on the grinder form (style beats method beats general); a new
+      recipe grinder row fills it in, brew setup falls back to it; "Can't
+      grind for" hides the grinder from that method's pickers while
+      whatever uses it keeps it. (aabfef1, 2026-11-20)
 
 ## 2026-12-01: `5f2d83c..edceb31` (recent features only)
 
