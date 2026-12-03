@@ -27,7 +27,7 @@ its number is left unused.
 **Contents**
 - A. Settings & configuration: 1–4
 - B. Brewing & logging: 5–9
-- Added last, not yet sorted into groups: 60–72 (60–63 beans, 64 AI, 65 Insights, 66 accounts, 67 brewing, 68–69 Insights, 70–72 brewing)
+- Added last, not yet sorted into groups: 61–72 (61–63 beans, 64 AI, 65 Insights, 66 accounts, 67 brewing, 68–69 Insights, 70–72 brewing)
 - C. Recipes: 10
 - D. AI suggestions: 11–15
 - E. Insights: 16–21
@@ -333,19 +333,6 @@ Recording a brew: what's measured, and how fast it is to log.
   - Write adapters from published protocol notes and our own captures
     rather than copied code, so nothing blocks an App Store build (44,
     licensing).
-
-### 60. Supplier's received date on beans
-
-- **Status:** idea (numbered last to avoid renumbering; belongs with the
-  bean items in G)
-- **Why:** for green coffee, when the supplier delivered it matters for
-  age and resting; today there is no field for it.
-- **Approach:** an optional received date on the bean (rules 6 and 8 for
-  the field registry and backup), shown on the bean page.
-- **Size:** S
-- **Depends on:** nothing.
-- **Open questions:** green coffee only, or any bean? Does it feed the
-  bean's age or the AI's context (rule 9)?
 
 ### 61. More than one species on a bean
 

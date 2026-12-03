@@ -105,6 +105,7 @@ export const FIELDS = [
   green('price', 'Price'),
   green('lowStock', 'Low stock at', 'Below it, the coffee shows as low'),
   green('purchaseDate', 'Purchase date'),
+  green('receivedDate', 'Received date'),
   green('notes', 'Notes'),
 
   // Home roasting's roast log (docs/api/roasts.md §4f).

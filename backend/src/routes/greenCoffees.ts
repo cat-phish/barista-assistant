@@ -51,6 +51,7 @@ const greenFields = {
   weightLeftGrams: grams,
   lowStockGrams: grams.min(1).nullable().optional(),
   purchaseDate: purchaseDateSchema,
+  receivedDate: purchaseDateSchema, // docs/api/green-coffees.md §4e
   notes: optionalText(2000),
 };
 // Stock left starts at what was bought.
@@ -78,6 +79,7 @@ const summary = {
   weightLeftGrams: greenCoffees.weightLeftGrams,
   lowStockGrams: greenCoffees.lowStockGrams,
   purchaseDate: greenCoffees.purchaseDate,
+  receivedDate: greenCoffees.receivedDate,
   notes: greenCoffees.notes,
   archivedAt: greenCoffees.archivedAt,
   createdAt: greenCoffees.createdAt,

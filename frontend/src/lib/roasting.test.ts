@@ -28,11 +28,14 @@ describe('green coffee form', () => {
     expect(errors({ left: '-1' }).left).toBeDefined();
     expect(errors({ altitude: '9500' }).altitude).toBeDefined();
     expect(errors({ purchaseDate: '2026-10-29' }).purchaseDate).toBeDefined();
+    expect(errors({ receivedDate: '2026-10-29' }).receivedDate).toBeDefined();
+    expect(errors({ purchaseDate: '2026-10-10', receivedDate: '2026-10-09' }).receivedDate).toMatch(/before/);
+    expect(errors({ purchaseDate: '2026-10-10', receivedDate: '2026-10-10' }).receivedDate).toBeUndefined();
     const ok = parseGreenForm({ ...blank, name: 'A', price: '42.5', currency: 'eur', altitude: '6562', left: '300', bought: '1000' }, 'ft', '2026-10-28').values;
     expect(ok).toMatchObject({ priceAmount: 42.5, priceCurrency: 'EUR', altitudeMasl: 2000, weightLeftGrams: 300 });
   });
   it('round-trips a saved one', () => {
-    const g = { id: 'g', name: 'Guji', originArea: 'africa', country: 'Ethiopia', region: null, producer: null, altitudeMasl: 2000, varieties: ['74110'], species: ['arabica'], processId: 'p', supplier: 'SM', lot: null, priceAmount: 42.5, priceCurrency: 'USD', weightBoughtGrams: 1000, weightLeftGrams: 400, lowStockGrams: 500, purchaseDate: '2026-10-01', notes: null, archivedAt: null, createdAt: '' } satisfies GreenCoffee;
+    const g = { id: 'g', name: 'Guji', originArea: 'africa', country: 'Ethiopia', region: null, producer: null, altitudeMasl: 2000, varieties: ['74110'], species: ['arabica'], processId: 'p', supplier: 'SM', lot: null, priceAmount: 42.5, priceCurrency: 'USD', weightBoughtGrams: 1000, weightLeftGrams: 400, lowStockGrams: 500, purchaseDate: '2026-10-01', receivedDate: null, notes: null, archivedAt: null, createdAt: '' } satisfies GreenCoffee;
     const form = greenForm('m', g, 'EUR');
     expect(form).toMatchObject({ price: '42.50', currency: 'USD', left: '400', altitude: '2000' });
     const { id: _id, archivedAt: _a, createdAt: _c, ...input } = g;

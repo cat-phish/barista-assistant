@@ -31,6 +31,7 @@ off `weightLeftGrams`.
   "weightLeftGrams": 1810,
   "lowStockGrams": 500,
   "purchaseDate": "2026-10-01",
+  "receivedDate": "2026-10-06",
   "notes": null,
   "archivedAt": null,
   "createdAt": "2026-10-01T09:00:00.000Z"
@@ -51,6 +52,7 @@ Only `name` is required; the rest are `null` when unknown.
 | `weightLeftGrams` | integer 0–1000000, never `null`. On `POST` it defaults to `weightBoughtGrams` (or `0`) |
 | `lowStockGrams` | integer ≥ 1, or `null` for never: below it the stock shows as low |
 | `purchaseDate` | `YYYY-MM-DD`, not in the future (a day ahead is allowed, for time zones) |
+| `receivedDate` | when the supplier delivered it: `YYYY-MM-DD`, not in the future, as `purchaseDate`. Shown in the list; not sent to the AI |
 | `notes` | text, ≤ 2000 chars |
 
 Text fields are trimmed, and blank becomes `null`. Optional fields can be
