@@ -120,6 +120,10 @@ live; Your Year in Coffee is a **frozen copy**. Built in phases:
    only with a model.
 5. The banner from 7 December to the year's end (until opened or
    dismissed) and a push on 7 December (notifications.md §1b, "Recaps").
+   A viewer, who doesn't brew, gets both for the bar's year while
+   `yearInCoffeeForViewers` is on: the banner on their brew page ("The
+   bar's 2026 in coffee is ready."), counting everyone's brews, and only
+   for Your Year in Coffee.
 
 **Figures:** everything a recap counts for 1 January–6 December, next to
 the year before's same dates (above, including your share of volume and

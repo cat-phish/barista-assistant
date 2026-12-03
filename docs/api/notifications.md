@@ -353,7 +353,10 @@ Weekly, monthly and yearly recaps, and Your Year in Coffee (recaps.md §11c).
   to 6 December." (the workspace's name first when more than one), link
   `<APP_URL>/insights/year?year=2026&ws=<id>`. The copy's row claims it
   through `notified_at` the same way; only that day (the banner stays
-  through December).
+  through December). A viewer is told about the bar's frozen `all` copy
+  instead, while the workspace's `yearInCoffeeForViewers` is on: title
+  "The bar's 2026 in coffee", message "The bar's 2026 in coffee is ready:
+  …".
 
 ## Test sends are limited
 

@@ -1655,7 +1655,10 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       <RouterLink v-if="workspaces.canEdit" class="btn btn-primary" :to="{ name: 'bean-new' }">Add bean</RouterLink>
     </div>
 
-    <p v-else-if="!workspaces.canEdit" class="card muted">Viewers can't log brews. Ask an owner to make you a barista.</p>
+    <template v-else-if="!workspaces.canEdit">
+      <RecapBanner />
+      <p class="card muted">Viewers can't log brews. Ask an owner to make you a barista.</p>
+    </template>
 
     <!-- 1. Setup -->
     <template v-else-if="stage === 'setup'">

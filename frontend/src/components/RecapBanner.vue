@@ -21,7 +21,10 @@ const brewDaysCache = new Map<string, Promise<string[]>>();
 
 const auth = useAuthStore();
 const workspaces = useWorkspaceStore();
-const { prefs } = usePreferences();
+const { prefs, settings } = usePreferences();
+// A viewer doesn't brew: only Your Year in Coffee, as the bar's year, while
+// the workspace shares it with viewers (docs/api/recaps.md §11c).
+const viewer = computed(() => !workspaces.canEdit);
 const today = localDateInput();
 const due = computed(() => recapsDue(prefs.value, today));
 const days = ref<string[] | null>(null);
@@ -35,10 +38,10 @@ watch(
     if (!ws || !list.length) return;
     const from = list.map((d) => d.period.start).sort()[0]!;
     const to = list.map((d) => d.period.end).sort().at(-1)!;
-    const key = `${ws}|${from}|${to}`;
+    const key = `${ws}|${from}|${to}|${viewer.value ? 'all' : 'mine'}`;
     let request = brewDaysCache.get(key);
     if (!request) {
-      request = statsApi.get(ws, { from, to, mine: true }).then((d) => [...new Set(d.brews.map(localDay))]);
+      request = statsApi.get(ws, { from, to, mine: !viewer.value }).then((d) => [...new Set(d.brews.map(localDay))]);
       brewDaysCache.set(key, request);
       request.catch(() => brewDaysCache.delete(key));
     }
@@ -54,7 +57,9 @@ watch(
 const banner = computed(() => {
   const d = days.value;
   if (!d || hidden.value) return null;
-  return bannerFor(prefs.value, today, (x) => d.some((day) => day >= x.period.start && day <= x.period.end));
+  const shown = (x: RecapDue) => !viewer.value || (x.kind === 'yearInCoffee' && settings.value.yearInCoffeeForViewers);
+  const b = bannerFor(prefs.value, today, (x) => shown(x) && d.some((day) => day >= x.period.start && day <= x.period.end));
+  return b && viewer.value ? { ...b, text: `The bar's ${b.due[0]!.period.start.slice(0, 4)} in coffee is ready.` } : b;
 });
 const SHORT = { weekly: 'The week', monthly: 'The month', yearly: 'The year' } as const;
 const linkText = (d: RecapDue, several: boolean) => (!several ? 'See it' : d.kind === 'yearInCoffee' ? `Your ${d.period.start.slice(0, 4)}` : SHORT[d.kind]);

@@ -102,4 +102,20 @@ describe("freezing Your Year in Coffee", () => {
     await db.update(recaps).set({ notifiedAt: null });
     expect(await processYearInCoffeePush(new Date("2026-12-08T08:00:00Z"), send)).toEqual({ sent: 0, failed: 0 });
   });
+
+  it("tells a viewer about the bar's year, unless the workspace keeps it from viewers", async () => {
+    const barista = await person("Europe/London");
+    const viewer = await person("Europe/London");
+    await db.update(workspaceMembers).set({ role: "viewer" }).where(eq(workspaceMembers.userId, viewer));
+    await db.insert(notificationChannels).values({ id: randomUUID(), userId: viewer, kind: "ntfy", config: { server: "https://ntfy.sh", topic: "t", token: null } });
+    await brew(barista, "2026-02-01T08:00:00Z");
+    const send = vi.fn().mockResolvedValue(undefined);
+    await processYearFreeze(new Date("2026-12-07T00:30:00Z"));
+
+    await db.update(workspaces).set({ settings: { yearInCoffeeForViewers: false } }).where(eq(workspaces.id, ws));
+    expect(await processYearInCoffeePush(new Date("2026-12-07T08:00:00Z"), send)).toEqual({ sent: 0, failed: 0 });
+    await db.update(workspaces).set({ settings: {} }).where(eq(workspaces.id, ws));
+    expect(await processYearInCoffeePush(new Date("2026-12-07T08:05:00Z"), send)).toEqual({ sent: 1, failed: 0 });
+    expect(send.mock.calls[0]![2]).toMatchObject({ title: "The bar's 2026 in coffee", message: "The bar's 2026 in coffee is ready: 1 brew from 1 January to 6 December." });
+  });
 });

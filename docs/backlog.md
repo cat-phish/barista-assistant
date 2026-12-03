@@ -529,7 +529,9 @@ Recording a brew: what's measured, and how fast it is to log.
 - **Size:** L (figures + slides; AI summary; image; notification).
 - **Depends on:** nothing; reuses recaps (18).
 - **Open questions:**
-  - Does a viewer get the workspace-wide version?
+  - Settled 2026-12-02: a viewer gets the bar's year (no Only my brews
+    box), with its banner and push, unless the owner turns off
+    `yearInCoffeeForViewers` (Settings → Defaults).
   - Settled: the name, card minimums and members by name (Status above);
     only Your Year in Coffee is frozen (7 December); recaps stay live.
 
