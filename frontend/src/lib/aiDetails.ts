@@ -2,7 +2,7 @@
 // docs/api/llm-contract.md §9 "What the AI sees"). The keys match
 // AI_DETAILS in @barista/shared/aiDetails (aiDetails.test.ts checks).
 export type AiDetail =
-  | 'tds' | 'temp' | 'marks' | 'prepTools' | 'problems' | 'grinderWeights' | 'rpm' | 'drink' | 'water' | 'waterMinerals'
+  | 'tds' | 'temp' | 'marks' | 'prepTools' | 'problems' | 'grinderWeights' | 'rpm' | 'drink' | 'servings' | 'water' | 'waterMinerals'
   | 'origin' | 'altitude' | 'variety' | 'process' | 'flavorProfile' | 'roastType' | 'roastLevel' | 'weightLoss' | 'decafBlend' | 'batchNumber'
   | 'recipeSteps' | 'grindStartingPoints' | 'grinderDetails' | 'machine'
   | 'unratedHistory' | 'analyzeUnrated' | 'brewProfile' | 'learnedPreferences' | 'experiments';
@@ -28,6 +28,7 @@ export const AI_DETAIL_LIST: AiDetailInfo[] = [
   d('brew', 'grinderWeights', 'Beans in / grounds out', 'And the grinder retention'),
   d('brew', 'rpm', 'Grinder speed', 'Off: no speed changes are suggested'),
   d('brew', 'drink', 'The drink', 'What it was made into, its ingredients, and the drink’s tasting'),
+  d('brew', 'servings', 'Cold brew servings', 'Each glass poured from a batch: how it was diluted, its rating, notes and flavors'),
   d('brew', 'water', 'Water profile', 'Its name and figures'),
   d('brew', 'waterMinerals', 'Water figures only', 'Hardness, minerals, pH; the water’s name is still sent'),
   d('bean', 'origin', 'Origin', 'Area, country and region'),

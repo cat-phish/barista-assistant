@@ -6,7 +6,7 @@
 import { brewers, brewLogGuests, brewLogs, brewServings, experimentOptions, experiments } from "@barista/shared/schema";
 import { addDays } from "@barista/shared/recapPeriods";
 import { and, desc, eq, gte, inArray, lt, not } from "drizzle-orm";
-import { drinksServed, flavorsFor, loadBean, marksFor, problemsFor, selectBrews, summarize, toolsFor, withJoins, type BrewSummary, type LoadedBean } from "./context.js";
+import { drinksServed, flavorsFor, servingsFor, loadBean, marksFor, problemsFor, selectBrews, summarize, toolsFor, withJoins, type BrewSummary, type LoadedBean } from "./context.js";
 import { db } from "./db.js";
 import { localBrewDate } from "./localDate.js";
 import { workspaceZone } from "./zone.js";
@@ -206,13 +206,14 @@ export async function loadPeriodContext(q: PeriodQuery): Promise<PeriodContext> 
   const spread = (q.kind === "yearly" || q.kind === "yearInCoffee") && rows.length > max;
   const sent = spread ? spreadAcrossMonths(rows, max) : rows.slice(0, max);
   const ids = sent.map((b) => b.id);
-  const [loaded, names, marks, tools, problems, flavors, servedAs, guested] = await Promise.all([
+  const [loaded, names, marks, tools, problems, flavors, servings, servedAs, guested] = await Promise.all([
     Promise.all(beanIds.map(loadBean)),
     brewerIds.length ? db.select({ id: brewers.id, name: brewers.name }).from(brewers).where(inArray(brewers.id, brewerIds)) : Promise.resolve([]),
     marksFor(ids),
     toolsFor(ids),
     problemsFor(ids),
     flavorsFor(ids),
+    servingsFor(ids),
     drinksServed(sent.flatMap((b) => (b.drinkId ? [b.drinkId] : []))),
     withGuests(all.map((b) => b.id)),
   ]);
@@ -238,7 +239,7 @@ export async function loadPeriodContext(q: PeriodQuery): Promise<PeriodContext> 
     brews: sent.map((b) => {
       const bean = beans.get(b.beanId);
       return {
-        ...summarize(b, bean?.roastDate ?? null, bean?.freezes ?? [], marks, tools, problems, flavors, servedAs, zone),
+        ...summarize(b, bean?.roastDate ?? null, bean?.freezes ?? [], marks, tools, problems, flavors, servings, servedAs, zone),
         day: dayOf(b),
         bean: beanLabel(b.beanId),
         brewer: brewerName(b.brewerId),

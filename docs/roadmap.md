@@ -3178,3 +3178,17 @@ Backlog item 70 (branch `quick-entry`, 2026-12-02).
   against the target rather than skipped.
 - Next: a "Read scale" button on a step once Bluetooth scales exist (item 9).
 
+## Cold brew servings for the AI (built)
+
+Backlog item 24's last step (branch `servings-ai`, 2026-12-02, prompt
+`2026-12-b`).
+
+- A batch's servings go with the brew in an analysis, Suggest parameters'
+  history, bean reviews, recap summaries and chat attachments:
+  `servingsFor` (`worker/src/context.ts`), oldest first, each with its
+  concentrate, dilution, rating, notes and wheel flavors. Who drank it
+  isn't sent.
+- Switchable under Settings → AI as **Cold brew servings** (`servings`),
+  and a `servings` prompt section says how to read them: the batch as it
+  was drunk, a drift across glasses as ageing, a better-rated dilution as a
+  hint for the recipe's `dilutionRatio` (`docs/api/llm-contract.md` §9).

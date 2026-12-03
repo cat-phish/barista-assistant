@@ -76,7 +76,11 @@ queue:
    - **Cold styles** (§5e):
      - the brew has `steeping`, `steepTemp`, `dilutionRatio`,
        `dilutedWith`, `jarWaterGrams` (water added to a long batch's jar,
-       brew-servings.md §6c; `null` when kept as concentrate), and the steep window it aimed for (`steepMinHours` /
+       brew-servings.md §6c; `null` when kept as concentrate), its
+       `servings` (the glasses poured from a batch, oldest first: `timestamp`,
+       `concentrateGrams`, `diluentGrams`, `dilutedWith`, `rating`,
+       `tastingNotes`, `flavors`; left out when there are none; who drank
+       it isn't sent), and the steep window it aimed for (`steepMinHours` /
        `steepMaxHours`, brew-logs.md §6), which may differ from the
        recipe's; the recipe has
        `steepMinHours`, `steepMaxHours`, `steepTemp`, `dilutionRatio` and
@@ -352,7 +356,8 @@ keys apply to suggestions (§9b), bean reviews (§9d) and recap summaries
   `problems`, `grinderWeights` (beans in, grounds out, retention), `rpm`
   (`grindRpm` and the grinders' speed range; no `suggestedRpmDelta` either),
   `drink` (the drink, its ingredients, `drinkRating` /
-  `drinkTastingNotes`), `water` (the water's name and figures),
+  `drinkTastingNotes`), `servings` (a cold brew batch's servings),
+  `water` (the water's name and figures),
   `waterMinerals` (the figures only; the name is still sent).
 - **The bean:** `origin` (`originArea`, `country`, `region`), `altitude`,
   `process`, `flavorProfile`, `roastType`, `roastLevel` (with
