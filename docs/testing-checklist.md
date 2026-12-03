@@ -79,3 +79,14 @@ The security work and older changes on `testing` aren't listed.
 - [ ] AI chat with a name set (Settings → AI chats): the name shows above
       each reply and in the empty chat's heading; with none set, nothing
       changes. (27e3d2d, 2026-12-02)
+
+## 2026-12-02: `1288589..0186e57`
+
+- [ ] Brews use up bean stock: log a brew and the bean's stock drops by
+      the dose (or the beans-in weight when weighed); edit the dose or move
+      it to another bean and both follow; delete it and the grams come
+      back. (0186e57, 2026-12-02)
+- [ ] Home roasting on, Settings → Defaults → "Roasted coffee low at (g)":
+      a brew that takes your home roasts below it sends one "Roasted coffee
+      running low" notice to whoever logged it; blank sends none.
+      (0186e57, 2026-12-02)
