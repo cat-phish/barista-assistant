@@ -16,7 +16,7 @@ const bean = (id: string, producer: string): MenuBean => ({
   detailedRoastLevel: null,
   roastType: null,
   blendType: null,
-  decaf: null,
+  decaf: false,
   flavorProfile: "berries",
   originArea: null,
   country: null,

@@ -158,7 +158,7 @@ describe("checkProposal", () => {
     });
   });
   it("keeps experiment: true on recipe proposals only (chat.md §12)", () => {
-    const refs: RefTable = new Map([["a1", { kind: "recipe", id: "rec3", label: "V60", recipe: { id: "rec3", label: "V60", current: null }, brewer: { id: "v60", label: "V60", kind: "filter" } }]]);
+    const refs: RefTable = new Map([["a1", { kind: "recipe", id: "rec3", label: "V60", recipe: { id: "rec3", label: "V60" }, brewer: { id: "v60", label: "V60", kind: "filter" } }]]);
     const steps = [{ stepType: "bloom", durationSec: 40, targetWaterGrams: 50, targetTempC: 55 }];
     const change = { kind: "recipeChange", ...why, recipe: "a1", changes: { steps } };
     expect(checkProposal({ ...change, experiment: true }, refs)).toMatchObject({ kind: "recipeChange", experiment: true });
