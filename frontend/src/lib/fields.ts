@@ -70,6 +70,7 @@ export const FIELDS = [
   bean('notes', 'Notes'),
 
   recipe('style', 'Style'),
+  recipe('parent', 'Variant of', 'The recipe this one is a variation of; the list shows variants under it'),
   recipe('ice', 'Flash chilled and its ice', 'The checkbox, and the ice in the server the hot water is brewed onto; the ratio counts it'),
   recipe('expectedYield', 'Expected yield (filter)'),
   recipe('temp', 'Water temperature'),

@@ -6,6 +6,7 @@ import type { ColdFields, FlowUnit, Recipe, StepFields } from './types';
 export interface RecipeInput extends ColdFields {
   name: string;
   brewerId: string;
+  parentRecipeId?: string | null; // a variant of this recipe (docs/api/recipes.md §5)
   targetDoseGrams: number;
   targetWaterGrams: number | null; // null for espresso
   targetIceGrams: number | null; // flash chilled: ice in the server; null for espresso

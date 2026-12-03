@@ -929,6 +929,12 @@ export const recipes = mysqlTable("recipes", {
   brewerId: varchar("brewer_id", { length: 36 })
     .notNull()
     .references(() => brewers.id, { onDelete: "cascade" }),
+  // A variant of another recipe (docs/api/recipes.md §5): an independent copy
+  // that remembers its parent, at any depth, on any brewer. Deleting a recipe
+  // moves its variants up to its parent (the API; set null is a backstop).
+  parentRecipeId: varchar("parent_recipe_id", { length: 36 }).references((): AnyMySqlColumn => recipes.id, {
+    onDelete: "set null",
+  }),
   targetDoseGrams: decimal("target_dose_grams", { precision: 5, scale: 2, mode: "number" }).notNull(),
   // Water poured in total; the coffee:water ratio is dose:water. Required for
   // filter recipes, null for espresso (enforced by the API).

@@ -51,6 +51,14 @@ of the last grinder used), if that grinder isn't archived. A
 over the brewer's own (§3, "Default vessel", which has the full order); a
 repeated brew that keeps its vessel wins over both.
 
+A recipe can be a **variant** of another recipe (`parentRecipeId`), for a
+slight variation: "House V60, finer" a variant of "House V60", and
+"House V60, finer, 4 pours" a variant of that, a chain at any depth. Like a
+drink's variants (§5c), a variant is a complete, independent recipe (clients
+create one by duplicating the parent); nothing is inherited after that, and
+its brewer may differ from its parent's. Brews, recaps and stats count each
+recipe on its own.
+
 **Default prep** (`prepToolIds`): prep tools (§3d) brew setup ticks when the
 recipe is chosen, the active ones still offered for its brewer. A repeat
 ticks the repeated brew's prep instead (`docs/api/auth.md` §1
@@ -146,6 +154,8 @@ A prep step's `scalesWithBatch` is always `false`.
   "workspaceId": "uuid",
   "name": "House V60",
   "brewer": { "id": "uuid", "name": "V60", "kind": "filter" },
+  "parent": { "id": "uuid", "name": "House V60, coarser" },
+  "variants": [{ "id": "uuid", "name": "House V60, 4 pours" }],
   "targetDoseGrams": 15,
   "targetWaterGrams": 250,
   "targetIceGrams": null,
@@ -195,6 +205,8 @@ down to 2 g/s until the shot is done):
 `prepToolIds` are in checklist order (the tools' `position`) and include
 archived tools.
 `steps` are in `stepOrder` and may be empty.
+`parent` is `null` when it's not a variant; `variants` (direct variants
+only, archived included) are sorted by name and may be empty.
 
 ## `GET /api/workspaces/:workspaceId/recipes`
 
@@ -236,6 +248,8 @@ Creates a recipe, its grind starting points and its steps in one transaction.
     and other recipes follow filter's rules (dose + water). On `PATCH`,
     moving the recipe to a brewer of another method clears a style that no
     longer fits, unless a fitting one is sent.
+  - `parentRecipeId` (optional, nullable): the recipe this is a variant of,
+    in this workspace (archived allowed).
   - Optional, nullable: `expectedYieldGrams` and `targetIceGrams` for filter
     recipes (same rules as water), `targetTempC` (0–100, max 1 decimal). Recipes reach the
     public menu through drinks (§5c).
@@ -291,8 +305,8 @@ Creates a recipe, its grind starting points and its steps in one transaction.
     `targetWaterGrams`, and the finish window ending after the planned last
     step.
 - **Success (`201 Created`):** `{ "recipe": { ...recipe } }`
-- **Errors:** `400` invalid body, or `brewerId`/`grinderId` not in this
-  workspace; `403` viewer.
+- **Errors:** `400` invalid body, or `brewerId`/`grinderId`/`parentRecipeId`
+  not in this workspace; `403` viewer.
 
 ## `PATCH /api/workspaces/:workspaceId/recipes/:recipeId`
 
@@ -310,21 +324,24 @@ Creates a recipe, its grind starting points and its steps in one transaction.
   recipes off the brew page and the drink form's default-recipe picker; brews
   and drinks that already use one keep it.
 - **Success (`200 OK`):** `{ "recipe": { ...recipe } }`
-- **Errors:** `400` invalid or empty body, or `brewerId`/`grinderId` not in
-  this workspace; `403` viewer; `404` recipe not in this workspace.
+- **Errors:** `400` invalid or empty body, `brewerId`/`grinderId`/
+  `parentRecipeId` not in this workspace, or `parentRecipeId` the recipe
+  itself or one of its variants (at any depth); `403` viewer; `404` recipe
+  not in this workspace.
 
 ## `GET /api/workspaces/:workspaceId/recipes/:recipeId/usage`
 
 What deleting it would take with it (see README, "Deleting").
 
 - **Auth Required:** `true` (any member)
-- **Success (`200 OK`):** `{ "brewLogCount": 12, "drinkCount": 1 }`: brews made with it, and drinks with it as their default recipe.
+- **Success (`200 OK`):** `{ "brewLogCount": 12, "drinkCount": 1, "variantCount": 2 }`: brews made with it, drinks with it as their default recipe, and its direct variants.
 - **Errors:** `404` not in this workspace.
 
 ## `DELETE /api/workspaces/:workspaceId/recipes/:recipeId`
 
 Deletes the recipe and its steps. Brew logs that used it are kept, with
-`recipeId` set to `null`; drinks lose it as their default. Clients warn
+`recipeId` set to `null`; drinks lose it as their default; its variants
+move up to its own parent (or become top-level recipes). Clients warn
 first, from `/usage`.
 
 - **Auth Required:** `true` (role `owner` or `barista`)

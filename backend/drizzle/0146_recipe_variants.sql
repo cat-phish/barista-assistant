@@ -1,0 +1,2 @@
+ALTER TABLE `recipes` ADD `parent_recipe_id` varchar(36);--> statement-breakpoint
+ALTER TABLE `recipes` ADD CONSTRAINT `recipes_parent_recipe_id_recipes_id_fk` FOREIGN KEY (`parent_recipe_id`) REFERENCES `recipes`(`id`) ON DELETE set null ON UPDATE no action;

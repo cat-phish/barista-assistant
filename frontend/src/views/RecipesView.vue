@@ -17,7 +17,8 @@ import { useTableColumns, type TableColumn } from '../lib/tableColumns';
 import { useSelection } from '../composables/useSelection';
 import MenuTabs from '../components/MenuTabs.vue';
 import { formatAdded, formatDoseLine, formatGrams, formatGrind, formatTime } from '../lib/format';
-import { addedColumn, isSortKey, nameColumn, recallView, rememberView, sortBy, sortColumnOptions, type SortColumns } from '../lib/listSort';
+import { addedColumn, isSortKey, nameColumn, recallView, rememberView, sortBy, sortColumnOptions, sortsByName, type SortColumns } from '../lib/listSort';
+import { nestVariants } from '../lib/variants';
 import { formatFinishWindow, plannedEnd, splitPrep, stepTitle } from '../lib/steps';
 import { formatTemp } from '../lib/units';
 import { usePreferences } from '../composables/usePreferences';
@@ -102,13 +103,13 @@ const brewerOptions = computed(() => {
   ];
 });
 const filterName = computed(() => brewerOptions.value.find((o) => o.value === brewerFilter.value)?.label ?? '');
-const shown = computed(() =>
-  sortBy(
-    recipes.value.filter((r) => (!r.archivedAt || showArchived.value) && (brewerFilter.value === ALL || r.brewer.id === brewerFilter.value)),
-    sort.value,
-    columns,
-  ),
-);
+// By name: variants nested under their parent (lib/variants.ts). Otherwise flat.
+const nested = computed(() => sortsByName(sort.value));
+const shown = computed(() => {
+  const list = recipes.value.filter((r) => (!r.archivedAt || showArchived.value) && (brewerFilter.value === ALL || r.brewer.id === brewerFilter.value));
+  if (nested.value) return nestVariants(list, sort.value === 'name_desc');
+  return sortBy(list, sort.value, columns).map((item) => ({ item, depth: 0 }));
+});
 
 // One row open at a time.
 const openId = ref<string | null>(null);
@@ -168,7 +169,7 @@ const selection = useSelection();
 
     <template v-else>
       <ListControls v-model:filter="brewerFilter" v-model:sort="sort" :sort-columns="sortChoices" id-prefix="recipes" filter-label="Brewer" :filter-options="brewerOptions" v-model:show-archived="showArchived" :archived-count="archivedCount" />
-      <ListDataBar list="recipes" noun="recipes" :selection="selection" :visible-ids="shown.map((x) => x.id)" @imported="load()">
+      <ListDataBar list="recipes" noun="recipes" :selection="selection" :visible-ids="shown.map((x) => x.item.id)" @imported="load()">
         <template v-if="shown.length">
           <button v-if="table.widths.resized" class="btn-link widths-reset" type="button" @click="table.widths.reset()">Reset widths</button>
           <button class="btn-link" type="button" @click="choosingColumns = true">Columns…</button>
@@ -179,9 +180,9 @@ const selection = useSelection();
       <p v-if="shown.length === 0" class="card empty">No recipes for {{ filterName }} yet.</p>
       <div v-else class="data-table" :style="{ '--cols': table.widths.template }">
         <TableHead v-model:sort="sort" :state="table" />
-        <div v-for="recipe in shown" :key="recipe.id" class="data-item" :class="{ open: openId === recipe.id }">
+        <div v-for="{ item: recipe, depth } in shown" :key="recipe.id" class="data-item" :class="{ open: openId === recipe.id }">
           <button class="data-row" type="button" :aria-expanded="selection.selecting ? undefined : openId === recipe.id" :aria-pressed="selection.selecting ? selection.has(recipe.id) : undefined" @click="selection.selecting ? selection.toggle(recipe.id) : toggle(recipe.id)">
-            <span class="data-td primary"><span v-if="selection.selecting" class="tick" aria-hidden="true">{{ selection.has(recipe.id) ? '☑' : '☐' }}</span>{{ recipe.name }}<span v-if="recipe.archivedAt" class="muted"> (archived)</span></span>
+            <span class="data-td primary" :style="{ paddingLeft: nested ? `calc(${depth} * var(--space-4))` : undefined }"><span v-if="selection.selecting" class="tick" aria-hidden="true">{{ selection.has(recipe.id) ? '☑' : '☐' }}</span>{{ recipe.name }}<span v-if="recipe.archivedAt" class="muted"> (archived)</span><span v-if="!nested && recipe.parent" class="variant-of">variant of {{ recipe.parent.name }}</span></span>
             <span v-for="col in table.shown.slice(1)" :key="col.id" class="data-td" :class="[col.class, { end: table.isEnd(col) }]">{{ cell(recipe, col.id) }}</span>
           </button>
           <div v-if="openId === recipe.id" class="data-details">
@@ -191,6 +192,7 @@ const selection = useSelection();
               <span v-if="formatFinishWindow(recipe.expectedFinishMinSec, recipe.expectedFinishMaxSec)">{{ recipe.brewer.kind === 'espresso' ? 'shot' : 'finish' }} {{ formatFinishWindow(recipe.expectedFinishMinSec, recipe.expectedFinishMaxSec) }}</span>
               <span v-if="recipe.targetTempC !== null">{{ formatTemp(recipe.targetTempC, temperatureUnit) }}</span>
             </p>
+            <p v-if="nested && recipe.parent" class="muted small">Variant of {{ recipe.parent.name }}</p>
             <p v-if="recipe.grindSettings.length" class="muted small">
               Grind ≈ {{ recipe.grindSettings.map((g) => `${formatGrind(g.setting)} on ${g.grinderName}`).join(' · ') }}
             </p>
@@ -214,6 +216,12 @@ p {
 }
 .small {
   font-size: 0.9rem;
+}
+.variant-of {
+  margin-left: var(--space-1);
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--text-muted);
 }
 .facts {
   display: flex;

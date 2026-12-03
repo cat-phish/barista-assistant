@@ -2,6 +2,9 @@
 // arranging drinks into category sections with variants under their parent.
 import type { IngredientType, Drink, DrinkCategory, DrinkIngredient } from '../api/types';
 import { formatAmount } from './servings';
+import { nestVariants } from './variants';
+
+export { selfAndDescendants } from './variants';
 
 export const INGREDIENT_TYPES: Record<IngredientType, string> = {
   milk: 'Milk',
@@ -23,28 +26,9 @@ export interface NestedDrink {
   depth: number; // 0 = top level, 1 = a variant, 2 = a variant's variant...
 }
 
-// Depth-first: each drink followed by its variants, by name at every level
-// (Z–A when descending). A drink whose parent isn't in the list counts as top level.
+// Each drink followed by its variants (nestVariants).
 export function nestDrinks(drinks: Drink[], descending = false): NestedDrink[] {
-  const ids = new Set(drinks.map((d) => d.id));
-  const byName = [...drinks].sort((a, b) => (descending ? -1 : 1) * a.name.localeCompare(b.name));
-  const children = new Map<string | null, Drink[]>();
-  for (const d of byName) {
-    const parent = d.parent && ids.has(d.parent.id) ? d.parent.id : null;
-    children.set(parent, [...(children.get(parent) ?? []), d]);
-  }
-  const out: NestedDrink[] = [];
-  const seen = new Set<string>();
-  const walk = (parent: string | null, depth: number) => {
-    for (const drink of children.get(parent) ?? []) {
-      if (seen.has(drink.id)) continue; // a loop can't happen (the API refuses), but don't hang if it did
-      seen.add(drink.id);
-      out.push({ drink, depth });
-      walk(drink.id, depth + 1);
-    }
-  };
-  walk(null, 0);
-  return out;
+  return nestVariants(drinks, descending).map(({ item, depth }) => ({ drink: item, depth }));
 }
 
 export interface DrinkSection {
@@ -62,22 +46,6 @@ export function drinkSections(drinks: Drink[], categories: DrinkCategory[]): Dri
       drinks: nestDrinks(drinks.filter((d) => (d.category?.id ?? null) === (category?.id ?? null))),
     }))
     .filter((s) => s.drinks.length > 0);
-}
-
-// A drink and all its variants, at any depth: what it can't become a variant of.
-export function selfAndDescendants(drinks: Drink[], id: string): Set<string> {
-  const out = new Set([id]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const d of drinks) {
-      if (d.parent && out.has(d.parent.id) && !out.has(d.id)) {
-        out.add(d.id);
-        grew = true;
-      }
-    }
-  }
-  return out;
 }
 
 export interface IngredientUsage {

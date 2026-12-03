@@ -62,6 +62,7 @@ async function populated() {
       ],
     })
   ).recipe.id as string;
+  await post("recipes", { name: "House V60, finer", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250, parentRecipeId: recipe });
   const syrup = (await post("ingredients", { name: "Vanilla syrup", ingredientType: "syrup" })).ingredient.id as string;
   const category = (await post("drink-categories", { name: "Signature" })).category.id as string;
   const drink = (await post("drinks", { name: "The Atlas", kind: "filter", defaultRecipeId: recipe, categoryId: category, ingredients: [{ ingredientId: syrup }] })).drink.id as string;

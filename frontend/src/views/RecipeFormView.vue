@@ -15,6 +15,7 @@ import { brewersApi } from '../api/brewers';
 import { prepToolsApi } from '../api/prepTools';
 import type { ChatProposalRecipe } from '../api/chats';
 import { recipesApi, type RecipeInput } from '../api/recipes';
+import { nestVariants, selfAndDescendants } from '../lib/variants';
 import type { Brewer, DilutionWith, FlowUnit, Grinder, MethodKind, PrepTool, Recipe, RecipeStyleItem, SteepTemp, Vessel } from '../api/types';
 import { DILUTION_WITH, isColdStyle, isLongStyle, STEEP_TEMPS } from '../lib/coldBrew';
 import AppHeader from '../components/AppHeader.vue';
@@ -81,6 +82,15 @@ const grinders = ref<Grinder[]>([]);
 const vessels = ref<Vessel[]>([]);
 const name = ref('');
 const brewerId = ref('');
+// A variant of another recipe (docs/api/recipes.md §5): any recipe but this
+// one and its own variants, nested; archived ones only if already chosen.
+const parentRecipeId = ref('');
+const allRecipes = ref<Recipe[]>([]);
+const parentOptions = computed(() => {
+  const excluded = props.id ? selfAndDescendants(allRecipes.value, props.id) : new Set<string>();
+  return nestVariants(allRecipes.value.filter((r) => !excluded.has(r.id) && (!r.archivedAt || r.id === parentRecipeId.value)));
+});
+const ownVariants = computed(() => allRecipes.value.find((r) => r.id === props.id)?.variants ?? []);
 const dose = ref('');
 const water = ref('');
 // Flash chilled (docs/api/recipes.md §5): ticked, the recipe brews onto ice
@@ -353,6 +363,7 @@ watch(prepBrew, (brew) => {
 function fill(recipe: Recipe): void {
   name.value = recipe.name;
   brewerId.value = recipe.brewer.id;
+  parentRecipeId.value = recipe.parent?.id ?? '';
   dose.value = formatGrams(recipe.targetDoseGrams);
   water.value = recipe.targetWaterGrams === null ? '' : formatGrams(recipe.targetWaterGrams);
   flashChilled.value = recipe.targetIceGrams !== null;
@@ -383,6 +394,7 @@ function fill(recipe: Recipe): void {
   steps.value = recipe.steps.map((s) => stepDraft(newStepKey(), s, temperatureUnit.value));
   reveal({
     'recipe.style': recipe.style,
+    'recipe.parent': recipe.parent,
     'recipe.ice': recipe.targetIceGrams,
     'recipe.expectedYield': recipe.targetWaterGrams !== null && yieldCustom.value,
     'recipe.temp': recipe.targetTempC,
@@ -451,7 +463,7 @@ onMounted(async () => {
     const [methodList, grinderList, recipeList, styleList, toolList, vesselList] = await Promise.all([
       brewersApi.list(ws),
       grindersApi.list(ws),
-      editing.value || route.query.from ? recipesApi.list(ws) : Promise.resolve(null),
+      recipesApi.list(ws),
       recipeStylesApi.list(ws),
       prepToolsApi.list(ws).catch(() => ({ tools: [] })), // without it, no default prep
       vesselsApi.list(ws).catch(() => ({ vessels: [] })), // without it, no default vessel
@@ -461,8 +473,9 @@ onMounted(async () => {
     prepTools.value = toolList.tools;
     methods.value = methodList.brewers;
     grinders.value = grinderList.grinders;
+    allRecipes.value = recipeList.recipes;
     if (editing.value) {
-      const recipe = recipeList?.recipes.find((r) => r.id === props.id);
+      const recipe = recipeList.recipes.find((r) => r.id === props.id);
       if (!recipe) {
         error.value = 'This recipe no longer exists.';
         return;
@@ -481,12 +494,14 @@ onMounted(async () => {
       return;
     }
     // Duplicate: a copy of that recipe, on the same brewer.
-    const from = recipeList?.recipes.find((r) => r.id === route.query.from);
+    const from = recipeList.recipes.find((r) => r.id === route.query.from);
     if (from) {
       await ensureBrewerMeasured(from.brewer.id);
       fill(from);
       name.value = `${from.name} (copy)`;
       copyOf.value = from.name;
+      // A duplicate is a variant of its original, unless the field's hidden.
+      if (show('recipe.parent')) parentRecipeId.value = from.id;
       // Try as an experiment (docs/api/chat.md §12): the card's change on a
       // copy, so the recipe itself stays as it is to brew against.
       const change = trial.value !== null && route.query.proposal !== undefined ? chatProposals.take('recipeChange') : null;
@@ -664,6 +679,7 @@ async function save(): Promise<void> {
   const input: RecipeInput = {
     name: name.value.trim(),
     brewerId: brewerId.value,
+    parentRecipeId: parentRecipeId.value || null,
     targetDoseGrams: p.dose.value,
     targetWaterGrams: p.water.value,
     targetIceGrams: p.ice?.ok ? p.ice.value : null,
@@ -752,6 +768,14 @@ async function save(): Promise<void> {
             <option v-for="st in styleChoices" :key="st.id" :value="st.id">{{ st.name }}</option>
           </select>
           <span class="hint">How this recipe brews ({{ kind === 'espresso' ? 'a standard shot or a soup shot' : 'pour over, immersion, cold brew…' }}), for your lists and the AI.</span>
+        </div>
+        <div v-if="parentOptions.length && show('recipe.parent')" class="field">
+          <label for="parent">Variant of</label>
+          <select id="parent" v-model="parentRecipeId">
+            <option value="">None</option>
+            <option v-for="o in parentOptions" :key="o.item.id" :value="o.item.id">{{ '\u2003'.repeat(o.depth) }}{{ o.item.name }} ({{ o.item.brewer.name }}){{ o.item.archivedAt ? ' (archived)' : '' }}</option>
+          </select>
+          <span v-if="ownVariants.length" class="hint">Its variants: {{ ownVariants.map((v) => v.name).join(', ') }}</span>
         </div>
         <div v-if="brewerId === NEW_METHOD" class="inline-add">
           <div class="field grow">

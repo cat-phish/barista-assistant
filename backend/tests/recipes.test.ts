@@ -486,3 +486,50 @@ describe("step times with the batch (docs/api/recipes.md §5)", () => {
     expect((await owner.agent.patch(`${base}/${id}`).send({ brewerId: gaggia, targetWaterGrams: null, expectedYieldGrams: 36, stepTimeScaling: null })).status).toBe(200);
   });
 });
+
+describe("recipe variants (docs/api/recipes.md §5)", () => {
+  it("link to a parent at any depth, list their variants, and can't form loops", async () => {
+    const { owner, base, recipe } = await setup();
+    const post = async (name: string, parentRecipeId?: string) => (await owner.agent.post(base).send({ ...recipe, name, parentRecipeId })).body.recipe;
+    const house = await post("House V60");
+    const finer = await post("House V60, finer", house.id);
+    const pours = await post("House V60, finer, 4 pours", finer.id);
+    expect(finer.parent).toEqual({ id: house.id, name: "House V60" });
+
+    const byId = async () => new Map(((await owner.agent.get(base)).body.recipes as Array<{ id: string }>).map((r) => [r.id, r]));
+    expect((await byId()).get(house.id)).toMatchObject({ parent: null, variants: [{ id: finer.id, name: "House V60, finer" }] });
+    expect((await byId()).get(finer.id)).toMatchObject({ variants: [{ id: pours.id, name: "House V60, finer, 4 pours" }] });
+
+    const patchParent = (id: string, parentRecipeId: string | null) => owner.agent.patch(`${base}/${id}`).send({ parentRecipeId });
+    expect((await patchParent(house.id, house.id)).body.error).toMatch(/variant of itself/);
+    expect((await patchParent(house.id, pours.id)).body.error).toMatch(/its own variants/);
+    expect((await patchParent(pours.id, house.id)).body.recipe.parent).toEqual({ id: house.id, name: "House V60" });
+    expect((await patchParent(pours.id, null)).body.recipe.parent).toBeNull();
+
+    const other = await newWorkspace(owner);
+    const otherV60 = await brewerId(owner, other.id, "V60");
+    const elsewhere = (await owner.agent.post(`/api/workspaces/${other.id}/recipes`).send({ ...recipe, brewerId: otherV60 })).body.recipe.id as string;
+    expect((await owner.agent.post(base).send({ ...recipe, parentRecipeId: elsewhere })).body.error).toMatch(/not a recipe in this workspace/);
+    expect((await patchParent(pours.id, elsewhere)).body.error).toMatch(/not a recipe in this workspace/);
+  });
+
+  it("deleting a recipe moves its variants up to its parent; usage counts them", async () => {
+    const { owner, base, recipe } = await setup();
+    const post = async (name: string, parentRecipeId?: string) => (await owner.agent.post(base).send({ ...recipe, name, parentRecipeId })).body.recipe.id as string;
+    const house = await post("House V60");
+    const finer = await post("Finer", house);
+    const pours = await post("4 pours", finer);
+    const hotter = await post("Hotter", finer);
+
+    expect((await owner.agent.get(`${base}/${finer}/usage`)).body).toEqual({ brewLogCount: 0, drinkCount: 0, variantCount: 2 });
+    expect((await owner.agent.delete(`${base}/${finer}`)).status).toBe(204);
+    const list = (await owner.agent.get(base)).body.recipes as Array<{ id: string; parent: { id: string } | null; variants: Array<{ id: string }> }>;
+    expect(list.find((r) => r.id === pours)?.parent?.id).toBe(house);
+    expect(list.find((r) => r.id === hotter)?.parent?.id).toBe(house);
+    expect(list.find((r) => r.id === house)?.variants.map((v) => v.id).sort()).toEqual([pours, hotter].sort());
+
+    expect((await owner.agent.delete(`${base}/${house}`)).status).toBe(204);
+    const roots = (await owner.agent.get(base)).body.recipes as Array<{ parent: unknown }>;
+    expect(roots.map((r) => r.parent)).toEqual([null, null]);
+  });
+});

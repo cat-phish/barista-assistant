@@ -41,6 +41,7 @@ const WARNINGS: Record<DeletableKind, Record<string, (n: number) => string>> = {
   recipe: {
     brewLogCount: (n) => `${plural(n, 'brew')} will lose their recipe. Everything else in them stays.`,
     drinkCount: (n) => `${plural(n, 'drink')} will lose it as their default recipe.`,
+    variantCount: (n) => `Its ${plural(n, 'variant')} ${be(n)} kept and move up a level.`,
   },
   drink: {
     brewLogCount: (n) => `${plural(n, 'brew')} will no longer say which drink they were for.`,

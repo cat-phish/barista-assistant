@@ -724,6 +724,8 @@ export interface Recipe extends ColdFields {
   workspaceId: string;
   name: string;
   brewer: BrewerRef;
+  parent: { id: string; name: string } | null; // a variant of this recipe (docs/api/recipes.md §5)
+  variants: Array<{ id: string; name: string }>; // its direct variants, by name
   targetDoseGrams: number;
   targetWaterGrams: number | null; // null for espresso
   targetIceGrams: number | null; // flash chilled: ice in the server; the ratio counts it (docs/api/recipes.md §5)

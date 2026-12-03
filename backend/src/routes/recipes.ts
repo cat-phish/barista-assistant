@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { scalesByDefault } from "@barista/shared/brew";
@@ -41,8 +42,11 @@ import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from ".
 // style: the workspace's style (docs/api/recipe-styles.md §5e); brewsLike is
 // the built-in it brews like, which extraction yield and the AI go by.
 export type RecipeStyleSummary = { id: string; name: string; brewsLike: RecipeStyle };
-export interface RecipeDetails extends Omit<Recipe, "brewerId" | "styleId"> {
+export interface RecipeDetails extends Omit<Recipe, "brewerId" | "styleId" | "parentRecipeId"> {
   brewer: Pick<Brewer, "id" | "name" | "kind">;
+  // What it's a variant of, and its direct variants by name.
+  parent: { id: string; name: string } | null;
+  variants: Array<{ id: string; name: string }>;
   style: RecipeStyleSummary | null;
   grindSettings: Array<{ grinderId: string; grinderName: string; setting: number }>;
   prepToolIds: string[]; // ticked when it's brewed, in checklist order
@@ -189,6 +193,8 @@ function clearSteepTogether<T extends SteepBody>(body: T): T {
 const recipeFields = {
   name: z.string().trim().min(1).max(255),
   brewerId: z.uuid(),
+  // A variant of this recipe (parentError).
+  parentRecipeId: z.uuid().nullable().optional(),
   targetDoseGrams: decimalSchema({ min: 0, max: 1000, scale: 2, exclusiveMin: true, exclusiveMax: true }),
   // Required or forbidden depending on the method's kind (kindError).
   targetWaterGrams: waterGrams.nullable().optional(),
@@ -432,6 +438,28 @@ async function insertGrindSettings(tx: Tx, recipeId: string, list: z.infer<typeo
   await tx.insert(recipeGrindSettings).values(list.map((g) => ({ id: randomUUID(), recipeId, ...g })));
 }
 
+// Why parentId can't be recipeId's parent: not a recipe in this workspace, or
+// recipeId itself or one of its variants at any depth (a loop). The
+// workspace's recipes are locked so two concurrent re-parentings can't build
+// a loop between them. recipeId is null for a new recipe.
+async function parentError(tx: Tx, recipeId: string | null, parentId: string, workspaceId: string): Promise<string | null> {
+  const rows = await tx
+    .select({ id: recipes.id, parentRecipeId: recipes.parentRecipeId })
+    .from(recipes)
+    .where(eq(recipes.workspaceId, workspaceId))
+    .for("update");
+  const parentOf = new Map(rows.map((r) => [r.id, r.parentRecipeId]));
+  if (!parentOf.has(parentId)) return "parentRecipeId: not a recipe in this workspace";
+  const seen = new Set<string>();
+  for (let at: string | null | undefined = parentId; at; at = parentOf.get(at)) {
+    if (at === recipeId || seen.has(at)) return "parentRecipeId: a recipe can't be a variant of itself or of its own variants";
+    seen.add(at);
+  }
+  return null;
+}
+
+const parents = alias(recipes, "parent");
+
 async function loadRecipes(workspaceId: string, recipeId?: string): Promise<RecipeDetails[]> {
   const conditions: SQL[] = [eq(recipes.workspaceId, workspaceId)];
   if (recipeId) conditions.push(eq(recipes.id, recipeId));
@@ -442,6 +470,8 @@ async function loadRecipes(workspaceId: string, recipeId?: string): Promise<Reci
       workspaceId: recipes.workspaceId,
       name: recipes.name,
       brewer: { id: brewers.id, name: brewers.name, kind: brewers.kind },
+      parentId: parents.id,
+      parentName: parents.name,
       targetDoseGrams: recipes.targetDoseGrams,
       targetWaterGrams: recipes.targetWaterGrams,
       targetIceGrams: recipes.targetIceGrams,
@@ -469,13 +499,14 @@ async function loadRecipes(workspaceId: string, recipeId?: string): Promise<Reci
     .from(recipes)
     .innerJoin(brewers, eq(recipes.brewerId, brewers.id))
     .leftJoin(recipeStyles, eq(recipes.styleId, recipeStyles.id))
+    .leftJoin(parents, eq(recipes.parentRecipeId, parents.id))
     .where(and(...conditions))
     .orderBy(asc(recipes.name));
 
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
 
-  const [steps, grindRows, prepRows] = await Promise.all([
+  const [steps, grindRows, prepRows, variantRows] = await Promise.all([
     db.select().from(recipeSteps).where(inArray(recipeSteps.recipeId, ids)).orderBy(asc(recipeSteps.stepOrder)),
     db
       .select({ recipeId: recipeGrindSettings.recipeId, grinderId: grinders.id, grinderName: grinders.name, setting: recipeGrindSettings.setting })
@@ -489,6 +520,11 @@ async function loadRecipes(workspaceId: string, recipeId?: string): Promise<Reci
       .innerJoin(prepTools, eq(recipePrepTools.toolId, prepTools.id))
       .where(inArray(recipePrepTools.recipeId, ids))
       .orderBy(asc(prepTools.position), asc(prepTools.name)),
+    db
+      .select({ parentRecipeId: recipes.parentRecipeId, id: recipes.id, name: recipes.name })
+      .from(recipes)
+      .where(inArray(recipes.parentRecipeId, ids))
+      .orderBy(asc(recipes.name)),
   ]);
 
   const stepsByRecipe = new Map<string, RecipeDetails["steps"]>();
@@ -505,8 +541,10 @@ async function loadRecipes(workspaceId: string, recipeId?: string): Promise<Reci
     prepByRecipe.set(owner, [...(prepByRecipe.get(owner) ?? []), toolId]);
   }
 
-  return rows.map((row) => ({
+  return rows.map(({ parentId, parentName, ...row }) => ({
     ...row,
+    parent: parentId && parentName ? { id: parentId, name: parentName } : null,
+    variants: variantRows.filter((v) => v.parentRecipeId === row.id).map(({ id, name }) => ({ id, name })),
     grindSettings: grindByRecipe.get(row.id) ?? [],
     prepToolIds: prepByRecipe.get(row.id) ?? [],
     steps: stepsByRecipe.get(row.id) ?? [],
@@ -562,6 +600,10 @@ recipesRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Reci
       return "defaultVesselId: not a vessel in this workspace";
     }
     if (!(await prepToolsInWorkspace(tx, prepToolIds, workspaceId))) return "prepToolIds: must be prep tools of this workspace";
+    if (body.parentRecipeId) {
+      const wrongParent = await parentError(tx, null, body.parentRecipeId, workspaceId);
+      if (wrongParent) return wrongParent;
+    }
     await tx.insert(recipes).values({ id: recipeId, workspaceId, ...recipeFields });
     await insertGrindSettings(tx, recipeId, grindSettings);
     await insertPrepTools(tx, recipeId, prepToolIds);
@@ -666,6 +708,10 @@ recipesRouter.patch("/:recipeId", async (req: Request<RecipeParams>, res: Respon
     if (prepToolIds && !(await prepToolsInWorkspace(tx, prepToolIds, workspaceId))) {
       return { status: 400, error: "prepToolIds: must be prep tools of this workspace" } as const;
     }
+    if (recipeFields.parentRecipeId) {
+      const wrongParent = await parentError(tx, recipeId, recipeFields.parentRecipeId, workspaceId);
+      if (wrongParent) return { status: 400, error: wrongParent } as const;
+    }
 
     const archive = archiveUpdate(recipes.archivedAt, archived);
     if (Object.keys(recipeFields).length > 0 || Object.keys(archive).length > 0) {
@@ -700,16 +746,24 @@ recipesRouter.patch("/:recipeId", async (req: Request<RecipeParams>, res: Respon
   res.json({ recipe });
 });
 
-// Steps and grind starting points cascade; brew logs keep their history with
-// recipeId set to null.
+// Steps and grind starting points cascade; its variants move up to its
+// parent; brew logs keep their history with recipeId set to null.
 recipesRouter.delete("/:recipeId", async (req: Request<RecipeParams>, res: Response) => {
   const { workspaceId, recipeId } = req.params;
   if (!(await requireMembership(res, authedUserId(req), workspaceId, WRITE_ROLES))) return;
 
-  const [result] = await db
-    .delete(recipes)
-    .where(and(eq(recipes.id, recipeId), eq(recipes.workspaceId, workspaceId)));
-  if (result.affectedRows === 0) {
+  const found = await db.transaction(async (tx) => {
+    const [recipe] = await tx
+      .select({ parentRecipeId: recipes.parentRecipeId })
+      .from(recipes)
+      .where(and(eq(recipes.id, recipeId), eq(recipes.workspaceId, workspaceId)))
+      .for("update");
+    if (!recipe) return false;
+    await tx.update(recipes).set({ parentRecipeId: recipe.parentRecipeId }).where(eq(recipes.parentRecipeId, recipeId));
+    await tx.delete(recipes).where(eq(recipes.id, recipeId));
+    return true;
+  });
+  if (!found) {
     sendError(res, 404, "Recipe not found");
     return;
   }

@@ -89,13 +89,15 @@ export async function brewProblemUsage(id: string): Promise<Counts> {
   return { brewLogCount: await countWhere(brewLogProblems, eq(brewLogProblems.problemId, id)) };
 }
 
-// Brews lose the recipe; drinks with it as their default lose the default.
+// Brews lose the recipe; drinks with it as their default lose the default;
+// its variants move up to its parent.
 export async function recipeUsage(id: string): Promise<Counts> {
-  const [brewLogCount, drinkCount] = await Promise.all([
+  const [brewLogCount, drinkCount, variantCount] = await Promise.all([
     countWhere(brewLogs, eq(brewLogs.recipeId, id)),
     countWhere(drinks, eq(drinks.defaultRecipeId, id)),
+    countWhere(recipes, eq(recipes.parentRecipeId, id)),
   ]);
-  return { brewLogCount, drinkCount };
+  return { brewLogCount, drinkCount, variantCount };
 }
 
 // Brews lose the drink; its variants move up to its parent; menu items that

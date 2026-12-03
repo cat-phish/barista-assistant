@@ -246,7 +246,7 @@ too. Where the app offers them: "Where it is" above. Code:
   | List | Its own rows | Comes along (and what that needs in turn) |
   | --- | --- | --- |
   | `beans` | beans, bean freezes | bean process |
-  | `recipes` | recipes, steps, grind starting points, default prep | brewer (→ brewer method), recipe style, default grinder, the grinders of its starting points, its prep items |
+  | `recipes` | recipes, steps, grind starting points, default prep | the recipe it's a variant of, brewer (→ brewer method), recipe style, default grinder, the grinders of its starting points, its prep items |
   | `drinks` | drinks, drink ingredients | drink category, the drink it's a variant of, default recipe (→ as recipes), ingredients |
   | `ingredients` | ingredients | – |
   | `brewers` | brewers | brewer method |
