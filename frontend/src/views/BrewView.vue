@@ -61,6 +61,8 @@ import { grinderCanDo, grinderChoices, grinderStartingPoint, startPointLabel } f
 import { convertSize, defaultSize, formatSize, SERVING_UNITS, sizeFactor, type Size } from '../lib/servings';
 import AppHeader from '../components/AppHeader.vue';
 import BrewFields from '../components/BrewFields.vue';
+import QuickEntryDialog from '../components/QuickEntryDialog.vue';
+import { quickSteps } from '../lib/quickEntry';
 import BrewTimer from '../components/BrewTimer.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import FinishDrinkCard from '../components/FinishDrinkCard.vue';
@@ -1203,6 +1205,24 @@ function onTimerComplete(tapSeconds: number, tapMarks: Mark[] = []): void {
   const drop = timerMarks.find((m) => m.kind === 'first_drop');
   draft.firstDrop = drop ? String(drop.atSec) : '';
   stage.value = 'log';
+  quickOpen.value = quickEntrySteps.value.length > 0;
+}
+
+// Quick entry (docs/api/auth.md §1 quickEntry): only after the timer's
+// Finish, the person's chosen fields one at a time over the log form.
+const quickOpen = ref(false);
+const quickEntrySteps = computed(() =>
+  quickSteps(userPrefs.value.quickEntry, {
+    brewerId: recipe.value?.brewer.id ?? (brewerId.value || null),
+    recipeId: recipe.value?.id ?? null,
+    espresso: espresso.value,
+    drinkTasting: drinkTasting.value,
+    show,
+  }),
+);
+function quickSave(): void {
+  quickOpen.value = false;
+  void save(); // errors show on the form, as from its own Save
 }
 
 // Abandoning a brew in progress (the timer, or a log not saved yet) asks
@@ -2172,6 +2192,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       </section>
       <section class="card">
         <p v-if="stepMarksLine" class="muted small marks-line">{{ stepMarksLine }}</p>
+        <QuickEntryDialog v-model="draft" :open="quickOpen" :steps="quickEntrySteps" :espresso="espresso" :saving="saving" @save="quickSave" @full-form="quickOpen = false" />
         <BrewFields v-model="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="recipe?.brewer.kind ?? null" :brewer-id="recipe?.brewer.id ?? null" :expected-yield-grams="expectedYield" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="recipe?.style?.brewsLike ?? null" :iced="recipe?.targetIceGrams != null" :concentrate="recipe?.dilutionRatio != null" :expected-ey="nudgeEy" :expected-time-sec="nudgeTimeSec" :expected-temp-c="nudgeTempC" :experiment="!!experimentCup">
           <template #time-note>
             <span v-if="finishOffsetNote" class="hint offset-note" aria-live="polite">

@@ -3159,3 +3159,20 @@ Backlog item 39 (branch `roasted-low`, 2026-12-02).
   `greenStockAlerts` switch as green stock (one "stock alerts" choice rather
   than a second switch). Links to a new roast.
 
+## Quick entry after Finish (built)
+
+Backlog item 70 (branch `quick-entry`, 2026-12-02).
+
+- A pop-up, not a page: after Finish on the timer it asks for a person's
+  chosen fields one at a time over the log form, each prefilled (the
+  timer's time, the recipe's water and temperature), with its own −/+
+  buttons, ending in **Save brew**; **Full form** on every step. Only from
+  the timer's Finish (`QuickEntryDialog.vue`, `lib/quickEntry.ts`).
+- Per person (`quickEntry` preference, `docs/api/auth.md` §1): your list,
+  and a brewer's or recipe's own (fields and order; recipe beats brewer
+  beats yours), set under Settings → Brew setup. No separate switch: an
+  empty list means no pop-up. Hidden fields never come up.
+- Every chosen field gets a step, filled ones too, so water is confirmed
+  against the target rather than skipped.
+- Next: a "Read scale" button on a step once Bluetooth scales exist (item 9).
+

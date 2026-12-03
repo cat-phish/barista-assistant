@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { RecapSwitches } from "@barista/shared/schema";
 import { BEAN_CARRY_KEYS } from "@barista/shared/beanCarry";
 import { CHAT_PERIOD_BREWS_MAX, CHAT_PERIOD_BREWS_MIN } from "@barista/shared/chatPeriod";
-import { ALTITUDE_UNITS, AUTO_ANALYZE_DELAYS, LABEL_WEB_CONTEXTS, MAX_AUTO_ANALYZE_DAILY_CAP, MAX_CHAT_ATTACHMENTS, MAX_REST_DAYS, MAX_REVIEW_BREWS, MAX_SUGGEST_BREWS, NUDGE_KEYS, REMEMBER_KEYS, REPEAT_BUTTON_GROUPS, REPEAT_KEEPS, RATING_STEPS, ROAST_LEVELS, ROAST_SCALES, ROAST_TYPES, type RoastType, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, TEMPERATURE_UNITS, THEMES, VOLUME_UNITS } from "@barista/shared/schema";
+import { ALTITUDE_UNITS, AUTO_ANALYZE_DELAYS, LABEL_WEB_CONTEXTS, MAX_AUTO_ANALYZE_DAILY_CAP, MAX_CHAT_ATTACHMENTS, MAX_REST_DAYS, MAX_REVIEW_BREWS, MAX_QUICK_OVERRIDES, MAX_SUGGEST_BREWS, NUDGE_KEYS, QUICK_KEYS, REMEMBER_KEYS, REPEAT_BUTTON_GROUPS, REPEAT_KEEPS, RATING_STEPS, ROAST_LEVELS, ROAST_SCALES, ROAST_TYPES, type RoastType, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, TEMPERATURE_UNITS, THEMES, VOLUME_UNITS } from "@barista/shared/schema";
 import { AI_DETAILS } from "@barista/shared/aiDetails";
 import { MAX_CHAT_NAME } from "@barista/shared/schema";
 import { ROLES } from "./auth/membership.js";
@@ -92,6 +92,11 @@ const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
 // Per-kind recap switches: the whole object, every kind (docs/api/auth.md §1).
 const recapSwitches = z.object({ weekly: z.boolean(), monthly: z.boolean(), yearly: z.boolean(), yearInCoffee: z.boolean() }).strict() satisfies z.ZodType<RecapSwitches>;
 
+// A quick entry list (docs/api/auth.md §1 quickEntry), and brewers' or
+// recipes' own lists by id.
+const quickList = z.array(z.enum(QUICK_KEYS)).refine((keys) => new Set(keys).size === keys.length, "each once");
+const quickOverrides = z.record(z.uuid(), quickList).refine((m) => Object.keys(m).length <= MAX_QUICK_OVERRIDES, `at most ${MAX_QUICK_OVERRIDES}`);
+
 export const preferencesSchema = z
   .object({
     volumeUnit: z.enum(VOLUME_UNITS),
@@ -122,6 +127,15 @@ export const preferencesSchema = z
     nudgeButtons: z
       .array(z.enum(NUDGE_KEYS))
       .refine((keys) => new Set(keys).size === keys.length, "each once"),
+    // Quick entry: sent whole; each key once in a list.
+    quickEntry: z
+      .object({
+        fields: quickList,
+        nudges: z.array(z.enum(NUDGE_KEYS)).refine((keys) => new Set(keys).size === keys.length, "each once"),
+        brewers: quickOverrides,
+        recipes: quickOverrides,
+      })
+      .strict(),
     steepReminders: z.boolean(),
     restReminders: z.boolean(),
     restReminderRepeatDays: z.number().int().min(1).max(60).nullable(),

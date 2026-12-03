@@ -1,0 +1,151 @@
+<script setup lang="ts">
+// Quick entry (docs/api/auth.md §1 quickEntry): after the timer's Finish, the
+// chosen fields one at a time, each with what the brew already has in it.
+// It edits the brew page's draft; Save brew is the log form's own Save, and
+// Full form closes it with what was typed kept. Built on the native <dialog>
+// like ConfirmDialog.vue.
+import { computed, nextTick, ref, watch } from 'vue';
+import type { QuickKey } from '../api/types';
+import type { BrewDraft } from '../lib/brewDraft';
+import { brixToTds } from '../lib/extraction';
+import { nudgeSpec } from '../lib/nudge';
+import { quickLabel, quickNudge } from '../lib/quickEntry';
+import { TEMPERATURE_LABELS } from '../lib/units';
+import { usePreferences } from '../composables/usePreferences';
+import NudgeButtons from './NudgeButtons.vue';
+import RatingInput from './RatingInput.vue';
+import TimeInput from './TimeInput.vue';
+
+const draft = defineModel<BrewDraft>({ required: true });
+const props = defineProps<{ open: boolean; steps: QuickKey[]; espresso: boolean; saving?: boolean }>();
+const emit = defineEmits<{ (e: 'save'): void; (e: 'full-form'): void }>();
+const { prefs, temperatureUnit } = usePreferences();
+
+const dialog = ref<HTMLDialogElement | null>(null);
+const at = ref(0);
+const key = computed(() => props.steps[at.value]!);
+const last = computed(() => at.value === props.steps.length - 1);
+const nudges = computed(() => new Set(prefs.value.quickEntry.nudges));
+const nudge = computed(() => {
+  const n = quickNudge(key.value);
+  return n && nudges.value.has(n) ? nudgeSpec(n, TEMPERATURE_LABELS[temperatureUnit.value]) : null;
+});
+const label = computed(() => {
+  switch (key.value) {
+    case 'water': return 'Water (g)';
+    case 'yield': return props.espresso ? 'Shot weight (g)' : 'Yield (g)';
+    case 'brix': return 'Brix (°Bx)';
+    case 'tds': return 'TDS (%)';
+    case 'time': return props.espresso ? 'Shot time' : 'Total time';
+    case 'temp': return `Water temp (${TEMPERATURE_LABELS[temperatureUnit.value]})`;
+    case 'firstDrop': return 'First drop (s)';
+    default: return quickLabel(key.value);
+  }
+});
+// The text fields a step edits directly (the others have their own inputs).
+const TEXT: Partial<Record<QuickKey, 'water' | 'yieldGrams' | 'tds' | 'temp' | 'grind' | 'firstDrop'>> = { water: 'water', yield: 'yieldGrams', tds: 'tds', temp: 'temp', grind: 'grind', firstDrop: 'firstDrop' };
+const textField = computed(() => TEXT[key.value]);
+
+// Brix fills in TDS, as on the log form.
+const brix = ref('');
+watch(brix, (b) => {
+  const n = Number(b.replace(',', '.'));
+  if (b.trim() && Number.isFinite(n)) draft.value.tds = String(brixToTds(n));
+});
+
+function focusStep(): void {
+  void nextTick(() => dialog.value?.querySelector<HTMLElement>('.step input, .step textarea')?.focus());
+}
+watch(
+  () => props.open,
+  (open) => {
+    if (open && !dialog.value?.open) {
+      at.value = 0;
+      brix.value = '';
+      dialog.value?.showModal();
+      focusStep();
+    }
+    if (!open && dialog.value?.open) dialog.value.close();
+  },
+  { flush: 'post' },
+);
+function go(by: -1 | 1): void {
+  at.value = Math.min(Math.max(at.value + by, 0), props.steps.length - 1);
+  focusStep();
+}
+// Enter moves on (Save brew on the last step); not in the notes box.
+function onEnter(e: KeyboardEvent): void {
+  if ((e.target as HTMLElement).tagName === 'TEXTAREA') return;
+  e.preventDefault();
+  if (last.value) emit('save');
+  else go(1);
+}
+</script>
+
+<template>
+  <dialog ref="dialog" class="quick" aria-labelledby="quick-title" @cancel.prevent="emit('full-form')" @keydown.enter="onEnter">
+    <p class="muted small">Quick entry · {{ at + 1 }} of {{ steps.length }}</p>
+    <h2 id="quick-title">{{ label }}</h2>
+    <!-- One step's input. A scale reading could go here later (backlog 9). -->
+    <div class="step field">
+      <label v-if="textField" class="visually-hidden" :for="`quick-${key}`">{{ label }}</label>
+      <input v-if="textField" :id="`quick-${key}`" v-model="draft[textField]" inputmode="decimal" />
+      <template v-else-if="key === 'brix'">
+        <input id="quick-brix" v-model="brix" inputmode="decimal" :aria-label="label" aria-describedby="quick-brix-hint" />
+        <span id="quick-brix-hint" class="muted small">Fills in TDS{{ draft.tds ? ` (now ${draft.tds}%)` : '' }}</span>
+      </template>
+      <TimeInput v-else-if="key === 'time'" id="quick-time" v-model="draft.time" placeholder="m:ss" :aria-label="label" />
+      <template v-else-if="key === 'grinderWeights'">
+        <label for="quick-bean-in">Beans in (g)</label>
+        <input id="quick-bean-in" v-model="draft.beanIn" inputmode="decimal" />
+        <label for="quick-ground-out">Grounds out (g)</label>
+        <input id="quick-ground-out" v-model="draft.groundOut" inputmode="decimal" />
+      </template>
+      <RatingInput v-else-if="key === 'rating'" v-model="draft.rating" name="quick-rating" label="Rating" />
+      <RatingInput v-else-if="key === 'drinkRating'" v-model="draft.drinkRating" name="quick-drink-rating" label="Drink rating" />
+      <textarea v-else-if="key === 'notes'" id="quick-notes" v-model="draft.notes" rows="3" maxlength="5000" :aria-label="label" placeholder="e.g. Bright, a bit sharp" />
+      <NudgeButtons v-if="nudge && key === 'brix'" v-model="brix" :spec="nudge" :label="`Adjust the ${label}`" />
+      <NudgeButtons v-else-if="nudge && key === 'time'" v-model="draft.time" :spec="nudge" :label="`Adjust the ${label}`" />
+      <NudgeButtons v-else-if="nudge && textField" v-model="draft[textField]" :spec="nudge" :label="`Adjust the ${label}`" />
+    </div>
+    <div class="actions">
+      <button v-if="at > 0" class="btn btn-secondary" type="button" @click="go(-1)">Back</button>
+      <button v-if="!last" class="btn btn-primary" type="button" @click="go(1)">Next</button>
+      <button v-else class="btn btn-primary" type="button" :disabled="saving" @click="emit('save')">Save brew</button>
+      <button class="btn btn-secondary" type="button" @click="emit('full-form')">Full form</button>
+    </div>
+  </dialog>
+</template>
+
+<style scoped>
+.quick {
+  width: min(440px, calc(100vw - 2 * var(--space-3)));
+  border: none;
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  background: var(--surface);
+  color: var(--text);
+}
+.quick::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+h2 {
+  font-size: 1.2rem;
+  margin: var(--space-1) 0 var(--space-3);
+}
+.step input {
+  font-size: 1.4rem;
+}
+.small {
+  font-size: 0.85rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.actions .btn {
+  flex: 1 1 auto;
+}
+</style>

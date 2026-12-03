@@ -57,6 +57,17 @@ export type RememberKey = (typeof REMEMBER_KEYS)[number];
 // docs/api/auth.md §1 nudgeButtons).
 export const NUDGE_KEYS = ["dose", "water", "yield", "brix", "tds", "time", "temp", "grind"] as const;
 export type NudgeKey = (typeof NUDGE_KEYS)[number];
+// Quick entry (docs/api/auth.md §1 quickEntry): the fields the pop-up after
+// the timer's Finish asks for, one at a time.
+export const QUICK_KEYS = ["water", "yield", "brix", "tds", "time", "temp", "grind", "grinderWeights", "firstDrop", "rating", "notes", "drinkRating"] as const;
+export type QuickKey = (typeof QUICK_KEYS)[number];
+export const MAX_QUICK_OVERRIDES = 50;
+export interface QuickEntry {
+  fields: QuickKey[]; // the person's own list, in order; [] = off
+  nudges: NudgeKey[]; // the steps with -/+ buttons
+  brewers: Record<string, QuickKey[]>; // a brewer's own list (by id)
+  recipes: Record<string, QuickKey[]>; // a recipe's, which beats its brewer's
+}
 
 // Recaps (docs/api/recaps.md §11c): which periods, and how the AI summary is written.
 // The kinds with their own Settings → Recaps switches (docs/api/recaps.md
@@ -83,6 +94,7 @@ export interface UserPreferences {
   rememberSetup: RememberKey[]; // what the brew page remembers from last time
   startDelays: Partial<Record<MethodKind, 0 | 3 | 5>>; // countdown before a timed brew, per method; missing = none (docs/api/auth.md §1)
   nudgeButtons: NudgeKey[]; // brew-log fields with -/+ buttons (docs/api/auth.md §1)
+  quickEntry: QuickEntry; // the pop-up after the timer's Finish (docs/api/auth.md §1)
   steepReminders: boolean; // remind when a cold brew's steep window opens (docs/api/notifications.md §1b)
   // Resting beans (docs/api/notifications.md §1b): remind the morning a bean
   // you set resting is ready, then again every restReminderRepeatDays days
@@ -124,6 +136,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   rememberSetup: ["what", "brewer", "recipe", "bean", "grinder", "grind"],
   startDelays: {},
   nudgeButtons: ["dose", "water"],
+  quickEntry: { fields: [], nudges: ["water", "yield"], brewers: {}, recipes: {} },
   steepReminders: true,
   restReminders: true,
   restReminderRepeatDays: null,

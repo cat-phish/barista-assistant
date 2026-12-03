@@ -624,26 +624,9 @@ Recording a brew: what's measured, and how fast it is to log.
 
 ### 70. Quick entry page for logging brews
 
-- **Status:** idea (numbered last to avoid renumbering; belongs in B).
-- **Why:** the full brew form is a lot to scroll through when only a few
-  numbers are missing after a brew. A focused page that asks just for
-  those is faster at the bench.
-- **Approach:**
-  - An optional Quick entry page (switchable, like other optional
-    features). For a brew, it asks one at a time for the fields the
-    person has marked as required for quick entry (e.g. total water,
-    yield, Brix) that are still empty, skipping ones already filled.
-  - The person picks which fields count and their order.
-  - Order inheritance: a brewer can set its own order; a recipe can
-    override its brewer's; with neither, the person's default applies.
-  - Uses the field registry (`frontend/src/lib/fields.ts`), so hidden
-    fields never come up.
-- **Size:** M.
-- **Depends on:** nothing.
-- **Open questions:** is the required list per person or per workspace?
-  Does a brewer/recipe override only the order, or also which fields are
-  asked? Where is it reached from (after Finish on the timer, from a
-  Journal entry with blanks, both)?
+- **Status:** done (branch `quick-entry`; roadmap: "Quick entry after
+  Finish"). Left for later: reading a value from a Bluetooth scale on a
+  step (item 9).
 
 ### 71. Cupping
 

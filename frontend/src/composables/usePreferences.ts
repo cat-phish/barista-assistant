@@ -20,6 +20,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   rememberSetup: ['what', 'brewer', 'recipe', 'bean', 'grinder', 'grind'],
   startDelays: {},
   nudgeButtons: ['dose', 'water'],
+  quickEntry: { fields: [], nudges: ['water', 'yield'], brewers: {}, recipes: {} },
   steepReminders: true,
   restReminders: true,
   restReminderRepeatDays: null,

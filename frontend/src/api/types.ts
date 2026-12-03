@@ -25,6 +25,7 @@ export interface UserPreferences {
   rememberSetup: RememberKey[]; // what the brew page remembers from last time (lib/rememberSetup.ts)
   startDelays: Partial<Record<MethodKind, 0 | 3 | 5>>; // countdown before a timed brew, per method; missing = none (docs/api/auth.md §1)
   nudgeButtons: NudgeKey[]; // brew-log fields with -/+ buttons (Settings → Brew setup, lib/nudge.ts)
+  quickEntry: QuickEntry; // the pop-up after the timer's Finish (Settings → Brew setup)
   steepReminders: boolean; // remind when a cold brew's steep window opens
   // Resting beans (docs/api/notifications.md §1b): the morning one you set
   // resting is ready, then every restReminderRepeatDays (null = once).
@@ -53,6 +54,14 @@ export type RecapSwitches = Record<RecapSwitchKind, boolean>;
 export type RepeatButtonGroup = 'made' | 'brewer' | 'recipe' | 'coffee';
 export type RepeatKeep = 'bean' | 'recipe' | 'size' | 'doseWater' | 'temp' | 'grinder' | 'grind' | 'waterProfile' | 'dilution' | 'window' | 'prepTools' | 'grinderWeights' | 'vessel' | 'notes' | 'forWho';
 export type NudgeKey = 'dose' | 'water' | 'yield' | 'brix' | 'tds' | 'time' | 'temp' | 'grind';
+// Quick entry (docs/api/auth.md §1 quickEntry), lib/quickEntry.ts.
+export type QuickKey = 'water' | 'yield' | 'brix' | 'tds' | 'time' | 'temp' | 'grind' | 'grinderWeights' | 'firstDrop' | 'rating' | 'notes' | 'drinkRating';
+export interface QuickEntry {
+  fields: QuickKey[]; // your own list, in order; [] = off
+  nudges: NudgeKey[]; // the steps with -/+ buttons
+  brewers: Record<string, QuickKey[]>; // a brewer's own list
+  recipes: Record<string, QuickKey[]>; // a recipe's, which beats its brewer's
+}
 export type RememberKey = 'what' | 'brewer' | 'recipe' | 'bean' | 'grinder' | 'grind' | 'waterProfile' | 'vessel' | 'prepTools' | 'size';
 
 // docs/api/notifications.md §1b: a person's own reminder channels.

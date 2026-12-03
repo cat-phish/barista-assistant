@@ -166,7 +166,7 @@ units, with defaults filled in. Storage is always grams, °C and metres;
 clients convert what they show and what's typed (roadmap: Units and defaults).
 
 ```json
-{ "volumeUnit": "fl_oz", "showBothVolumes": false, "altitudeUnit": "m", "temperatureUnit": "c", "theme": "system", "rateReminders": true, "rateReminderMinutes": 15, "rateLaterDefault": false, "repeatKeeps": ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], "repeatButtonsBy": "made", "rememberSetup": ["what", "brewer", "recipe", "bean", "grinder", "grind"], "startDelays": {}, "nudgeButtons": ["dose", "water"], "steepReminders": true, "restReminders": true, "restReminderRepeatDays": null, "restingInBrewPickerDefault": true, "greenStockAlerts": true, "showGreenStock": false, "weekStartsOn": 1, "recapBanners": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapBannerDays": 3, "recapPushes": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapNotifyTime": "08:00", "timeZone": null, "recapAutoSummaries": { "weekly": false, "monthly": false, "yearly": false, "yearInCoffee": false }, "recapSeen": {}, "yearMusic": false, "learnAboutMe": true, "chatName": null }
+{ "volumeUnit": "fl_oz", "showBothVolumes": false, "altitudeUnit": "m", "temperatureUnit": "c", "theme": "system", "rateReminders": true, "rateReminderMinutes": 15, "rateLaterDefault": false, "repeatKeeps": ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], "repeatButtonsBy": "made", "rememberSetup": ["what", "brewer", "recipe", "bean", "grinder", "grind"], "startDelays": {}, "nudgeButtons": ["dose", "water"], "quickEntry": { "fields": [], "nudges": ["water", "yield"], "brewers": {}, "recipes": {} }, "steepReminders": true, "restReminders": true, "restReminderRepeatDays": null, "restingInBrewPickerDefault": true, "greenStockAlerts": true, "showGreenStock": false, "weekStartsOn": 1, "recapBanners": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapBannerDays": 3, "recapPushes": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapNotifyTime": "08:00", "timeZone": null, "recapAutoSummaries": { "weekly": false, "monthly": false, "yearly": false, "yearInCoffee": false }, "recapSeen": {}, "yearMusic": false, "learnAboutMe": true, "chatName": null }
 ```
 
 - `volumeUnit`: `fl_oz` | `ml`: the brew page's yield estimate, and a new
@@ -209,6 +209,23 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
   - `time`: the middle of the recipe's finish window, else your last brew
     of the recipe; `temp`: the recipe's target, else your last brew of it;
   - `grind`: none (the brew page fills the setting in).
+- `quickEntry` (default `{ "fields": [], "nudges": ["water", "yield"],
+  "brewers": {}, "recipes": {} }`): the **Quick entry** pop-up after
+  Finish on the timer (Settings → Brew setup, "Quick entry"). It asks for
+  a list of fields one at a time, each prefilled with what the brew has,
+  then **Save brew** (the log form's own Save); **Full form** closes it
+  with what was typed kept. Only from the timer's Finish, never for Log a
+  finished one or a cold brew's Start steeping. Lists are of `QUICK_KEYS`,
+  each once, in order: `water`, `yield`, `brix`, `tds`, `time`, `temp`,
+  `grind`, `grinderWeights`, `firstDrop`, `rating`, `notes`,
+  `drinkRating`. `fields` is your own (`[]`: no pop-up); `brewers` and
+  `recipes` map a brewer's or recipe's id to its own list (at most
+  `MAX_QUICK_OVERRIDES`, 50, each). A recipe's list beats its brewer's,
+  which beats yours. Fields hidden under Settings → Fields are skipped, as
+  are `firstDrop` off espresso and `drinkRating` without a drink with
+  ingredients. `nudges` (`NUDGE_KEYS`, each once): the steps with −/+
+  buttons. Sent whole; ids aren't checked (a deleted brewer's list is
+  ignored; a restored workspace's new ids don't carry them).
 - `steepReminders` (default `true`): remind when a cold brew's steep window
   opens (§1b).
 - `restReminders` (default `true`): remind, the morning it's ready, when a

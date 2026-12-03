@@ -136,7 +136,7 @@ describe("roast scale", () => {
 describe("preferences", () => {
   const ON = { weekly: true, monthly: true, yearly: true, yearInCoffee: true };
   const OFF = { weekly: false, monthly: false, yearly: false, yearInCoffee: false };
-  const defaults = { volumeUnit: "fl_oz", showBothVolumes: false, altitudeUnit: "m", temperatureUnit: "c", theme: "system", rateReminders: true, rateReminderMinutes: 15, rateLaterDefault: false, repeatKeeps: ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], repeatButtonsBy: "made", rememberSetup: ["what", "brewer", "recipe", "bean", "grinder", "grind"], startDelays: {}, nudgeButtons: ["dose", "water"], steepReminders: true, restReminders: true, restReminderRepeatDays: null, restingInBrewPickerDefault: true, greenStockAlerts: true, showGreenStock: false, weekStartsOn: 1, recapBanners: ON, recapBannerDays: 3, recapPushes: ON, recapNotifyTime: "08:00", timeZone: null, recapAutoSummaries: OFF, recapSeen: {}, yearMusic: false, learnAboutMe: true, chatName: null };
+  const defaults = { volumeUnit: "fl_oz", showBothVolumes: false, altitudeUnit: "m", temperatureUnit: "c", theme: "system", rateReminders: true, rateReminderMinutes: 15, rateLaterDefault: false, repeatKeeps: ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], repeatButtonsBy: "made", rememberSetup: ["what", "brewer", "recipe", "bean", "grinder", "grind"], startDelays: {}, nudgeButtons: ["dose", "water"], quickEntry: { fields: [], nudges: ["water", "yield"], brewers: {}, recipes: {} }, steepReminders: true, restReminders: true, restReminderRepeatDays: null, restingInBrewPickerDefault: true, greenStockAlerts: true, showGreenStock: false, weekStartsOn: 1, recapBanners: ON, recapBannerDays: 3, recapPushes: ON, recapNotifyTime: "08:00", timeZone: null, recapAutoSummaries: OFF, recapSeen: {}, yearMusic: false, learnAboutMe: true, chatName: null };
 
   it("come back on register and /me, defaults filled in", async () => {
     const user = await newUser();
@@ -154,7 +154,7 @@ describe("preferences", () => {
 
     expect((await a.agent.patch(path).send({ temperatureUnit: "f" })).body.preferences).toEqual({ ...defaults, temperatureUnit: "f" });
     const both = await a.agent.patch(path).send({ altitudeUnit: "ft", volumeUnit: "ml", showBothVolumes: true });
-    expect(both.body.preferences).toEqual({ volumeUnit: "ml", showBothVolumes: true, altitudeUnit: "ft", temperatureUnit: "f", theme: "system", rateReminders: true, rateReminderMinutes: 15, rateLaterDefault: false, repeatKeeps: ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], repeatButtonsBy: "made", rememberSetup: ["what", "brewer", "recipe", "bean", "grinder", "grind"], startDelays: {}, nudgeButtons: ["dose", "water"], steepReminders: true, restReminders: true, restReminderRepeatDays: null, restingInBrewPickerDefault: true, greenStockAlerts: true, showGreenStock: false, weekStartsOn: 1, recapBanners: ON, recapBannerDays: 3, recapPushes: ON, recapNotifyTime: "08:00", timeZone: null, recapAutoSummaries: OFF, recapSeen: {}, yearMusic: false, learnAboutMe: true, chatName: null });
+    expect(both.body.preferences).toEqual({ volumeUnit: "ml", showBothVolumes: true, altitudeUnit: "ft", temperatureUnit: "f", theme: "system", rateReminders: true, rateReminderMinutes: 15, rateLaterDefault: false, repeatKeeps: ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], repeatButtonsBy: "made", rememberSetup: ["what", "brewer", "recipe", "bean", "grinder", "grind"], startDelays: {}, nudgeButtons: ["dose", "water"], quickEntry: { fields: [], nudges: ["water", "yield"], brewers: {}, recipes: {} }, steepReminders: true, restReminders: true, restReminderRepeatDays: null, restingInBrewPickerDefault: true, greenStockAlerts: true, showGreenStock: false, weekStartsOn: 1, recapBanners: ON, recapBannerDays: 3, recapPushes: ON, recapNotifyTime: "08:00", timeZone: null, recapAutoSummaries: OFF, recapSeen: {}, yearMusic: false, learnAboutMe: true, chatName: null });
     expect((await a.agent.patch(path).send({ theme: "dark" })).body.preferences.theme).toBe("dark");
     expect((await a.agent.patch(path).send({ theme: "sepia" })).status).toBe(400);
 
@@ -314,5 +314,24 @@ describe("preferences", () => {
     for (const nudgeButtons of [["bean"], ["dose", "dose"], "dose", null, [1]]) {
       expect((await me.agent.patch(path).send({ nudgeButtons })).status, JSON.stringify(nudgeButtons)).toBe(400);
     }
+  });
+
+  it("quickEntry: lists of known fields, each once, sent whole; brewers' and recipes' by id (docs/api/auth.md §1)", async () => {
+    const me = await newUser();
+    const path = "/api/auth/me/preferences";
+    const b = "11111111-1111-4111-8111-111111111111";
+    const quickEntry = { fields: ["time", "water", "rating"], nudges: ["water"], brewers: { [b]: ["yield", "brix"] }, recipes: {} };
+    const ok = await me.agent.patch(path).send({ quickEntry });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body.preferences).toEqual({ ...defaults, quickEntry });
+    const bad = [
+      { ...quickEntry, fields: ["dose"] },
+      { ...quickEntry, fields: ["time", "time"] },
+      { ...quickEntry, nudges: ["rating"] },
+      { ...quickEntry, brewers: { "not-an-id": ["time"] } },
+      { ...quickEntry, recipes: Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`11111111-1111-4111-8111-${String(i).padStart(12, "0")}`, ["time"]])) },
+      { fields: ["time"] },
+    ];
+    for (const q of bad) expect((await me.agent.patch(path).send({ quickEntry: q })).status, JSON.stringify(q).slice(0, 80)).toBe(400);
   });
 });
