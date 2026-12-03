@@ -20,7 +20,9 @@ done, it moves to `roadmap.md` with the decisions made along the way.
 
 Items are grouped by area and numbered through the whole file, so "Depends
 on: 1" always means the same item. When an item is done or added, renumber
-and fix the references.
+and fix the references. An item that's built and only needs trying in
+practice moves to `testing-checklist.md` ("Built: try in practice"), and
+its number is left unused.
 
 **Contents**
 - A. Settings & configuration: 1–4
@@ -715,28 +717,12 @@ Recording a brew: what's measured, and how fast it is to log.
 
 Building recipes: their steps, timings, target window and yield.
 
-### 10. Grinder starting points and methods it can't do: review and merge
+### 10. Grinder starting points: brewers, and follow-ups
 
-- **Status:** done (branch `grinder-starting-points`, merged into `dev`
-  2026-11-20, migration 0136; roadmap: "Grinder starting points and
-  methods it can't do"). The open questions below stay for a follow-up.
-- **Why:** a recipe's grind starting point was typed by hand for every
-  recipe and grinder, and every grinder showed in every picker, an
-  espresso-only one included.
-- **What's built:**
-  - Grinder form: a general **Starting point**, and **Add method/style
-    starting point** rows (a whole method, or one of its styles). A style's
-    row beats its method's, which beats the general one.
-  - **Can't grind for** per method: the grinder is hidden from that
-    method's grinder pickers (recipe rows and default grinder, brew setup,
-    brew log edit). Whatever already uses it keeps it.
-  - A new recipe grinder row fills in the grinder's starting point; brew
-    setup falls back to it last, with its own hint. The AI context is
-    unchanged.
-  - Docs (`docs/api/grinders.md` §3b, schema, a roadmap entry on the
-    branch) and tests; `npm test` passed.
-- **Size:** S to finish: click through it in the browser, then merge.
-- **Depends on:** nothing.
+- **Status:** idea. Starting points per method/style and "Can't grind for"
+  are built (roadmap: "Grinder starting points and methods it can't do";
+  `docs/api/grinders.md` §3b); trying them in practice is on the testing
+  checklist. What's left are these follow-ups.
 - **Open questions:**
   - Include brewers as well? E.g. a starting point per brewer (a V60 and a
     Switch on the same grinder), or marking which brewers a grinder can't
@@ -746,6 +732,8 @@ Building recipes: their steps, timings, target window and yield.
   - Left out for now: typical starting points for well-known grinders
     (pairs with 4), and offering to update recipes still on an old
     filled-in value when a grinder's starting point changes.
+- **Size:** S–M
+- **Depends on:** nothing.
 
 ---
 
@@ -780,42 +768,6 @@ What the analysis worker sends to the LLM and what comes back.
   - Should it take a URL and fetch the page, or only pasted text?
   - Units and step types the text describes loosely ("pour to about 100 ml,
     wait 30 s"): how sure must the AI be before filling a field?
-
-### 12. Review and test the espresso dose and shot weight suggestions
-
-- **Status:** planned
-- **Why:** dose and shot weight changes for espresso (roadmap: espresso dose
-  and shot weight suggestions, prompt `2026-10-c`) were built and unit
-  tested, but haven't been tried on real brews: nobody has checked that the
-  AI picks a sensible lever, or that the brew page applies it as expected.
-- **Approach:**
-  - **Eval on real shots:** `npm run eval -w worker -- snapshot`, then
-    `run --label after` and `compare baseline after`
-    (`docs/api/llm-contract.md` §9, "Evaluating changes"). Look at the
-    espresso brews: does it change the ratio when the grind is right but
-    the cup is off, and the grind when the shot ran fast or slow? Are the
-    sizes sensible (about 0.5–1 g dose, a few grams of shot weight)? Does
-    it ever suggest both, or a dose the basket can't hold? Filter brews
-    should never get dose or shot weight changes.
-  - **In the app:** analyze an espresso brew; check the suggestion card
-    ("Dose +0.5 g", "Shot weight +4 g") and the journal entry. On the brew
-    page, "Suggest parameters" for that bean: the Starting point shows the
-    new values, and the shot's dose, ratio and target weight are set to
-    them (a shot that wasn't weighed only gets the dose). Check a recipe
-    that differs from the analyzed brew's, and that "Reset to recipe" still
-    works.
-  - **Rate the results** 👍/👎 on a few shots, so later prompt changes can
-    be compared against them.
-  - Adjust the espresso section's wording in `worker/src/prompt.ts` if the
-    advice reads worse (bump `PROMPT_VERSION`), and note what was found in
-    the roadmap entry.
-- **Size:** S
-- **Depends on:** a few rated espresso brews to analyze.
-- **Open questions:**
-  - Should pre-infusion and profile changes become fields after all, if
-    `nextStep` keeps suggesting them?
-  - Should the brew page say when it changed the shot because of the
-    suggestion (like it does for the grind)?
 
 ### 13. Review how flavor wheel inputs reach the AI
 
@@ -1226,98 +1178,6 @@ What the analysis worker sends to the LLM and what comes back.
   - Does it go in backups (CLAUDE.md rule 8)? It's a new table, so yes or
     a deliberate no.
 
-### 24. Cold brew batches skew the caffeine and volume figures
-
-- **Status:** in progress
-- **Why:** a brew log is one batch, and it doesn't say how much of it was
-  drunk or when. A big cold brew counts its whole dose on the day it's
-  logged, so one 1 L batch shows as a huge day and a huge "brew", and pulls
-  up Caffeine Total, Caffeine/Brew and Caffeine/Day (`docs/api/stats.md` §11,
-  "How the client counts"). Volume drunk has the same problem.
-- **Measured (2026-11-09):** small so far. 2 cold brews of 49 brews (40 g
-  each, 80 of 1,149 g) were about 7% of the caffeine; the average dose per
-  brew went 23.5 g → 22.6 g without them. Built anyway, because servings
-  are worth logging for their own sake (dilution vs. rating).
-- **Done:** the servings API (branch `brew-servings`, migration 0117,
-  `api/brew-servings.md` §6c): `brew_servings` and their flavors, Batch
-  finished (`PUT …/batch`), `servingCount`/`pouredGrams` on a brew log, in
-  backups. Any owner or barista pours from any batch; a serving is changed by
-  its logger or an owner. Deleting a batch with servings will confirm with
-  "I understand" (rule 7, agreed; built with the UI).
-- **Done:** the batch's journal entry (branch `servings-ui`, migration
-  0119): stock line, Log a serving (water pre-filled from the batch's served
-  dilution, Concentrate made first on an unweighed batch), the servings with
-  edit/delete, Batch finished / Reopen; "≈ … left" / "Finished" on Journal
-  cards; deleting a batch with servings lists them and asks for "I
-  understand". A batch can be **diluted in the jar** (`jarWaterGrams`):
-  servings then pour ready to drink and share the jar (yield + water).
-- **On trial:** "In the fridge" on the Brew page (`FridgeCard.vue`): open
-  batches with what's left, Log a serving and Finished. Kept or dropped
-  after using it for a while.
-- **Done:** Finish on a long batch asks for the concentrate made, and a
-  finished batch without one shows the estimate with "≈" and an Add yield
-  nudge; `lib/batch.ts` has the yield, share and stock math (branch
-  `batch-yield`).
-- **Done:** unmeasured brews' volume in Insights and recaps is estimated
-  with the brewer's grounds retention (typed, else learned from its latest
-  measured brews), else the roast level's (branch `stats-brewer-retention`).
-- **Approach (agreed):** a finished cold brew batch is stock, and each glass
-  is logged as a serving taken from it.
-  - **Which batches:** long styles only (`LONG_STYLES`: cold brew, Kyoto
-    drip), once finished (not steeping).
-  - **A serving:** new table `brew_servings`, child of the batch's brew
-    log: who logged it, when, **concentrate** and **diluent** amounts (the
-    ratio is worked out from them), diluted with, rating, tasting notes and
-    flavor-wheel picks.
-  - **Stock:** the batch's yield (measured, else estimated) minus its
-    servings' concentrate, never below 0. **Batch finished** marks it empty
-    (poured out or done); it then leaves the in-stock list.
-  - **The yield matters:** a serving's share is its concentrate ÷ the larger
-    of the yield and everything poured (`servingShare`, `lib/batch.ts`), so
-    shares never add up past the whole batch. An unweighed yield is
-    estimated (brewer's retention, else roast) and shown with "≈". Finish
-    asks for the **concentrate made** (skippable), and so does the first
-    serving on a batch without one.
-  - **Counting:** once a batch has a serving, only its servings count, each
-    with its share of the batch's dose (caffeine) and its diluted volume, on
-    the day and under the person who logged it. The unlogged rest never
-    counts. A batch with no servings counts in full on its brew day, as now.
-  - **AI:** a batch's servings reach its analysis and the brew history, as
-    a new switchable detail under Settings → AI (CLAUDE.md rule 9).
-  - **Also:** backups (rule 8: a child table, in `BACKUP_TABLES`); deleting
-    a batch that has servings may need the confirm dialog (rule 7: ask
-    first).
-  - **Branches:** servings API (schema, routes, backup, tests) → the batch's
-    journal entry (stock, Log a serving, Batch finished) → Insights and
-    recaps counting servings → the AI.
-- **Size:** L
-- **Depends on:** nothing. 29 (ingredient stock) may later share the stock
-  idea.
-- **Open questions:**
-  - Keep the Brew page's "In the fridge" card? (on trial, see above)
-
-### 25. Test AI chat fully in the browser
-
-- **Status:** planned
-- **Why:** AI chat is built (roadmap, "AI chat in Insights") and covered by
-  unit and route tests, but it hasn't had a full pass in a real browser, on
-  a desktop and a phone, against both AI providers.
-- **Approach:** an extended test pass, fixing what turns up on branches off
-  `dev`:
-  - Messages and formatted replies (tables, lists, code, links; HTML shown
-    as text), streaming, reconnecting mid-reply, Retry on a failed reply.
-  - The attach picker: each tab, the Brews filters, Select all and the
-    `chatMaxAttachments` limit, unticking, the folded chips, Charts under
-    their own filters.
-  - Photos picked, pasted and dropped; the vision model used.
-  - The phone drawer and the full-screen layout.
-  - Settings → AI (the attachment limit), AI chats (a person's limits and
-    the server's), purging, export and import, and both on/off switches
-    (the workspace's and a member's).
-- **Size:** M (the testing; fixes as they come).
-- **Depends on:** nothing.
-- **Open questions:** none.
-
 ### 26. Review and refine parameter and recipe suggestions
 
 - **Status:** idea (recipe step checks and guidance done, see the roadmap:
@@ -1346,7 +1206,8 @@ What the analysis worker sends to the LLM and what comes back.
   - Watch for replies that describe a recipe with no card: one eval run had
     4 of 8 (before the prompt asked for the block), later runs none.
 - **Size:** M
-- **Depends on:** nothing; pairs with 12 (espresso dose and shot weight).
+- **Depends on:** nothing; pairs with the espresso dose and shot weight
+  check on the testing checklist.
 - **Open questions:**
   - Should a "next brew" proposal also set the dose and water, not only
     grind, temperature and ratio?
@@ -1371,34 +1232,6 @@ What the analysis worker sends to the LLM and what comes back.
 - **Size:** S
 - **Depends on:** nothing (attaching charts is built). Shares its snapshot
   shape with 23.
-
-### 28. Review weekly and monthly recaps after testing (built)
-
-- **Status:** built (roadmap: Weekly and monthly recaps); kept here to
-  review after a testing period (`docs/api/recaps.md` §11c).
-- **Why:** Insights shows patterns when you go looking; nothing tells you
-  how the week or month went: how much you brewed, what rated best, which
-  beans were opened or finished.
-- **Approach:**
-  - **Review phase 1 after a testing period:** do the recap's figures match
-    the other Insights tabs for the same dates? Are the right tiles there,
-    and is anything missing (problems logged, grind changes, beans coming
-    into their rest window)? Does the period navigation and the "Only my
-    brews" switch work as expected? Is the Settings → Recaps page clear?
-  - **Review the banner after a testing period:** does it show when
-    expected (and not for an empty week), is it unobtrusive enough, and do
-    opening, dismissing and the day limit take it away as they should?
-  - **Review the notification after a testing period:** does it arrive on
-    time in your time zone, once, with the right figures, and does its
-    link open the right recap? Is the message worth having, or too terse?
-  - **Review the AI summary after a testing period:** are the summaries
-    right and worth reading (nothing invented, the "one thing to try"
-    useful), is automatic mode worth its tokens, and should the prompt be
-    editable under Your AI prompt? `npm run eval -w worker -- recap` reruns
-    them on your recent weeks (llm-contract.md §9f).
-- **Size:** M; L with the AI summary.
-- **Depends on:** nothing; live periods in chat (roadmap) share its period
-  context.
 
 ---
 
@@ -1449,7 +1282,7 @@ What the analysis worker sends to the LLM and what comes back.
 - **Depends on:** nothing.
 - **Open questions:** does the journal's own manifest and service worker
   get in the way (one origin, one scope `/`), and is it worth it before
-  testing the installed app on phones (item 49)?
+  testing the installed app on phones (on the testing checklist)?
 
 ### 32. Other menu items: a photo, and becoming a drink
 
@@ -1752,33 +1585,6 @@ Home roasting). Paused here; these are what's next.
 ## I. Deployment & the app
 
 How the app is served and installed.
-
-### 49. Test the installed app on phones
-
-- **Status:** idea
-- **Why:** the PWA is now served as a build over HTTPS (roadmap:
-  "Installable PWA, served over HTTPS"), but only checked with curl. Nobody
-  has installed it on a phone yet.
-- **Approach:** on the server it will run on, on an Android phone and an
-  iPhone:
-  - trust the CA from `http://<address>:42070/ca.crt` (README steps; fix them
-    where they're wrong);
-  - install it, and check the name, icon, standalone window and
-    portrait lock;
-  - **offline:** with the server stopped, the app shell and the public
-    menu still open, and bean photos seen before still show;
-  - **links:** a rate-later reminder's link opens the installed app
-    (Android) rather than the browser. If Android only made a shortcut
-    (a self-trusted CA can stop it building a full app), note it: links
-    then open in the browser;
-  - **updates:** rebuild mid-brew; the brew isn't reloaded away, and the
-    new version applies after Save (and after Cancel). With no brew
-    running it applies on its own, also in an app left open (hourly
-    check);
-  - the session survives closing and reopening the app.
-- **Size:** S
-- **Depends on:** the app running on the home server.
-- **Open questions:** none.
 
 ### 50. Protect the testing branch on GitHub
 

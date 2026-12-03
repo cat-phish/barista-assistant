@@ -12,6 +12,7 @@ export const AI_DETAILS = [
   "grinderWeights", // beans in / grounds out, retention
   "rpm", // grinder speed
   "drink", // the drink it was for, its ingredients and the drink tasting
+  "servings", // a cold brew batch's servings: dilution, rating, notes, flavors
   "water", // the water profile, name and figures
   "waterMinerals", // only the figures (the name stays)
   // The bean

@@ -87,6 +87,7 @@ const summary = (over: Partial<BrewSummary> = {}): BrewSummary => ({
   steepTemp: null,
   dilutionRatio: null,
   dilutedWith: null,
+  servings: [],
   steepMinHours: null,
   steepMaxHours: null,
   expectedFinishMinSec: null,

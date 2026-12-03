@@ -73,6 +73,7 @@ const BREW: Record<keyof BrewSummary, Sees> = {
   dilutionRatio: "always",
   dilutedWith: "always",
   jarWaterGrams: "always", // goes with the dilution: how strong the jar is
+  servings: "servings",
   steepMinHours: "always",
   steepMaxHours: "always",
   expectedFinishMinSec: "always",
@@ -194,7 +195,9 @@ const brew: BrewSummary = {
   prepTools: ["WDT"], problems: ["Channeling"], flavors: ["Blueberry (Fruity › Berry)"], actualDoseGrams: 60, actualWaterGrams: 500, actualIceGrams: 100, targetDoseGrams: 60, targetWaterGrams: 500, targetIceGrams: 100, actualYieldGrams: 420, brewRatio: 8.33, tdsPercent: 4.2, extractionYieldPercent: 19.5,
   actualTempC: 20, stepTempShiftC: 1, actualGrindSetting: 12, grindRpm: 900, steeping: true, beanWeightInGrams: 60.3, groundWeightOutGrams: 60, grinderRetentionGrams: 0.3, actualTimeSec: 57600,
   drink: { name: "Iced latte", ingredientTypes: ["milk"] }, rating: 4, tastingNotes: "Chocolate", drinkRating: 5, drinkTastingNotes: "Sweet", steepTemp: "fridge", dilutionRatio: 1,
-  dilutedWith: "milk", jarWaterGrams: 100, steepMinHours: 14, steepMaxHours: 20, expectedFinishMinSec: 100, expectedFinishMaxSec: 200,
+  dilutedWith: "milk", jarWaterGrams: 100,
+  servings: [{ timestamp: "2026-10-21T08:00:00.000Z", concentrateGrams: 100, diluentGrams: 100, dilutedWith: "water", rating: 4.5, tastingNotes: "Cocoa", flavors: ["Cocoa (Sweet)"] }],
+  steepMinHours: 14, steepMaxHours: 20, expectedFinishMinSec: 100, expectedFinishMaxSec: 200,
 } as BrewSummary;
 // The brew profile (llm-contract.md §9, "Brew profile") goes as lines: each
 // part, and the words its line is found by.

@@ -21,6 +21,8 @@ import {
   brewProblems,
   brewLogProblems,
   brewLogFlavors,
+  brewServingFlavors,
+  brewServings,
   flavorLexicons,
   type Bean,
   type BlendType,
@@ -141,6 +143,9 @@ export interface BrewSummary {
   // A long batch diluted in the jar: the water added to the whole batch, g
   // (docs/api/brew-servings.md §6c); null when kept as concentrate.
   jarWaterGrams: number | null;
+  // A cold brew batch's servings, oldest first (docs/api/brew-servings.md
+  // §6c): the batch as it was drunk. Empty for any other brew.
+  servings: ServingInfo[];
   // The window this brew aimed for (the recipe's, or changed for this brew;
   // docs/api/brew-logs.md §6): a long style's steep in hours, any other
   // timed brew's finish (espresso: shot time) in seconds. Both or neither.
@@ -148,6 +153,19 @@ export interface BrewSummary {
   steepMaxHours: number | null;
   expectedFinishMinSec: number | null;
   expectedFinishMaxSec: number | null;
+}
+
+// One glass poured from a batch (llm-contract.md §9): concentrate poured,
+// what it was diluted with (none: neat), and how it tasted. Who drank it
+// isn't sent.
+export interface ServingInfo {
+  timestamp: string;
+  concentrateGrams: number;
+  diluentGrams: number | null;
+  dilutedWith: DilutionWith | null;
+  rating: number | null;
+  tastingNotes: string | null;
+  flavors: string[];
 }
 
 // The drink a brew was made for: tasting notes may describe the whole drink.
@@ -258,6 +276,7 @@ export function summarize(
   tools: ReadonlyMap<string, string[]>,
   problems: ReadonlyMap<string, string[]>,
   flavors: ReadonlyMap<string, string[]>,
+  servings: ReadonlyMap<string, ServingInfo[]>,
   servedAs: ReadonlyMap<string, NonNullable<BrewSummary["drink"]>>,
   zone: string | null = config.brewTimezone, // the workspace's (zone.ts), for a brew without a UTC offset
 ): BrewSummary {
@@ -306,6 +325,7 @@ export function summarize(
     dilutionRatio: brew.dilutionRatio,
     dilutedWith: brew.dilutedWith,
     jarWaterGrams: brew.jarWaterGrams,
+    servings: servings.get(brew.id) ?? [],
     steepMinHours: brew.steepMinHours,
     steepMaxHours: brew.steepMaxHours,
     expectedFinishMinSec: brew.expectedFinishMinSec,
@@ -400,28 +420,68 @@ export async function problemsFor(brewLogIds: string[]): Promise<Map<string, str
 // order, labelled and placed from that wheel (as saved for one it no longer
 // has).
 export async function flavorsFor(brewLogIds: string[]): Promise<Map<string, string[]>> {
-  const byLog = new Map<string, string[]>();
-  if (brewLogIds.length === 0) return byLog;
+  if (brewLogIds.length === 0) return new Map();
   const rows = await db
-    .select({ brewLogId: brewLogFlavors.brewLogId, key: brewLogFlavors.flavorKey, label: brewLogFlavors.label, place: brewLogFlavors.place, workspaceId: brewLogs.workspaceId })
+    .select({ id: brewLogFlavors.brewLogId, key: brewLogFlavors.flavorKey, label: brewLogFlavors.label, place: brewLogFlavors.place, workspaceId: brewLogs.workspaceId })
     .from(brewLogFlavors)
     .innerJoin(brewLogs, eq(brewLogFlavors.brewLogId, brewLogs.id))
     .where(inArray(brewLogFlavors.brewLogId, brewLogIds));
-  if (rows.length === 0) return byLog;
+  return labelPicks(rows);
+}
+
+// Flavor picks (by brew or serving id) labelled and placed from their
+// workspace's wheel, in its order.
+async function labelPicks(rows: ReadonlyArray<FlavorPick & { id: string; workspaceId: string }>): Promise<Map<string, string[]>> {
+  const byId = new Map<string, string[]>();
+  if (rows.length === 0) return byId;
   const lexicons = new Map<string, FlavorLexicon>();
   const workspaceIds = [...new Set(rows.map((r) => r.workspaceId))];
   for (const row of await db.select().from(flavorLexicons).where(inArray(flavorLexicons.workspaceId, workspaceIds))) {
     lexicons.set(row.workspaceId, { format: LEXICON_FORMAT, version: LEXICON_VERSION, name: row.name, flavors: row.flavors });
   }
   const saved = new Map<string, { workspaceId: string; picks: FlavorPick[] }>();
-  for (const { brewLogId, key, label, place, workspaceId } of rows) {
-    const entry = saved.get(brewLogId) ?? { workspaceId, picks: [] };
+  for (const { id, key, label, place, workspaceId } of rows) {
+    const entry = saved.get(id) ?? { workspaceId, picks: [] };
     entry.picks.push({ key, label, place });
-    saved.set(brewLogId, entry);
+    saved.set(id, entry);
   }
-  for (const [brewLogId, { workspaceId, picks }] of saved) {
+  for (const [id, { workspaceId, picks }] of saved) {
     const lexicon = lexicons.get(workspaceId) ?? DEFAULT_LEXICON;
-    byLog.set(brewLogId, resolvePicks(lexicon, picks).map((p) => flavorLabel(lexicon, p)));
+    byId.set(id, resolvePicks(lexicon, picks).map((p) => flavorLabel(lexicon, p)));
+  }
+  return byId;
+}
+
+// Each batch's servings, oldest first, with their flavor picks
+// (llm-contract.md §9).
+export async function servingsFor(brewLogIds: string[]): Promise<Map<string, ServingInfo[]>> {
+  const byLog = new Map<string, ServingInfo[]>();
+  if (brewLogIds.length === 0) return byLog;
+  const rows = await db
+    .select({ serving: brewServings, workspaceId: brewLogs.workspaceId })
+    .from(brewServings)
+    .innerJoin(brewLogs, eq(brewServings.brewLogId, brewLogs.id))
+    .where(inArray(brewServings.brewLogId, brewLogIds))
+    .orderBy(asc(brewServings.timestamp), asc(brewServings.createdAt));
+  if (rows.length === 0) return byLog;
+  const ws = new Map(rows.map((r) => [r.serving.id, r.workspaceId]));
+  const picks = await db
+    .select({ id: brewServingFlavors.servingId, key: brewServingFlavors.flavorKey, label: brewServingFlavors.label, place: brewServingFlavors.place })
+    .from(brewServingFlavors)
+    .where(inArray(brewServingFlavors.servingId, [...ws.keys()]));
+  const flavors = await labelPicks(picks.map((p) => ({ ...p, workspaceId: ws.get(p.id)! })));
+  for (const { serving: v } of rows) {
+    const list = byLog.get(v.brewLogId) ?? [];
+    list.push({
+      timestamp: v.timestamp.toISOString(),
+      concentrateGrams: v.concentrateGrams,
+      diluentGrams: v.diluentGrams,
+      dilutedWith: v.dilutedWith,
+      rating: v.rating,
+      tastingNotes: v.tastingNotes,
+      flavors: flavors.get(v.id) ?? [],
+    });
+    byLog.set(v.brewLogId, list);
   }
   return byLog;
 }
@@ -562,12 +622,13 @@ export async function loadBrewContext(brewLogId: string, options: { profile?: Re
   const bean = await loadBean(brew.beanId);
   if (!bean) return null; // Bean deletion cascades, so this means the log is going too.
 
-  const [recipe, marks, tools, problems, flavors, servedAs, zone, profile, preferences, experiment, experimentsSeen] = await Promise.all([
+  const [recipe, marks, tools, problems, flavors, servings, servedAs, zone, profile, preferences, experiment, experimentsSeen] = await Promise.all([
     recipeAsBrewed(brew),
     marksFor([brew.id]),
     toolsFor([brew.id]),
     problemsFor([brew.id]),
     flavorsFor([brew.id]),
+    servingsFor([brew.id]),
     drinksServed(brew.drinkId ? [brew.drinkId] : []),
     workspaceZone(brew.workspaceId),
     options.profile ? profileFor(brew, bean.info.roastLevel, options.profile) : Promise.resolve(null),
@@ -579,7 +640,7 @@ export async function loadBrewContext(brewLogId: string, options: { profile?: Re
   return {
     bean: bean.info,
     recipe: recipe && scaledToBrew(recipe, brew.actualWaterGrams, brew.stepTempShiftC),
-    brew: summarize(brew, bean.roastDate, bean.freezes, marks, tools, problems, flavors, servedAs, zone),
+    brew: summarize(brew, bean.roastDate, bean.freezes, marks, tools, problems, flavors, servings, servedAs, zone),
     drink: brew.drinkId ? await loadDrink(brew.drinkId, { size: brew.servingSize, unit: brew.servingUnit }) : null,
     profile,
     preferences,

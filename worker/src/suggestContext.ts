@@ -30,6 +30,7 @@ import {
   sameCoffeeIds,
   problemsFor,
   flavorsFor,
+  servingsFor,
   scaledToBrew,
   selectBrews,
   summarize,
@@ -438,11 +439,12 @@ export async function loadSuggestContext(
   const matchOf = new Map(rows.map(({ row, match }) => [row.brew.id, match]));
   const ids = brewRows.map((b) => b.id);
   const otherBeanIds = [...new Set(brewRows.map((b) => b.beanId).filter((id) => id !== r.beanId))];
-  const [marks, tools, problems, flavors, servedAs, analyses, ...others] = await Promise.all([
+  const [marks, tools, problems, flavors, servings, servedAs, analyses, ...others] = await Promise.all([
     marksFor(ids),
     toolsFor(ids),
     problemsFor(ids),
     flavorsFor(ids),
+    servingsFor(ids),
     drinksServed(brewRows.flatMap((b) => (b.drinkId ? [b.drinkId] : []))),
     latestAnalyses(ids),
     ...otherBeanIds.map(loadBean),
@@ -489,7 +491,7 @@ export async function loadSuggestContext(
     brews: brewRows.map((b) => {
       const bean = beansById.get(b.beanId);
       return {
-        ...summarize(b, bean?.roastDate ?? null, bean?.freezes ?? [], marks, tools, problems, flavors, servedAs, zone),
+        ...summarize(b, bean?.roastDate ?? null, bean?.freezes ?? [], marks, tools, problems, flavors, servings, servedAs, zone),
         sameBag: b.beanId === r.beanId,
         sameBean: coffee.includes(b.beanId),
         sameRecipe: r.recipeId !== null && b.recipeId === r.recipeId,

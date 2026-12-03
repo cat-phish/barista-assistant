@@ -233,6 +233,19 @@ export const PROMPT_SECTION_TEXTS: readonly PromptSectionText[] = [
       "when given.",
   },
   {
+    key: "servings",
+    label: "Cold brew servings",
+    prompts: ["analysis", "suggest"],
+    locked: false,
+    text:
+      "servings, on a cold brew batch, are the glasses poured from it, oldest first: when, concentrateGrams poured and " +
+      "diluentGrams of dilutedWith added (none: drunk neat; a batch with jarWaterGrams was diluted in the jar, so its " +
+      "servings pour ready to drink), and each glass's rating, tastingNotes and flavors. They are the batch as it was " +
+      "drunk, often over days: weigh them with the batch's own tasting, read a steady change across them as the batch " +
+      "ageing, and glasses that rated better at another dilution as a hint for the recipe's dilutionRatio rather than " +
+      "the grind or steep.",
+  },
+  {
     key: "rpm",
     label: "Grinder speed (RPM)",
     prompts: ["analysis", "suggest"],

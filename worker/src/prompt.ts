@@ -19,7 +19,7 @@ import type { BrewerInfo, SuggestContext } from "./suggestContext.js";
 // compared across changes (npm run eval). Bump it whenever the input, the
 // prompt or the schema changes.
 // It carries the research version (@barista/shared/research) after the dot.
-export const PROMPT_VERSION = `2026-12-a.${RESEARCH_VERSION}`;
+export const PROMPT_VERSION = `2026-12-b.${RESEARCH_VERSION}`;
 // The chat's own prompt (CHAT_SYSTEM, CHAT_PROPOSALS): replies don't store
 // it, the eval's propose runs do (docs/api/llm-contract.md §9e).
 export const CHAT_PROMPT_VERSION = "2026-12-b";
@@ -54,13 +54,14 @@ const WATER_FIGURES: Array<keyof WaterInfo> = ["tdsPpm", "generalHardnessPpm", "
 // One brew as the AI sees it: the grinder and water by name (their details
 // are in `equipment`), without what the workspace keeps from the AI.
 export function brewInput(b: BrewSummary, hidden: ReadonlySet<AiDetail>): Record<string, unknown> {
-  const { grinder, water, machine, marks, prepTools, problems, drink, steeping, ...rest } = b;
+  const { grinder, water, machine, marks, prepTools, problems, drink, steeping, servings, ...rest } = b;
   const out: Record<string, unknown> = { ...rest, grinder: grinder?.name, water: hidden.has("water") ? undefined : water?.name };
   if (steeping) out.steeping = true;
   if (!hidden.has("machine")) out.machine = machine;
   if (!hidden.has("marks")) out.marks = marks;
   if (!hidden.has("prepTools")) out.prepTools = prepTools;
   if (!hidden.has("problems")) out.problems = problems;
+  if (servings.length && !hidden.has("servings")) out.servings = servings; // only a batch has any
   if (hidden.has("tds")) {
     delete out.tdsPercent;
     delete out.extractionYieldPercent;
@@ -466,6 +467,11 @@ export const PROMPT_SECTIONS: PromptSection[] = [
     key: "flavors",
     when: (i) => anyBrew(i, "flavors"),
     text: PROMPT_TEXT.flavors,
+  },
+  {
+    key: "servings",
+    when: (i) => anyBrew(i, "servings"),
+    text: PROMPT_TEXT.servings,
   },
   {
     key: "rpm",
