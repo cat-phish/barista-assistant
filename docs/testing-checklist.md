@@ -181,3 +181,11 @@ The security work and older changes on `testing` aren't listed.
 - [ ] From 7 December, a viewer's brew page shows "The bar's 2026 in
       coffee is ready." and on 7 December they get the push; neither
       with the switch off. (cc7daea, 2026-12-02)
+
+## 2026-12-02: `dbd82e1..08e62e5`
+
+- [ ] With an AI model set, analyze a cold brew batch that has servings:
+      the reply can draw on the glasses (their dilution, ratings and
+      notes), and "Preview what's sent" shows `servings` on the brew.
+      Settings → AI → Cold brew servings off: they're no longer sent.
+      (f62d114, 2026-12-02)
