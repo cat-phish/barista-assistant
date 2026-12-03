@@ -19,6 +19,7 @@ import { nestVariants, selfAndDescendants } from '../lib/variants';
 import type { Brewer, DilutionWith, FlowUnit, Grinder, MethodKind, PrepTool, Recipe, RecipeStyleItem, SteepTemp, Vessel } from '../api/types';
 import { DILUTION_WITH, isColdStyle, isLongStyle, STEEP_TEMPS } from '../lib/coldBrew';
 import AppHeader from '../components/AppHeader.vue';
+import QuickEntryListDialog from '../components/QuickEntryListDialog.vue';
 import DeleteSection from '../components/DeleteSection.vue';
 import { formatGrams, formatGrind, formatRatio, formatTime, GRIND_SETTING, parseDecimal, parseTime, type Parsed } from '../lib/format';
 import { parseFinishOffset } from '../lib/finishOffset';
@@ -82,6 +83,7 @@ const grinders = ref<Grinder[]>([]);
 const vessels = ref<Vessel[]>([]);
 const name = ref('');
 const brewerId = ref('');
+const quickOpen = ref(false); // your quick entry list for it (docs/api/auth.md §1 quickEntry)
 // A variant of another recipe (docs/api/recipes.md §5): any recipe but this
 // one and its own variants, nested; archived ones only if already chosen.
 const parentRecipeId = ref('');
@@ -1182,11 +1184,13 @@ async function save(): Promise<void> {
       </ul>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <p v-else-if="submitted && !valid" class="form-error" role="alert">Fix the highlighted fields to save.</p>
+      <button v-if="props.id" class="btn-link quick-link" type="button" @click="quickOpen = true">Quick entry for this recipe…</button>
       <div class="buttons">
         <RouterLink class="btn btn-secondary" :to="{ name: 'recipes' }">Cancel</RouterLink>
         <button class="btn btn-primary" type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save recipe' }}</button>
       </div>
     </form>
+    <QuickEntryListDialog v-if="props.id" :open="quickOpen" kind="recipe" :id="props.id" :name="name || 'this recipe'" :brewer-id="brewerId || null" @close="quickOpen = false" />
     <DeleteSection
       v-if="props.id && saved && workspaces.canEdit"
       kind="recipe"
@@ -1449,5 +1453,8 @@ p {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-4);
+}
+.quick-link {
+  align-self: flex-start;
 }
 </style>

@@ -3170,7 +3170,9 @@ Backlog item 70 (branch `quick-entry`, 2026-12-02).
   the timer's Finish (`QuickEntryDialog.vue`, `lib/quickEntry.ts`).
 - Per person (`quickEntry` preference, `docs/api/auth.md` §1): your list,
   and a brewer's or recipe's own (fields and order; recipe beats brewer
-  beats yours), set under Settings → Brew setup. No separate switch: an
+  beats yours). Yours and the −/+ buttons under Settings → Brew setup; a
+  brewer's or recipe's from a "Quick entry…" pop-up on its edit page, so
+  the forms don't grow. No separate switch: an
   empty list means no pop-up. Hidden fields never come up.
 - Every chosen field gets a step, filled ones too, so water is confirmed
   against the target rather than skipped.

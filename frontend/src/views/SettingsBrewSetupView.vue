@@ -8,15 +8,13 @@
 //   page's repeat buttons copy from the earlier brew.
 // - Nudge buttons (§1 nudgeButtons): the brew-log fields with −/+ buttons.
 // - Quick entry (§1 quickEntry): the pop-up after the timer's Finish; your
-//   list, a brewer's or a recipe's own, and its −/+ buttons.
+//   own list and its −/+ buttons (a brewer's or recipe's own is on its form).
 // Yours only; saved as soon as a box changes.
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { errorMessage } from '../api/client';
-import type { Brewer, MethodKind, NudgeKey, QuickEntry, QuickKey, Recipe, RememberKey, RepeatKeep, UserPreferences } from '../api/types';
-import { brewersApi } from '../api/brewers';
-import { recipesApi } from '../api/recipes';
-import { moveQuick, QUICK_OPTIONS, quickList, toggleQuick } from '../lib/quickEntry';
-import { useWorkspaceStore } from '../stores/workspace';
+import type { MethodKind, NudgeKey, QuickEntry, QuickKey, RememberKey, RepeatKeep, UserPreferences } from '../api/types';
+import { QUICK_OPTIONS } from '../lib/quickEntry';
+import QuickListEditor from '../components/QuickListEditor.vue';
 import SettingsLayout from '../components/SettingsLayout.vue';
 import { DEFAULT_PREFERENCES, usePreferences } from '../composables/usePreferences';
 import { NUDGE_OPTIONS, nudgeAllState, withNudge } from '../lib/nudge';
@@ -75,50 +73,10 @@ const rememberDefault = computed(() => sameSet(DEFAULT_PREFERENCES.rememberSetup
 const repeatDefault = computed(() => sameSet(DEFAULT_PREFERENCES.repeatKeeps, prefs.value.repeatKeeps));
 const nudgeDefault = computed(() => sameSet(DEFAULT_PREFERENCES.nudgeButtons, nudgesOn.value));
 
-// Quick entry: which list is being edited ('' = your own, else brewer:<id>
-// or recipe:<id>), its keys in order and then the rest to add.
-const workspaces = useWorkspaceStore();
-const brewers = ref<Brewer[]>([]);
-const recipes = ref<Recipe[]>([]);
-onMounted(async () => {
-  const ws = workspaces.current?.id;
-  if (!ws) return;
-  const [b, r] = await Promise.all([brewersApi.list(ws).catch(() => ({ brewers: [] })), recipesApi.list(ws).catch(() => ({ recipes: [] }))]);
-  brewers.value = b.brewers.filter((x) => !x.archivedAt);
-  recipes.value = r.recipes.filter((x) => !x.archivedAt);
-});
+// Quick entry: your own list; a brewer's or recipe's is set on its form.
 const quick = computed<QuickEntry>(() => prefs.value.quickEntry ?? DEFAULT_PREFERENCES.quickEntry);
-const quickFor = ref('');
-const quickTarget = computed(() => {
-  const [kind, id] = quickFor.value.split(':') as ['brewer' | 'recipe' | '', string | undefined];
-  return kind && id ? { kind, id } : null;
-});
-// The list for what's chosen, and whether it's its own.
-const ownList = computed<QuickKey[] | undefined>(() => {
-  const t = quickTarget.value;
-  if (!t) return quick.value.fields;
-  return t.kind === 'brewer' ? quick.value.brewers[t.id] : quick.value.recipes[t.id];
-});
-const inheritedList = computed(() => {
-  const t = quickTarget.value;
-  if (!t || t.kind === 'brewer') return quick.value.fields;
-  return quickList(quick.value, { brewerId: recipes.value.find((r) => r.id === t.id)?.brewer.id ?? null, recipeId: null });
-});
-const quickRows = computed(() => {
-  const list = ownList.value ?? [];
-  return [...list.map((k) => QUICK_OPTIONS.find((o) => o.key === k)!), ...QUICK_OPTIONS.filter((o) => !list.includes(o.key))];
-});
-const labelOf = (k: QuickKey) => QUICK_OPTIONS.find((o) => o.key === k)!.label;
-function setList(list: QuickKey[] | null): Promise<void> {
-  const t = quickTarget.value;
-  const next: QuickEntry = { ...quick.value, brewers: { ...quick.value.brewers }, recipes: { ...quick.value.recipes } };
-  if (!t) next.fields = list ?? [];
-  else {
-    const map = t.kind === 'brewer' ? next.brewers : next.recipes;
-    if (list) map[t.id] = list;
-    else delete map[t.id];
-  }
-  return save('quick', { quickEntry: next });
+function setQuickFields(fields: QuickKey[]): Promise<void> {
+  return save('quick', { quickEntry: { ...quick.value, fields } });
 }
 function toggleQuickNudge(key: NudgeKey, on: boolean): Promise<void> {
   return save('quick', { quickEntry: { ...quick.value, nudges: on ? [...quick.value.nudges, key] : quick.value.nudges.filter((k) => k !== key) } });
@@ -246,40 +204,9 @@ function toggleQuickNudge(key: NudgeKey, on: boolean): Promise<void> {
       <h2 id="quick-entry">Quick entry</h2>
       <p class="muted small">
         After Finish on the timer, a pop-up asks for these one at a time, each with what the brew already has, then Save brew. Full form is always there.
-        With no fields ticked it doesn't come up. A brewer can have its own list, and a recipe its own over its brewer's.
+        With no fields ticked it doesn't come up. A brewer or recipe can have its own list: Quick entry on its edit page.
       </p>
-      <div class="field">
-        <label for="quick-for">List for</label>
-        <select id="quick-for" v-model="quickFor">
-          <option value="">Every brew (your own)</option>
-          <optgroup v-if="brewers.length" label="A brewer">
-            <option v-for="b in brewers" :key="b.id" :value="`brewer:${b.id}`">{{ b.name }}{{ quick.brewers[b.id] ? ' · own list' : '' }}</option>
-          </optgroup>
-          <optgroup v-if="recipes.length" label="A recipe">
-            <option v-for="r in recipes" :key="r.id" :value="`recipe:${r.id}`">{{ r.name }} ({{ r.brewer.name }}){{ quick.recipes[r.id] ? ' · own list' : '' }}</option>
-          </optgroup>
-        </select>
-      </div>
-      <template v-if="ownList">
-        <fieldset class="keeps" :disabled="saving">
-          <legend class="visually-hidden">Fields asked, in order</legend>
-          <div v-for="o in quickRows" :key="o.key" class="quick-row">
-            <label class="checkbox keep">
-              <input type="checkbox" :checked="ownList.includes(o.key)" @change="setList(toggleQuick(ownList, o.key, ($event.target as HTMLInputElement).checked))" />
-              <span>{{ o.label }}</span>
-            </label>
-            <template v-if="ownList.includes(o.key)">
-              <button class="btn-link small" type="button" :disabled="ownList.indexOf(o.key) === 0" :aria-label="`Move ${o.label} up`" @click="setList(moveQuick(ownList, o.key, -1))">↑</button>
-              <button class="btn-link small" type="button" :disabled="ownList.indexOf(o.key) === ownList.length - 1" :aria-label="`Move ${o.label} down`" @click="setList(moveQuick(ownList, o.key, 1))">↓</button>
-            </template>
-          </div>
-        </fieldset>
-        <button v-if="quickTarget" class="btn-link small reset" type="button" :disabled="saving" @click="setList(null)">Use the {{ quickTarget.kind === 'recipe' ? "brewer's or your own" : 'your own' }} list instead</button>
-      </template>
-      <template v-else>
-        <p class="muted small">Uses {{ inheritedList.length ? inheritedList.map(labelOf).join(', ') : 'no fields (no pop-up)' }}.</p>
-        <button class="btn btn-secondary reset" type="button" :disabled="saving" @click="setList([...inheritedList])">Give it its own list</button>
-      </template>
+      <QuickListEditor :list="quick.fields" :disabled="saving" @change="setQuickFields" />
       <fieldset class="keeps" :disabled="saving">
         <legend class="small">−/+ buttons in the pop-up</legend>
         <label v-for="o in QUICK_OPTIONS.filter((x) => x.nudge)" :key="o.key" class="checkbox keep">
@@ -325,9 +252,5 @@ p {
 .reset {
   align-self: flex-start;
 }
-.quick-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
+
 </style>

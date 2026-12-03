@@ -16,6 +16,7 @@ import { brewerForm, brewerInput, parseGroundsRetention } from '../lib/equipment
 import { measuredRetention } from '../lib/scale';
 import { parseFinishOffset } from '../lib/finishOffset';
 import { useWorkspaceStore } from '../stores/workspace';
+import QuickEntryListDialog from '../components/QuickEntryListDialog.vue';
 
 const props = defineProps<{ id?: string }>(); // set when editing (route param)
 const workspaces = useWorkspaceStore();
@@ -27,6 +28,7 @@ const router = useRouter();
 const editing = computed(() => props.id !== undefined);
 
 const form = ref(brewerForm());
+const quickOpen = ref(false); // your quick entry list for it (docs/api/auth.md §1 quickEntry)
 const methods = ref<BrewerMethod[]>([]);
 const vessels = ref<Vessel[]>([]); // the workspace's (docs/api/brewer-methods.md §3e)
 // What its measured brews say the grounds keep (docs/api/brewers.md §3).
@@ -105,11 +107,13 @@ async function save(): Promise<void> {
         <BrewerFields v-model="form" id-prefix="brewer" :show-errors="submitted" :methods="methods" :learned="learned" :vessels="vessels" />
       </section>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+      <button v-if="props.id" class="btn-link quick-link" type="button" @click="quickOpen = true">Quick entry for this brewer…</button>
       <div class="buttons">
         <RouterLink class="btn btn-secondary" :to="{ name: 'brewers' }">Cancel</RouterLink>
         <button class="btn btn-primary" type="submit" :disabled="saving">{{ saving ? 'Saving…' : editing ? 'Save brewer' : 'Add brewer' }}</button>
       </div>
     </form>
+    <QuickEntryListDialog v-if="props.id" :open="quickOpen" kind="brewer" :id="props.id" :name="form.name || 'this brewer'" @close="quickOpen = false" />
     <DeleteSection
       v-if="props.id && saved && workspaces.canEdit"
       kind="brewer"
@@ -127,5 +131,8 @@ async function save(): Promise<void> {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+.quick-link {
+  align-self: flex-start;
 }
 </style>

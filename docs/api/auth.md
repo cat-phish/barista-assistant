@@ -220,7 +220,8 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
   `grind`, `grinderWeights`, `firstDrop`, `rating`, `notes`,
   `drinkRating`. `fields` is your own (`[]`: no pop-up); `brewers` and
   `recipes` map a brewer's or recipe's id to its own list (at most
-  `MAX_QUICK_OVERRIDES`, 50, each). A recipe's list beats its brewer's,
+  `MAX_QUICK_OVERRIDES`, 50, each), set from **Quick entry for this
+  brewer/recipe…** on its edit page, a pop-up that saves as it changes. A recipe's list beats its brewer's,
   which beats yours. Fields hidden under Settings → Fields are skipped, as
   are `firstDrop` off espresso and `drinkRating` without a drink with
   ingredients. `nudges` (`NUDGE_KEYS`, each once): the steps with −/+
