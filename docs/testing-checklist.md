@@ -90,3 +90,16 @@ The security work and older changes on `testing` aren't listed.
       a brew that takes your home roasts below it sends one "Roasted coffee
       running low" notice to whoever logged it; blank sends none.
       (0186e57, 2026-12-02)
+
+## 2026-12-02: `a192922..9fe20c0`
+
+- [ ] Settings → Brew setup → Quick entry: tick and order fields; brew
+      with the timer and press Finish: the pop-up asks for each one,
+      prefilled, with its −/+ buttons, then Save brew saves it; Full form
+      keeps what was typed. No fields ticked: straight to the log form.
+      (e727d9c, d21b9b7, 2026-12-02)
+- [ ] Edit a brewer, then a recipe on it: "Quick entry for this …" gives
+      it its own list; a brew with that recipe asks the recipe's list,
+      else the brewer's, else yours. (c2c4c9d, 2026-12-02)
+- [ ] On a phone, the quick entry pop-up sits at the top and its buttons
+      stay above the keyboard. (9fe20c0, 2026-12-02)
