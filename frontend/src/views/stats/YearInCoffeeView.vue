@@ -41,7 +41,9 @@ const year = computed(() => {
   const y = Number(route.query.year);
   return Number.isInteger(y) && y >= 2000 && y <= latest ? y : latest;
 });
-const mine = computed(() => route.query.mine !== '0');
+// A viewer doesn't brew: always the bar's year (recaps.md §11c).
+const viewer = computed(() => !workspaces.canEdit);
+const mine = computed(() => !viewer.value && route.query.mine !== '0');
 
 // A push's link names the workspace it's about (?ws=): switch to it if it's
 // one of yours, then drop it from the address (as Insights → Recap does).
@@ -372,7 +374,7 @@ const barsLabel = computed(() => (slide.value?.bars ?? []).map((n, i) => `${MONT
         <span v-for="(s, i) in slides" :key="s.key" class="seg" :class="{ done: i < index }"><i v-if="i === index" :style="{ width: `${(last ? 1 : progress) * 100}%` }" /></span>
       </div>
       <div class="bar">
-        <label class="mine"><input type="checkbox" :checked="mine" @change="go({ mine: ($event.target as HTMLInputElement).checked })" /> Only my brews</label>
+        <label v-if="!viewer" class="mine"><input type="checkbox" :checked="mine" @change="go({ mine: ($event.target as HTMLInputElement).checked })" /> Only my brews</label>
         <span class="tools">
           <button v-if="slide && !last" type="button" class="icon" :aria-label="paused ? 'Play slides' : 'Pause slides'" :aria-pressed="paused" @click="paused = !paused"><AppIcon :name="paused ? 'play' : 'pause'" /></button>
           <button type="button" class="icon" :aria-label="muted ? 'Unmute music' : 'Mute music'" :aria-pressed="!muted" @click="toggleMute"><AppIcon :name="muted ? 'volume-x' : 'volume-2'" /></button>

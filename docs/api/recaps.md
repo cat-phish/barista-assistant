@@ -196,7 +196,11 @@ year has (streak, origins, most improved, …) is counted on the server only.
 
 Any member. `scope`: `mine` or `all`. Returns `{ year: { version, period,
 figures, history }, frozen }`: the frozen copy (`frozen: true`), or with
-none the year counted now and not saved (`frozen: false`).
+none the year counted now and not saved (`frozen: false`). A viewer, who
+doesn't brew, gets the bar's year (`all`) unless the workspace's
+`yearInCoffeeForViewers` is off (`workspaces.md` §2): then `403
+year_not_shared` for `all`. The slides and the Recap tab's link open a
+viewer's as the bar's, with no **Only my brews** box; off, the link goes.
 `409 year_not_out` for this year before 7 December in the caller's time
 zone (or a later year); `400` for a bad year or scope.
 

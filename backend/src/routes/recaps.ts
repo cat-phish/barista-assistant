@@ -181,7 +181,8 @@ const yearQuery = z.object({ scope: z.enum(RECAP_SCOPES) }).strict();
 recapsRouter.get("/year-in-coffee/:year", async (req: Request<WorkspaceParams & { year: string }>, res: Response<YearInCoffeeResponse>) => {
   const { workspaceId } = req.params;
   const userId = authedUserId(req);
-  if (!(await requireMembership(res, userId, workspaceId))) return;
+  const role = await requireMembership(res, userId, workspaceId);
+  if (!role) return;
   const year = Number(req.params.year);
   const parsed = yearQuery.safeParse(req.query);
   if (!Number.isInteger(year) || year < 2000 || year > 9999 || !parsed.success) {
@@ -193,7 +194,13 @@ recapsRouter.get("/year-in-coffee/:year", async (req: Request<WorkspaceParams & 
     db.select({ settings: workspaces.settings }).from(workspaces).where(eq(workspaces.id, workspaceId)),
   ]);
   const prefs = userPreferences(user?.preferences ?? null);
-  const today = todayIn(prefs.timeZone ?? withDefaults(DEFAULT_WORKSPACE_SETTINGS, ws?.settings ?? null).timeZone);
+  const settings = withDefaults(DEFAULT_WORKSPACE_SETTINGS, ws?.settings ?? null);
+  // The owner can keep the bar's year from viewers.
+  if (role === "viewer" && parsed.data.scope === "all" && !settings.yearInCoffeeForViewers) {
+    sendError(res, 403, "The bar's year isn't shared with viewers", { code: "year_not_shared" });
+    return;
+  }
+  const today = todayIn(prefs.timeZone ?? settings.timeZone);
   if (year > latestYearInCoffee(today)) {
     sendError(res, 409, "Your Year in Coffee comes out on 7 December", { code: "year_not_out" });
     return;

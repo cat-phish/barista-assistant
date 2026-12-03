@@ -28,7 +28,7 @@ const STEPS: Array<{ value: RatingStep; label: string; hint: string }> = [
   { value: 'half', label: 'Half stars', hint: 'From ½ to 5 stars: tap the left half of a star for the half below it.' },
   { value: 'whole', label: 'Whole stars', hint: '1 to 5 stars. Half ratings already recorded still show.' },
 ];
-type Where = 'roast' | 'scale' | 'rating' | 'roasting' | 'beans' | 'zone';
+type Where = 'roast' | 'scale' | 'rating' | 'roasting' | 'beans' | 'zone' | 'year';
 
 // The workspace's time zone (docs/api/workspaces.md §2, timeZone): every
 // zone this browser knows, with the one already saved even if it doesn't.
@@ -231,6 +231,18 @@ async function saveRoasting(): Promise<void> {
       </fieldset>
       <p v-if="error && savedWhere === 'beans'" class="form-error" role="alert">{{ error }}</p>
       <p v-if="saved && savedWhere === 'beans'" class="muted small" aria-live="polite">Saved.</p>
+    </section>
+    <section class="card stack" aria-labelledby="def-year">
+      <h2 id="def-year">Your Year in Coffee</h2>
+      <label class="checkbox">
+        <input type="checkbox" :checked="settings.yearInCoffeeForViewers" :disabled="!isOwner || saving" @change="set({ yearInCoffeeForViewers: ($event.target as HTMLInputElement).checked }, 'year')" />
+        <span>
+          Viewers see the bar's year
+          <span class="muted small hint">Viewers don't brew, so their Year in Coffee opens as the whole workspace's: everyone's brews, with members by name. Off, they don't get it.</span>
+        </span>
+      </label>
+      <p v-if="error && savedWhere === 'year'" class="form-error" role="alert">{{ error }}</p>
+      <p v-if="saved && savedWhere === 'year'" class="muted small" aria-live="polite">Saved.</p>
     </section>
     <section class="card stack" aria-labelledby="def-zone">
       <h2 id="def-zone">Time zone</h2>

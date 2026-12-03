@@ -66,6 +66,7 @@ export const workspaceSettingsObject = z
     restDays: z.object(restDayShape).strict(),
     roastedLowStockGrams: z.number().int().min(1).max(1_000_000).nullable(),
     batchAddBeans: z.boolean(), // the Add bean page's batch mode
+    yearInCoffeeForViewers: z.boolean(), // recaps.md §11c
     beanCarryOver: z
       .array(z.enum(BEAN_CARRY_KEYS))
       .refine((keys) => new Set(keys).size === keys.length, "each field once"),

@@ -148,6 +148,10 @@ Every workspace in a response carries `settings`, defaults filled in
   roast made, not archived) below it sends whoever logged it a notice
   (`notifications.md` §1b, "Low roasted stock"); `null` is off. Set under
   Settings → **Defaults** with the roasting settings.
+- `yearInCoffeeForViewers` (boolean, default `true`): viewers get Your
+  Year in Coffee as the bar's year, everyone's brews with members by name
+  (`recaps.md` §11c); off keeps it from them. Set under Settings →
+  **Defaults**.
 - `batchAddBeans` (boolean, default `false`): whether the Add bean page
   offers **Add several batches**: one bean after another, with **Carry
   over** boxes for what the next batch keeps (`beans.md` §4, "Frontend

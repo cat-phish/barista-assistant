@@ -134,6 +134,7 @@ export interface WorkspaceSettings {
   restDays: Record<RoastType, number>; // days a roast rests, by roast type (0–60)
   roastedLowStockGrams: number | null; // below it, a brew sends a low roasted stock notice; null = off
   batchAddBeans: boolean; // the Add bean page's "Add several batches" (beans.md §4)
+  yearInCoffeeForViewers: boolean; // viewers see the bar's Year in Coffee (recaps.md §11c)
   beanCarryOver: BeanCarryKey[]; // its "Carry over" boxes that start ticked
   timeZone: string | null; // IANA name; null = the server's BREW_TIMEZONE, else UTC
 }

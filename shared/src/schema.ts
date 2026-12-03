@@ -238,6 +238,9 @@ export interface WorkspaceSettings {
   // several batches", one bean after another (docs/api/beans.md §4). Off by
   // default. beanCarryOver: the "Carry over" boxes that start ticked.
   batchAddBeans: boolean;
+  // Viewers (who don't brew) open Your Year in Coffee as the bar's year;
+  // off keeps the bar's year from them (docs/api/recaps.md §11c).
+  yearInCoffeeForViewers: boolean;
   beanCarryOver: BeanCarryKey[];
   // The workspace's time zone (an IANA name), for brews logged without a
   // UTC offset (roast age, reminder times) and the recap notification of
@@ -333,6 +336,7 @@ export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   restDays: { filter: 7, espresso: 14, omni: 10 },
   roastedLowStockGrams: null,
   batchAddBeans: false,
+  yearInCoffeeForViewers: true,
   beanCarryOver: DEFAULT_BEAN_CARRY,
   timeZone: null,
 };

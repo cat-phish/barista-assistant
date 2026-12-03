@@ -149,4 +149,20 @@ describe("Your Year in Coffee, frozen", () => {
     expect((await owner.agent.get(url("twenty?scope=mine"))).status).toBe(400);
     expect((await stranger.agent.get(url("2025?scope=mine"))).status).toBe(404);
   });
+
+  it("gives a viewer the bar's year, unless the owner turns it off", async () => {
+    const owner = await newUser("owner");
+    const viewer = await newUser("viewer");
+    const barista = await newUser("barista");
+    const ws = (await newWorkspace(owner)).id;
+    await addMember(owner, ws, viewer, "viewer");
+    await addMember(owner, ws, barista, "barista");
+    await newBrewLog(owner, ws, await newBean(owner, ws), { timestamp: "2025-03-01T08:00:00.000Z", utcOffsetMinutes: 0 });
+    const url = `/api/workspaces/${ws}/recaps/year-in-coffee/2025?scope=all`;
+    expect((await viewer.agent.get(url)).body.year.figures.recap.brews).toBe(1);
+    await owner.agent.patch(`/api/workspaces/${ws}/settings`).send({ yearInCoffeeForViewers: false });
+    const off = await viewer.agent.get(url);
+    expect([off.status, off.body.code]).toEqual([403, "year_not_shared"]);
+    expect((await barista.agent.get(url)).status).toBe(200); // only viewers
+  });
 });

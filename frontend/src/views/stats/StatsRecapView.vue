@@ -27,7 +27,10 @@ const router = useRouter();
 const workspaces = useWorkspaceStore();
 const auth = useAuthStore();
 const stats = useStats();
-const { prefs, recipeRoastLevel } = usePreferences();
+const { prefs, recipeRoastLevel, settings } = usePreferences();
+// A viewer's Year in Coffee is the bar's, unless the owner keeps it from them.
+const viewer = computed(() => !workspaces.canEdit);
+const yearMine = computed(() => mine.value && !viewer.value);
 const aiAvailable = useAiAvailable();
 // Write summary only with a model set up (docs/api/recaps.md §11c).
 const showSummary = aiAvailable;
@@ -147,8 +150,8 @@ const ratingSub = computed(() => {
       </div>
       <label class="mine"><input type="checkbox" :checked="mine" @change="go({ mine: ($event.target as HTMLInputElement).checked })" /> Only my brews</label>
     </div>
-    <RouterLink class="card year-link" @click="startYearSong(auth.user)" :to="{ name: 'stats-year', query: { year: String(yearOnOffer), ...(mine ? {} : { mine: '0' }) } }">
-      <strong>{{ mine ? 'Your' : 'The bar’s' }} {{ yearOnOffer }} in coffee</strong>
+    <RouterLink v-if="!viewer || settings.yearInCoffeeForViewers" class="card year-link" @click="startYearSong(auth.user)" :to="{ name: 'stats-year', query: { year: String(yearOnOffer), ...(yearMine ? {} : { mine: '0' }) } }">
+      <strong>{{ yearMine ? 'Your' : 'The bar’s' }} {{ yearOnOffer }} in coffee</strong>
       <span class="muted">1 January to 6 December, as story slides ›</span>
     </RouterLink>
 
