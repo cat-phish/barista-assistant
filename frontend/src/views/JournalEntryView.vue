@@ -24,9 +24,11 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 import { servingsApi } from '../api/servings';
 import RatingInput from '../components/RatingInput.vue';
 import RatingStars from '../components/RatingStars.vue';
+import TasteAttributesInput from '../components/TasteAttributesInput.vue';
 import { useAnalysis } from '../composables/useAnalysis';
 import { formatClock } from '../lib/analysisStatus';
-import { draftFromLog, emptyDraft, parseBrewDraft } from '../lib/brewDraft';
+import { draftFromLog, emptyDraft, noAttributes, parseBrewDraft } from '../lib/brewDraft';
+import { TASTE_ATTRIBUTES } from '../lib/experiments';
 import { brewCaffeineMg, formatCaffeine } from '../lib/caffeine';
 import { extractionYield } from '../lib/extraction';
 import { grinderRetention } from '../lib/grinderRetention';
@@ -240,6 +242,7 @@ async function saveEdit(): Promise<void> {
         ]
       : undefined;
     log.value = (await brewLogsApi.update(ws, log.value.id, { ...values, ...(marks ? { marks } : {}), ...(finishing.value ? { steeping: false } : {}) })).brewLog;
+    syncQuick(log.value);
     editing.value = false;
     finishing.value = false;
   } catch (err) {
@@ -253,16 +256,33 @@ async function saveEdit(): Promise<void> {
 // (e.g. "Save, rate later", whose reminder links here) is rated in place.
 // The AI suggestion waits for it, then is offered.
 const unrated = computed(() => !!log.value && !log.value.steeping && log.value.rating === null && log.value.drinkRating === null);
-const quick = reactive({ rating: null as number | null, flavors: [] as string[], notes: '', drinkRating: null as number | null, drinkNotes: '' });
-// The wheel starts from any flavors already picked (Settings → Fields can hide it).
-const { show } = useFieldVisibility();
+const quick = reactive({ rating: null as number | null, flavors: [] as string[], attributes: noAttributes(), notes: '', drinkRating: null as number | null, drinkNotes: '' });
+// The wheel and taste attributes start from anything already recorded
+// (Settings → Fields can hide them; experiment cups always show attributes).
+const { show, reveal } = useFieldVisibility();
+const showQuickAttributes = computed(() => !!log.value?.experimentOption || show('brew.attributes'));
 // Chips in the workspace's wheel colours (grey for a flavor it no longer has).
 const { wheel } = useFlavorWheel();
 const flavorColor = (key: string) => wheel.value.node(key)?.color ?? 'var(--text-muted)';
+function syncQuick(l: BrewLog | null): void {
+  quick.flavors = (l?.flavors ?? []).map((f) => f.key);
+  quick.attributes = l
+    ? { sweetness: l.sweetness, acidity: l.acidity, body: l.body, bitterness: l.bitterness, clarity: l.clarity }
+    : noAttributes();
+  reveal({
+    'brew.flavors': quick.flavors,
+    'brew.attributes': Object.values(quick.attributes).some((v) => v !== null),
+  });
+}
 watch(
   () => log.value?.id,
-  () => (quick.flavors = (log.value?.flavors ?? []).map((f) => f.key)),
+  () => syncQuick(log.value),
 );
+const tasteText = computed(() => {
+  const l = log.value;
+  if (!l) return '';
+  return TASTE_ATTRIBUTES.flatMap((a) => (l[a.key] === null ? [] : [`${a.label} ${l[a.key]}`])).join(' · ');
+});
 const rating = ref(false);
 const rateError = ref('');
 // An experiment's cup (docs/api/experiments.md §6d): whether it also counts as
@@ -294,6 +314,7 @@ async function saveRating(): Promise<void> {
       await brewLogsApi.update(ws, log.value.id, {
         rating: quick.rating,
         flavors: quick.flavors,
+        ...quick.attributes,
         tastingNotes: quick.notes.trim() || log.value.tastingNotes,
         ...(drinkTasting.value ? { drinkRating: quick.drinkRating, drinkTastingNotes: quick.drinkNotes.trim() || log.value.drinkTastingNotes } : {}),
       })
@@ -435,6 +456,10 @@ const markRows = computed(() => {
               </ul>
             </dd>
           </div>
+          <div v-if="tasteText">
+            <dt>{{ drinkTasting ? 'Brew taste' : 'Taste' }}</dt>
+            <dd>{{ tasteText }}</dd>
+          </div>
           <div><dt>Brewed by</dt><dd>{{ log.brewedBy ? personLabel(log.brewedBy) : 'Deleted user' }}</dd></div>
         </dl>
         <div v-if="log.tastingNotes" class="notes">
@@ -478,6 +503,7 @@ const markRows = computed(() => {
           <legend>The brew <span class="muted">(if you tasted it on its own)</span></legend>
           <RatingInput v-model="quick.rating" name="quick-rating" label="Brew rating" />
           <FlavorWheel v-if="show('brew.flavors') || quick.flavors.length" v-model="quick.flavors" :saved="log.flavors" label="Brew flavors" />
+          <TasteAttributesInput v-if="showQuickAttributes" v-model="quick.attributes" name="quick-taste" />
           <div class="field">
             <label for="quick-notes">Brew notes</label>
             <textarea id="quick-notes" v-model="quick.notes" rows="2" maxlength="5000" />
@@ -486,6 +512,7 @@ const markRows = computed(() => {
         <template v-else>
           <RatingInput v-model="quick.rating" name="quick-rating" label="Rating" />
           <FlavorWheel v-if="show('brew.flavors') || quick.flavors.length" v-model="quick.flavors" :saved="log.flavors" />
+          <TasteAttributesInput v-if="showQuickAttributes" v-model="quick.attributes" name="quick-taste" />
           <div class="field">
             <label for="quick-notes">Tasting notes</label>
             <textarea id="quick-notes" v-model="quick.notes" rows="3" maxlength="5000" placeholder="e.g. Sweet, round, a bit flat at the end" />

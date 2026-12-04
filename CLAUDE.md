@@ -155,3 +155,12 @@
     §1). A date range queried in UTC is widened by a day either side and
     then filtered by the local day, as `periodContext.ts` does. New code
     gets a test with a zone far from UTC.
+17. **Quick rating carries every rating control:** any tasting or rating
+    buttons added to a brew (star rating, drink rating, taste attributes,
+    flavor wheel, or any future scoring buttons in `BrewFields.vue`) must
+    also be added to the inline "Rate this brew" quick-rating form on
+    `frontend/src/views/JournalEntryView.vue` (where rate-later
+    notifications land, `docs/api/notifications.md` §1b), sent in
+    `saveRating()`, and shown in the journal entry's details card —
+    respecting Settings → Fields (`useFieldVisibility`) the same way as
+    `BrewFields.vue`.
