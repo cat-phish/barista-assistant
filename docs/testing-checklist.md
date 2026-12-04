@@ -215,3 +215,14 @@ to try on the test server.
       net yield. Settings → Fields → hide Vessel: the picker goes away.
       Buttons: Back top left (greyed on the first step), Next / Save brew
       top right, Full form full width below. (6c8b08b, 2026-12-03)
+
+## 2026-12-04: `522df70..23db866`
+
+- [ ] Save a brew with "Rate later" (or unrated) and open it from the
+      notification or Journal: the inline "Rate this brew" form shows the
+      five 1–5 taste attributes (Sweetness, Acidity, Body, Bitterness,
+      Clarity) alongside the star rating, flavor wheel and notes. Save:
+      the taste attributes are stored and shown in the brew's details card.
+      Settings → Fields → hide Taste attributes: they go away on normal
+      brews, but stay shown on experiment cups or if already scored.
+      (23db866, 2026-12-04)
