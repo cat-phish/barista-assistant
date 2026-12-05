@@ -11,6 +11,7 @@ import { requireMembership } from "../auth/membership.js";
 import { config } from "../config.js";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
+import { aiCheckLimiter } from "../limits.js";
 
 const model = z.string().trim().min(1).max(100);
 const optionalModel = model.nullable().optional();
@@ -136,7 +137,7 @@ aiConfigRouter.put("/", async (req: Request<Params>, res: Response<AiConfigRespo
 
 // On the saved key, so one has to be saved first.
 for (const action of ["models", "test"] as const) {
-  aiConfigRouter.post(`/${action}`, async (req: Request<Params>, res: Response) => {
+  aiConfigRouter.post(`/${action}`, aiCheckLimiter, async (req: Request<Params>, res: Response) => {
     const { workspaceId } = req.params;
     if (!(await requireMembership(res, authedUserId(req), workspaceId, ["owner"]))) return;
     const body = parseBody(checkSchema, { body: req.body ?? {} }, res);

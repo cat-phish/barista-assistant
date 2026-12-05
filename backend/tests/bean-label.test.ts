@@ -3,6 +3,7 @@ import { Worker } from "bullmq";
 import { Redis } from "ioredis";
 import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
+import { connection as queueConnection } from "../src/queue.js";
 import { addMember, newUser, newWorkspace } from "./helpers.js";
 
 // Reading a bean label (docs/api/bean-label.md §4d). The real worker isn't
@@ -158,5 +159,21 @@ describe("reading a bean label from photos", () => {
     const ws = (await newWorkspace(owner)).id;
     const res = await owner.agent.post(`/api/workspaces/${ws}/bean-label`).send({ images: [await jpeg(10, 10)], web: true });
     expect(res.status).toBe(400);
+  });
+
+  it("never charges AI budget for invalid bodies, unreadable photos, or unstarted timeouts", async () => {
+    const owner = await newUser();
+    const ws = (await newWorkspace(owner)).id;
+    await owner.agent.patch(`/api/workspaces/${ws}/settings`).send({ labelWebLookup: true });
+    const budgetKey = `aibudget:${new Date().toISOString().slice(0, 10)}:u:${owner.id}`;
+    const url = `/api/workspaces/${ws}/bean-label`;
+    expect((await owner.agent.post(url).send({ images: [] })).status).toBe(400);
+    expect((await owner.agent.post(url).send({ images: [Buffer.from("not an image").toString("base64")] })).status).toBe(400);
+    expect((await owner.agent.post(`${url}/web`).send({ fields: { country: "Ethiopia" } })).status).toBe(400);
+    expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(0);
+    // Timeout with no worker running (removedBeforeStart) refunds the charge.
+    process.env.LABEL_READ_TIMEOUT_MS = "200";
+    expect((await owner.agent.post(url).send({ images: [await jpeg(10, 10)] })).status).toBe(504);
+    expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(0);
   });
 });

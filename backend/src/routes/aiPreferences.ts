@@ -15,8 +15,9 @@ import {
 import { userPreferences, DEFAULT_WORKSPACE_SETTINGS, users, withDefaults, workspaces } from "@barista/shared/schema";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
-import { requireAi } from "../aiConfig.js";
+import { AI_COST, refundAi, spendAi } from "../aiConfig.js";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
+import { aiPreferencesUpdateLimiter } from "../limits.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { enqueueLearnPreferences, QueueUnavailableError } from "../queue.js";
 
@@ -150,7 +151,7 @@ export async function learnAfterSignal(userId: string, workspaceId: string): Pro
 // POST /api/workspaces/:workspaceId/ai-preferences/update
 export const workspaceAiPreferencesRouter = Router({ mergeParams: true });
 workspaceAiPreferencesRouter.use(requireAuth);
-workspaceAiPreferencesRouter.post("/update", async (req: Request<{ workspaceId: string }>, res: Response<{ queued: true }>) => {
+workspaceAiPreferencesRouter.post("/update", aiPreferencesUpdateLimiter, async (req: Request<{ workspaceId: string }>, res: Response<{ queued: true }>) => {
   const { workspaceId } = req.params;
   const userId = authedUserId(req);
   if (!(await requireMembership(res, userId, workspaceId, WRITE_ROLES))) return;
@@ -162,11 +163,12 @@ workspaceAiPreferencesRouter.post("/update", async (req: Request<{ workspaceId: 
     sendError(res, 409, "This workspace keeps learned preferences from the AI (Settings → AI)");
     return;
   }
-  if (!(await requireAi(res, workspaceId))) return;
+  if (!(await spendAi(res, workspaceId, userId, AI_COST.preferences))) return;
   try {
     await enqueueLearnPreferences({ userId, workspaceId }, 0);
   } catch (err) {
     if (err instanceof QueueUnavailableError) {
+      await refundAi(workspaceId, userId, AI_COST.preferences);
       sendError(res, 503, "The AI queue isn't available right now");
       return;
     }

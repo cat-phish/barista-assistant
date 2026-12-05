@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { beanReviewQueue } from "../src/queue.js";
+import { beanReviewQueue, connection as queueConnection } from "../src/queue.js";
 import { brewerId, newBean, newBrewLog, newUser, newWorkspace, addMember, type TestUser } from "./helpers.js";
 
 async function setup(): Promise<{ owner: TestUser; ws: string; bean: string; recipe: string; v60: string; summary: string }> {
@@ -120,5 +120,27 @@ describe("a bean's review draft (docs/api/analysis.md §8e)", () => {
     const add = vi.spyOn(beanReviewQueue, "add").mockRejectedValue(new Error("stop here"));
     await owner.agent.post(`/api/workspaces/${ws}/beans/${bean}/review-draft`).send({});
     expect(add.mock.calls[0]![1]).toMatchObject({ brewerIds: null });
+  });
+
+  it("never charges AI budget for /preview, invalid bodies, 409 no-brews, or queue errors", async () => {
+    const { owner, ws, bean } = await setup();
+    const budgetKey = `aibudget:${new Date().toISOString().slice(0, 10)}:u:${owner.id}`;
+    const url = `/api/workspaces/${ws}/beans/${bean}/review-draft`;
+    // 409 no matching brews
+    expect((await owner.agent.post(url).send(body)).status).toBe(409);
+    expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(0);
+    // 400 foreign brewer
+    const theirs = await brewerId(owner, (await newWorkspace(owner)).id, "V60");
+    expect((await owner.agent.post(url).send({ brewerIds: [theirs] })).status).toBe(400);
+    expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(0);
+    // /preview never charges even when brews match
+    await newBrewLog(owner, ws, bean, { rating: 4 });
+    const prev = await owner.agent.post(`${url}/preview`).send(body);
+    expect(prev.status).not.toBe(429);
+    expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(0);
+    // QueueUnavailableError refunds the unit
+    vi.spyOn(beanReviewQueue, "add").mockRejectedValueOnce(new Error("redis down"));
+    expect((await owner.agent.post(url).send(body)).status).toBe(503);
+    expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(0);
   });
 });

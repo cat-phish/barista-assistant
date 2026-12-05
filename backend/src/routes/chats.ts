@@ -3,7 +3,7 @@
 import { localBrewDate } from "@barista/shared/localDate";
 import { workspaceZone } from "../zone.js";
 import { randomUUID } from "node:crypto";
-import { heavyImportLimiter, photoUploadLimiter } from "../limits.js";
+import { chatSummaryLimiter, heavyImportLimiter, photoUploadLimiter } from "../limits.js";
 import { access, readFile } from "node:fs/promises";
 import { CHAT_EVENT_FIELD, chatReplyKey, type ChatJobPhoto, type ChatStreamEvent } from "@barista/shared/jobs";
 import { effectiveChatLimits, NO_CHAT_LIMITS, type ChatLimits, type OwnChatLimits, type ServerChatLimits } from "@barista/shared/aiConfig";
@@ -14,7 +14,7 @@ import { Redis } from "ioredis";
 import { z } from "zod";
 import { chartSnapshotSchema } from "../chatChart.js";
 import { labelPeriod, periodSpecSchema } from "../chatPeriod.js";
-import { requireAi } from "../aiConfig.js";
+import { AI_COST, refundAi, requireAi, spendAi } from "../aiConfig.js";
 import { buildChatsZip, importChats } from "../chatExport.js";
 import { deleteAllChatsOf, ownChatLimitsSchema, deleteChats, pinnedChatsOf, pruneChatsOf, userChatBytes, wouldDelete } from "../chatData.js";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
@@ -224,18 +224,25 @@ async function labelled(workspaceId: string, refs: AttachmentRef[]): Promise<Cha
 
 // Saves the message and its pending reply, then queues the reply. The row
 // lock keeps two sends to one chat from taking the same position.
-async function addTurn(chatId: string, content: string, attachments: ChatAttachment[], photoIds: string[]): Promise<{ ids: [string, string] } | "busy"> {
+async function addTurn(
+  chatId: string,
+  content: string,
+  attachments: ChatAttachment[],
+  photoIds: string[],
+  charge?: () => Promise<boolean>,
+): Promise<{ ids: [string, string] } | "busy" | "refused"> {
   const ids: [string, string] = [randomUUID(), randomUUID()];
-  const added = await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const [chat] = await tx.select({ summaryStatus: aiChats.summaryStatus }).from(aiChats).where(eq(aiChats.id, chatId)).for("update");
-    if (chat?.summaryStatus === "pending") return false;
+    if (chat?.summaryStatus === "pending") return "busy" as const;
     const [last] = await tx
       .select({ position: aiChatMessages.position, status: aiChatMessages.status })
       .from(aiChatMessages)
       .where(eq(aiChatMessages.chatId, chatId))
       .orderBy(desc(aiChatMessages.position))
       .limit(1);
-    if (last?.status === "pending") return false;
+    if (last?.status === "pending") return "busy" as const;
+    if (charge && !(await charge())) return "refused" as const;
     const position = last?.position ?? 0;
     await tx.insert(aiChatMessages).values([
       { id: ids[0], chatId, position: position + 1, role: "user", content, attachments: attachments.length ? attachments : null, status: "done" },
@@ -243,9 +250,9 @@ async function addTurn(chatId: string, content: string, attachments: ChatAttachm
     ]);
     if (photoIds.length) await tx.update(aiChatPhotos).set({ messageId: ids[0] }).where(inArray(aiChatPhotos.id, photoIds));
     await tx.update(aiChats).set({ updatedAt: sql`NOW()` }).where(eq(aiChats.id, chatId));
-    return true;
+    return "added" as const;
   });
-  return added ? { ids } : "busy";
+  return result === "added" ? { ids } : result;
 }
 
 function sendUnavailable(res: Response, err: unknown): void {
@@ -265,7 +272,7 @@ chatsRouter.use(requireAuth);
 // Summarize and continue (docs/api/chat.md §12, "Long chats"): the worker
 // folds all but the newest 10 finished messages into the chat's summary.
 const SUMMARY_MIN_MESSAGES = 12;
-chatsRouter.post("/:chatId/summary", async (req: Request<ChatParams>, res: Response<{ chat: AiChat }>) => {
+chatsRouter.post("/:chatId/summary", chatSummaryLimiter, async (req: Request<ChatParams>, res: Response<{ chat: AiChat }>) => {
   const userId = authedUserId(req);
   const { workspaceId, chatId } = req.params;
   if (!(await requireMembership(res, userId, workspaceId, WRITE_ROLES))) return;
@@ -280,9 +287,16 @@ chatsRouter.post("/:chatId/summary", async (req: Request<ChatParams>, res: Respo
     const messages = await tx.select({ position: aiChatMessages.position, status: aiChatMessages.status }).from(aiChatMessages).where(eq(aiChatMessages.chatId, chatId)).orderBy(asc(aiChatMessages.position));
     if (row?.summaryStatus === "pending" || messages.some((m) => m.status === "pending")) return "busy" as const;
     if (messages.filter((m) => m.status === "done").length < SUMMARY_MIN_MESSAGES) return "short" as const;
-    await tx.update(aiChats).set({ summaryStatus: "pending", summaryRequestedAt: sql`NOW()` }).where(eq(aiChats.id, chatId));
+    if (!(await spendAi(res, workspaceId, userId, AI_COST.chatSummary))) return "refused" as const;
+    try {
+      await tx.update(aiChats).set({ summaryStatus: "pending", summaryRequestedAt: sql`NOW()` }).where(eq(aiChats.id, chatId));
+    } catch (err) {
+      await refundAi(workspaceId, userId, AI_COST.chatSummary);
+      throw err;
+    }
     return messages.at(-1)!.position;
   });
+  if (claimed === "refused") return;
   if (claimed === "busy") {
     sendError(res, 409, "A reply or a summary is still being written");
     return;
@@ -294,6 +308,7 @@ chatsRouter.post("/:chatId/summary", async (req: Request<ChatParams>, res: Respo
   try {
     await enqueueChatSummary(chatId, claimed);
   } catch (err) {
+    await refundAi(workspaceId, userId, AI_COST.chatSummary);
     await db.update(aiChats).set({ summaryStatus: chat.summaryStatus === "failed" ? "failed" : null }).where(eq(aiChats.id, chatId));
     sendUnavailable(res, err);
     return;
@@ -426,15 +441,25 @@ chatsRouter.post("/", async (req: Request<Params>, res: Response<ChatPair>) => {
   }
   if (!(await requireAi(res, workspaceId))) return;
   if (!(await requireUnderDailyLimit(res, userId, await getChatLimits()))) return;
+  if (!(await spendAi(res, workspaceId, userId, AI_COST.chat))) return;
 
   const id = randomUUID();
-  await db.insert(aiChats).values({ id, workspaceId, userId, title: titleOf(body.content) });
-  const [chat] = await db.select().from(aiChats).where(eq(aiChats.id, id));
-  const turn = await addTurn(id, body.content, attachments, photoIds);
-  if (turn === "busy") throw new Error("A new chat can't have a reply pending");
+  let chat: AiChat | undefined;
+  let turn: { ids: [string, string] };
+  try {
+    await db.insert(aiChats).values({ id, workspaceId, userId, title: titleOf(body.content) });
+    [chat] = await db.select().from(aiChats).where(eq(aiChats.id, id));
+    const added = await addTurn(id, body.content, attachments, photoIds);
+    if (added === "busy" || added === "refused") throw new Error("A new chat can't have a reply pending");
+    turn = added;
+  } catch (err) {
+    await refundAi(workspaceId, userId, AI_COST.chat);
+    throw err;
+  }
   try {
     await enqueueChatReply(turn.ids[1], await photosToSend(id, workspaceId));
   } catch (err) {
+    await refundAi(workspaceId, userId, AI_COST.chat);
     await db.update(aiChatPhotos).set({ messageId: null }).where(eq(aiChatPhotos.messageId, turn.ids[0]));
     await db.delete(aiChats).where(eq(aiChats.id, id));
     sendUnavailable(res, err);
@@ -561,7 +586,8 @@ chatsRouter.post("/:chatId/messages", async (req: Request<ChatParams>, res: Resp
   if (!(await requireUnderDailyLimit(res, userId, await getChatLimits()))) return;
 
   await settleStale(chatId);
-  const turn = await addTurn(chatId, body.content, attachments, photoIds);
+  const turn = await addTurn(chatId, body.content, attachments, photoIds, () => spendAi(res, workspaceId, userId, AI_COST.chat));
+  if (turn === "refused") return;
   if (turn === "busy") {
     sendError(res, 409, "The last reply or a summary is still being written");
     return;
@@ -569,6 +595,7 @@ chatsRouter.post("/:chatId/messages", async (req: Request<ChatParams>, res: Resp
   try {
     await enqueueChatReply(turn.ids[1], await photosToSend(chatId, workspaceId));
   } catch (err) {
+    await refundAi(workspaceId, userId, AI_COST.chat);
     await db.update(aiChatPhotos).set({ messageId: null }).where(eq(aiChatPhotos.messageId, turn.ids[0]));
     await db.delete(aiChatMessages).where(sql`${aiChatMessages.id} IN (${turn.ids[0]}, ${turn.ids[1]})`);
     sendUnavailable(res, err);

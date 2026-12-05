@@ -165,6 +165,7 @@ workspaceResearchRouter.post("/draft", async (req: Request<WorkspaceParams>, res
       res.json(await requestResearchDrafts({ text: body.text, requestedBy: userId, workspaceId }));
     } catch (err) {
       if (err instanceof QueueUnavailableError) {
+        await refundAi(workspaceId, userId, AI_COST.researchDraft);
         console.error("Could not queue research drafts:", err.message);
         sendError(res, 503, "Drafting is temporarily unavailable. Try again shortly.");
         return;

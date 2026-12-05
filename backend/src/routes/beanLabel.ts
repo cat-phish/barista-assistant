@@ -4,7 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
-import { AI_COST, spendAi } from "../aiConfig.js";
+import { AI_COST, refundAi, spendAi } from "../aiConfig.js";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
@@ -87,7 +87,6 @@ async function labelContext(
     sendError(res, 403, "Looking beans up on the web is turned off for this workspace (Settings → AI)");
     return null;
   }
-  if (!(await spendAi(res, workspaceId, authedUserId(req), web ? AI_COST.labelWeb : AI_COST.label))) return null;
   const processes = (
     await db
       .select({ name: beanProcesses.name })
@@ -130,9 +129,15 @@ beanLabelRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<La
     }
     images.push(photo.data.toString("base64"));
   }
+  const { workspaceId } = req.params;
+  const userId = authedUserId(req);
+  if (!(await spendAi(res, workspaceId, userId, AI_COST.label))) return;
   try {
-    res.json(await readBeanLabel({ images, processes: context.processes, requestedBy: authedUserId(req), workspaceId: req.params.workspaceId }));
+    res.json(await readBeanLabel({ images, processes: context.processes, requestedBy: userId, workspaceId }));
   } catch (err) {
+    if (err instanceof QueueUnavailableError || (err instanceof JobTimeoutError && err.removedBeforeStart)) {
+      await refundAi(workspaceId, userId, AI_COST.label);
+    }
     sendJobError(res, err, "label");
   }
 });
@@ -144,18 +149,24 @@ beanLabelRouter.post("/web", async (req: Request<WorkspaceParams>, res: Response
   if (!context) return;
   const body = parseBody(lookUpSchema, req, res);
   if (!body) return;
+  const { workspaceId } = req.params;
+  const userId = authedUserId(req);
+  if (!(await spendAi(res, workspaceId, userId, AI_COST.labelWeb))) return;
   const lookUp: LabelFields = { ...EMPTY_LABEL_FIELDS, ...body.fields };
   try {
     const { web, webSources, webError } = await readBeanLabel({
       images: [],
       processes: context.processes,
-      requestedBy: authedUserId(req),
-      workspaceId: req.params.workspaceId,
+      requestedBy: userId,
+      workspaceId,
       lookUp,
       webContext: context.settings.labelWebContext,
     });
     res.json({ web, webSources, webError });
   } catch (err) {
+    if (err instanceof QueueUnavailableError || (err instanceof JobTimeoutError && err.removedBeforeStart)) {
+      await refundAi(workspaceId, userId, AI_COST.labelWeb);
+    }
     sendJobError(res, err, "web");
   }
 });

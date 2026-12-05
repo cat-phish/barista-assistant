@@ -201,6 +201,22 @@ describe("the model list and Test", () => {
     expect(received).toEqual({ workspaceId: null, action: "test" });
     expect((await owner.agent.post("/api/server/ai/test")).status).toBe(403);
   });
+
+  it("rate-limits /models and /test per person", async () => {
+    const freshOwner = await newUser();
+    const freshWs = (await newWorkspace(freshOwner)).id;
+    await freshOwner.agent.put(`/api/workspaces/${freshWs}/ai-config`).send({ ...save, apiKey: KEY });
+    const prev = process.env.AI_CHECK_LIMIT_PER_HOUR;
+    try {
+      process.env.AI_CHECK_LIMIT_PER_HOUR = "2";
+      expect((await freshOwner.agent.post(`/api/workspaces/${freshWs}/ai-config/models`)).status).toBe(200);
+      expect((await freshOwner.agent.post(`/api/workspaces/${freshWs}/ai-config/test`)).status).toBe(200);
+      expect((await freshOwner.agent.post(`/api/workspaces/${freshWs}/ai-config/models`)).status).toBe(429);
+    } finally {
+      if (prev === undefined) delete process.env.AI_CHECK_LIMIT_PER_HOUR;
+      else process.env.AI_CHECK_LIMIT_PER_HOUR = prev;
+    }
+  });
 });
 
 describe("with no AI set up", () => {

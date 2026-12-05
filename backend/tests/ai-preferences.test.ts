@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { EMPTY_AI_PREFERENCES, type AiPreferences } from "@barista/shared/aiPreferences";
 import { preferencesJobId } from "@barista/shared/jobs";
 import { parameterSuggestions, users } from "@barista/shared/schema";
 import { db } from "../src/db.js";
-import { preferencesQueue } from "../src/queue.js";
+import { connection as queueConnection, preferencesQueue } from "../src/queue.js";
 import { addMember, brewerId, newBean, newUser, newWorkspace } from "./helpers.js";
 
 // Learned preferences (docs/api/auth.md §1d).
@@ -114,5 +114,29 @@ describe("learned preferences", () => {
     expect(res.body.settings.aiPreferences).toEqual(["Decaf after 3pm"]);
     expect((await owner.agent.patch(`/api/workspaces/${ws}/settings`).send({ aiPreferences: [""] })).status).toBe(400);
     expect((await owner.agent.patch(`/api/workspaces/${ws}/settings`).send({ aiPreferences: Array.from({ length: 21 }, () => "x") })).status).toBe(400);
+  });
+
+  it("charges AI budget on Update now and refunds on queue failure", async () => {
+    const owner = await newUser("owner");
+    const ws = (await newWorkspace(owner)).id;
+    const update = `/api/workspaces/${ws}/ai-preferences/update`;
+    const budgetKey = `aibudget:${new Date().toISOString().slice(0, 10)}:u:${owner.id}`;
+    const prev = process.env.AI_DAILY_USER_UNITS;
+    try {
+      process.env.AI_DAILY_USER_UNITS = "1";
+      expect((await owner.agent.post(update)).status).toBe(202);
+      expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(1);
+      const over = await owner.agent.post(update);
+      expect([over.status, over.body.code]).toEqual([429, "ai_limit"]);
+      // QueueUnavailableError refunds the unit.
+      process.env.AI_DAILY_USER_UNITS = "10";
+      const spy = vi.spyOn(preferencesQueue, "add").mockRejectedValueOnce(new Error("redis down"));
+      expect((await owner.agent.post(update)).status).toBe(503);
+      spy.mockRestore();
+      expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(1);
+    } finally {
+      if (prev === undefined) delete process.env.AI_DAILY_USER_UNITS;
+      else process.env.AI_DAILY_USER_UNITS = prev;
+    }
   });
 });

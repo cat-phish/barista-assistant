@@ -892,3 +892,39 @@ describe("the reply stream", () => {
     expect(res.body.messages[1]).toMatchObject({ status: "failed", error: "The reply stopped before it finished" });
   });
 });
+
+describe("AI budget enforcement on chats and summaries (S1)", () => {
+  it("enforces spendAi on POST/DELETE /:chatId/summary loop, POST /chats, and POST /:chatId/messages", async () => {
+    const prev = process.env.AI_DAILY_USER_UNITS;
+    try {
+      // Seed a 12-message chat while budget is high, then lower the cap to test the loop.
+      const start = await owner.agent.post(url(workspaceId)).send({ content: "m1" });
+      const chatId = start.body.chat.id as string;
+      await finish(start.body.messages[1].id, "r1");
+      for (let i = 2; i <= 6; i++) {
+        const next = await owner.agent.post(`${url(workspaceId)}/${chatId}/messages`).send({ content: `m${i}` });
+        await finish(next.body.messages[1].id, `r${i}`);
+      }
+      // 6 turns already spent 6 units; cap at 10 so only 2 summaries (2 units each) fit.
+      process.env.AI_DAILY_USER_UNITS = "10";
+      const sumUrl = `${url(workspaceId)}/${chatId}/summary`;
+      for (let i = 0; i < 2; i++) {
+        const res = await owner.agent.post(sumUrl);
+        expect(res.status).toBe(202);
+        await db.update(aiChats).set({ summary: `s${i}`, summaryThrough: 2, summaryStatus: null }).where(eq(aiChats.id, chatId));
+        expect((await owner.agent.delete(sumUrl)).status).toBe(200);
+      }
+      // 3rd summary exceeds the daily budget -> 429 ai_limit.
+      const overSum = await owner.agent.post(sumUrl);
+      expect([overSum.status, overSum.body.code]).toEqual([429, "ai_limit"]);
+      // New chat and follow-up message also enforce spendAi -> 429 ai_limit.
+      const overChat = await owner.agent.post(url(workspaceId)).send({ content: "new" });
+      expect([overChat.status, overChat.body.code]).toEqual([429, "ai_limit"]);
+      const overMsg = await owner.agent.post(`${url(workspaceId)}/${chatId}/messages`).send({ content: "more" });
+      expect([overMsg.status, overMsg.body.code]).toEqual([429, "ai_limit"]);
+    } finally {
+      if (prev === undefined) delete process.env.AI_DAILY_USER_UNITS;
+      else process.env.AI_DAILY_USER_UNITS = prev;
+    }
+  });
+});

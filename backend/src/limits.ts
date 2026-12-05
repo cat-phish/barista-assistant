@@ -57,3 +57,42 @@ export const photoUploadLimiter = rateLimit({
     sendError(res, 429, "Too many photo uploads. Try again later.");
   },
 });
+
+// S1: outbound AI key checks (model list / test) are limited per person.
+// AI_CHECK_LIMIT_PER_HOUR (default 30).
+export const aiCheckLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: () => num("AI_CHECK_LIMIT_PER_HOUR", 30),
+  keyGenerator: (req: Request) => `aicheck:${req.userId ?? ipKeyGenerator(req.ip ?? "unknown")}`,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  handler: (_req: Request, res: Response) => {
+    sendError(res, 429, "Too many AI connection checks. Try again later.");
+  },
+});
+
+// S1: chat summary requests are rate-limited per person in addition to spendAi.
+// CHAT_SUMMARY_LIMIT_PER_HOUR (default 15).
+export const chatSummaryLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: () => num("CHAT_SUMMARY_LIMIT_PER_HOUR", 15),
+  keyGenerator: (req: Request) => `chatsum:${req.userId ?? ipKeyGenerator(req.ip ?? "unknown")}`,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  handler: (_req: Request, res: Response) => {
+    sendError(res, 429, "Too many chat summaries. Try again later.");
+  },
+});
+
+// S1: manual learned-preferences updates are rate-limited per person in
+// addition to spendAi. AI_PREFS_UPDATE_LIMIT_PER_HOUR (default 10).
+export const aiPreferencesUpdateLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: () => num("AI_PREFS_UPDATE_LIMIT_PER_HOUR", 10),
+  keyGenerator: (req: Request) => `aiprefs:${req.userId ?? ipKeyGenerator(req.ip ?? "unknown")}`,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  handler: (_req: Request, res: Response) => {
+    sendError(res, 429, "Too many preference updates. Try again later.");
+  },
+});
