@@ -2,7 +2,7 @@
 // PHOTO_DIR/<workspaceId>/<photoId>.webp. Rows live in bean_photos; deletes
 // there cascade, so whoever deletes beans or a workspace removes the files
 // after the commit, and sweepOrphanPhotos catches anything left over.
-import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { aiChatPhotos, beanPhotos, beans, workspaces } from "@barista/shared/schema";
@@ -81,10 +81,19 @@ export async function removeWorkspacePhotos(workspaceId: string): Promise<void> 
   }
 }
 
+// Grace window for startup orphan sweeps so in-flight uploads/restores whose
+// file is written before the DB row commits are never deleted.
+const ORPHAN_GRACE_MS = 10 * 60_000;
+async function isOlderThan(filePath: string, graceMs: number): Promise<boolean> {
+  if (graceMs <= 0) return true;
+  const info = await stat(filePath).catch(() => null);
+  return info !== null && Date.now() - info.mtimeMs >= graceMs;
+}
+
 // Files with no photo row (a cascade nobody cleaned up after, a crash
 // mid-upload): removed. Returns how many. A workspace's menu logos
 // (workspaces.menuLogoIds, docs/api/menu.md §7b) live beside its bean photos.
-export async function sweepOrphanPhotos(): Promise<number> {
+export async function sweepOrphanPhotos(graceMs = ORPHAN_GRACE_MS): Promise<number> {
   const rows = await db.select({ id: beanPhotos.id, workspaceId: beans.workspaceId }).from(beanPhotos).innerJoin(beans, eq(beanPhotos.beanId, beans.id));
   const logos = (await db.select({ ids: workspaces.menuLogoIds, workspaceId: workspaces.id }).from(workspaces).where(isNotNull(workspaces.menuLogoIds))).flatMap(
     (w) => (w.ids ?? []).map((id) => ({ id, workspaceId: w.workspaceId })),
@@ -95,12 +104,16 @@ export async function sweepOrphanPhotos(): Promise<number> {
   for (const dir of dirs) {
     if (!dir.isDirectory() || dir.name === CHAT_DIR || dir.name === SONG_DIR || dir.name === AVATAR_DIR) continue;
     const files = await readdir(join(photoDir(), dir.name));
+    let remaining = files.length;
     for (const file of files) {
       if (known.has(`${dir.name}/${file}`)) continue;
-      await rm(join(photoDir(), dir.name, file), { force: true });
+      const fullPath = join(photoDir(), dir.name, file);
+      if (!(await isOlderThan(fullPath, graceMs))) continue;
+      await rm(fullPath, { force: true });
       removed++;
+      remaining--;
     }
-    if (files.length > 0 && files.every((f) => !known.has(`${dir.name}/${f}`))) await rm(join(photoDir(), dir.name), { recursive: true, force: true });
+    if (files.length > 0 && remaining === 0) await rm(join(photoDir(), dir.name), { recursive: true, force: true });
   }
   return removed;
 }
@@ -109,19 +122,30 @@ const UNSENT_MS = 24 * 3600_000;
 
 // Chat photos never sent, and files with no row (a deleted account's chats).
 // Returns how many files went.
-export async function sweepChatPhotos(): Promise<number> {
+export async function sweepChatPhotos(graceMs = ORPHAN_GRACE_MS): Promise<number> {
   const unsent = and(isNull(aiChatPhotos.messageId), lt(aiChatPhotos.createdAt, new Date(Date.now() - UNSENT_MS)));
-  const old = await db.select({ id: aiChatPhotos.id }).from(aiChatPhotos).where(unsent);
-  if (old.length) await db.delete(aiChatPhotos).where(inArray(aiChatPhotos.id, old.map((p) => p.id)));
+  const old = await db.select({ id: aiChatPhotos.id, workspaceId: aiChatPhotos.workspaceId }).from(aiChatPhotos).where(unsent);
+  let removed = 0;
+  if (old.length) {
+    await db.delete(aiChatPhotos).where(inArray(aiChatPhotos.id, old.map((p) => p.id)));
+    for (const p of old) {
+      const fullPath = chatPhotoPath(p.workspaceId, p.id);
+      if (await stat(fullPath).then(() => true, () => false)) {
+        await rm(fullPath, { force: true });
+        removed++;
+      }
+    }
+  }
   const rows = await db.select({ id: aiChatPhotos.id, workspaceId: aiChatPhotos.workspaceId }).from(aiChatPhotos);
   const known = new Set(rows.map((r) => `${r.workspaceId}/${r.id}.webp`));
-  let removed = 0;
   const root = join(photoDir(), CHAT_DIR);
   for (const dir of await readdir(root, { withFileTypes: true }).catch(() => [])) {
     if (!dir.isDirectory()) continue;
     for (const file of await readdir(join(root, dir.name))) {
       if (known.has(`${dir.name}/${file}`)) continue;
-      await rm(join(root, dir.name, file), { force: true });
+      const fullPath = join(root, dir.name, file);
+      if (!(await isOlderThan(fullPath, graceMs))) continue;
+      await rm(fullPath, { force: true });
       removed++;
     }
   }

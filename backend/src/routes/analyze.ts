@@ -6,7 +6,7 @@ import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { analysisRequests, brewLogs, DEFAULT_WORKSPACE_SETTINGS, llmAnalyses, MAX_FEEDBACK_REASON, withDefaults, workspaces } from "@barista/shared/schema";
-import { AI_COST, refundAi, spendAi } from "../aiConfig.js";
+import { AI_COST, spendAi } from "../aiConfig.js";
 import { db } from "../db.js";
 import { enqueueBrewAnalysis, QueueUnavailableError } from "../queue.js";
 import { sendPreview } from "../preview.js";
@@ -63,14 +63,15 @@ analyzeRouter.post(
       return;
     }
 
-    if (!(await spendAi(res, access.workspaceId, authedUserId(req), AI_COST.analysis))) return;
+    const refund = await spendAi(res, access.workspaceId, authedUserId(req), AI_COST.analysis);
+    if (!refund) return;
 
     let jobId: string;
     try {
       jobId = await enqueueBrewAnalysis(brewLogId, { note: body.note || undefined });
     } catch (err) {
       if (err instanceof QueueUnavailableError) {
-        await refundAi(access.workspaceId, authedUserId(req), AI_COST.analysis);
+        await refund();
         console.error("Could not queue brew analysis:", err.message);
         sendError(res, 503, "Analysis is temporarily unavailable. Try again shortly.");
         return;

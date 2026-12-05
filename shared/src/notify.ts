@@ -64,7 +64,7 @@ function request(kind: NotificationKind, config: NotificationConfigs[Notificatio
       return { url: httpUrl((config as NotificationConfigs["discord"]).url), headers: {}, body: { content: asText(m) } };
     case "telegram": {
       const c = config as NotificationConfigs["telegram"];
-      return { url: `https://api.telegram.org/bot${c.botToken}/sendMessage`, headers: {}, body: { chat_id: c.chatId, text: asText(m) } };
+      return { url: `https://api.telegram.org/bot${encodeURIComponent(c.botToken).replace("%3A", ":")}/sendMessage`, headers: {}, body: { chat_id: c.chatId, text: asText(m) } };
     }
     case "slack":
       return { url: httpUrl((config as NotificationConfigs["slack"]).url), headers: {}, body: { text: asText(m) } };

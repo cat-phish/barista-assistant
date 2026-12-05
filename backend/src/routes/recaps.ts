@@ -5,7 +5,7 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { addDays, periodOf } from "@barista/shared/recapPeriods";
 import { userPreferences, DEFAULT_WORKSPACE_SETTINGS, RECAP_ROW_KINDS, RECAP_SCOPES, recaps, users, withDefaults, workspaces, type RecapRow, type RecapScope } from "@barista/shared/schema";
-import { AI_COST, refundAi, spendAi } from "../aiConfig.js";
+import { AI_COST, spendAi } from "../aiConfig.js";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
@@ -147,16 +147,17 @@ recapsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Recap
   const claimed = await db.transaction(async (tx) => {
     const [existing] = await tx.select({ id: recaps.id, status: recaps.status }).from(recaps).where(key).for("update");
     if (existing?.status === "pending") return { kind: "pending" as const, id: existing.id };
-    if (!(await spendAi(res, workspaceId, userId, AI_COST.recap))) return { kind: "refused" as const };
+    const refund = await spendAi(res, workspaceId, userId, AI_COST.recap);
+    if (!refund) return { kind: "refused" as const };
     const id = existing?.id ?? randomUUID();
     try {
       if (existing) await tx.update(recaps).set({ status: "pending", error: null, updatedAt: new Date() }).where(eq(recaps.id, id));
       else await tx.insert(recaps).values({ id, workspaceId, userId, kind: body.kind, periodStart: body.periodStart, scope: body.scope, status: "pending" });
     } catch (err) {
-      await refundAi(workspaceId, userId, AI_COST.recap);
+      await refund();
       throw err;
     }
-    return { kind: "claimed" as const, id, previousStatus: existing?.status ?? ("none" as const) };
+    return { kind: "claimed" as const, id, previousStatus: existing?.status ?? ("none" as const), refund };
   });
   if (claimed.kind === "refused") return;
   if (claimed.kind === "pending") {
@@ -168,7 +169,7 @@ recapsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Recap
     await enqueueRecapSummary(claimed.id);
   } catch (err) {
     if (err instanceof QueueUnavailableError) {
-      await refundAi(workspaceId, userId, AI_COST.recap);
+      await claimed.refund();
       await db.update(recaps).set({ status: claimed.previousStatus, updatedAt: new Date() }).where(eq(recaps.id, claimed.id));
       sendError(res, 503, "Summaries are temporarily unavailable. Try again shortly.");
       return;

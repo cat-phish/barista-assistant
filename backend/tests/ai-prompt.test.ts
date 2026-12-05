@@ -38,6 +38,8 @@ describe("your AI prompt", () => {
     const send = (body: object) => me.agent.put(URL).send(body);
     expect((await send({ instructions: null, overrides: { output: "Answer in prose." } })).body.error).toMatch(/can't be changed/);
     expect((await send({ instructions: null, overrides: { nonsense: "x" } })).body.error).toMatch(/not a prompt section/);
+    expect((await send({ instructions: null, overrides: { toString: "x" } })).status).toBe(400);
+    expect((await send({ instructions: null, overrides: { constructor: "x" } })).status).toBe(400);
     expect((await send({ instructions: "x".repeat(2001), overrides: {} })).status).toBe(400);
     expect((await send({ instructions: null, overrides: { core: "x".repeat(4001) } })).status).toBe(400);
     expect((await send({ instructions: null, overrides: { core: "   " } })).status).toBe(400);

@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
-import { AI_COST, refundAi, spendAi } from "../aiConfig.js";
+import { AI_COST, spendAi } from "../aiConfig.js";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
 import { alternativeKinds } from "../validation.js";
@@ -155,14 +155,15 @@ async function resolveRequest(req: Request<WorkspaceParams>, res: Response): Pro
 parameterSuggestionsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<ParameterSuggestionResponse>) => {
   const values = await resolveRequest(req, res);
   if (!values) return;
-  if (!(await spendAi(res, req.params.workspaceId, authedUserId(req), AI_COST.suggestion))) return;
+  const refund = await spendAi(res, req.params.workspaceId, authedUserId(req), AI_COST.suggestion);
+  if (!refund) return;
   const id = randomUUID();
   await db.insert(parameterSuggestions).values({ id, ...values });
   try {
     await enqueueParameterSuggestion(id);
   } catch (err) {
     if (err instanceof QueueUnavailableError) {
-      await refundAi(req.params.workspaceId, authedUserId(req), AI_COST.suggestion);
+      await refund();
       console.error("Could not queue parameter suggestion:", err.message);
       await db.delete(parameterSuggestions).where(eq(parameterSuggestions.id, id));
       sendError(res, 503, "Suggestions are temporarily unavailable. Try again shortly.");

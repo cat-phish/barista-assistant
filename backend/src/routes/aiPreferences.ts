@@ -15,7 +15,7 @@ import {
 import { userPreferences, DEFAULT_WORKSPACE_SETTINGS, users, withDefaults, workspaces } from "@barista/shared/schema";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
-import { AI_COST, refundAi, spendAi } from "../aiConfig.js";
+import { AI_COST, spendAi } from "../aiConfig.js";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
 import { aiPreferencesUpdateLimiter } from "../limits.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
@@ -163,12 +163,13 @@ workspaceAiPreferencesRouter.post("/update", aiPreferencesUpdateLimiter, async (
     sendError(res, 409, "This workspace keeps learned preferences from the AI (Settings → AI)");
     return;
   }
-  if (!(await spendAi(res, workspaceId, userId, AI_COST.preferences))) return;
+  const refund = await spendAi(res, workspaceId, userId, AI_COST.preferences);
+  if (!refund) return;
   try {
     await enqueueLearnPreferences({ userId, workspaceId }, 0);
   } catch (err) {
     if (err instanceof QueueUnavailableError) {
-      await refundAi(workspaceId, userId, AI_COST.preferences);
+      await refund();
       sendError(res, 503, "The AI queue isn't available right now");
       return;
     }

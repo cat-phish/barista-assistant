@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { BeanReviewJobData, BeanReviewResult } from "@barista/shared/jobs";
 import { beans, brewers, brewLogs, DEFAULT_WORKSPACE_SETTINGS, MAX_REVIEW_BREWS, withDefaults, workspaces, type AiRequest } from "@barista/shared/schema";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
-import { AI_COST, refundAi, spendAi } from "../aiConfig.js";
+import { AI_COST, spendAi } from "../aiConfig.js";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
@@ -99,24 +99,25 @@ beanReviewRouter.post("/", async (req: Request<ReviewParams>, res: Response<Bean
   if (!job) return;
   const { workspaceId } = req.params;
   const userId = authedUserId(req);
-  if (!(await spendAi(res, workspaceId, userId, AI_COST.review))) return;
+  const refund = await spendAi(res, workspaceId, userId, AI_COST.review);
+  if (!refund) return;
   try {
     const result = await requestBeanReview(job);
     if (!result) {
-      await refundAi(workspaceId, userId, AI_COST.review);
+      await refund();
       sendError(res, 409, "No brews match these choices"); // gone since the check
       return;
     }
     res.json(result);
   } catch (err) {
     if (err instanceof QueueUnavailableError) {
-      await refundAi(workspaceId, userId, AI_COST.review);
+      await refund();
       console.error("Could not queue a bean review:", err.message);
       sendError(res, 503, "Reviews are temporarily unavailable. Try again shortly.");
       return;
     }
     if (err instanceof JobTimeoutError) {
-      if (err.removedBeforeStart) await refundAi(workspaceId, userId, AI_COST.review);
+      if (err.removedBeforeStart) await refund();
       sendError(res, 504, "The review wasn't written in time. Try again shortly.");
       return;
     }

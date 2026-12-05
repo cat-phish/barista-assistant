@@ -22,7 +22,7 @@ function fill(): void {
   try {
     const saved: unknown = JSON.parse(recallView(storageKey()) ?? 'null');
     if (saved && typeof saved === 'object') {
-      for (const [k, v] of Object.entries(saved)) if (k in typed && typeof v === 'string') typed[k] = v;
+      for (const [k, v] of Object.entries(saved)) if (Object.hasOwn(typed, k) && typeof v === 'string') typed[k] = v;
     }
   } catch {
     // Unreadable: the defaults.

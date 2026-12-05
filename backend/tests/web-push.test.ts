@@ -79,6 +79,17 @@ describe("Web Push devices", () => {
     expect((await other.agent.get(BASE)).body.pushDevices).toEqual([]);
   });
 
+  it("prevents concurrent registration of the same endpoint from hijacking ownership", async () => {
+    vapidOn();
+    const a = await newUser();
+    const b = await newUser();
+    const [resA, resB] = await Promise.all([
+      a.agent.post(`${BASE}/push`).send(device()),
+      b.agent.post(`${BASE}/push`).send(device()),
+    ]);
+    expect([resA.status, resB.status].sort()).toEqual([200, 409]);
+  });
+
   it("validates the subscription", async () => {
     vapidOn();
     const me = await newUser();

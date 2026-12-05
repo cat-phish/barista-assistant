@@ -54,6 +54,9 @@ describe("notification channels", () => {
       ["discord", { url: "not a url" }],
       ["webhook", { url: "file:///etc/passwd" }],
       ["telegram", { botToken: "123:abc" }],
+      ["telegram", { botToken: "123:short", chatId: "42" }],
+      ["telegram", { botToken: "123456:ABCDEFGHIJ0123456789/../getMe", chatId: "42" }],
+      ["telegram", { botToken: "123456:ABCDEFGHIJ0123456789?foo=bar", chatId: "42" }],
     ] as const) {
       expect((await me.agent.put(`${BASE}/${kind}`).send({ config })).status, `${kind} ${JSON.stringify(config)}`).toBe(400);
     }
@@ -85,7 +88,8 @@ describe("what each service is sent", () => {
   it("ntfy publishes JSON to the server root with the topic; Telegram goes to the bot's sendMessage", async () => {
     const me = await newUser();
     await me.agent.put(`${BASE}/ntfy`).send({ config: { server: "https://ntfy.example/", topic: "beans", token: "fake-token" } });
-    await me.agent.put(`${BASE}/telegram`).send({ config: { botToken: "123:ABC", chatId: "42" } });
+    const tgToken = "123456:ABCdefGHIjklMNOpqrSTUvwx";
+    await me.agent.put(`${BASE}/telegram`).send({ config: { botToken: tgToken, chatId: "42" } });
     const calls: Array<{ url: string; init: RequestInit }> = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => (calls.push({ url, init }), new Response(null, { status: 200 }))));
     await me.agent.post(`${BASE}/ntfy/test`);
@@ -94,7 +98,7 @@ describe("what each service is sent", () => {
     expect(calls[0]?.init.headers).toMatchObject({ Authorization: "Bearer fake-token" });
     expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({ topic: "beans", title: "Test from Barista-Assistant" });
     expect(calls[0]?.init.redirect).toBe("manual");
-    expect(calls[1]?.url).toBe("https://api.telegram.org/bot123:ABC/sendMessage");
+    expect(calls[1]?.url).toBe(`https://api.telegram.org/bot${tgToken}/sendMessage`);
     expect(JSON.parse(String(calls[1]?.init.body))).toMatchObject({ chat_id: "42" });
   });
 });

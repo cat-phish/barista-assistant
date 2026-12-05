@@ -475,4 +475,20 @@ describe("what a backup covers", () => {
       for (const [key, col] of Object.entries(t.columns)) expect(COLUMN_TYPES, `${t.name}.${key}`).toContain(col.columnType);
     });
   });
+
+  it("rate-limits POST /:workspaceId/import/preview with heavyImportLimiter (S5)", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const prev = process.env.HEAVY_IMPORT_LIMIT_PER_HOUR;
+    process.env.HEAVY_IMPORT_LIMIT_PER_HOUR = "1";
+    try {
+      const first = await owner.agent.post(`/api/workspaces/${ws.id}/import/preview`).send({ file: {} });
+      expect(first.status).toBe(400);
+      const second = await owner.agent.post(`/api/workspaces/${ws.id}/import/preview`).send({ file: {} });
+      expect(second.status).toBe(429);
+    } finally {
+      if (prev === undefined) delete process.env.HEAVY_IMPORT_LIMIT_PER_HOUR;
+      else process.env.HEAVY_IMPORT_LIMIT_PER_HOUR = prev;
+    }
+  });
 });

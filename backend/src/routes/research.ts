@@ -20,7 +20,7 @@ import {
 import { users, workspaces } from "@barista/shared/schema";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
-import { AI_COST, holdAiSlot, refundAi, spendAi } from "../aiConfig.js";
+import { AI_COST, holdAiSlot, spendAi } from "../aiConfig.js";
 import { researchDraftTimeoutMs } from "../config.js";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
@@ -160,19 +160,20 @@ workspaceResearchRouter.post("/draft", async (req: Request<WorkspaceParams>, res
   const release = await holdAiSlot(res, "researchDraft", userId, Math.ceil(researchDraftTimeoutMs() / 1000) + 5);
   if (!release) return;
   try {
-    if (!(await spendAi(res, workspaceId, userId, AI_COST.researchDraft, { failClosed: true }))) return;
+    const refund = await spendAi(res, workspaceId, userId, AI_COST.researchDraft, { failClosed: true });
+    if (!refund) return;
     try {
       res.json(await requestResearchDrafts({ text: body.text, requestedBy: userId, workspaceId }));
     } catch (err) {
       if (err instanceof QueueUnavailableError) {
-        await refundAi(workspaceId, userId, AI_COST.researchDraft);
+        await refund();
         console.error("Could not queue research drafts:", err.message);
         sendError(res, 503, "Drafting is temporarily unavailable. Try again shortly.");
         return;
       }
       if (err instanceof JobTimeoutError) {
         // Nothing was asked of the AI: the unit goes back.
-        if (err.removedBeforeStart) await refundAi(workspaceId, userId, AI_COST.researchDraft);
+        if (err.removedBeforeStart) await refund();
         sendError(res, 504, "The drafts weren't written in time. Try again shortly.");
         return;
       }

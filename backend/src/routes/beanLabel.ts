@@ -4,7 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
-import { AI_COST, refundAi, spendAi } from "../aiConfig.js";
+import { AI_COST, spendAi } from "../aiConfig.js";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
@@ -131,12 +131,13 @@ beanLabelRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<La
   }
   const { workspaceId } = req.params;
   const userId = authedUserId(req);
-  if (!(await spendAi(res, workspaceId, userId, AI_COST.label))) return;
+  const refund = await spendAi(res, workspaceId, userId, AI_COST.label);
+  if (!refund) return;
   try {
     res.json(await readBeanLabel({ images, processes: context.processes, requestedBy: userId, workspaceId }));
   } catch (err) {
     if (err instanceof QueueUnavailableError || (err instanceof JobTimeoutError && err.removedBeforeStart)) {
-      await refundAi(workspaceId, userId, AI_COST.label);
+      await refund();
     }
     sendJobError(res, err, "label");
   }
@@ -151,7 +152,8 @@ beanLabelRouter.post("/web", async (req: Request<WorkspaceParams>, res: Response
   if (!body) return;
   const { workspaceId } = req.params;
   const userId = authedUserId(req);
-  if (!(await spendAi(res, workspaceId, userId, AI_COST.labelWeb))) return;
+  const refund = await spendAi(res, workspaceId, userId, AI_COST.labelWeb);
+  if (!refund) return;
   const lookUp: LabelFields = { ...EMPTY_LABEL_FIELDS, ...body.fields };
   try {
     const { web, webSources, webError } = await readBeanLabel({
@@ -165,7 +167,7 @@ beanLabelRouter.post("/web", async (req: Request<WorkspaceParams>, res: Response
     res.json({ web, webSources, webError });
   } catch (err) {
     if (err instanceof QueueUnavailableError || (err instanceof JobTimeoutError && err.removedBeforeStart)) {
-      await refundAi(workspaceId, userId, AI_COST.labelWeb);
+      await refund();
     }
     sendJobError(res, err, "web");
   }

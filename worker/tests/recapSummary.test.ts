@@ -199,4 +199,12 @@ describe("writeRecapSummary", () => {
     expect(await writeRecapSummary({ recapId: mine })).toEqual({ status: "skipped", reason: "no brews" });
     expect((await db.select().from(recaps).where(eq(recaps.id, mine)))[0]).toMatchObject({ status: "failed", error: "No brews in this period" });
   });
+
+  it("skips when the user is no longer a workspace member (SEC-20)", async () => {
+    await brew("2026-11-03T08:00:00Z", { rating: 4 });
+    const id = await recap();
+    await db.delete(workspaceMembers).where(eq(workspaceMembers.userId, userId));
+    expect(await writeRecapSummary({ recapId: id })).toEqual({ status: "skipped", reason: "not a member" });
+    expect(llm).not.toHaveBeenCalled();
+  });
 });
