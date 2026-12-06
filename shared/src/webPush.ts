@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import webpush from "web-push";
 import { secretIfSet } from "./env.js";
 import { NotificationError, type NotificationMessage } from "./notify.js";
-import { assertOutboundAllowed, OutboundBlockedError } from "./outbound.js";
+import { createPinnedHttpsAgent, OutboundBlockedError, resolveOutboundAllowed, type ResolvedOutbound } from "./outbound.js";
 
 export interface VapidSettings {
   publicKey: string;
@@ -45,23 +45,28 @@ export class PushGoneError extends NotificationError {}
 
 // Throws PushGoneError for 404/410, NotificationError otherwise.
 export async function sendWebPush(target: PushTarget, vapid: VapidSettings, message: NotificationMessage): Promise<void> {
+  let resolved: ResolvedOutbound;
   try {
-    await assertOutboundAllowed(target.endpoint);
+    resolved = await resolveOutboundAllowed(target.endpoint);
   } catch (err) {
     if (err instanceof OutboundBlockedError) throw new NotificationError(err.message);
     throw err;
   }
+  const agent = createPinnedHttpsAgent(resolved);
   try {
     await webpush.sendNotification(
       { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } },
       JSON.stringify(message),
-      { vapidDetails: vapid, TTL: TTL_SECONDS, timeout: TIMEOUT_MS }
+      { vapidDetails: vapid, TTL: TTL_SECONDS, timeout: TIMEOUT_MS, agent }
     );
   } catch (err) {
     if (err instanceof webpush.WebPushError) {
       if (err.statusCode === 404 || err.statusCode === 410) throw new PushGoneError("says the device is no longer subscribed");
       throw new NotificationError(`answered ${err.statusCode}`);
     }
-    throw new NotificationError(`couldn't reach it (${err instanceof Error ? err.message : String(err)})`);
+    console.error("Web Push network error:", err instanceof Error ? err.message : String(err));
+    throw new NotificationError("couldn't reach it");
+  } finally {
+    agent.destroy();
   }
 }

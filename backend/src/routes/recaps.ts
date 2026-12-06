@@ -143,29 +143,40 @@ recapsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Recap
       return;
     }
   }
-  if (!(await spendAi(res, workspaceId, userId, AI_COST.recap))) return;
-
   const key = keyOf(workspaceId, userId, body);
-  const [existing] = await db.select({ id: recaps.id, status: recaps.status }).from(recaps).where(key);
-  if (existing?.status === "pending") {
-    const [row] = await db.select(COLUMNS).from(recaps).where(key);
+  const claimed = await db.transaction(async (tx) => {
+    const [existing] = await tx.select({ id: recaps.id, status: recaps.status }).from(recaps).where(key).for("update");
+    if (existing?.status === "pending") return { kind: "pending" as const, id: existing.id };
+    const refund = await spendAi(res, workspaceId, userId, AI_COST.recap);
+    if (!refund) return { kind: "refused" as const };
+    const id = existing?.id ?? randomUUID();
+    try {
+      if (existing) await tx.update(recaps).set({ status: "pending", error: null, updatedAt: new Date() }).where(eq(recaps.id, id));
+      else await tx.insert(recaps).values({ id, workspaceId, userId, kind: body.kind, periodStart: body.periodStart, scope: body.scope, status: "pending" });
+    } catch (err) {
+      await refund();
+      throw err;
+    }
+    return { kind: "claimed" as const, id, previousStatus: existing?.status ?? ("none" as const), refund };
+  });
+  if (claimed.kind === "refused") return;
+  if (claimed.kind === "pending") {
+    const [row] = await db.select(COLUMNS).from(recaps).where(eq(recaps.id, claimed.id));
     res.status(202).json({ recap: row ? view(row) : null });
     return;
   }
-  const id = existing?.id ?? randomUUID();
-  if (existing) await db.update(recaps).set({ status: "pending", error: null, updatedAt: new Date() }).where(eq(recaps.id, id));
-  else await db.insert(recaps).values({ id, workspaceId, userId, kind: body.kind, periodStart: body.periodStart, scope: body.scope, status: "pending" });
   try {
-    await enqueueRecapSummary(id);
+    await enqueueRecapSummary(claimed.id);
   } catch (err) {
     if (err instanceof QueueUnavailableError) {
-      await db.update(recaps).set({ status: existing?.status ?? "none", updatedAt: new Date() }).where(eq(recaps.id, id));
+      await claimed.refund();
+      await db.update(recaps).set({ status: claimed.previousStatus, updatedAt: new Date() }).where(eq(recaps.id, claimed.id));
       sendError(res, 503, "Summaries are temporarily unavailable. Try again shortly.");
       return;
     }
     throw err;
   }
-  const [row] = await db.select(COLUMNS).from(recaps).where(eq(recaps.id, id));
+  const [row] = await db.select(COLUMNS).from(recaps).where(eq(recaps.id, claimed.id));
   res.status(202).json({ recap: row ? view(row) : null });
 });
 

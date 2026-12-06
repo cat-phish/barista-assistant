@@ -15,5 +15,8 @@ export const useChatProposalStore = defineStore('chatProposal', () => {
     pending.value = null;
     return p && p.kind === kind ? (p as Extract<ChatProposal, { kind: K }>) : null;
   }
-  return { pending, give, take };
+  function clear(): void {
+    pending.value = null;
+  }
+  return { pending, give, take, clear };
 });

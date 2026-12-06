@@ -9,6 +9,7 @@ import ImportLists from '../components/ImportLists.vue';
 import RestoreBackup from '../components/RestoreBackup.vue';
 import SettingsLayout from '../components/SettingsLayout.vue';
 import { backupFileName, backupSummary, exportFileName, hasAiSuggestions, LIST_LABELS, readBackupZip, saveBlob, saveJson } from '../lib/backup';
+import { localDateInput } from '../lib/format';
 import { useWorkspaceStore } from '../stores/workspace';
 
 const workspaces = useWorkspaceStore();
@@ -87,7 +88,7 @@ async function downloadCsv(list: 'brew_logs' | 'beans'): Promise<void> {
   csvError.value = '';
   try {
     const name = list === 'beans' ? 'beans' : 'journal';
-    saveBlob(`${ws.slug}-${name}-${new Date().toISOString().slice(0, 10)}.csv`, await backupApi.csv(ws.id, list));
+    saveBlob(`${ws.slug}-${name}-${localDateInput()}.csv`, await backupApi.csv(ws.id, list));
   } catch (err) {
     csvError.value = errorMessage(err);
   } finally {

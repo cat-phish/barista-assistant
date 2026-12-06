@@ -55,6 +55,7 @@ import { useWorkspaceStore } from '../stores/workspace';
 import { brewerRetention, DEFAULT_STEP_TIME_SCALING, estimateYield, ratioWater, ROAST_LEVELS, scaledTime, scalesByDefault, STEP_TIME_SCALING, yieldMismatch, type MeasuredBrew } from '../lib/scale';
 import { loadBrewerMeasured } from '../lib/brewerRetention';
 import { parseTemp, tempText, TEMPERATURE_LABELS } from '../lib/units';
+import { useAiAvailable } from '../composables/useAiAvailable';
 import { usePreferences } from '../composables/usePreferences';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { METHOD_KINDS } from '../lib/equipment';
@@ -67,6 +68,7 @@ const props = defineProps<{ id?: string }>(); // set when editing (route param)
 const NEW_METHOD = '__new__';
 
 const workspaces = useWorkspaceStore();
+const aiAvailable = useAiAvailable();
 const { temperatureUnit, recipeRoastLevel } = usePreferences();
 // As saved, for the Delete section (editing only).
 const saved = ref<{ name: string; archived: boolean } | null>(null);
@@ -458,9 +460,50 @@ function applyProposal(v: ChatProposalRecipe): number[] {
   return kept;
 }
 
-onMounted(async () => {
+let loadSeq = 0;
+function resetFormFields(): void {
+  name.value = '';
+  brewerId.value = '';
+  parentRecipeId.value = '';
+  dose.value = '';
+  water.value = '';
+  flashChilled.value = false;
+  ice.value = '';
+  expectedYield.value = '';
+  yieldCustom.value = false;
+  finishFrom.value = '';
+  finishTo.value = '';
+  firstDropFrom.value = '';
+  firstDropTo.value = '';
+  finishOffset.value = '';
+  flowUnit.value = 'g_s';
+  scaleTimes.value = false;
+  timeScaling.value = '';
+  style.value = '';
+  temp.value = '';
+  steepFrom.value = '';
+  steepTo.value = '';
+  steepTemp.value = '';
+  dilutionRatio.value = '';
+  dilutionWith.value = '';
+  defaultGrinderId.value = '';
+  defaultVesselId.value = '';
+  grindRows.value = [];
+  steps.value = [];
+  stepTempsFollow.value = false;
+}
+
+async function load(): Promise<void> {
   const ws = workspaces.current?.id;
   if (!ws) return;
+  const mine = ++loadSeq;
+  loading.value = true;
+  error.value = '';
+  submitted.value = false;
+  saved.value = null;
+  copyOf.value = '';
+  fromChat.value = null;
+  if (!editing.value) resetFormFields();
   try {
     const [methodList, grinderList, recipeList, styleList, toolList, vesselList] = await Promise.all([
       brewersApi.list(ws),
@@ -470,6 +513,7 @@ onMounted(async () => {
       prepToolsApi.list(ws).catch(() => ({ tools: [] })), // without it, no default prep
       vesselsApi.list(ws).catch(() => ({ vessels: [] })), // without it, no default vessel
     ]);
+    if (mine !== loadSeq) return;
     vessels.value = vesselList.vessels;
     styles.value = styleList.styles;
     prepTools.value = toolList.tools;
@@ -484,10 +528,12 @@ onMounted(async () => {
       }
       saved.value = { name: recipe.name, archived: !!recipe.archivedAt };
       await ensureBrewerMeasured(recipe.brewer.id);
+      if (mine !== loadSeq) return;
       fill(recipe);
       const change = route.query.proposal !== undefined ? chatProposals.take('recipeChange') : null;
       if (change && change.recipeId === recipe.id) {
         await nextTick();
+        if (mine !== loadSeq) return;
         const kept = applyProposal(change.changes);
         // Matched by type and order: worth a look when steps were added or removed.
         const keptNote = kept.length ? ` Step${kept.length > 1 ? 's' : ''} ${kept.join(', ')} kept ${kept.length > 1 ? 'their' : 'its'} kettle setting, pour style or notes from the recipe: check they're on the right steps.` : '';
@@ -499,6 +545,7 @@ onMounted(async () => {
     const from = recipeList.recipes.find((r) => r.id === route.query.from);
     if (from) {
       await ensureBrewerMeasured(from.brewer.id);
+      if (mine !== loadSeq) return;
       fill(from);
       name.value = `${from.name} (copy)`;
       copyOf.value = from.name;
@@ -509,6 +556,7 @@ onMounted(async () => {
       const change = trial.value !== null && route.query.proposal !== undefined ? chatProposals.take('recipeChange') : null;
       if (change && change.recipeId === from.id) {
         await nextTick();
+        if (mine !== loadSeq) return;
         applyProposal(change.changes);
         name.value = `${from.name}, trial`;
         fromChat.value = { title: change.title, note: 'A copy with its change, to try against the recipe as it is. Saving starts the experiment.' };
@@ -522,6 +570,7 @@ onMounted(async () => {
       const on = methods.value.find((m) => m.id === proposed.brewerId && !m.archivedAt);
       if (on) brewerId.value = on.id;
       await nextTick();
+      if (mine !== loadSeq) return;
       applyProposal(proposed.recipe);
       fromChat.value = {
         title: proposed.title,
@@ -529,11 +578,14 @@ onMounted(async () => {
       };
     }
   } catch (err) {
+    if (mine !== loadSeq) return;
     error.value = errorMessage(err);
   } finally {
-    loading.value = false;
+    if (mine === loadSeq) loading.value = false;
   }
-});
+}
+onMounted(load);
+watch(() => props.id, () => void load());
 
 async function onMethodChange(): Promise<void> {
   if (brewerId.value !== NEW_METHOD) return;
@@ -769,7 +821,7 @@ async function save(): Promise<void> {
             <option value="">Not set</option>
             <option v-for="st in styleChoices" :key="st.id" :value="st.id">{{ st.name }}</option>
           </select>
-          <span class="hint">How this recipe brews ({{ kind === 'espresso' ? 'a standard shot or a soup shot' : 'pour over, immersion, cold brew…' }}), for your lists and the AI.</span>
+          <span class="hint">How this recipe brews ({{ kind === 'espresso' ? 'a standard shot or a soup shot' : 'pour over, immersion, cold brew…' }}), for your lists<template v-if="aiAvailable"> and the AI</template>.</span>
         </div>
         <div v-if="parentOptions.length && show('recipe.parent')" class="field">
           <label for="parent">Variant of</label>

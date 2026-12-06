@@ -18,6 +18,7 @@ export function useParameterSuggestion() {
 
   function stop(): void {
     window.clearTimeout(timer);
+    timer = undefined;
   }
 
   async function ask(workspaceId: string, body: SuggestionRequest): Promise<void> {
@@ -34,8 +35,10 @@ export function useParameterSuggestion() {
       error.value = errorMessage(err);
       return;
     }
+    if (mine !== request) return;
     let polls = 0;
     const tick = async () => {
+      if (mine !== request) return;
       polls += 1;
       try {
         const { suggestion: s } = await suggestionsApi.get(workspaceId, id);
@@ -68,6 +71,9 @@ export function useParameterSuggestion() {
     error.value = '';
   }
 
-  onUnmounted(stop);
+  onUnmounted(() => {
+    request += 1;
+    stop();
+  });
   return { suggestion, state, error, ask, reset };
 }

@@ -210,7 +210,8 @@ a {
   min-width: 0;
 }
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   min-width: 0;
 }
@@ -218,7 +219,8 @@ a {
   font-weight: 600;
   font-size: 0.9rem;
 }
-.field input {
+.field input,
+.field textarea {
   min-height: var(--tap);
   padding: 0 var(--space-3);
   border: 1px solid var(--border);
@@ -229,13 +231,23 @@ a {
   background: var(--surface);
   color: var(--text);
 }
-.field input:focus {
+.field textarea {
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+}
+.field input:focus,
+.field textarea:focus {
   border-color: var(--focus);
 }
-.field input:disabled {
+.field input:disabled,
+.field textarea:disabled {
   background: var(--bg);
   color: var(--text-muted);
   cursor: not-allowed;
+}
+dialog {
+  background: var(--surface);
+  color: var(--text);
 }
 .field .hint {
   font-size: 0.85rem;

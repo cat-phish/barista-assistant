@@ -3,25 +3,34 @@ import { ref } from 'vue';
 import { authApi } from '../api/auth';
 import { ApiError } from '../api/client';
 import type { User, UserPreferences } from '../api/types';
+import { clearEphemeralState } from './workspace';
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(null);
   // Whether we've asked the server who's logged in yet (on first navigation).
   const checked = ref(false);
+  let pendingFetch: Promise<void> | null = null;
 
   async function fetchMe(): Promise<void> {
-    try {
-      user.value = (await authApi.me()).user;
-    } catch (err) {
-      if (!(err instanceof ApiError) || err.status !== 401) throw err;
-      user.value = null;
-    } finally {
-      checked.value = true;
-    }
+    if (pendingFetch) return pendingFetch;
+    pendingFetch = (async () => {
+      try {
+        user.value = (await authApi.me()).user;
+        checked.value = true;
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 401) throw err;
+        user.value = null;
+        checked.value = true;
+      } finally {
+        pendingFetch = null;
+      }
+    })();
+    return pendingFetch;
   }
 
   async function login(email: string, password: string): Promise<void> {
     user.value = (await authApi.login(email, password)).user;
+    checked.value = true;
   }
 
   // true: signed in; false: the server wants the email confirmed first and
@@ -30,6 +39,7 @@ export const useAuthStore = defineStore('auth', () => {
     const res = await authApi.register(email, password);
     if ('user' in res) {
       user.value = res.user;
+      checked.value = true;
       return true;
     }
     return false;
@@ -51,6 +61,7 @@ export const useAuthStore = defineStore('auth', () => {
     } finally {
       user.value = null;
       forgetPhotos();
+      clearEphemeralState();
     }
   }
 
@@ -87,6 +98,7 @@ export const useAuthStore = defineStore('auth', () => {
   function sessionEnded(): void {
     user.value = null;
     forgetPhotos();
+    clearEphemeralState();
   }
 
   return { user, checked, fetchMe, login, register, logout, setPreferences, setName, uploadSong, removeSong, uploadChatAvatar, removeChatAvatar, sessionEnded };

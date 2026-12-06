@@ -154,6 +154,7 @@ watch([beanFilter, recipeFilter, brewerFilter], () => void load(true));
   border: none;
   border-radius: var(--radius-lg);
   padding: var(--space-4);
+  background: var(--surface);
   color: var(--text);
 }
 .picker[open] {

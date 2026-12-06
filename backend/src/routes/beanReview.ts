@@ -58,7 +58,6 @@ async function resolveRequest(req: Request<ReviewParams>, res: Response): Promis
     sendError(res, 403, "Writing bean reviews with AI is turned off for this workspace (Settings → AI)");
     return null;
   }
-  if (!(await spendAi(res, workspaceId, userId, AI_COST.review))) return null;
 
   // Unset, the workspace's list, or every brew when none of it applies.
   let brewerIds = body.brewerIds === undefined ? (settings.beanReviewBrewers === "all" ? null : settings.beanReviewBrewers) : body.brewerIds;
@@ -98,20 +97,27 @@ async function resolveRequest(req: Request<ReviewParams>, res: Response): Promis
 beanReviewRouter.post("/", async (req: Request<ReviewParams>, res: Response<BeanReviewResult>) => {
   const job = await resolveRequest(req, res);
   if (!job) return;
+  const { workspaceId } = req.params;
+  const userId = authedUserId(req);
+  const refund = await spendAi(res, workspaceId, userId, AI_COST.review);
+  if (!refund) return;
   try {
     const result = await requestBeanReview(job);
     if (!result) {
+      await refund();
       sendError(res, 409, "No brews match these choices"); // gone since the check
       return;
     }
     res.json(result);
   } catch (err) {
     if (err instanceof QueueUnavailableError) {
+      await refund();
       console.error("Could not queue a bean review:", err.message);
       sendError(res, 503, "Reviews are temporarily unavailable. Try again shortly.");
       return;
     }
     if (err instanceof JobTimeoutError) {
+      if (err.removedBeforeStart) await refund();
       sendError(res, 504, "The review wasn't written in time. Try again shortly.");
       return;
     }

@@ -10,5 +10,8 @@ export const useBrewSessionStore = defineStore('brewSession', () => {
   function requestRestart(): void {
     restartRequests.value++;
   }
-  return { inProgress, restartRequests, requestRestart };
+  function reset(): void {
+    inProgress.value = false;
+  }
+  return { inProgress, restartRequests, requestRestart, reset };
 });

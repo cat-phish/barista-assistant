@@ -1,6 +1,6 @@
 // The Insights page's data (docs/api/stats.md §11): the filters live in the URL,
 // StatsView fetches once per change, and each tab reads it with useStats().
-import { computed, inject, provide, reactive, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref } from 'vue';
+import { computed, inject, onUnmounted, provide, reactive, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref } from 'vue';
 import { useRoute, useRouter, type LocationQuery, type LocationQueryRaw } from 'vue-router';
 import { errorMessage } from '../api/client';
 import { statsApi, type StatsQuery } from '../api/stats';
@@ -194,9 +194,12 @@ export function provideStats(local?: Ref<LocationQuery>): StatsContext {
   const pinError = ref('');
   const layout = ref<InsightLayout>({});
   let savedLayout: InsightLayout = {};
+  let layoutTimer: ReturnType<typeof setTimeout> | undefined;
   watch(
     () => workspaces.current?.id,
     async (ws) => {
+      clearTimeout(layoutTimer);
+      layoutTimer = undefined;
       pinned.value = [];
       layout.value = savedLayout = {};
       if (!ws) return;
@@ -229,23 +232,30 @@ export function provideStats(local?: Ref<LocationQuery>): StatsContext {
   }
   // Shown at once; saved after a pause, so a drag is one request. A failed
   // save goes back to what was last saved.
-  let layoutTimer: ReturnType<typeof setTimeout> | undefined;
   function setLayout(next: InsightLayout): void {
+    const ws = workspaces.current?.id;
+    if (!ws) return;
     layout.value = next;
     clearTimeout(layoutTimer);
     layoutTimer = setTimeout(async () => {
-      const ws = workspaces.current?.id;
-      if (!ws) return;
-      const sending = layout.value;
+      layoutTimer = undefined;
+      if (workspaces.current?.id !== ws) return;
+      const sending = next;
       try {
         await statsApi.saveLayout(ws, sending);
-        savedLayout = sending;
+        if (workspaces.current?.id === ws) savedLayout = sending;
       } catch (err) {
-        if (layout.value === sending) layout.value = savedLayout;
-        pinError.value = errorMessage(err);
+        if (workspaces.current?.id === ws) {
+          if (layout.value === sending) layout.value = savedLayout;
+          pinError.value = errorMessage(err);
+        }
       }
     }, 400);
   }
+  onUnmounted(() => {
+    clearTimeout(layoutTimer);
+    layoutTimer = undefined;
+  });
 
   // The cards on the page, by tab. On a tab they rank in template order (the
   // order they set up in); on the Overview, tiles first in their own order,

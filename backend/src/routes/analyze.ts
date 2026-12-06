@@ -63,13 +63,15 @@ analyzeRouter.post(
       return;
     }
 
-    if (!(await spendAi(res, access.workspaceId, authedUserId(req), AI_COST.analysis))) return;
+    const refund = await spendAi(res, access.workspaceId, authedUserId(req), AI_COST.analysis);
+    if (!refund) return;
 
     let jobId: string;
     try {
       jobId = await enqueueBrewAnalysis(brewLogId, { note: body.note || undefined });
     } catch (err) {
       if (err instanceof QueueUnavailableError) {
+        await refund();
         console.error("Could not queue brew analysis:", err.message);
         sendError(res, 503, "Analysis is temporarily unavailable. Try again shortly.");
         return;

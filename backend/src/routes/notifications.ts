@@ -78,7 +78,7 @@ const configSchemas: { [K in NotificationKind]: z.ZodType<NotificationConfigs[K]
   gotify: z.object({ server: url, appToken: text(200) }),
   pushover: z.object({ userKey: text(100), appToken: text(100) }),
   discord: z.object({ url }),
-  telegram: z.object({ botToken: text(200), chatId: text(100) }),
+  telegram: z.object({ botToken: z.string().trim().regex(/^\d+:[A-Za-z0-9_-]{20,100}$/, "not a Telegram bot token"), chatId: text(100) }),
   slack: z.object({ url }),
   webhook: z.object({ url }),
 };
@@ -167,18 +167,22 @@ notificationsRouter.post("/push", async (req: Request, res: Response<{ device: P
   if (!(await outboundOk(body.endpoint, res))) return;
   const userId = authedUserId(req);
   const hash = endpointHash(body.endpoint);
-  const [owned] = await db.select({ userId: pushSubscriptions.userId }).from(pushSubscriptions).where(eq(pushSubscriptions.endpointHash, hash));
-  if (owned && owned.userId !== userId) {
+  const row = await db.transaction(async (tx) => {
+    const [owned] = await tx.select({ userId: pushSubscriptions.userId }).from(pushSubscriptions).where(eq(pushSubscriptions.endpointHash, hash)).for("update");
+    if (owned && owned.userId !== userId) return null;
+    const updateValues = { endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth, label: body.label, enabled: true };
+    await tx
+      .insert(pushSubscriptions)
+      .values({ id: randomUUID(), endpointHash: hash, userId, ...updateValues })
+      .onDuplicateKeyUpdate({ set: updateValues });
+    const [saved] = await tx.select().from(pushSubscriptions).where(eq(pushSubscriptions.endpointHash, hash));
+    if (!saved || saved.userId !== userId) return null;
+    return saved;
+  });
+  if (!row) {
     sendError(res, 409, "This device is already registered to another account. Sign in there and remove it first.");
     return;
   }
-  const values = { userId, endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth, label: body.label, enabled: true };
-  await db
-    .insert(pushSubscriptions)
-    .values({ id: randomUUID(), endpointHash: hash, ...values })
-    .onDuplicateKeyUpdate({ set: values });
-  const [row] = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.endpointHash, hash));
-  if (!row) throw new Error("Push device missing after save");
   res.json({ device: summarizeDevice(row) });
 });
 

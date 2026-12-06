@@ -54,6 +54,8 @@ describe('formulas', () => {
 
   it('never runs code', () => {
     expect(errorOf('alert(1)')).toMatch(/^There's no function called alert/);
+    expect(errorOf('constructor()')).toMatch(/^There's no function called constructor/);
+    expect(errorOf('toString()')).toMatch(/^There's no function called toString/);
     expect(errorOf('constructor.constructor("x")()')).toBe('“.” isn\'t a number');
     expect(errorOf('water["x"]')).toBe('“[” can\'t be used in a formula');
     expect(() => calc('__proto__')).toThrow('Nothing is called __proto__');

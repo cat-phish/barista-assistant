@@ -1,7 +1,31 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rateReminderJobId, steepReminderJobId } from "@barista/shared/jobs";
+import { createPinnedLookup } from "@barista/shared/outbound";
 import { reminderQueue } from "../src/queue.js";
 import { anonymous, newBean, newUser, newWorkspace } from "./helpers.js";
+
+// Deterministic DNS for synthetic test domains while preserving real fail-closed behavior for unresolvable names.
+vi.mock("node:dns/promises", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:dns/promises")>();
+  const KNOWN: Record<string, Array<{ address: string; family: 4 | 6 }>> = {
+    "ntfy.sh": [{ address: "93.184.216.34", family: 4 }],
+    "ntfy.example": [{ address: "93.184.216.34", family: 4 }],
+    "gotify.example": [{ address: "93.184.216.34", family: 4 }],
+    "discord.com": [{ address: "93.184.216.34", family: 4 }],
+    "api.pushover.net": [{ address: "93.184.216.34", family: 4 }],
+    "api.telegram.org": [{ address: "93.184.216.34", family: 4 }],
+  };
+  return {
+    ...real,
+    lookup: vi.fn(async (host: string, opts?: unknown) => {
+      const hit = KNOWN[host.toLowerCase()];
+      if (hit) return opts && typeof opts === "object" && "all" in opts && opts.all ? hit : hit[0]!;
+      const err = new Error(`getaddrinfo ENOTFOUND ${host}`) as NodeJS.ErrnoException;
+      err.code = "ENOTFOUND";
+      throw err;
+    }),
+  };
+});
 
 // docs/api/notifications.md §1b
 const BASE = "/api/auth/me/notifications";
@@ -54,6 +78,9 @@ describe("notification channels", () => {
       ["discord", { url: "not a url" }],
       ["webhook", { url: "file:///etc/passwd" }],
       ["telegram", { botToken: "123:abc" }],
+      ["telegram", { botToken: "123:short", chatId: "42" }],
+      ["telegram", { botToken: "123456:ABCDEFGHIJ0123456789/../getMe", chatId: "42" }],
+      ["telegram", { botToken: "123456:ABCDEFGHIJ0123456789?foo=bar", chatId: "42" }],
     ] as const) {
       expect((await me.agent.put(`${BASE}/${kind}`).send({ config })).status, `${kind} ${JSON.stringify(config)}`).toBe(400);
     }
@@ -74,10 +101,66 @@ describe("notification channels", () => {
     expect(calls[0]).toMatchObject({ url: "https://gotify.example/message", headers: { "X-Gotify-Key": "fake-gotify" } });
 
     vi.stubGlobal("fetch", vi.fn(async () => {
-      throw new TypeError("fetch failed");
+      throw new TypeError("connect ECONNREFUSED 10.0.0.5:8080");
     }));
-    expect((await me.agent.post(`${BASE}/gotify/test`)).body.error).toMatch(/couldn't reach it/);
+    const unreachable = await me.agent.post(`${BASE}/gotify/test`);
+    expect(unreachable.status).toBe(502);
+    expect(unreachable.body.error).toBe("The service couldn't reach it");
+    expect(unreachable.body.error).not.toContain("10.0.0.5");
     expect((await me.agent.post(`${BASE}/slack/test`)).status).toBe(404); // not set up
+  });
+
+  it("blocks unresolvable hosts, IPv6 transition/reserved ranges, and pins validated IPs (S2)", async () => {
+    const me = await newUser();
+    for (const url of [
+      "https://does-not-exist.invalid/hook",
+      "http://[::127.0.0.1]/hook",
+      "http://[::ffff:0:127.0.0.1]/hook",
+      "http://[2002:7f00:0001::]/hook",
+      "http://[2001:db8::1]/hook",
+      "http://[100::1]/hook",
+      "http://[64:ff9b::127.0.0.1]/hook",
+    ]) {
+      expect((await me.agent.put(`${BASE}/webhook`).send({ config: { url } })).status, url).toBe(400);
+    }
+    const pinned = createPinnedLookup({
+      host: "hooks.example",
+      addresses: [
+        { address: "2606:2800:220:1:248:1893:25c8:1946", family: 6 },
+        { address: "93.184.216.34", family: 4 },
+      ],
+    });
+    await new Promise<void>((resolve, reject) => {
+      pinned("hooks.example", { all: true }, (err, addrs) => {
+        if (err) return reject(err);
+        expect(addrs).toEqual([
+          { address: "2606:2800:220:1:248:1893:25c8:1946", family: 6 },
+          { address: "93.184.216.34", family: 4 },
+        ]);
+        resolve();
+      });
+    });
+    await new Promise<void>((resolve, reject) => {
+      pinned("hooks.example", { family: 4 }, (err, addr, family) => {
+        if (err) return reject(err);
+        expect(addr).toBe("93.184.216.34");
+        expect(family).toBe(4);
+        resolve();
+      });
+    });
+    const v4Only = createPinnedLookup({ host: "hooks.example", addresses: [{ address: "93.184.216.34", family: 4 }] });
+    await new Promise<void>((resolve) => {
+      v4Only("hooks.example", { family: 6 }, (err) => {
+        expect(err?.code).toBe("ENOTFOUND");
+        resolve();
+      });
+    });
+    await new Promise<void>((resolve) => {
+      pinned("other.example", {}, (err) => {
+        expect(err).toBeTruthy();
+        resolve();
+      });
+    });
   });
 });
 
@@ -85,7 +168,8 @@ describe("what each service is sent", () => {
   it("ntfy publishes JSON to the server root with the topic; Telegram goes to the bot's sendMessage", async () => {
     const me = await newUser();
     await me.agent.put(`${BASE}/ntfy`).send({ config: { server: "https://ntfy.example/", topic: "beans", token: "fake-token" } });
-    await me.agent.put(`${BASE}/telegram`).send({ config: { botToken: "123:ABC", chatId: "42" } });
+    const tgToken = "123456:ABCdefGHIjklMNOpqrSTUvwx";
+    await me.agent.put(`${BASE}/telegram`).send({ config: { botToken: tgToken, chatId: "42" } });
     const calls: Array<{ url: string; init: RequestInit }> = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => (calls.push({ url, init }), new Response(null, { status: 200 }))));
     await me.agent.post(`${BASE}/ntfy/test`);
@@ -94,7 +178,7 @@ describe("what each service is sent", () => {
     expect(calls[0]?.init.headers).toMatchObject({ Authorization: "Bearer fake-token" });
     expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({ topic: "beans", title: "Test from Barista-Assistant" });
     expect(calls[0]?.init.redirect).toBe("manual");
-    expect(calls[1]?.url).toBe("https://api.telegram.org/bot123:ABC/sendMessage");
+    expect(calls[1]?.url).toBe(`https://api.telegram.org/bot${tgToken}/sendMessage`);
     expect(JSON.parse(String(calls[1]?.init.body))).toMatchObject({ chat_id: "42" });
   });
 });

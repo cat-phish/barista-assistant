@@ -8,6 +8,7 @@ import { resolveAi } from "./ai/resolve.js";
 import { db } from "./db.js";
 import { requestRecapSummary } from "./llm.js";
 import { loadPeriodContext, type YearHighlights } from "./periodContext.js";
+import { isWorkspaceMember } from "./preferences.js";
 import { promptFor } from "./processor.js";
 import { RECAP_PROMPT_VERSION } from "./prompt.js";
 
@@ -27,6 +28,7 @@ export async function writeRecapSummary({ recapId }: RecapSummaryJobData): Promi
     .innerJoin(users, eq(users.id, recaps.userId))
     .where(eq(recaps.id, recapId));
   if (!row) return { status: "skipped", reason: "recap no longer exists" };
+  if (!(await isWorkspaceMember(row.recap.userId, row.recap.workspaceId))) return { status: "skipped", reason: "not a member" }; // SEC-20
   const { recap } = row;
   const prefs = userPreferences(row.preferences ?? null);
   const hidden = new Set(withDefaults(DEFAULT_WORKSPACE_SETTINGS, row.settings ?? null).aiHidden);

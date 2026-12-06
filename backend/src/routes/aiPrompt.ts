@@ -37,7 +37,7 @@ const promptSchema = z
     labelInstructions: z.string().trim().max(AI_INSTRUCTIONS_MAX).nullable().optional(),
     overrides: z
       .record(z.string(), z.string().trim().min(1).max(AI_SECTION_MAX))
-      .refine((o) => Object.keys(o).every((k) => k in PROMPT_TEXT), "overrides: not a prompt section")
+      .refine((o) => Object.keys(o).every((k) => Object.hasOwn(PROMPT_TEXT, k)), "overrides: not a prompt section")
       .refine((o) => Object.keys(o).every((k) => !LOCKED_SECTIONS.includes(k)), "overrides: that section can't be changed"),
   })
   .strict();

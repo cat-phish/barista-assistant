@@ -133,6 +133,7 @@ backupRouter.post("/:workspaceId/export", async (req: Request<WorkspaceParams>, 
 });
 
 // What an import would add and what it would match, without writing.
+backupRouter.post("/:workspaceId/import/preview", heavyImportLimiter);
 backupRouter.post("/:workspaceId/import/preview", async (req: Request<WorkspaceParams>, res: Response<ImportSummary & { lists: string[] }>) => {
   const parsed = await importRequest(req, res);
   if (!parsed) return;

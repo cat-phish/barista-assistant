@@ -24,7 +24,7 @@ const FUNCTIONS = {
 } as const satisfies Record<string, { min: number; max: number; run: (...args: number[]) => number }>;
 export type CalcFunction = keyof typeof FUNCTIONS;
 export const CALC_FUNCTIONS = Object.keys(FUNCTIONS) as CalcFunction[];
-const isFunction = (name: string): name is CalcFunction => name in FUNCTIONS;
+const isFunction = (name: string): name is CalcFunction => Object.hasOwn(FUNCTIONS, name);
 
 export class CalcError extends Error {}
 

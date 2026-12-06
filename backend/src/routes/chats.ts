@@ -3,7 +3,7 @@
 import { localBrewDate } from "@barista/shared/localDate";
 import { workspaceZone } from "../zone.js";
 import { randomUUID } from "node:crypto";
-import { heavyImportLimiter, photoUploadLimiter } from "../limits.js";
+import { chatSummaryLimiter, heavyImportLimiter, photoUploadLimiter } from "../limits.js";
 import { access, readFile } from "node:fs/promises";
 import { CHAT_EVENT_FIELD, chatReplyKey, type ChatJobPhoto, type ChatStreamEvent } from "@barista/shared/jobs";
 import { effectiveChatLimits, NO_CHAT_LIMITS, type ChatLimits, type OwnChatLimits, type ServerChatLimits } from "@barista/shared/aiConfig";
@@ -14,7 +14,7 @@ import { Redis } from "ioredis";
 import { z } from "zod";
 import { chartSnapshotSchema } from "../chatChart.js";
 import { labelPeriod, periodSpecSchema } from "../chatPeriod.js";
-import { requireAi } from "../aiConfig.js";
+import { AI_COST, requireAi, spendAi, type AiRefund } from "../aiConfig.js";
 import { buildChatsZip, importChats } from "../chatExport.js";
 import { deleteAllChatsOf, ownChatLimitsSchema, deleteChats, pinnedChatsOf, pruneChatsOf, userChatBytes, wouldDelete } from "../chatData.js";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
@@ -149,17 +149,6 @@ async function shown(rows: MessageRow[]): Promise<ChatMessage[]> {
 const messagesOf = async (chatId: string): Promise<ChatMessage[]> =>
   shown(await db.select(MESSAGE_COLUMNS).from(aiChatMessages).where(eq(aiChatMessages.chatId, chatId)).orderBy(asc(aiChatMessages.position)));
 
-// The photos named are the caller's, in this workspace, and not yet sent.
-async function photosFree(userId: string, workspaceId: string, photoIds: string[]): Promise<boolean> {
-  if (!photoIds.length) return true;
-  const unique = new Set(photoIds);
-  const rows = await db
-    .select({ id: aiChatPhotos.id })
-    .from(aiChatPhotos)
-    .where(and(inArray(aiChatPhotos.id, [...unique]), eq(aiChatPhotos.userId, userId), eq(aiChatPhotos.workspaceId, workspaceId), isNull(aiChatPhotos.messageId)));
-  return rows.length === unique.size;
-}
-
 // What the job carries: the chat's latest photos, oldest first. A file that's
 // gone is skipped; the reply goes without it.
 async function photosToSend(chatId: string, workspaceId: string): Promise<ChatJobPhoto[]> {
@@ -222,30 +211,87 @@ async function labelled(workspaceId: string, refs: AttachmentRef[]): Promise<Cha
   return found.length === unique.length ? found : null;
 }
 
-// Saves the message and its pending reply, then queues the reply. The row
-// lock keeps two sends to one chat from taking the same position.
-async function addTurn(chatId: string, content: string, attachments: ChatAttachment[], photoIds: string[]): Promise<{ ids: [string, string] } | "busy"> {
+// Saves the chat (when new), the message, its pending reply, and claims any
+// attached photos atomically. The row lock keeps two sends to one chat from
+// taking the same position or racing on the same uploaded photo.
+class PhotoClaimFailed extends Error {}
+type AddTurnResult =
+  | { kind: "added"; chat: AiChat; ids: [string, string]; refund: AiRefund }
+  | { kind: "busy" }
+  | { kind: "missing" }
+  | { kind: "bad_photo" }
+  | { kind: "refused" };
+
+async function addTurn(opts: {
+  chatId: string;
+  userId: string;
+  workspaceId: string;
+  newChatTitle?: string;
+  content: string;
+  attachments: ChatAttachment[];
+  photoIds: string[];
+  charge: () => Promise<AiRefund | null>;
+}): Promise<AddTurnResult> {
+  const { chatId, userId, workspaceId, newChatTitle, content, attachments, charge } = opts;
+  const uniquePhotos = [...new Set(opts.photoIds)];
   const ids: [string, string] = [randomUUID(), randomUUID()];
-  const added = await db.transaction(async (tx) => {
-    const [chat] = await tx.select({ summaryStatus: aiChats.summaryStatus }).from(aiChats).where(eq(aiChats.id, chatId)).for("update");
-    if (chat?.summaryStatus === "pending") return false;
-    const [last] = await tx
-      .select({ position: aiChatMessages.position, status: aiChatMessages.status })
-      .from(aiChatMessages)
-      .where(eq(aiChatMessages.chatId, chatId))
-      .orderBy(desc(aiChatMessages.position))
-      .limit(1);
-    if (last?.status === "pending") return false;
-    const position = last?.position ?? 0;
-    await tx.insert(aiChatMessages).values([
-      { id: ids[0], chatId, position: position + 1, role: "user", content, attachments: attachments.length ? attachments : null, status: "done" },
-      { id: ids[1], chatId, position: position + 2, role: "assistant", content: "", status: "pending" },
-    ]);
-    if (photoIds.length) await tx.update(aiChatPhotos).set({ messageId: ids[0] }).where(inArray(aiChatPhotos.id, photoIds));
-    await tx.update(aiChats).set({ updatedAt: sql`NOW()` }).where(eq(aiChats.id, chatId));
-    return true;
-  });
-  return added ? { ids } : "busy";
+  const state: { refund: AiRefund | null } = { refund: null };
+  try {
+    return await db.transaction(async (tx) => {
+      let position = 0;
+      if (newChatTitle === undefined) {
+        const [chat] = await tx
+          .select({ summaryStatus: aiChats.summaryStatus })
+          .from(aiChats)
+          .where(and(eq(aiChats.id, chatId), eq(aiChats.workspaceId, workspaceId), eq(aiChats.userId, userId)))
+          .for("update");
+        if (!chat) return { kind: "missing" as const };
+        if (chat.summaryStatus === "pending") return { kind: "busy" as const };
+        const [last] = await tx
+          .select({ position: aiChatMessages.position, status: aiChatMessages.status })
+          .from(aiChatMessages)
+          .where(eq(aiChatMessages.chatId, chatId))
+          .orderBy(desc(aiChatMessages.position))
+          .limit(1);
+        if (last?.status === "pending") return { kind: "busy" as const };
+        position = last?.position ?? 0;
+      }
+      if (uniquePhotos.length) {
+        const free = await tx
+          .select({ id: aiChatPhotos.id })
+          .from(aiChatPhotos)
+          .where(and(inArray(aiChatPhotos.id, uniquePhotos), eq(aiChatPhotos.userId, userId), eq(aiChatPhotos.workspaceId, workspaceId), isNull(aiChatPhotos.messageId)))
+          .for("update");
+        if (free.length !== uniquePhotos.length) return { kind: "bad_photo" as const };
+      }
+      const refund = await charge();
+      if (!refund) return { kind: "refused" as const };
+      state.refund = refund;
+      if (newChatTitle !== undefined) {
+        await tx.insert(aiChats).values({ id: chatId, workspaceId, userId, title: newChatTitle });
+      }
+      await tx.insert(aiChatMessages).values([
+        { id: ids[0], chatId, position: position + 1, role: "user", content, attachments: attachments.length ? attachments : null, status: "done" },
+        { id: ids[1], chatId, position: position + 2, role: "assistant", content: "", status: "pending" },
+      ]);
+      if (uniquePhotos.length) {
+        const [claimed] = await tx
+          .update(aiChatPhotos)
+          .set({ messageId: ids[0] })
+          .where(and(inArray(aiChatPhotos.id, uniquePhotos), eq(aiChatPhotos.userId, userId), eq(aiChatPhotos.workspaceId, workspaceId), isNull(aiChatPhotos.messageId)));
+        if (claimed.affectedRows !== uniquePhotos.length) throw new PhotoClaimFailed();
+      }
+      if (newChatTitle === undefined) {
+        await tx.update(aiChats).set({ updatedAt: sql`NOW()` }).where(eq(aiChats.id, chatId));
+      }
+      const [chat] = await tx.select().from(aiChats).where(eq(aiChats.id, chatId));
+      return { kind: "added" as const, chat: chat!, ids, refund };
+    });
+  } catch (err) {
+    if (state.refund) await state.refund();
+    if (err instanceof PhotoClaimFailed) return { kind: "bad_photo" };
+    throw err;
+  }
 }
 
 function sendUnavailable(res: Response, err: unknown): void {
@@ -265,7 +311,7 @@ chatsRouter.use(requireAuth);
 // Summarize and continue (docs/api/chat.md §12, "Long chats"): the worker
 // folds all but the newest 10 finished messages into the chat's summary.
 const SUMMARY_MIN_MESSAGES = 12;
-chatsRouter.post("/:chatId/summary", async (req: Request<ChatParams>, res: Response<{ chat: AiChat }>) => {
+chatsRouter.post("/:chatId/summary", chatSummaryLimiter, async (req: Request<ChatParams>, res: Response<{ chat: AiChat }>) => {
   const userId = authedUserId(req);
   const { workspaceId, chatId } = req.params;
   if (!(await requireMembership(res, userId, workspaceId, WRITE_ROLES))) return;
@@ -278,22 +324,31 @@ chatsRouter.post("/:chatId/summary", async (req: Request<ChatParams>, res: Respo
   const claimed = await db.transaction(async (tx) => {
     const [row] = await tx.select({ summaryStatus: aiChats.summaryStatus }).from(aiChats).where(eq(aiChats.id, chatId)).for("update");
     const messages = await tx.select({ position: aiChatMessages.position, status: aiChatMessages.status }).from(aiChatMessages).where(eq(aiChatMessages.chatId, chatId)).orderBy(asc(aiChatMessages.position));
-    if (row?.summaryStatus === "pending" || messages.some((m) => m.status === "pending")) return "busy" as const;
-    if (messages.filter((m) => m.status === "done").length < SUMMARY_MIN_MESSAGES) return "short" as const;
-    await tx.update(aiChats).set({ summaryStatus: "pending", summaryRequestedAt: sql`NOW()` }).where(eq(aiChats.id, chatId));
-    return messages.at(-1)!.position;
+    if (row?.summaryStatus === "pending" || messages.some((m) => m.status === "pending")) return { kind: "busy" as const };
+    if (messages.filter((m) => m.status === "done").length < SUMMARY_MIN_MESSAGES) return { kind: "short" as const };
+    const refund = await spendAi(res, workspaceId, userId, AI_COST.chatSummary);
+    if (!refund) return { kind: "refused" as const };
+    try {
+      await tx.update(aiChats).set({ summaryStatus: "pending", summaryRequestedAt: sql`NOW()` }).where(eq(aiChats.id, chatId));
+    } catch (err) {
+      await refund();
+      throw err;
+    }
+    return { kind: "claimed" as const, through: messages.at(-1)!.position, refund };
   });
-  if (claimed === "busy") {
+  if (claimed.kind === "refused") return;
+  if (claimed.kind === "busy") {
     sendError(res, 409, "A reply or a summary is still being written");
     return;
   }
-  if (claimed === "short") {
+  if (claimed.kind === "short") {
     sendError(res, 400, `A chat needs at least ${SUMMARY_MIN_MESSAGES} messages to summarize`);
     return;
   }
   try {
-    await enqueueChatSummary(chatId, claimed);
+    await enqueueChatSummary(chatId, claimed.through);
   } catch (err) {
+    await claimed.refund();
     await db.update(aiChats).set({ summaryStatus: chat.summaryStatus === "failed" ? "failed" : null }).where(eq(aiChats.id, chatId));
     sendUnavailable(res, err);
     return;
@@ -314,17 +369,30 @@ async function changeSummary(req: Request<ChatParams>, res: Response<{ chat: AiC
   const chat = await ownChat(res, userId, workspaceId, chatId);
   if (!chat) return;
   await settleStale(chatId);
-  const [now] = await db.select().from(aiChats).where(eq(aiChats.id, chatId));
-  if (!now) return;
-  if (now.summaryStatus === "pending") {
+  const outcome = await db.transaction(async (tx) => {
+    const [now] = await tx
+      .select()
+      .from(aiChats)
+      .where(and(eq(aiChats.id, chatId), eq(aiChats.workspaceId, workspaceId), eq(aiChats.userId, userId)))
+      .for("update");
+    if (!now) return "missing" as const;
+    if (now.summaryStatus === "pending") return "pending" as const;
+    const values = set(now);
+    if (!values) return "handled" as const;
+    await tx.update(aiChats).set(values).where(eq(aiChats.id, chatId));
+    const [fresh] = await tx.select().from(aiChats).where(eq(aiChats.id, chatId));
+    return { chat: fresh ?? now };
+  });
+  if (outcome === "missing") {
+    sendError(res, 404, "Chat not found");
+    return;
+  }
+  if (outcome === "pending") {
     sendError(res, 409, "A summary is still being written");
     return;
   }
-  const values = set(now);
-  if (!values) return;
-  await db.update(aiChats).set(values).where(eq(aiChats.id, chatId));
-  const [fresh] = await db.select().from(aiChats).where(eq(aiChats.id, chatId));
-  res.json({ chat: fresh ?? now });
+  if (outcome === "handled") return;
+  res.json(outcome);
 }
 chatsRouter.put("/:chatId/summary", (req: Request<ChatParams>, res: Response<{ chat: AiChat }>) =>
   changeSummary(req, res, (chat) => {
@@ -420,28 +488,37 @@ chatsRouter.post("/", async (req: Request<Params>, res: Response<ChatPair>) => {
     return;
   }
   const photoIds = body.photoIds ?? [];
-  if (!(await photosFree(userId, workspaceId, photoIds))) {
-    sendError(res, 400, "A photo can't be sent with this message");
-    return;
-  }
   if (!(await requireAi(res, workspaceId))) return;
   if (!(await requireUnderDailyLimit(res, userId, await getChatLimits()))) return;
 
   const id = randomUUID();
-  await db.insert(aiChats).values({ id, workspaceId, userId, title: titleOf(body.content) });
-  const [chat] = await db.select().from(aiChats).where(eq(aiChats.id, id));
-  const turn = await addTurn(id, body.content, attachments, photoIds);
-  if (turn === "busy") throw new Error("A new chat can't have a reply pending");
+  const turn = await addTurn({
+    chatId: id,
+    userId,
+    workspaceId,
+    newChatTitle: titleOf(body.content),
+    content: body.content,
+    attachments,
+    photoIds,
+    charge: () => spendAi(res, workspaceId, userId, AI_COST.chat),
+  });
+  if (turn.kind === "refused") return;
+  if (turn.kind === "bad_photo") {
+    sendError(res, 400, "A photo can't be sent with this message");
+    return;
+  }
+  if (turn.kind !== "added") throw new Error("A new chat can't have a reply pending");
   try {
     await enqueueChatReply(turn.ids[1], await photosToSend(id, workspaceId));
   } catch (err) {
+    await turn.refund();
     await db.update(aiChatPhotos).set({ messageId: null }).where(eq(aiChatPhotos.messageId, turn.ids[0]));
     await db.delete(aiChats).where(eq(aiChats.id, id));
     sendUnavailable(res, err);
     return;
   }
   await pruneChatsOf(userId, id);
-  res.status(202).json(await theTwo(chat!, turn.ids));
+  res.status(202).json(await theTwo(turn.chat, turn.ids));
 });
 
 chatsRouter.get("/export", async (req: Request<Params>, res: Response) => {
@@ -553,29 +630,43 @@ chatsRouter.post("/:chatId/messages", async (req: Request<ChatParams>, res: Resp
     return;
   }
   const photoIds = body.photoIds ?? [];
-  if (!(await photosFree(userId, workspaceId, photoIds))) {
-    sendError(res, 400, "A photo can't be sent with this message");
-    return;
-  }
   if (!(await requireAi(res, workspaceId))) return;
   if (!(await requireUnderDailyLimit(res, userId, await getChatLimits()))) return;
 
   await settleStale(chatId);
-  const turn = await addTurn(chatId, body.content, attachments, photoIds);
-  if (turn === "busy") {
+  const turn = await addTurn({
+    chatId,
+    userId,
+    workspaceId,
+    content: body.content,
+    attachments,
+    photoIds,
+    charge: () => spendAi(res, workspaceId, userId, AI_COST.chat),
+  });
+  if (turn.kind === "refused") return;
+  if (turn.kind === "missing") {
+    sendError(res, 404, "Chat not found");
+    return;
+  }
+  if (turn.kind === "bad_photo") {
+    sendError(res, 400, "A photo can't be sent with this message");
+    return;
+  }
+  if (turn.kind === "busy") {
     sendError(res, 409, "The last reply or a summary is still being written");
     return;
   }
   try {
     await enqueueChatReply(turn.ids[1], await photosToSend(chatId, workspaceId));
   } catch (err) {
+    await turn.refund();
     await db.update(aiChatPhotos).set({ messageId: null }).where(eq(aiChatPhotos.messageId, turn.ids[0]));
     await db.delete(aiChatMessages).where(sql`${aiChatMessages.id} IN (${turn.ids[0]}, ${turn.ids[1]})`);
     sendUnavailable(res, err);
     return;
   }
   await pruneChatsOf(userId, chatId);
-  res.status(202).json(await theTwo(chat, turn.ids));
+  res.status(202).json(await theTwo(turn.chat, turn.ids));
 });
 
 const finished = async (chatId: string, messageId: string): Promise<ChatMessage | null> => {
@@ -610,6 +701,10 @@ chatsRouter.put("/:chatId/messages/:messageId/proposals/:index", async (req: Req
   res.json({ proposals: next });
 });
 
+// Per-user cap on concurrent SSE Redis connections (S4).
+const activeStreamsByUser = new Map<string, number>();
+const maxStreamsPerUser = (): number => (Number(process.env.CHAT_MAX_STREAMS_PER_USER) > 0 ? Number(process.env.CHAT_MAX_STREAMS_PER_USER) : 4);
+
 chatsRouter.get("/:chatId/messages/:messageId/stream", async (req: Request<StreamParams>, res: Response) => {
   const userId = authedUserId(req);
   const { workspaceId, chatId, messageId } = req.params;
@@ -622,20 +717,42 @@ chatsRouter.get("/:chatId/messages/:messageId/stream", async (req: Request<Strea
     return;
   }
 
+  const sendDone = (done: ChatMessage): void => {
+    res.write(`event: done\ndata: ${JSON.stringify(done)}\n\n`);
+    res.end();
+  };
+  if (message.status !== "pending") {
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      // no-transform: compressing proxies would otherwise hold the pieces back.
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+    });
+    sendDone(message);
+    return;
+  }
+
+  const openCount = activeStreamsByUser.get(userId) ?? 0;
+  if (openCount >= maxStreamsPerUser()) {
+    sendError(res, 429, "Too many open chat streams. Close another tab and try again.", { code: "too_many_streams" });
+    return;
+  }
+  activeStreamsByUser.set(userId, openCount + 1);
+  let released = false;
+  const releaseStream = (): void => {
+    if (released) return;
+    released = true;
+    const next = (activeStreamsByUser.get(userId) ?? 1) - 1;
+    if (next <= 0) activeStreamsByUser.delete(userId);
+    else activeStreamsByUser.set(userId, next);
+  };
+
   res.writeHead(200, {
     "Content-Type": "text/event-stream",
     // no-transform: compressing proxies would otherwise hold the pieces back.
     "Cache-Control": "no-cache, no-transform",
     Connection: "keep-alive",
   });
-  const sendDone = (done: ChatMessage): void => {
-    res.write(`event: done\ndata: ${JSON.stringify(done)}\n\n`);
-    res.end();
-  };
-  if (message.status !== "pending") {
-    sendDone(message);
-    return;
-  }
 
   const redis = new Redis(config.redis.url, { maxRetriesPerRequest: null, ...(config.redis.password ? { password: config.redis.password } : {}) });
   redis.on("error", (err: Error) => console.error("Chat stream Redis error:", err.message));
@@ -643,6 +760,7 @@ chatsRouter.get("/:chatId/messages/:messageId/stream", async (req: Request<Strea
   req.on("close", () => {
     open = false;
     redis.disconnect();
+    releaseStream();
   });
 
   const key = chatReplyKey(messageId);
@@ -692,6 +810,7 @@ chatsRouter.get("/:chatId/messages/:messageId/stream", async (req: Request<Strea
     }
   } finally {
     redis.disconnect();
+    releaseStream();
   }
 });
 

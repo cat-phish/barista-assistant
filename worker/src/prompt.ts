@@ -608,7 +608,7 @@ function withResearch(sections: PromptSection[], research: ResolvedResearch | un
   const at = first < 0 ? rest.findIndex((s) => s.key === "end") : first;
   return [...rest.slice(0, at), ...researchSectionsFor(kind, research), ...rest.slice(at)];
 }
-function customized(sections: PromptSection[], custom: PromptCustom | undefined): PromptSection[] {
+export function customized(sections: PromptSection[], custom: PromptCustom | undefined): PromptSection[] {
   if (!custom) return sections;
   const { overrides, instructions } = custom.prompt;
   const own = withResearch(sections, custom.research).map((s) => (overrides[s.key] && !LOCKED_SECTIONS.includes(s.key) ? { ...s, text: overrides[s.key]! } : s));

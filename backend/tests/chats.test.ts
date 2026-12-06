@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { access } from "node:fs/promises";
+import { access, utimes } from "node:fs/promises";
 import { AI_SERVER_KEY, CHAT_LIMITS_KEY, DEFAULT_SERVER_AI, DEFAULT_SERVER_CHAT_LIMITS, nextMaxDaysSetAt } from "@barista/shared/aiConfig";
 import { CHAT_EVENT_FIELD, chatReplyKey, type ChatStreamEvent } from "@barista/shared/jobs";
 import { aiChatMessages, aiChatPhotos, aiChats, serverSettings, workspaceAiConfigs, type ChatProposal } from "@barista/shared/schema";
@@ -406,20 +406,34 @@ describe("photos", () => {
     await expect(access(chatPhotoPath(workspaceId, photo.id))).rejects.toThrow();
   });
 
-  it("sweeps a photo never sent after a day, and files with no row", async () => {
+  it("sweeps a photo never sent after a day, and old orphan files while sparing fresh ones", async () => {
     const fresh = await upload(owner);
     const old = await upload(owner);
     await db.update(aiChatPhotos).set({ createdAt: new Date(Date.now() - 25 * 3600_000) }).where(eq(aiChatPhotos.id, old.id));
-    const stray = randomUUID();
-    await writeChatPhotoFile(workspaceId, stray, Buffer.from("x"));
-    // At least these two: other tests' workspaces leave files behind.
+    const freshStray = randomUUID();
+    const oldStray = randomUUID();
+    await writeChatPhotoFile(workspaceId, freshStray, Buffer.from("x"));
+    await writeChatPhotoFile(workspaceId, oldStray, Buffer.from("x"));
+    const oldTime = new Date(Date.now() - 15 * 60_000);
+    await utimes(chatPhotoPath(workspaceId, oldStray), oldTime, oldTime);
+    // At least old + oldStray; freshStray is inside the 10-min grace window.
     expect(await sweepChatPhotos()).toBeGreaterThanOrEqual(2);
     await access(chatPhotoPath(workspaceId, fresh.id));
-    await expect(access(chatPhotoPath(workspaceId, stray))).rejects.toThrow();
+    await access(chatPhotoPath(workspaceId, freshStray));
+    await expect(access(chatPhotoPath(workspaceId, oldStray))).rejects.toThrow();
     await expect(access(chatPhotoPath(workspaceId, old.id))).rejects.toThrow();
     // The bean photo sweep leaves chat photos alone.
     await sweepOrphanPhotos();
     await access(chatPhotoPath(workspaceId, fresh.id));
+  });
+
+  it("prevents two concurrent sends from claiming the same photo", async () => {
+    const photo = await upload(owner);
+    const [a, b] = await Promise.all([
+      owner.agent.post(url(workspaceId)).send({ content: "First", photoIds: [photo.id] }),
+      owner.agent.post(url(workspaceId)).send({ content: "Second", photoIds: [photo.id] }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([202, 400]);
   });
 });
 
@@ -890,5 +904,73 @@ describe("the reply stream", () => {
     await db.update(aiChatMessages).set({ createdAt: new Date(Date.now() - 11 * 60_000) }).where(eq(aiChatMessages.id, reply));
     const res = await owner.agent.get(`${url(workspaceId)}/${start.body.chat.id}`);
     expect(res.body.messages[1]).toMatchObject({ status: "failed", error: "The reply stopped before it finished" });
+  });
+
+  it("caps concurrent SSE streams per user (S4)", async () => {
+    const prev = process.env.CHAT_MAX_STREAMS_PER_USER;
+    process.env.CHAT_MAX_STREAMS_PER_USER = "1";
+    try {
+      const start = await owner.agent.post(url(workspaceId)).send({ content: "Hi" });
+      const reply = start.body.messages[1].id as string;
+      const streamUrl = `${url(workspaceId)}/${start.body.chat.id}/messages/${reply}/stream`;
+      // Open first stream, then while it is open attempt a second one -> 429 too_many_streams.
+      const first = new Promise<{ status: number }>((resolve, reject) => {
+        owner.agent
+          .get(streamUrl)
+          .buffer(true)
+          .parse((r, done) => {
+            let body = "";
+            r.on("data", (c: Buffer) => (body += c.toString()));
+            r.on("end", () => done(null, body));
+          })
+          .end((err, res) => (err ? reject(err) : resolve(res)));
+      });
+      await new Promise((r) => setTimeout(r, 150));
+      const second = await owner.agent.get(streamUrl);
+      expect([second.status, second.body.code]).toEqual([429, "too_many_streams"]);
+      await finish(reply, "Done");
+      await publish(reply, { type: "end" });
+      const firstRes = await first;
+      expect(firstRes.status).toBe(200);
+    } finally {
+      if (prev === undefined) delete process.env.CHAT_MAX_STREAMS_PER_USER;
+      else process.env.CHAT_MAX_STREAMS_PER_USER = prev;
+    }
+  });
+});
+
+describe("AI budget enforcement on chats and summaries (S1)", () => {
+  it("enforces spendAi on POST/DELETE /:chatId/summary loop, POST /chats, and POST /:chatId/messages", async () => {
+    const prev = process.env.AI_DAILY_USER_UNITS;
+    try {
+      // Seed a 12-message chat while budget is high, then lower the cap to test the loop.
+      const start = await owner.agent.post(url(workspaceId)).send({ content: "m1" });
+      const chatId = start.body.chat.id as string;
+      await finish(start.body.messages[1].id, "r1");
+      for (let i = 2; i <= 6; i++) {
+        const next = await owner.agent.post(`${url(workspaceId)}/${chatId}/messages`).send({ content: `m${i}` });
+        await finish(next.body.messages[1].id, `r${i}`);
+      }
+      // 6 turns already spent 6 units; cap at 10 so only 2 summaries (2 units each) fit.
+      process.env.AI_DAILY_USER_UNITS = "10";
+      const sumUrl = `${url(workspaceId)}/${chatId}/summary`;
+      for (let i = 0; i < 2; i++) {
+        const res = await owner.agent.post(sumUrl);
+        expect(res.status).toBe(202);
+        await db.update(aiChats).set({ summary: `s${i}`, summaryThrough: 2, summaryStatus: null }).where(eq(aiChats.id, chatId));
+        expect((await owner.agent.delete(sumUrl)).status).toBe(200);
+      }
+      // 3rd summary exceeds the daily budget -> 429 ai_limit.
+      const overSum = await owner.agent.post(sumUrl);
+      expect([overSum.status, overSum.body.code]).toEqual([429, "ai_limit"]);
+      // New chat and follow-up message also enforce spendAi -> 429 ai_limit.
+      const overChat = await owner.agent.post(url(workspaceId)).send({ content: "new" });
+      expect([overChat.status, overChat.body.code]).toEqual([429, "ai_limit"]);
+      const overMsg = await owner.agent.post(`${url(workspaceId)}/${chatId}/messages`).send({ content: "more" });
+      expect([overMsg.status, overMsg.body.code]).toEqual([429, "ai_limit"]);
+    } finally {
+      if (prev === undefined) delete process.env.AI_DAILY_USER_UNITS;
+      else process.env.AI_DAILY_USER_UNITS = prev;
+    }
   });
 });

@@ -46,50 +46,102 @@ export async function sendAiCheck(res: Response, data: AiCheckJobData): Promise<
 
 // What a request costs against the daily budget (SEC-82): web lookups and
 // photo reads are the dearest.
-export const AI_COST = { analysis: 1, suggestion: 2, review: 2, label: 3, labelWeb: 5, recap: 2, researchDraft: 1 } as const;
+export const AI_COST = { analysis: 1, suggestion: 2, review: 2, label: 3, labelWeb: 5, recap: 2, researchDraft: 1, chat: 1, chatSummary: 2, preferences: 1 } as const;
 const limit = (name: string, fallback: number): number => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback);
+const BUDGET_TTL_SECONDS = 36 * 60 * 60;
+
+// Atomic check-and-increment across user & workspace daily keys, setting TTL if missing.
+const SPEND_AI_LUA = `
+local cost = tonumber(ARGV[1])
+local uCap = tonumber(ARGV[2])
+local wCap = tonumber(ARGV[3])
+local ttl = tonumber(ARGV[4])
+local uVal = tonumber(redis.call("GET", KEYS[1]) or "0")
+local wVal = tonumber(redis.call("GET", KEYS[2]) or "0")
+if (uVal + cost) > uCap or (wVal + cost) > wCap then
+  return 0
+end
+redis.call("INCRBY", KEYS[1], cost)
+if redis.call("TTL", KEYS[1]) < 0 then redis.call("EXPIRE", KEYS[1], ttl) end
+redis.call("INCRBY", KEYS[2], cost)
+if redis.call("TTL", KEYS[2]) < 0 then redis.call("EXPIRE", KEYS[2], ttl) end
+return 1
+`;
+
+// Atomic floor-at-zero decrement on the budget day's keys (avoids going negative).
+const REFUND_AI_LUA = `
+local cost = tonumber(ARGV[1])
+for i = 1, #KEYS do
+  local cur = tonumber(redis.call("GET", KEYS[i]) or "0")
+  if cur > 0 then
+    local next = cur - cost
+    if next <= 0 then
+      redis.call("SET", KEYS[i], 0, "KEEPTTL")
+    else
+      redis.call("DECRBY", KEYS[i], cost)
+    end
+  end
+end
+return 1
+`;
+
+// Atomic compare-and-delete for in-flight lock release.
+const RELEASE_SLOT_LUA = `
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+end
+return 0
+`;
 
 // Before queueing a (paid) AI job: requireAi, then counts `cost` against the
 // person's and the workspace's daily budget (UTC day; AI_DAILY_USER_UNITS,
-// AI_DAILY_WORKSPACE_UNITS). Sends 429 `ai_limit` and returns false when spent.
+// AI_DAILY_WORKSPACE_UNITS). Sends 429 `ai_limit` and returns null when spent.
+// Returns an idempotent refund function bound to the charged UTC day so
+// refunds around UTC midnight always credit the right day.
 // failClosed (the research draft route, SEC-05): when Redis can't count it,
 // refuse with 503 rather than let it through.
-const budgetKeys = (workspaceId: string, userId: string): Array<[string, number]> => {
-  const day = new Date().toISOString().slice(0, 10);
-  return [
-    [`aibudget:${day}:u:${userId}`, limit("AI_DAILY_USER_UNITS", 100)],
-    [`aibudget:${day}:w:${workspaceId}`, limit("AI_DAILY_WORKSPACE_UNITS", 1000)],
-  ];
-};
-export async function spendAi(res: Response, workspaceId: string, userId: string, cost: number, opts: { failClosed?: boolean } = {}): Promise<boolean> {
-  if (!(await requireAi(res, workspaceId))) return false;
-  const keys = budgetKeys(workspaceId, userId);
+const utcDay = (): string => new Date().toISOString().slice(0, 10);
+const budgetKeys = (workspaceId: string, userId: string, day = utcDay()): [string, string] => [
+  `aibudget:${day}:u:${userId}`,
+  `aibudget:${day}:w:${workspaceId}`,
+];
+
+export type AiRefund = () => Promise<void>;
+
+export async function spendAi(res: Response, workspaceId: string, userId: string, cost: number, opts: { failClosed?: boolean } = {}): Promise<AiRefund | null> {
+  if (!(await requireAi(res, workspaceId))) return null;
+  const day = utcDay();
+  const [userKey, workspaceKey] = budgetKeys(workspaceId, userId, day);
+  const userCap = limit("AI_DAILY_USER_UNITS", 100);
+  const workspaceCap = limit("AI_DAILY_WORKSPACE_UNITS", 1000);
+  let charged = false;
   try {
-    const used: Array<[string, number]> = [];
-    for (const [key, cap] of keys) {
-      const total = await connection.incrby(key, cost);
-      if (total === cost) await connection.expire(key, 36 * 60 * 60);
-      used.push([key, cost]);
-      if (total > cap) {
-        for (const [k, c] of used) await connection.decrby(k, c); // give back: a refused call costs nothing
-        sendError(res, 429, "This is over today's AI limit for you or this workspace. Try again tomorrow.", { code: "ai_limit" });
-        return false;
-      }
+    const ok = await connection.eval(SPEND_AI_LUA, 2, userKey, workspaceKey, cost, userCap, workspaceCap, BUDGET_TTL_SECONDS);
+    if (Number(ok) !== 1) {
+      sendError(res, 429, "This is over today's AI limit for you or this workspace. Try again tomorrow.", { code: "ai_limit" });
+      return null;
     }
+    charged = true;
   } catch (err) {
     if (opts.failClosed) {
       console.error("AI budget check failed, refusing the request:", err instanceof Error ? err.message : err);
       sendError(res, 503, "This is temporarily unavailable. Try again shortly.");
-      return false;
+      return null;
     }
     console.error("AI budget check failed, letting the request through:", err instanceof Error ? err.message : err);
   }
-  return true;
+  let refunded = false;
+  return async () => {
+    if (!charged || refunded) return;
+    refunded = true;
+    await refundAi(workspaceId, userId, cost, day);
+  };
 }
 // Gives `cost` back when no AI call was made for it after all (SEC-05).
-export async function refundAi(workspaceId: string, userId: string, cost: number): Promise<void> {
+export async function refundAi(workspaceId: string, userId: string, cost: number, day = utcDay()): Promise<void> {
   try {
-    for (const [key] of budgetKeys(workspaceId, userId)) await connection.decrby(key, cost);
+    const [userKey, workspaceKey] = budgetKeys(workspaceId, userId, day);
+    await connection.eval(REFUND_AI_LUA, 2, userKey, workspaceKey, cost);
   } catch (err) {
     console.error("AI budget refund failed:", err instanceof Error ? err.message : err);
   }
@@ -114,7 +166,7 @@ export async function holdAiSlot(res: Response, name: string, userId: string, tt
   }
   return async () => {
     try {
-      if ((await connection.get(key)) === token) await connection.del(key);
+      await connection.eval(RELEASE_SLOT_LUA, 1, key, token);
     } catch (err) {
       console.error("AI in-flight release failed (it expires on its own):", err instanceof Error ? err.message : err);
     }

@@ -2,13 +2,19 @@ import { computed, ref, watch } from 'vue';
 import { flavorLexiconApi } from '../api/flavorLexicon';
 import type { WorkspaceLexicon } from '../api/types';
 import { buildWheel, DEFAULT_WHEEL, type Wheel } from '../lib/flavors';
-import { useWorkspaceStore } from '../stores/workspace';
+import { onWorkspaceClear, useWorkspaceStore } from '../stores/workspace';
 
 // The current workspace's flavor wheel (docs/api/flavor-lexicon.md §2c),
 // loaded once per workspace and shared by every form; the built-in wheel
 // until it arrives (or when offline).
 const loaded = ref(new Map<string, { info: WorkspaceLexicon; wheel: Wheel }>());
 const pending = new Set<string>();
+
+export function clearFlavorWheelCache(): void {
+  loaded.value = new Map();
+  pending.clear();
+}
+onWorkspaceClear(clearFlavorWheelCache);
 
 async function load(workspaceId: string, force = false): Promise<void> {
   if (pending.has(workspaceId) || (!force && loaded.value.has(workspaceId))) return;

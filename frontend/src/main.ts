@@ -23,7 +23,7 @@ setUnauthorizedHandler(() => {
   useAuthStore().sessionEnded();
   useWorkspaceStore().reset({ forgetSelection: false });
   const route = router.currentRoute.value;
-  if (route.meta.requiresAuth || route.meta.requiresWorkspace) {
+  if (route.meta.requiresAuth || route.meta.requiresWorkspace || route.meta.requiresAdmin) {
     void router.replace({ name: 'login', query: { redirect: route.fullPath } });
   }
 });

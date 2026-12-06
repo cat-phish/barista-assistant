@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { addMember, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
 import * as schema from "@barista/shared/schema";
 import { freezeYearInCoffee } from "@barista/shared/yearFreeze";
 import { YEAR_FIGURES_VERSION } from "@barista/shared/yearInCoffee";
 import { db } from "../src/db.js";
-import { recapSummaryQueue } from "../src/queue.js";
+import { connection as queueConnection, recapSummaryQueue } from "../src/queue.js";
 
 // A recap's AI summary (docs/api/recaps.md §11c, "AI summary").
 describe("recap summaries", () => {
@@ -99,6 +99,25 @@ describe("recap summaries", () => {
     expect((await viewer.agent.post(base).send(week)).status).toBe(403);
     expect((await viewer.agent.get(`${base}?kind=weekly&periodStart=2026-11-02&scope=mine`)).status).toBe(200);
     expect((await stranger.agent.get(`${base}?kind=weekly&periodStart=2026-11-02&scope=mine`)).status).toBe(404);
+  });
+
+  it("does not double-charge while pending and refunds when the queue is unavailable", async () => {
+    const owner = await newUser("owner");
+    const ws = (await newWorkspace(owner)).id;
+    const base = `/api/workspaces/${ws}/recaps`;
+    const budgetKey = `aibudget:${new Date().toISOString().slice(0, 10)}:u:${owner.id}`;
+    expect((await owner.agent.post(base).send(week)).status).toBe(202);
+    const afterFirst = Number(await queueConnection.get(budgetKey) ?? 0);
+    expect(afterFirst).toBeGreaterThan(0);
+    // Asking again while pending returns 202 without charging again.
+    expect((await owner.agent.post(base).send(week)).status).toBe(202);
+    expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(afterFirst);
+    // QueueUnavailableError refunds the unit.
+    const spy = vi.spyOn(recapSummaryQueue, "add").mockRejectedValueOnce(new Error("redis down"));
+    const otherWeek = { kind: "weekly", periodStart: "2026-10-26", scope: "mine" } as const;
+    expect((await owner.agent.post(base).send(otherWeek)).status).toBe(503);
+    spy.mockRestore();
+    expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(afterFirst);
   });
 });
 

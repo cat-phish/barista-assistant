@@ -76,18 +76,23 @@ function leave(): void {
 }
 // The song fades out rather than cutting off.
 const FADE_MS = 600;
+let closing = false;
+let fadeFrame = 0;
 function close(): void {
+  if (closing) return;
+  closing = true;
   const a = audio.value;
   if (a.paused) return leave();
   const from = a.volume;
   const started = performance.now();
   const step = (now: number) => {
+    fadeFrame = 0;
     const t = Math.min(1, (now - started) / FADE_MS);
     a.volume = from * (1 - t);
-    if (t < 1) requestAnimationFrame(step);
+    if (t < 1) fadeFrame = requestAnimationFrame(step);
     else leave();
   };
-  requestAnimationFrame(step);
+  fadeFrame = requestAnimationFrame(step);
 }
 
 // Music (docs/api/recaps.md §11c "Motion and sound"): one song, your own if
@@ -124,7 +129,9 @@ function toggleMute(): void {
     play();
   }
 }
+const tabHidden = ref(typeof document !== 'undefined' && document.hidden);
 function onVisibility(): void {
+  tabHidden.value = document.hidden;
   if (document.hidden) audio.value.pause();
   else play();
 }
@@ -304,23 +311,40 @@ watch([held, paused], ([h, p]) => {
   if (h || p) audio.value.pause();
   else play();
 });
+const ticking = computed(() => running.value && !tabHidden.value);
+let mounted = false;
 let clock = 0;
 let before = 0;
-function tick(now: number): void {
-  const dt = Math.min(100, now - before); // a throttled or hidden tab doesn't jump ahead
-  before = now;
-  if (running.value && !document.hidden) {
-    elapsed.value += dt;
-    if (elapsed.value >= duration.value) move(1);
+function stopClock(): void {
+  if (clock) {
+    cancelAnimationFrame(clock);
+    clock = 0;
   }
-  clock = requestAnimationFrame(tick);
 }
-onMounted(() => {
+function startClock(): void {
+  if (!mounted || clock || !ticking.value) return;
   before = performance.now();
   clock = requestAnimationFrame(tick);
+}
+function tick(now: number): void {
+  clock = 0;
+  if (!ticking.value) return;
+  const dt = Math.min(100, now - before); // a throttled or hidden tab doesn't jump ahead
+  before = now;
+  elapsed.value += dt;
+  if (elapsed.value >= duration.value) move(1);
+  if (ticking.value) clock = requestAnimationFrame(tick);
+}
+watch(ticking, (on) => (on ? startClock() : stopClock()));
+onMounted(() => {
+  mounted = true;
+  startClock();
 });
 onBeforeUnmount(() => {
-  cancelAnimationFrame(clock);
+  mounted = false;
+  stopClock();
+  cancelAnimationFrame(fadeFrame);
+  fadeFrame = 0;
   window.removeEventListener('keydown', onKey);
   stopSong(); // the player is shared: it doesn't stop with the slides
   document.removeEventListener('visibilitychange', onVisibility);

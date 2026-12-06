@@ -154,9 +154,15 @@ authRouter.post("/register", registerLimiter, async (req: Request, res: Response
   const body = parseBody(registerSchema, req, res);
   if (!body) return;
   if (registrationMode() === "invite") {
+    if (!emailVerificationOn()) {
+      sendError(res, 503, "Invite-only registration requires email verification to be enabled on this server");
+      return;
+    }
     const [invite] = await db.select({ id: workspaceInvites.id }).from(workspaceInvites).where(and(eq(workspaceInvites.email, body.email.toLowerCase()), fresh())).limit(1);
     if (!invite) {
-      sendError(res, 403, "Sign-up on this server needs an invitation to a workspace, sent to this email");
+      // Uniform 202 so unauthenticated callers cannot probe invited emails (S6).
+      await verifyPassword(body.password, DUMMY_PASSWORD_HASH);
+      res.status(202).json({ pending: true });
       return;
     }
   }

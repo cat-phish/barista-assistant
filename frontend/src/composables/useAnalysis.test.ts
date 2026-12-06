@@ -93,4 +93,21 @@ describe('useAnalysis', () => {
     expect(api.get).toHaveBeenCalledTimes(2);
     expect(api.request).not.toHaveBeenCalled();
   });
+
+  it('ignores stale in-flight polls after reset() or a newer request()', async () => {
+    let resolveFirst!: (value: { brewLog: { latestAnalysis: LlmAnalysis | null } }) => void;
+    api.get.mockReturnValueOnce(new Promise((r) => { resolveFirst = r; }));
+    const ai = useAnalysis();
+    await ai.request('ws', 'log-1', null);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(api.get).toHaveBeenCalledTimes(1);
+
+    ai.reset();
+    resolveFirst(respond(analysis('stale')));
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(ai.state.value).toBe('idle');
+    expect(ai.analysis.value).toBeNull();
+    expect(api.get).toHaveBeenCalledTimes(1); // did not reschedule after reset
+  });
 });
