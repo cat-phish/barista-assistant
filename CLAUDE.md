@@ -164,3 +164,9 @@
     `saveRating()`, and shown in the journal entry's details card —
     respecting Settings → Fields (`useFieldVisibility`) the same way as
     `BrewFields.vue`.
+18. **Local plans live in `.plans/`:** store working plans that aren't
+    product-level `docs/backlog.md` items (e.g. cleanup/refactoring
+    sprints, multi-PR execution playbooks, temporary migration checklists)
+    in the gitignored `.plans/` directory. When asked to write or read a
+    local plan, use `.plans/<name>.md` and update its checklist items as
+    work completes.

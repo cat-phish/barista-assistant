@@ -16,3 +16,6 @@ lexicons/
 
 # Personal notes, never committed.
 .privatenotes.md
+
+# Local agent/refactoring plans, never committed.
+.plans/
