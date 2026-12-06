@@ -19,3 +19,5 @@ lexicons/
 
 # Local agent/refactoring plans, never committed.
 .plans/
+
+.claude/settings.local.json

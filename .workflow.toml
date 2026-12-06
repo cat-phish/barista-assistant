@@ -1,0 +1,12 @@
+version = 1
+project = "barista-assistant"
+stack = "ts-monorepo"
+managed_by = "dev-workflow"
+
+[specs]
+dir = "docs/specs"
+backlog = "docs/backlog.md"
+check_overview = true
+
+[ratchet]
+max_lines = 600
