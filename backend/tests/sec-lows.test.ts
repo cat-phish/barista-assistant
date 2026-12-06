@@ -10,6 +10,24 @@ import { newBean, newUser, newWorkspace } from "./helpers.js";
 vi.hoisted(() => {
   process.env.TEST_SEND_LIMIT_PER_HOUR = "10";
 });
+vi.mock("node:dns/promises", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:dns/promises")>();
+  const KNOWN: Record<string, Array<{ address: string; family: 4 | 6 }>> = {
+    "hooks.example.com": [{ address: "93.184.216.34", family: 4 }],
+    "push.example.com": [{ address: "93.184.216.34", family: 4 }],
+    "host.docker.internal": [{ address: "192.168.65.2", family: 4 }],
+  };
+  return {
+    ...real,
+    lookup: vi.fn(async (host: string, opts?: unknown) => {
+      const hit = KNOWN[host.toLowerCase()];
+      if (hit) return opts && typeof opts === "object" && "all" in opts && opts.all ? hit : hit[0]!;
+      const err = new Error(`getaddrinfo ENOTFOUND ${host}`) as NodeJS.ErrnoException;
+      err.code = "ENOTFOUND";
+      throw err;
+    }),
+  };
+});
 vi.mock("@barista/shared/webPush", async (importOriginal) => {
   const real = await importOriginal<typeof import("@barista/shared/webPush")>();
   return { ...real, sendWebPush: vi.fn().mockResolvedValue(undefined) };

@@ -5,6 +5,7 @@ import type { Response } from "superagent";
 import { describe, expect, it } from "vitest";
 import { MAX_BEAN_PHOTOS } from "@barista/shared/schema";
 import { photoDir } from "../src/config.js";
+import { checkStoredPhoto, processPhoto } from "../src/photos.js";
 import { addMember, newBean, newBrewLog, newUser, newWorkspace, type TestUser } from "./helpers.js";
 
 // A JPEG from a phone held upright: stored landscape, EXIF says turn it.
@@ -57,9 +58,21 @@ describe("bean photos (docs/api/bean-photos.md §4c)", () => {
     expect((await photosOf(owner, ws.id, bean)).map((p) => p.id)).toEqual([id, small.id]);
   });
 
-  it("refuses what isn't an image, too big, or one too many", async () => {
+  it("refuses what isn't an image, SVG uploads, too big, or one too many (S8)", async () => {
     const { owner, base } = await setup();
     expect((await upload(owner, base, Buffer.from("not a photo"), "text/plain")).status).toBe(400);
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>');
+    expect(await processPhoto(svg)).toBeNull();
+    expect((await upload(owner, base, svg, "image/svg+xml")).status).toBe(400);
+    // Restored WebPs are always re-encoded to strip EXIF metadata (S8).
+    const withExif = await sharp({ create: { width: 20, height: 20, channels: 3, background: "#432" } })
+      .withExif({ IFD0: { ImageDescription: "secret-camera-meta" } })
+      .webp()
+      .toBuffer();
+    expect(withExif.toString("latin1")).toContain("secret-camera-meta");
+    const restored = await checkStoredPhoto(withExif);
+    expect(restored).not.toBeNull();
+    expect(restored!.data.toString("latin1")).not.toContain("secret-camera-meta");
     expect((await owner.agent.post(base).set("Content-Type", "image/jpeg")).status).toBe(400);
     expect((await upload(owner, base, Buffer.alloc(16 * 1024 * 1024))).status).toBe(413);
     const image = await jpeg(50, 50);

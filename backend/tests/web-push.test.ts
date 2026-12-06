@@ -3,6 +3,25 @@ import { NotificationError } from "@barista/shared/notify";
 import { endpointHash, PushGoneError, sendWebPush } from "@barista/shared/webPush";
 import { anonymous, newBean, newUser, newWorkspace } from "./helpers.js";
 
+// Deterministic DNS for test push endpoints while keeping fail-closed behavior for unresolvable hosts (S2).
+vi.mock("node:dns/promises", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:dns/promises")>();
+  const KNOWN: Record<string, Array<{ address: string; family: 4 | 6 }>> = {
+    "fcm.googleapis.com": [{ address: "142.250.72.202", family: 4 }],
+    "web.push.apple.com": [{ address: "17.188.148.10", family: 4 }],
+  };
+  return {
+    ...real,
+    lookup: vi.fn(async (host: string, opts?: unknown) => {
+      const hit = KNOWN[host.toLowerCase()];
+      if (hit) return opts && typeof opts === "object" && "all" in opts && opts.all ? hit : hit[0]!;
+      const err = new Error(`getaddrinfo ENOTFOUND ${host}`) as NodeJS.ErrnoException;
+      err.code = "ENOTFOUND";
+      throw err;
+    }),
+  };
+});
+
 // docs/api/notifications.md §1b, "Web Push": the push service itself is faked.
 vi.mock("@barista/shared/webPush", async (importOriginal) => {
   const real = await importOriginal<typeof import("@barista/shared/webPush")>();

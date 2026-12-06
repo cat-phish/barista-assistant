@@ -1,6 +1,6 @@
 import type { AiDetail } from "@barista/shared/aiDetails";
 import { GRIND_DELTAS } from "@barista/shared/jobs";
-import { ownFindingText, RESEARCH_PREFIX, ownFindingKey, RESEARCH_DRAFT_SYSTEM } from "./prompt.js";
+import { RESEARCH_PREFIX, ownFindingKey, RESEARCH_DRAFT_SYSTEM } from "./prompt.js";
 import { RESEARCH_LEVERS, RESEARCH_SCOPES } from "@barista/shared/research";
 import { MAX_FINDING_SOURCE, MAX_FINDING_TEXT, MAX_FINDING_TITLE, MAX_RESEARCH_DRAFTS, OWN_EVIDENCE } from "@barista/shared/researchSettings";
 import { ANALYSIS_CONFIDENCE, MAX_SUGGESTED_ROUTES, SUGGEST_ALTERNATIVES, type AiRequest, type AlternativeKind, type SuggestedAlternative, type SuggestedRoute } from "@barista/shared/schema";
@@ -12,8 +12,8 @@ import { withoutKey, type AiClient } from "./ai/client.js";
 import type { BrewContext } from "./context.js";
 import type { BeanReviewContext } from "./beanReview.js";
 import type { PeriodContext } from "./periodContext.js";
-import { INSTRUCTIONS_INTRO, NOTE_INTRO } from "@barista/shared/aiPrompt";
-import { PREFERENCES_SYSTEM, BEAN_REVIEW_SECTIONS, buildChatData, buildChatSystem, buildRecapSystem, toPeriodInput, buildSystemPrompt, PROMPT_SECTIONS, promptSections, SUGGEST_SECTIONS, toBeanReviewInput, toLlmInput, toSuggestInput, type LlmInput, type PromptCustom } from "./prompt.js";
+import { INSTRUCTIONS_INTRO, LOCKED_SECTIONS, NOTE_INTRO } from "@barista/shared/aiPrompt";
+import { PREFERENCES_SYSTEM, BEAN_REVIEW_SECTIONS, buildChatData, buildChatSystem, buildRecapSystem, customized, toPeriodInput, buildSystemPrompt, PROMPT_SECTIONS, promptSections, SUGGEST_SECTIONS, toBeanReviewInput, toLlmInput, toSuggestInput, type LlmInput, type PromptCustom, type PromptSection } from "./prompt.js";
 import type { SuggestContext } from "./suggestContext.js";
 import type { LearnInput } from "./learnPreferences.js";
 import { MAX_LEARNED_CHANGES, MAX_PREFERENCE_TEXT, PREFERENCE_CHANGES } from "@barista/shared/aiPreferences";
@@ -120,22 +120,40 @@ export function buildCompletionRequest(
 }
 
 // What was sent, as saved with the result (docs/api/analysis.md §8c): read
-// back from the request itself, so it can't drift from it. The model isn't
-// part of it (it's saved beside it, or has no answer yet in a preview).
-const ANY_MODEL = "";
-// SEC-22: what one person wrote for themselves (their instructions, this
-// request's note, their own research findings) is shown to every member as a
-// placeholder, not verbatim. A workspace's findings are every member's.
+// back from the input and sections themselves, so it can't drift.
+// SEC-22 / S3: what one person wrote or learned for themselves (their
+// instructions, section overrides, this request's note, their own research
+// findings, and their personal learned preferences & recent votes) is shown
+// to every member as a placeholder, not verbatim. Workspace-level findings
+// and workspace preferences belong to every member and stay visible.
 export const PRIVATE_SHOWN = "[written by the person who asked; not shown to other members]";
-function redacted(system: string, custom: PromptCustom | undefined): string {
-  let out = system;
-  for (const [intro, text] of [[INSTRUCTIONS_INTRO, custom?.prompt.instructions], [NOTE_INTRO, custom?.note]] as const) {
-    if (text) out = out.split(`${intro} ${text}`).join(`${intro} ${PRIVATE_SHOWN}`);
+function redactedSystem(input: LlmInput, sectionList: PromptSection[], custom: PromptCustom | undefined): string {
+  const overrides = custom?.prompt.overrides;
+  const privateKeys = new Set((custom?.research?.own ?? []).filter((f) => f.private).map((f) => `research.${ownFindingKey(f)}`));
+  return customized(sectionList, custom)
+    .filter((s) => s.when(input))
+    .map((s) => {
+      if (s.key === "instructions") return `${INSTRUCTIONS_INTRO} ${PRIVATE_SHOWN}`;
+      if (s.key === "note") return `${NOTE_INTRO} ${PRIVATE_SHOWN}`;
+      if (privateKeys.has(s.key)) return `${RESEARCH_PREFIX} (own.private) ${PRIVATE_SHOWN}`;
+      if (overrides && Object.hasOwn(overrides, s.key) && overrides[s.key] && !LOCKED_SECTIONS.includes(s.key)) {
+        return PRIVATE_SHOWN;
+      }
+      return s.text;
+    })
+    .join(" ");
+}
+function redactedInput(raw: Record<string, unknown>): Record<string, unknown> {
+  const prefs = raw.preferences;
+  if (!prefs || typeof prefs !== "object" || Array.isArray(prefs)) return raw;
+  const nextPrefs: Record<string, unknown> = { ...(prefs as Record<string, unknown>) };
+  if (Array.isArray(nextPrefs.mine) && nextPrefs.mine.length > 0) {
+    nextPrefs.mine = [PRIVATE_SHOWN];
   }
-  for (const f of custom?.research?.own ?? []) {
-    if (f.private) out = out.split(ownFindingText(f)).join(`${RESEARCH_PREFIX} (own.private) ${PRIVATE_SHOWN}`);
+  if (Array.isArray(nextPrefs.recentVotes) && nextPrefs.recentVotes.length > 0) {
+    nextPrefs.recentVotes = [PRIVATE_SHOWN];
   }
-  return out;
+  return { ...raw, preferences: nextPrefs };
 }
 // A person's own finding's key in the saved sections is the same for all of
 // them, so other members can't tell which (or how many) were used (SEC-04).
@@ -144,15 +162,19 @@ function redactedSections(sections: string[], custom: PromptCustom | undefined):
   const privateKeys = new Set((custom?.research?.own ?? []).filter((f) => f.private).map((f) => `research.${ownFindingKey(f)}`));
   return [...new Set(sections.map((k) => (privateKeys.has(k) ? PRIVATE_FINDING_SECTION : k)))];
 }
-function sent(request: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming, sections: string[], custom?: PromptCustom): AiRequest {
-  const [system, user] = request.messages;
-  return { sections: redactedSections(sections, custom), system: redacted(String(system?.content ?? ""), custom), input: JSON.parse(String(user?.content ?? "{}")) as Record<string, unknown> };
+function sent(input: LlmInput, sectionList: PromptSection[], custom?: PromptCustom): AiRequest {
+  const sections = promptSections(input, sectionList, custom);
+  return {
+    sections: redactedSections(sections, custom),
+    system: redactedSystem(input, sectionList, custom),
+    input: redactedInput(JSON.parse(JSON.stringify(input)) as Record<string, unknown>),
+  };
 }
 export function analysisSent(context: BrewContext, hidden: ReadonlySet<AiDetail> = new Set(), custom?: PromptCustom): AiRequest {
-  return sent(buildCompletionRequest(ANY_MODEL, context, hidden, custom), promptSections(toLlmInput(context, hidden), PROMPT_SECTIONS, custom), custom);
+  return sent(toLlmInput(context, hidden), PROMPT_SECTIONS, custom);
 }
 export function suggestionSent(context: SuggestContext, hidden: ReadonlySet<AiDetail> = new Set(), custom?: PromptCustom): AiRequest {
-  return sent(buildSuggestRequest(ANY_MODEL, context, hidden, custom), promptSections(toSuggestInput(context, hidden), SUGGEST_SECTIONS, custom), custom);
+  return sent(toSuggestInput(context, hidden), SUGGEST_SECTIONS, custom);
 }
 
 export type LlmMessage = { content?: string | null; refusal?: string | null } | undefined;
@@ -539,7 +561,7 @@ export function buildBeanReviewRequest(
   };
 }
 export function beanReviewSent(context: BeanReviewContext, hidden: ReadonlySet<AiDetail> = new Set(), custom?: PromptCustom): AiRequest {
-  return sent(buildBeanReviewRequest(ANY_MODEL, context, hidden, custom), promptSections(toBeanReviewInput(context, hidden), BEAN_REVIEW_SECTIONS, custom), custom);
+  return sent(toBeanReviewInput(context, hidden), BEAN_REVIEW_SECTIONS, custom);
 }
 export function parseBeanReviewMessage(message: LlmMessage): BeanReviewDraft {
   return parseMessage(message, beanReviewSchema);

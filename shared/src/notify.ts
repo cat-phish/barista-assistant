@@ -2,7 +2,7 @@
 // (docs/api/notifications.md §1b). Used by the backend (Send test) and the
 // worker (rate reminders). Plain HTTP requests: each service's documented
 // JSON API, 10 s timeout, http(s) only, redirects not followed.
-import { assertOutboundAllowed, OutboundBlockedError } from "./outbound.js";
+import { OutboundBlockedError, pinnedPost, resolveOutboundAllowed, type ResolvedOutbound } from "./outbound.js";
 import type { NotificationConfigs, NotificationKind } from "./schema.js";
 
 export interface NotificationMessage {
@@ -12,6 +12,7 @@ export interface NotificationMessage {
 }
 
 type Fetch = typeof fetch;
+const NATIVE_FETCH = globalThis.fetch;
 const TIMEOUT_MS = 10_000;
 
 export class NotificationError extends Error {}
@@ -78,27 +79,36 @@ export async function sendNotification<K extends NotificationKind>(
   kind: K,
   config: NotificationConfigs[K],
   message: NotificationMessage,
-  fetchImpl: Fetch = fetch
+  fetchImpl?: Fetch
 ): Promise<void> {
   const r = request(kind, config, message);
+  let resolved: ResolvedOutbound;
   try {
-    await assertOutboundAllowed(r.url);
+    resolved = await resolveOutboundAllowed(r.url);
   } catch (err) {
     if (err instanceof OutboundBlockedError) throw new NotificationError(err.message);
     throw err;
   }
-  let res: Response;
+  const headers = { "Content-Type": "application/json", ...r.headers };
+  const body = JSON.stringify(r.body);
+  let res: { ok: boolean; status: number; statusText: string };
   try {
-    res = await fetchImpl(r.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...r.headers },
-      body: JSON.stringify(r.body),
-      redirect: "manual",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const customFetch = fetchImpl ?? (globalThis.fetch !== NATIVE_FETCH ? globalThis.fetch : undefined);
+    if (customFetch) {
+      res = await customFetch(r.url, {
+        method: "POST",
+        headers,
+        body,
+        redirect: "manual",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } else {
+      res = await pinnedPost(r.url, resolved, { headers, body, timeoutMs: TIMEOUT_MS });
+    }
   } catch (err) {
     const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
-    throw new NotificationError(timedOut ? "no answer within 10 s" : `couldn't reach it (${err instanceof Error ? err.message : String(err)})`);
+    if (!timedOut) console.error(`Notification (${kind}) network error:`, err instanceof Error ? err.message : String(err));
+    throw new NotificationError(timedOut ? "no answer within 10 s" : "couldn't reach it");
   }
   if (!res.ok) throw new NotificationError(`answered ${res.status}${res.statusText ? ` ${res.statusText}` : ""}`);
 }

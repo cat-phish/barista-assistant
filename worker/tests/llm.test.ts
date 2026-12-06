@@ -667,6 +667,33 @@ describe("research settings", () => {
     expect(suggestionSent(suggestContext(), new Set(), custom).sections).not.toContain("research.own.a1b2c3d4");
   });
 
+  it("redacts personal learned preferences, recent votes, and prompt overrides in saved requests and previews (S3)", () => {
+    const prefs = {
+      mine: ["Prefers bright high-extraction cups"],
+      workspace: ["Shared house rule: decaf after 3pm"],
+      recentVotes: [{ vote: "up" as const, on: "route" as const, changes: "finer", reason: "My private taste note" }],
+    };
+    const custom = { prompt: { ...EMPTY_AI_PROMPT, overrides: { core: "My private core prompt." } }, note: null };
+    const saved = analysisSent({ ...context(), preferences: prefs }, new Set(), custom);
+    expect(saved.system).toContain(PRIVATE_SHOWN);
+    expect(saved.system).not.toContain("My private core prompt.");
+    expect(saved.input.preferences).toEqual({
+      mine: [PRIVATE_SHOWN],
+      workspace: ["Shared house rule: decaf after 3pm"],
+      recentVotes: [PRIVATE_SHOWN],
+    });
+    const sugSaved = suggestionSent(suggestContext({ preferences: prefs }), new Set(), custom);
+    expect(sugSaved.input.preferences).toEqual({
+      mine: [PRIVATE_SHOWN],
+      workspace: ["Shared house rule: decaf after 3pm"],
+      recentVotes: [PRIVATE_SHOWN],
+    });
+    // The actual LLM request still carries the real override and preferences.
+    const real = buildCompletionRequest("m", { ...context(), preferences: prefs }, new Set(), custom);
+    expect(String(real.messages[0]!.content)).toContain("My private core prompt.");
+    expect(String(real.messages[1]!.content)).toContain("Prefers bright high-extraction cups");
+  });
+
   it("a member's own choice for a workspace finding beats the workspace's mode; an unknown id is ignored (SEC-02)", () => {
     const ws = { own: [own({ id: "ffffffff", private: false }), own({ id: "eeeeeeee", mode: "experiment" })] };
     const me = { settings: { "own.ffffffff": { mode: "off" as const, note: null }, "own.eeeeeeee": { mode: "on" as const, note: null }, "own.00000000": { mode: "on" as const, note: null } } };

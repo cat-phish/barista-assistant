@@ -27,10 +27,17 @@ export const config = {
 
 // Refuse to start with Web Push half set up.
 vapidFromEnv();
-// ...or with email verification on but nowhere to send the mail from.
-if (process.env.EMAIL_VERIFICATION?.trim().toLowerCase() === "true" && (!process.env.SMTP_HOST?.trim() || !process.env.MAIL_FROM?.trim() || !process.env.APP_URL?.trim())) {
-  throw new Error("EMAIL_VERIFICATION=true needs SMTP_HOST, MAIL_FROM and APP_URL (see .env.example)");
+// ...or with email verification / invite-only registration misconfigured (S6).
+export function validateAuthConfig(): void {
+  const verifyOn = process.env.EMAIL_VERIFICATION?.trim().toLowerCase() === "true";
+  if (verifyOn && (!process.env.SMTP_HOST?.trim() || !process.env.MAIL_FROM?.trim() || !process.env.APP_URL?.trim())) {
+    throw new Error("EMAIL_VERIFICATION=true needs SMTP_HOST, MAIL_FROM and APP_URL (see .env.example)");
+  }
+  if (process.env.ALLOW_REGISTRATION?.trim().toLowerCase() === "invite" && !verifyOn) {
+    throw new Error("ALLOW_REGISTRATION=invite requires EMAIL_VERIFICATION=true");
+  }
 }
+validateAuthConfig();
 
 // Switches read on each call, so tests can change them.
 // Web Push (docs/api/notifications.md §1b): the VAPID keys, or null = off.

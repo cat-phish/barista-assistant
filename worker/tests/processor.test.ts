@@ -1,3 +1,4 @@
+import { EMPTY_AI_PREFERENCES } from "@barista/shared/aiPreferences";
 import { DEFAULT_RESEARCH } from "@barista/shared/researchSettings";
 import { randomUUID } from "node:crypto";
 import { analysisRequests, beanFreezes, beans, brewLogMarks, brewLogs, brewers, ingredients, drinkIngredients, drinks, grinders, llmAnalyses, recipeGrindSettings, recipes, recipeSteps, users, waterProfiles, workspaces, prepTools, brewLogTools, brewProblems, brewLogProblems, brewLogFlavors, flavorLexicons, recipeStyles } from "@barista/shared/schema";
@@ -5,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { extractionYield, loadBrewContext, type BrewContext } from "../src/context.js";
 import { db } from "../src/db.js";
-import { analysisSent, analyzeWithLlm, PROMPT_VERSION } from "../src/llm.js";
+import { analysisSent, analyzeWithLlm, PRIVATE_SHOWN, PROMPT_VERSION } from "../src/llm.js";
 import { CAP_REACHED, failureMessage, processAiPreview, processBrewAnalysis, settleRequest } from "../src/processor.js";
 
 // Real database, fake LLM.
@@ -114,7 +115,11 @@ describe("processBrewAnalysis", () => {
     const [saved] = await db.select().from(llmAnalyses).where(eq(llmAnalyses.brewLogId, logIds.day8!));
     expect(saved!.promptVersion).toBe(`${PROMPT_VERSION}+custom`);
     expect(saved!.request?.sections).toEqual(expect.arrayContaining(["instructions", "note"]));
-    expect(saved!.request?.system.startsWith("Be brief.")).toBe(true);
+    // Custom section overrides, instructions, and notes are redacted in saved requests and previews (S3).
+    expect(saved!.request?.system.startsWith(PRIVATE_SHOWN)).toBe(true);
+    expect(saved!.request?.system).not.toContain("Be brief.");
+    expect(saved!.request?.system).not.toContain("I like it light.");
+    expect(saved!.request?.system).not.toContain("Tasted it cold.");
     // The preview uses the same.
     expect((await processAiPreview({ kind: "analysis", brewLogId: logIds.day8!, note: "Tasted it cold." }))?.system).toBe(saved!.request?.system);
   });
@@ -131,6 +136,21 @@ describe("processBrewAnalysis", () => {
     expect(preview?.system).toContain("The kettle runs hot.");
     expect(preview?.system).not.toContain("My secret pour.");
     expect(preview?.sections).not.toContain("research.sourStrong");
+  });
+
+  it("the preview redacts personal learned preferences while keeping workspace preferences (S3)", async () => {
+    await db.update(users).set({
+      aiPreferences: {
+        ...EMPTY_AI_PREFERENCES,
+        learn: "auto",
+        apply: "apply",
+        items: [{ id: "p1", text: "Barista A secret preference", basis: 5, source: "ai", updatedAt: "2026-11-01T00:00:00.000Z" }],
+      },
+    }).where(eq(users.id, userId));
+    await db.update(workspaces).set({ settings: { aiPreferences: ["Shared workspace rule"] } }).where(eq(workspaces.id, workspaceId));
+    const preview = await processAiPreview({ kind: "analysis", brewLogId: logIds.day8! });
+    expect(preview?.input.preferences).toEqual({ mine: [PRIVATE_SHOWN], workspace: ["Shared workspace rule"] });
+    expect(JSON.stringify(preview)).not.toContain("Barista A secret preference");
   });
 
   it("without a prompt of their own or a note: the defaults, and the plain version", async () => {

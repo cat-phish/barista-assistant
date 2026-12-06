@@ -17,6 +17,9 @@ export const PHOTO_MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const WEBP_QUALITY = 80;
 // Decoded size cap (SEC-90): a small file can claim 268 MP and need ~1 GB. 100 MP covers any phone.
 const PHOTO_MAX_PIXELS = 100_000_000;
+// Raster allowlist (S8): reject SVG/PDF/raw before decoding via librsvg.
+const ALLOWED_IMAGE_FORMATS = new Set(["jpeg", "png", "webp", "avif", "gif", "heif", "tiff"]);
+sharp.concurrency(2);
 
 export interface ProcessedPhoto {
   data: Buffer;
@@ -26,9 +29,11 @@ export interface ProcessedPhoto {
 
 // Upright (EXIF orientation applied), inside PHOTO_MAX_EDGE, WebP. sharp
 // writes no metadata unless asked, so EXIF (GPS, camera…) is dropped.
-// null if it isn't an image sharp can read.
+// null if it isn't a raster image sharp can read.
 export async function processPhoto(input: Buffer, maxEdge = PHOTO_MAX_EDGE): Promise<ProcessedPhoto | null> {
   try {
+    const meta = await sharp(input, { failOn: "error", limitInputPixels: PHOTO_MAX_PIXELS }).metadata();
+    if (!meta.format || !ALLOWED_IMAGE_FORMATS.has(meta.format)) return null;
     const { data, info } = await sharp(input, { failOn: "error", limitInputPixels: PHOTO_MAX_PIXELS })
       .rotate()
       .resize({ width: maxEdge, height: maxEdge, fit: "inside", withoutEnlargement: true })
@@ -155,22 +160,18 @@ export async function sweepChatPhotos(graceMs = ORPHAN_GRACE_MS): Promise<number
 // A photo from a backup zip (docs/api/backup.md §2b) as the server would have
 // stored it: a WebP inside PHOTO_MAX_EDGE. Its real size and the bytes to
 // store, or null to leave it out. Anything after the RIFF data is cut off
-// (SEC-64), and a file still far bigger than a stored photo is re-encoded.
-const STORED_PHOTO_REENCODE_OVER = 1_500_000;
+// (SEC-64), and every restored WebP is re-encoded to strip metadata/chunks (S8).
 export async function checkStoredPhoto(data: Buffer): Promise<{ width: number; height: number; data: Buffer } | null> {
   try {
-    const meta = await sharp(data, { failOn: "error" }).metadata();
+    const meta = await sharp(data, { failOn: "error", limitInputPixels: PHOTO_MAX_PIXELS }).metadata();
     if (meta.format !== "webp" || !meta.width || !meta.height) return null;
     if (meta.width > PHOTO_MAX_EDGE || meta.height > PHOTO_MAX_EDGE) return null;
     let clean = data;
     const riff = data.length >= 12 && data.toString("latin1", 0, 4) === "RIFF" ? data.readUInt32LE(4) + 8 : 0;
     if (riff > 0 && riff < data.length) clean = data.subarray(0, riff);
-    if (clean.length > STORED_PHOTO_REENCODE_OVER) {
-      const again = await processPhoto(clean);
-      if (!again) return null;
-      return { width: again.width, height: again.height, data: again.data };
-    }
-    return { width: meta.width, height: meta.height, data: Buffer.from(clean) };
+    const reencoded = await processPhoto(clean);
+    if (!reencoded) return null;
+    return { width: reencoded.width, height: reencoded.height, data: reencoded.data };
   } catch {
     return null;
   }
