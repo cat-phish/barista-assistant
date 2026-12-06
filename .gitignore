@@ -19,3 +19,8 @@ lexicons/
 
 # Local agent/refactoring plans, never committed.
 .plans/
+
+# Local Docker volume mounts (DB dumps & uploaded photos) and security audit reports.
+backups/
+photos/
+audit/

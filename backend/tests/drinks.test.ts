@@ -29,7 +29,7 @@ async function setup(): Promise<Setup> {
 
 describe("ingredients", () => {
   it("CRUD with types and instructions; names unique; deleting a used one takes it out of its drinks", async () => {
-    const { owner, base, v60 } = await setup();
+    const { owner, base } = await setup();
     const created = await owner.agent.post(`${base}/ingredients`).send({ name: "Orange cold foam", ingredientType: "foam", instructions: " Infuse cream with orange peel overnight. " });
     expect(created.status).toBe(201);
     expect(created.body.ingredient).toEqual({
@@ -59,7 +59,7 @@ describe("ingredients", () => {
 
 describe("drinks", () => {
   it("are built on a brewer with an optional default recipe and ingredients in order", async () => {
-    const { owner, base, v60, v60b } = await setup();
+    const { owner, base, v60b } = await setup();
     const foam = (await owner.agent.post(`${base}/ingredients`).send({ name: "Orange cold foam", ingredientType: "foam" })).body.ingredient.id;
     const syrup = (await owner.agent.post(`${base}/ingredients`).send({ name: "Vanilla", ingredientType: "syrup" })).body.ingredient.id;
     const res = await owner.agent.post(`${base}/drinks`).send({
@@ -128,7 +128,7 @@ describe("drinks", () => {
   });
 
   it("deleting a recipe clears it as a default", async () => {
-    const { owner, base, v60, v60a } = await setup();
+    const { owner, base, v60a } = await setup();
     const id = (await owner.agent.post(`${base}/drinks`).send({ name: "D", kind: "filter", defaultRecipeId: v60a })).body.drink.id;
     await owner.agent.delete(`${base}/recipes/${v60a}`);
     const drink = (await owner.agent.get(`${base}/drinks`)).body.drinks.find((d: { id: string }) => d.id === id);
@@ -164,7 +164,7 @@ describe("drinks", () => {
 
 describe("drink sizes", () => {
   it("a default size is a number and unit together; ingredient amounts are a value and free unit", async () => {
-    const { owner, base, espresso } = await setup();
+    const { owner, base } = await setup();
     const syrup = (await owner.agent.post(`${base}/ingredients`).send({ name: "Vanilla", ingredientType: "syrup" })).body.ingredient.id;
     const post = (body: Record<string, unknown>) => owner.agent.post(`${base}/drinks`).send({ name: "Latte", kind: "espresso", ...body });
     const ok = await post({ servingSize: 8, servingUnit: "fl_oz", ingredients: [{ ingredientId: syrup, amountValue: 2.5, amountUnit: "pump" }] });
@@ -188,7 +188,7 @@ describe("drink sizes", () => {
   });
 
   it("a brew log records the size made, only with a drink", async () => {
-    const { owner, ws, base, espresso, shot } = await setup();
+    const { owner, ws, base, shot } = await setup();
     const bean = await newBean(owner, ws.id);
     const latte = (await owner.agent.post(`${base}/drinks`).send({ name: "Latte", kind: "espresso", servingSize: 8, servingUnit: "fl_oz" })).body.drink.id;
     const log = { beanId: bean, recipeId: shot, actualDoseGrams: 18, actualYieldGrams: 36, actualTimeSec: 28 };
@@ -207,7 +207,7 @@ describe("drink sizes", () => {
 
 describe("drink variants", () => {
   it("link to a parent at any depth, list their variants, and can't form loops", async () => {
-    const { owner, base, espresso, shot } = await setup();
+    const { owner, base, shot } = await setup();
     const post = async (name: string, parentDrinkId?: string) =>
       (await owner.agent.post(`${base}/drinks`).send({ name, kind: "espresso", defaultRecipeId: shot, parentDrinkId })).body.drink;
     const latte = await post("Latte");
@@ -227,7 +227,7 @@ describe("drink variants", () => {
   });
 
   it("deleting a drink moves its variants up to its parent", async () => {
-    const { owner, base, espresso } = await setup();
+    const { owner, base } = await setup();
     const post = async (name: string, parentDrinkId?: string) => (await owner.agent.post(`${base}/drinks`).send({ name, kind: "espresso", parentDrinkId })).body.drink.id as string;
     const latte = await post("Latte");
     const vanilla = await post("Vanilla Latte", latte);
@@ -248,7 +248,7 @@ describe("drink variants", () => {
 
 describe("drink categories", () => {
   it("are an ordered list: create goes last, rename, reorder, delete uncategorises", async () => {
-    const { owner, base, espresso, v60 } = await setup();
+    const { owner, base } = await setup();
     const url = `${base}/drink-categories`;
     const create = async (name: string) => (await owner.agent.post(url).send({ name })).body.category;
     const milk = await create(" Espresso milk drinks ");
@@ -277,7 +277,7 @@ describe("drink categories", () => {
 
 describe("drinks on brew logs", () => {
   it("a brew for a drink uses a recipe of its brewer; deleting the drink keeps the log", async () => {
-    const { owner, ws, base, v60, v60a, v60b, shot } = await setup();
+    const { owner, ws, base, v60a, v60b, shot } = await setup();
     const bean = await newBean(owner, ws.id);
     const drink = (await owner.agent.post(`${base}/drinks`).send({ name: "The Atlas", kind: "filter", defaultRecipeId: v60a })).body.drink.id as string;
     const log = { beanId: bean, actualDoseGrams: 15, actualWaterGrams: 250, actualTimeSec: 150 };
@@ -299,7 +299,7 @@ describe("drinks on brew logs", () => {
 
 describe("drink instructions and tasting", () => {
   it("instructions round-trip; blank becomes null", async () => {
-    const { owner, base, espresso } = await setup();
+    const { owner, base } = await setup();
     const text = "Add the syrup to the cup.\nPull the shot onto it, steam the milk and pour.";
     const made = (await owner.agent.post(`${base}/drinks`).send({ name: "Vanilla Latte", kind: "espresso", instructions: ` ${text} ` })).body.drink;
     expect(made.instructions).toBe(text);
@@ -308,7 +308,7 @@ describe("drink instructions and tasting", () => {
   });
 
   it("a drink brew rates the shot and the drink apart; the drink's tasting needs a drink", async () => {
-    const { owner, ws, base, espresso, shot } = await setup();
+    const { owner, ws, base, shot } = await setup();
     const bean = await newBean(owner, ws.id);
     const milk = (await owner.agent.post(`${base}/ingredients`).send({ name: "Steamed milk", ingredientType: "milk" })).body.ingredient.id;
     const latte = (await owner.agent.post(`${base}/drinks`).send({ name: "Latte", kind: "espresso", ingredients: [{ ingredientId: milk }] })).body.drink.id;

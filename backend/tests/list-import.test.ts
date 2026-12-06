@@ -282,7 +282,7 @@ describe("import by list", () => {
   });
 
   it("takes a list at a time from a whole backup", async () => {
-    const { owner, ws, base } = await source();
+    const { owner, ws } = await source();
     const backup = (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body;
     const other = await newUser();
     const target = await newWorkspace(other);

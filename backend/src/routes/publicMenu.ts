@@ -7,7 +7,7 @@ import { db } from "../db.js";
 import { sendError } from "../http.js";
 import { photoPath } from "../photos.js";
 import { effectiveRoastAge } from "@barista/shared/roastAge";
-import { BEAN_MENU_FIELDS, beanFreezes, beanProcesses, beans, DEFAULT_WORKSPACE_SETTINGS, drinkIngredients, drinks, ingredients, withDefaults, workspaces, type Bean, type BeanBatchMode, type BeanMenuField, type MenuSize, type MethodKind, type Workspace } from "@barista/shared/schema";
+import { BEAN_MENU_FIELDS, beanFreezes, beanProcesses, beans, DEFAULT_WORKSPACE_SETTINGS, drinkIngredients, drinks, ingredients, withDefaults, workspaces, type Bean, type BeanBatchMode, type BeanMenuField, type MenuSize, type Workspace } from "@barista/shared/schema";
 import { SLUG_PATTERN } from "../validation.js";
 import { loadMenu } from "./menu.js";
 

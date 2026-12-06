@@ -43,13 +43,6 @@ describe("method kinds", () => {
     const recipe = (brewerId: string, extra: Record<string, unknown>) =>
       owner.agent.post(recipes).send({ name: `R ${Math.random()}`, brewerId, targetDoseGrams: 15, ...extra });
     const style = (kind: string, key: string) => styleId(owner, ws.id, kind, key);
-    const ids = {
-      espresso_soup: await style("espresso", "soup"),
-      filter_pour_over: await style("filter", "pour_over"),
-      other_other: await style("other", "other"),
-      stovetop_ibrik: await style("stovetop", "ibrik"),
-      stovetop_moka: await style("stovetop", "moka"),
-    };
     // Dose + water, like filter.
     expect((await recipe(moka, { styleId: await style("stovetop", "moka") })).status).toBe(400); // needs water
     const created = await recipe(moka, { targetWaterGrams: 150, styleId: await style("stovetop", "moka") });

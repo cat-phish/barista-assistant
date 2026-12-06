@@ -12,7 +12,6 @@ import {
   migratePreferences,
   userPreferences,
   users,
-  withDefaults,
   workspaceInvites,
   workspaceMembers,
   workspaces,

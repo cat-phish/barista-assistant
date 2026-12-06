@@ -9,7 +9,6 @@ import { Redis } from "ioredis";
 import sharp from "sharp";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { setAdmin } from "../src/adminAccess.js";
-import { app } from "../src/app.js";
 import { overLimits, userChatBytes } from "../src/chatData.js";
 import { config } from "../src/config.js";
 import { db } from "../src/db.js";

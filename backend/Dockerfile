@@ -11,6 +11,7 @@ COPY backend/package.json backend/
 COPY worker/package.json worker/
 COPY frontend/package.json frontend/
 RUN npm ci -w backend -w @barista/shared
+COPY tsconfig.base.json ./
 COPY shared/ shared/
 COPY backend/ backend/
 # tsc -b builds shared first (project reference), then the backend.
