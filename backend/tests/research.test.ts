@@ -253,9 +253,9 @@ describe("research drafts from text", () => {
     const ws = (await newWorkspace(owner)).id;
     await withAi(ws);
     const url = `/api/workspaces/${ws}/research/draft`;
-    const incr = vi.spyOn(connection, "incrby").mockRejectedValueOnce(new Error("redis down"));
+    const evalSpy = vi.spyOn(connection, "eval").mockRejectedValueOnce(new Error("redis down"));
     expect((await owner.agent.post(url).send({ text: "Slower pours." })).status).toBe(503);
-    incr.mockRestore();
+    evalSpy.mockRestore();
     // No worker: the job waits, times out and is removed before it starts.
     await researchDraftQueue.pause();
     vi.stubEnv("RESEARCH_DRAFT_TIMEOUT_MS", "300");
