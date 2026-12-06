@@ -196,7 +196,8 @@ describe("research drafts from text", () => {
     const ws = (await newWorkspace(owner)).id;
     await withAi(ws);
     const drafts: ResearchDraftResult["drafts"] = [{ ...finding, levers: ["agitation", "bloom"], evidence: "own", scope: "pourOver", mode: "on" }];
-    const worker = new Worker<ResearchDraftJobData, ResearchDraftResult>(RESEARCH_DRAFT_QUEUE, async () => ({ drafts }), { connection: new Redis(process.env.REDIS_URL ?? "", { password: process.env.REDIS_PASSWORD, maxRetriesPerRequest: null }) });
+    const workerConn = new Redis(process.env.REDIS_URL ?? "", { password: process.env.REDIS_PASSWORD, maxRetriesPerRequest: null });
+    const worker = new Worker<ResearchDraftJobData, ResearchDraftResult>(RESEARCH_DRAFT_QUEUE, async () => ({ drafts }), { connection: workerConn });
     try {
       await worker.waitUntilReady();
       const res = await owner.agent.post(`/api/workspaces/${ws}/research/draft`).send({ text: "Slower pours gave more sweetness." });
@@ -204,6 +205,7 @@ describe("research drafts from text", () => {
       expect(res.body).toEqual({ drafts });
     } finally {
       await worker.close();
+      workerConn.disconnect();
     }
     expect((await owner.agent.get(URL)).body.research.own).toEqual([]);
     expect((await owner.agent.get(`/api/workspaces/${ws}/research`)).body.research.own).toEqual([]);
@@ -222,6 +224,7 @@ describe("research drafts from text", () => {
     const running = new Promise<void>((r) => (started = r));
     let finish!: () => void;
     const gate = new Promise<void>((r) => (finish = r));
+    const workerConn = new Redis(process.env.REDIS_URL ?? "", { password: process.env.REDIS_PASSWORD, maxRetriesPerRequest: null });
     const worker = new Worker<ResearchDraftJobData, ResearchDraftResult>(
       RESEARCH_DRAFT_QUEUE,
       async () => {
@@ -229,7 +232,7 @@ describe("research drafts from text", () => {
         await gate;
         return { drafts: [] };
       },
-      { connection: new Redis(process.env.REDIS_URL ?? "", { password: process.env.REDIS_PASSWORD, maxRetriesPerRequest: null }) },
+      { connection: workerConn },
     );
     try {
       await worker.waitUntilReady();
@@ -245,6 +248,7 @@ describe("research drafts from text", () => {
     } finally {
       finish();
       await worker.close();
+      workerConn.disconnect();
     }
   });
 

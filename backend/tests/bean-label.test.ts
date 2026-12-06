@@ -34,7 +34,7 @@ const WEB = { producer: { value: "Many farms", url: "https://onyxcoffeelab.com/g
 let worker: Worker<LabelReadJobData, LabelReadResult> | null = null;
 let connection: Redis | null = null;
 let received: LabelReadJobData | null = null;
-function startWorker(fail = false): void {
+async function startWorker(fail = false): Promise<void> {
   connection = new Redis(process.env.REDIS_URL ?? "", { password: process.env.REDIS_PASSWORD, maxRetriesPerRequest: null });
   worker = new Worker<LabelReadJobData, LabelReadResult>(
     LABEL_READ_QUEUE,
@@ -47,6 +47,7 @@ function startWorker(fail = false): void {
     },
     { connection },
   );
+  await worker.waitUntilReady();
 }
 afterEach(async () => {
   await worker?.close();
@@ -62,7 +63,7 @@ const jpeg = async (width: number, height: number) =>
 
 describe("reading a bean label from photos", () => {
   it("re-encodes the photos and sends the workspace's processes", async () => {
-    startWorker();
+    await startWorker();
     const owner = await newUser();
     const ws = (await newWorkspace(owner)).id;
     const res = await owner.agent.post(`/api/workspaces/${ws}/bean-label`).send({ images: [await jpeg(2000, 1500), await jpeg(300, 400)] });
@@ -112,7 +113,7 @@ describe("reading a bean label from photos", () => {
     const ws = (await newWorkspace(owner)).id;
     const url = `/api/workspaces/${ws}/bean-label`;
     const body = { images: [await jpeg(10, 10)] };
-    startWorker(true);
+    await startWorker(true);
     expect((await owner.agent.post(url).send(body)).status).toBe(502);
     await worker!.close();
     process.env.LABEL_READ_TIMEOUT_MS = "300";
@@ -129,7 +130,7 @@ describe("reading a bean label from photos", () => {
     expect(off.status).toBe(403);
     expect(off.body.error).toMatch(/web is turned off/);
     await owner.agent.patch(`/api/workspaces/${ws}/settings`).send({ labelWebLookup: true });
-    startWorker();
+    await startWorker();
     const res = await owner.agent.post(url).send(body);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body).toEqual({ web: WEB, webSources: [WEB.producer.url], webError: null });
