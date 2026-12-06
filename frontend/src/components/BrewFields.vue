@@ -13,6 +13,7 @@ import { problemsFor, toolsFor } from '../lib/prepTools';
 import { nudgeSpec } from '../lib/nudge';
 import { TEMPERATURE_LABELS, tempText } from '../lib/units';
 import { DEFAULT_PREFERENCES, usePreferences } from '../composables/usePreferences';
+import { useAiAvailable } from '../composables/useAiAvailable';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import RatingInput from './RatingInput.vue';
 import TasteAttributesInput from './TasteAttributesInput.vue';
@@ -24,6 +25,7 @@ import TimeInput from './TimeInput.vue';
 
 const draft = defineModel<BrewDraft>({ required: true });
 // Hidden fields (Settings → Fields) that this brew already records stay shown.
+const aiAvailable = useAiAvailable();
 const { show, reveal } = useFieldVisibility();
 const showAttributes = computed(() => props.experiment || show('brew.attributes'));
 reveal({
@@ -441,7 +443,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
       <div class="field">
         <label for="brew-drink-notes">Drink notes</label>
         <textarea id="brew-drink-notes" v-model="draft.drinkNotes" rows="3" maxlength="5000" placeholder="e.g. Sweet, caramel, good balance with the milk" />
-        <span class="hint">The AI reads the brew's own notes as the clearest sign of extraction; drink notes help, knowing milk softens sourness and bitterness.</span>
+        <span v-if="aiAvailable" class="hint">The AI reads the brew's own notes as the clearest sign of extraction; drink notes help, knowing milk softens sourness and bitterness.</span>
       </div>
     </fieldset>
     <template v-else>
@@ -451,7 +453,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
       <div class="field">
         <label for="brew-notes">Tasting notes</label>
         <textarea id="brew-notes" v-model="draft.notes" rows="3" maxlength="5000" placeholder="e.g. Sour, thin, drained fast" />
-        <span class="hint">The AI suggestion uses these, so describe what you taste.</span>
+        <span v-if="aiAvailable" class="hint">The AI suggestion uses these, so describe what you taste.</span>
       </div>
     </template>
   </div>

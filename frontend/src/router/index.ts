@@ -171,6 +171,25 @@ export function safeRedirect(value: unknown): string {
     : '/';
 }
 
+// Read-only list fallback when a viewer follows an editor-only create/edit link.
+export function viewerFallbackRoute(path: string): RouteLocationRaw {
+  if (path.startsWith('/insights/experiments')) return { name: 'stats-experiments' };
+  if (path.startsWith('/roast/setup')) return { name: 'roasting-machines' };
+  if (path.startsWith('/roast/green')) return { name: 'green-coffees' };
+  if (path.startsWith('/roast/')) return { name: 'roasts' };
+  if (path.startsWith('/setup/brewers')) return { name: 'brewers' };
+  if (path.startsWith('/setup/grinders')) return { name: 'grinders' };
+  if (path.startsWith('/setup/water')) return { name: 'water-profiles' };
+  if (path.startsWith('/setup/vessels')) return { name: 'vessels' };
+  if (path.startsWith('/setup/tools')) return { name: 'prep-tools' };
+  if (path.startsWith('/setup/problems')) return { name: 'brew-problems' };
+  if (path.startsWith('/setup/notes')) return { name: 'notes' };
+  if (path.startsWith('/recipes')) return { name: 'recipes' };
+  if (path.startsWith('/drinks')) return { name: 'drinks' };
+  if (path.startsWith('/ingredients')) return { name: 'ingredients' };
+  return { name: 'beans' };
+}
+
 router.beforeEach(async (to): Promise<RouteLocationRaw | true> => {
   if (to.meta.public) return true;
   const auth = useAuthStore();
@@ -189,8 +208,7 @@ router.beforeEach(async (to): Promise<RouteLocationRaw | true> => {
     if (to.meta.requiresRoasting && !workspaces.current.settings.homeRoasting) return { name: 'home' };
     // Viewers following an edit link land on the read-only list instead.
     if (to.meta.requiresEditor && !workspaces.canEdit) {
-      if (to.path.startsWith('/roast/')) return { name: to.path.startsWith('/roast/setup') ? 'roasting-machines' : to.path.startsWith('/roast/green') ? 'green-coffees' : 'roasts' };
-      return to.path.startsWith('/recipes') ? { name: 'recipes' } : { name: 'beans' };
+      return viewerFallbackRoute(to.path);
     }
   }
   return true;

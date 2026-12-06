@@ -11,7 +11,7 @@
 //  - Prep steps (docs/api/recipes.md §5) come first, before Start, in the same
 //    cards: Done moves on, a timed one has a countdown started by a tap. The
 //    brew clock stays at 0:00 and nothing about them is saved.
-import { computed, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { FlowUnit, MachineCapabilities, Mark, MethodKind, StepFields } from '../api/types';
 import { formatTime } from '../lib/format';
 import { formatFinishOffset } from '../lib/finishOffset';
@@ -177,6 +177,9 @@ function sideParts(index: number): { before: string | null; title: string; instr
   const parts = [stepInstruction(step, amounts.value[index] ?? null, props.flowUnit, temperatureUnit.value), pourStyleLine(step)].filter((p): p is string => p !== null);
   return { before: step.noteBefore, title: stepTitle(step), instruction: parts.length ? parts.join(' · ') : null, how };
 }
+const firstSide = computed(() => (props.steps.length ? sideParts(0) : null));
+const prevSide = computed(() => (prevIndex.value !== null ? sideParts(prevIndex.value) : null));
+const nextSide = computed(() => (nextIndex.value !== null ? sideParts(nextIndex.value) : null));
 // The current card's big line: what to do, or for a step that only changes the
 // temperature, that. The step's name goes under it. tempShown: it says the
 // step's temperature, so the label needn't.
@@ -241,12 +244,12 @@ const firstDropTarget = computed(() => (props.firstDropWindow ? formatFinishWind
 
 function record(kind: Mark['kind'], stepOrder: number | null = null): void {
   if (!isRunning.value) return;
-  marks.value = withMark(marks.value, kind, (Date.now() - startTime.value) / 1000, stepOrder);
+  marks.value = withMark(marks.value, kind, Math.max(0, Date.now() - startTime.value) / 1000, stepOrder);
 }
 
 const tick = () => {
   if (!isRunning.value) return;
-  elapsedMs.value = Date.now() - startTime.value;
+  elapsedMs.value = Math.max(0, Date.now() - startTime.value);
   animationFrameId = requestAnimationFrame(tick);
 };
 
@@ -255,8 +258,14 @@ const requestWakeLock = async () => {
   try {
     if ('wakeLock' in navigator) {
       const lock = await navigator.wakeLock.request('screen');
-      if (wantsWakeLock) wakeLock = lock;
-      else await lock.release();
+      if (wantsWakeLock) {
+        wakeLock = lock;
+        lock.addEventListener('release', () => {
+          if (wakeLock === lock) wakeLock = null;
+        });
+      } else {
+        await lock.release();
+      }
     }
   } catch (err) {
     console.warn('Wake Lock request failed:', err);
@@ -266,10 +275,21 @@ const requestWakeLock = async () => {
 const releaseWakeLock = async () => {
   wantsWakeLock = false;
   if (wakeLock !== null) {
-    await wakeLock.release();
+    const lock = wakeLock;
     wakeLock = null;
+    await lock.release();
   }
 };
+
+const onVisibilityChange = () => {
+  if (document.visibilityState === 'visible' && wantsWakeLock && wakeLock === null) {
+    void requestWakeLock();
+  }
+};
+
+onMounted(() => {
+  document.addEventListener('visibilitychange', onVisibilityChange);
+});
 
 const startTimer = () => {
   if (isRunning.value) return;
@@ -290,7 +310,7 @@ const startTimer = () => {
 const finishBrew = async () => {
   isRunning.value = false;
   if (animationFrameId) cancelAnimationFrame(animationFrameId);
-  elapsedMs.value = Date.now() - startTime.value; // exact at the moment of the tap
+  elapsedMs.value = Math.max(0, Date.now() - startTime.value); // exact at the moment of the tap
   await releaseWakeLock();
   const seconds = Math.floor(elapsedMs.value / 1000);
   // A mark can't be after the saved (whole-second) time.
@@ -298,6 +318,7 @@ const finishBrew = async () => {
 };
 
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', onVisibilityChange);
   stopPrepCountdown();
   startDelay.cancel();
   closeCueAudio();
@@ -359,8 +380,8 @@ onUnmounted(() => {
         <span class="label">Up next</span>
         <span class="side-text" :class="{ none: !prep[prepIndex + 1] && !steps.length }">
           <template v-if="prep[prepIndex + 1]">{{ prepSide(prep[prepIndex + 1]!) }}</template>
-          <template v-else-if="steps.length">
-            <template v-if="sideParts(0).before">{{ sideParts(0).before }} → </template>{{ sideParts(0).title }}<template v-if="sideParts(0).instruction"> · <strong>{{ sideParts(0).instruction }}</strong></template> · {{ sideParts(0).how }}
+          <template v-else-if="firstSide">
+            <template v-if="firstSide.before">{{ firstSide.before }} → </template>{{ firstSide.title }}<template v-if="firstSide.instruction"> · <strong>{{ firstSide.instruction }}</strong></template> · {{ firstSide.how }}
           </template>
           <template v-else>None</template>
         </span>
@@ -370,8 +391,8 @@ onUnmounted(() => {
       <div class="step-card side" aria-label="Previous step">
         <span class="label">Previous</span>
         <span class="side-text" :class="{ none: prevIndex === null }">
-          <template v-if="prevIndex !== null">
-            {{ sideParts(prevIndex).title }}<template v-if="sideParts(prevIndex).instruction"> · <strong>{{ sideParts(prevIndex).instruction }}</strong></template> · {{ sideParts(prevIndex).how }}<template v-if="stepHeld(prevIndex) >= 1"> · held {{ formatTime(Math.floor(stepHeld(prevIndex))) }}</template><template v-if="stepEnd(prevIndex) !== null"> · ended {{ formatMark(stepEnd(prevIndex)!) }}</template>
+          <template v-if="prevIndex !== null && prevSide">
+            {{ prevSide.title }}<template v-if="prevSide.instruction"> · <strong>{{ prevSide.instruction }}</strong></template> · {{ prevSide.how }}<template v-if="stepHeld(prevIndex) >= 1"> · held {{ formatTime(Math.floor(stepHeld(prevIndex))) }}</template><template v-if="stepEnd(prevIndex) !== null"> · ended {{ formatMark(stepEnd(prevIndex)!) }}</template>
           </template>
           <template v-else>None</template>
         </span>
@@ -430,8 +451,8 @@ onUnmounted(() => {
       <div class="step-card side" aria-label="Next step">
         <span class="label">Up next</span>
         <span class="side-text" :class="{ none: nextIndex === null }">
-          <template v-if="nextIndex !== null">
-            <template v-if="sideParts(nextIndex).before">{{ sideParts(nextIndex).before }} → </template>{{ sideParts(nextIndex).title }}<template v-if="sideParts(nextIndex).instruction"> · <strong>{{ sideParts(nextIndex).instruction }}</strong></template> · {{ sideParts(nextIndex).how }}<template v-if="nextStarts"> · at {{ nextStarts }}</template>
+          <template v-if="nextSide">
+            <template v-if="nextSide.before">{{ nextSide.before }} → </template>{{ nextSide.title }}<template v-if="nextSide.instruction"> · <strong>{{ nextSide.instruction }}</strong></template> · {{ nextSide.how }}<template v-if="nextStarts"> · at {{ nextStarts }}</template>
           </template>
           <template v-else>None</template>
         </span>

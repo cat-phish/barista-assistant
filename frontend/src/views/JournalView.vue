@@ -22,6 +22,7 @@ import { RANGES } from '../lib/statsRange';
 import { formatSize } from '../lib/servings';
 import { batchStock, stockText } from '../lib/batch';
 import { formatTemp } from '../lib/units';
+import { useAiAvailable } from '../composables/useAiAvailable';
 import { usePreferences } from '../composables/usePreferences';
 import { useWorkspaceStore } from '../stores/workspace';
 import { useAuthStore } from '../stores/auth';
@@ -39,6 +40,7 @@ function aiBadge(log: BrewLog): { kind: 'due' | 'none'; label: string; title: st
 
 const workspaces = useWorkspaceStore();
 const auth = useAuthStore();
+const aiAvailable = useAiAvailable();
 const { temperatureUnit, recipeRoastLevel } = usePreferences();
 // A cold brew batch's stock on its card (docs/api/brew-servings.md §6c).
 const stock = (log: BrewLog) => {
@@ -224,10 +226,10 @@ const cardProps = (id: string) =>
             <div class="head">
               <span class="when"><span v-if="selection.selecting" class="tick" aria-hidden="true">{{ selection.has(log.id) ? '☑' : '☐' }}</span>{{ formatWhen(log.timestamp) }}</span>
               <span v-if="log.steeping" class="badge steeping">Steeping</span>
-              <span v-if="log.experimentOption" class="badge" :title="log.experimentCountsAsBrew ? 'An experiment cup, counted as a normal brew too' : 'An experiment cup: kept out of Insights and the AI\'s history'">Experiment</span>
+              <span v-if="log.experimentOption" class="badge" :title="log.experimentCountsAsBrew ? 'An experiment cup, counted as a normal brew too' : aiAvailable ? 'An experiment cup: kept out of Insights and the AI\'s history' : 'An experiment cup: kept out of Insights'">Experiment</span>
               <span v-else class="right">
                 <span v-if="stock(log)" class="badge stock" :class="{ finished: stock(log)!.finished }">{{ stock(log)!.text }}</span>
-                <span v-if="aiBadge(log)" class="badge ai" :class="aiBadge(log)!.kind" :title="aiBadge(log)!.title">{{ aiBadge(log)!.label }}</span>
+                <span v-if="aiAvailable && aiBadge(log)" class="badge ai" :class="aiBadge(log)!.kind" :title="aiBadge(log)!.title">{{ aiBadge(log)!.label }}</span>
                 <RatingStars :rating="log.rating ?? log.drinkRating" />
               </span>
             </div>

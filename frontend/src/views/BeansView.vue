@@ -748,7 +748,7 @@ const selection = useSelection();
 
   <ConfirmDialog :open="editTarget !== null" title="Edit the latest freeze" @cancel="editTarget = null">
     <form id="freeze-edit-form" class="stack" @submit.prevent="saveFreezeEdit('save')">
-      <p class="muted small">Fix a date you got wrong; the roast age is worked out again everywhere, including for the AI.</p>
+      <p class="muted small">Fix a date you got wrong; the roast age is worked out again everywhere<template v-if="aiAvailable">, including for the AI</template>.</p>
       <div class="field">
         <label for="edit-frozen-on">Frozen on<span class="req" aria-hidden="true">*</span></label>
         <input id="edit-frozen-on" aria-required="true" v-model="editFrozenOn" type="date" :min="editMin || undefined" :max="localDateInput()" required />

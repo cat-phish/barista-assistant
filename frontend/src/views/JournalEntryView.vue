@@ -133,9 +133,18 @@ const batchEstimate = computed(() => {
 // A finished batch nobody weighed: ask for its yield.
 const batchUnweighed = computed(() => !!log.value && isBatch.value && !log.value.steeping && log.value.actualYieldGrams === null);
 
+let loadSeq = 0;
 async function load(): Promise<void> {
   const ws = workspaces.current?.id;
   if (!ws) return;
+  const mine = ++loadSeq;
+  loading.value = true;
+  loadError.value = '';
+  editing.value = false;
+  finishing.value = false;
+  justRated.value = false;
+  rateError.value = '';
+  resetAnalysis();
   try {
     const [{ brewLog }, g, w, t, bp, v, gu] = await Promise.all([
       brewLogsApi.get(ws, props.id),
@@ -146,6 +155,7 @@ async function load(): Promise<void> {
       vesselsApi.list(ws),
       guestsApi.list(ws).catch(() => ({ guests: [] as Guest[] })),
     ]);
+    if (mine !== loadSeq) return;
     prepTools.value = t.tools;
     guests.value = gu.guests;
     vessels.value = v.vessels;
@@ -156,15 +166,17 @@ async function load(): Promise<void> {
     log.value = rest;
     storedAnalysis.value = latestAnalysis;
   } catch (err) {
+    if (mine !== loadSeq) return;
     loadError.value = err instanceof ApiError && err.status === 404 ? 'This brew no longer exists.' : errorMessage(err);
   } finally {
-    loading.value = false;
+    if (mine === loadSeq) loading.value = false;
   }
 }
 onMounted(load);
+watch(() => props.id, () => void load());
 
 // AI analysis: newest of the stored one and any just requested.
-const { analysis: freshAnalysis, state: aiState, error: aiError, request, awaitAuto } = useAnalysis();
+const { analysis: freshAnalysis, state: aiState, error: aiError, request, awaitAuto, reset: resetAnalysis } = useAnalysis();
 const analysis = computed(() => freshAnalysis.value ?? storedAnalysis.value);
 // What analyzing would send, without analyzing (docs/api/analysis.md §8d).
 const previewing = ref(false);
@@ -265,6 +277,10 @@ const showQuickAttributes = computed(() => !!log.value?.experimentOption || show
 const { wheel } = useFlavorWheel();
 const flavorColor = (key: string) => wheel.value.node(key)?.color ?? 'var(--text-muted)';
 function syncQuick(l: BrewLog | null): void {
+  quick.rating = l?.rating ?? null;
+  quick.drinkRating = l?.drinkRating ?? null;
+  quick.notes = l?.tastingNotes ?? '';
+  quick.drinkNotes = l?.drinkTastingNotes ?? '';
   quick.flavors = (l?.flavors ?? []).map((f) => f.key);
   quick.attributes = l
     ? { sweetness: l.sweetness, acidity: l.acidity, body: l.body, bitterness: l.bitterness, clarity: l.clarity }
@@ -315,8 +331,8 @@ async function saveRating(): Promise<void> {
         rating: quick.rating,
         flavors: quick.flavors,
         ...quick.attributes,
-        tastingNotes: quick.notes.trim() || log.value.tastingNotes,
-        ...(drinkTasting.value ? { drinkRating: quick.drinkRating, drinkTastingNotes: quick.drinkNotes.trim() || log.value.drinkTastingNotes } : {}),
+        tastingNotes: quick.notes.trim() || null,
+        ...(drinkTasting.value ? { drinkRating: quick.drinkRating, drinkTastingNotes: quick.drinkNotes.trim() || null } : {}),
       })
     ).brewLog;
     justRated.value = true;

@@ -692,7 +692,9 @@ async function saveBatch(ws: string, next: boolean): Promise<void> {
       drafts.clear();
       if (photoError) {
         // As with one bean: carry on editing the one that's saved.
+        batchMode.value = false;
         await router.replace({ name: 'bean-edit', params: { id: bean.id } });
+        await load();
         error.value = `Bean saved, but ${photoError}`;
         return;
       }

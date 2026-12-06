@@ -63,24 +63,31 @@ const title = computed(() => chats.value.find((c) => c.id === chatId.value)?.tit
 const length = computed(() => (chatId.value ? chatLength(messages.value, currentChat.value, attachmentTokens.value) : 'ok'));
 const summarizing = computed(() => currentChat.value?.summaryStatus === 'pending');
 const summaryOpen = ref(false);
+let unmounted = false;
 let summaryTimer: ReturnType<typeof setTimeout> | null = null;
+let summarySeq = 0;
 function stopSummaryPoll() {
   if (summaryTimer) clearTimeout(summaryTimer);
   summaryTimer = null;
+  summarySeq += 1;
 }
 function pollSummary() {
   stopSummaryPoll();
+  const mine = summarySeq;
   const ws = workspaceId.value;
   const id = chatId.value;
-  if (!ws || !id || !summarizing.value) return;
+  if (unmounted || !ws || !id || !summarizing.value) return;
   summaryTimer = setTimeout(async () => {
+    summaryTimer = null;
+    if (unmounted || mine !== summarySeq || workspaceId.value !== ws || chatId.value !== id) return;
     try {
       const pair = await chatsApi.get(ws, id);
-      if (chatId.value !== id) return;
+      if (unmounted || mine !== summarySeq || workspaceId.value !== ws || chatId.value !== id) return;
       currentChat.value = pair.chat;
     } catch {
       // try again next time
     }
+    if (unmounted || mine !== summarySeq || workspaceId.value !== ws || chatId.value !== id) return;
     pollSummary();
   }, 3000);
 }
@@ -287,20 +294,24 @@ function replace(message: ChatMessage) {
 }
 
 // The reply is rebuilt from the stream, which starts from its first piece.
+let openSeq = 0;
 function follow(reply: ChatMessage) {
   stop();
-  if (!workspaceId.value || !chatId.value) return;
+  if (unmounted || !workspaceId.value || !chatId.value) return;
   const ws = workspaceId.value;
   const id = chatId.value;
+  const mine = openSeq;
   replace({ ...reply, content: '' });
   stopFollowing = chatsApi.follow(ws, id, reply.id, {
     text(text) {
+      if (unmounted || mine !== openSeq || chatId.value !== id || workspaceId.value !== ws) return;
       const current = messages.value.find((m) => m.id === reply.id);
       if (current) replace({ ...current, content: current.content + text });
       void toBottom();
     },
     done(message) {
       stop();
+      if (unmounted || mine !== openSeq || chatId.value !== id || workspaceId.value !== ws) return;
       replace(message);
       void toBottom();
       void refreshList().catch(() => undefined);
@@ -308,18 +319,23 @@ function follow(reply: ChatMessage) {
     },
     closed() {
       stop();
+      if (unmounted || mine !== openSeq || chatId.value !== id || workspaceId.value !== ws) return;
       void open(id);
     },
   });
 }
 
 async function open(id: string) {
-  if (!workspaceId.value) return;
+  const ws = workspaceId.value;
+  if (!ws || unmounted) return;
+  const mine = ++openSeq;
   stop();
+  stopSummaryPoll();
   error.value = '';
   listOpen.value = false;
   try {
-    const pair = await chatsApi.get(workspaceId.value, id);
+    const pair = await chatsApi.get(ws, id);
+    if (unmounted || mine !== openSeq || workspaceId.value !== ws) return;
     chatId.value = id;
     currentChat.value = pair.chat;
     summaryOpen.value = false;
@@ -330,11 +346,13 @@ async function open(id: string) {
     if (pending) follow(pending);
     await toBottom(true);
   } catch (err) {
+    if (unmounted || mine !== openSeq) return;
     say(err);
   }
 }
 
 function newChat() {
+  openSeq += 1;
   stop();
   stopSummaryPoll();
   chatId.value = null;
@@ -455,19 +473,25 @@ async function exportAs(format: ChatExportFormat) {
 // While printing, the conversation moves to the top of the page (Teleport)
 // and the print stylesheet leaves the rest of the app out; the tab's title is
 // the file name the dialog suggests.
+let cleanupPrint: (() => void) | null = null;
 function printChat(chatTitle: string) {
+  cleanupPrint?.();
   const before = document.title;
   const done = () => {
+    cleanupPrint = null;
     printing.value = false;
     document.title = before;
     document.body.classList.remove('printing-chat');
     window.removeEventListener('afterprint', done);
   };
+  cleanupPrint = done;
   printing.value = true;
   document.title = chatFileName(chatTitle, 'pdf').replace(/\.pdf$/, '');
   document.body.classList.add('printing-chat');
   window.addEventListener('afterprint', done);
-  void nextTick(() => window.print());
+  void nextTick(() => {
+    if (!unmounted) window.print();
+  });
 }
 
 // Enter sends; Shift+Enter is a new line.
@@ -539,8 +563,13 @@ watch(
   },
   { immediate: true },
 );
-onBeforeUnmount(stop);
-onBeforeUnmount(stopSummaryPoll);
+onBeforeUnmount(() => {
+  unmounted = true;
+  openSeq += 1;
+  stop();
+  stopSummaryPoll();
+  cleanupPrint?.();
+});
 </script>
 
 <template>

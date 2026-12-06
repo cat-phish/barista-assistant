@@ -14,11 +14,13 @@ import AppHeader from '../components/AppHeader.vue';
 import SetupTabs from '../components/SetupTabs.vue';
 import { offeredLabel } from '../lib/prepTools';
 import ListDataBar from '../components/ListDataBar.vue';
+import { useAiAvailable } from '../composables/useAiAvailable';
 import { useReorder } from '../composables/useReorder';
 import { useSelection } from '../composables/useSelection';
 import { useWorkspaceStore } from '../stores/workspace';
 
 const workspaces = useWorkspaceStore();
+const aiAvailable = useAiAvailable();
 const problems = ref<BrewProblem[]>([]);
 const brewers = ref<Brewer[]>([]); // for the badges' brewer names
 const loading = ref(true);
@@ -77,7 +79,7 @@ const selection = useSelection();
       <h1>Bar setup</h1>
     </div>
     <SetupTabs />
-    <p class="muted intro">What can go wrong while brewing, ticked on each brew in this order. Each shows on the brews it's offered for: every brew, or chosen methods and brewers; the AI sees what you ticked.</p>
+    <p class="muted intro">What can go wrong while brewing, ticked on each brew in this order. Each shows on the brews it's offered for: every brew, or chosen methods and brewers<template v-if="aiAvailable">; the AI sees what you ticked</template>.</p>
 
     <p v-if="loading" class="muted" aria-live="polite">Loading problems…</p>
     <template v-else>

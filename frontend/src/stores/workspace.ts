@@ -2,6 +2,32 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import type { WorkspaceWithRole } from '../api/types';
 import { workspacesApi } from '../api/workspaces';
+import { useBeanDraftStore } from './beanDraft';
+import { useBrewSessionStore } from './brewSession';
+import { useChatHandoverStore } from './chatHandover';
+import { useChatProposalStore } from './chatProposal';
+import { useLabelReadStore } from './labelRead';
+
+// Module-level caches (flavor wheel, AI availability) register here so
+// logout and workspace switches clear them without circular imports.
+const cacheClearers = new Set<() => void>();
+export function onWorkspaceClear(fn: () => void): () => void {
+  cacheClearers.add(fn);
+  return () => {
+    cacheClearers.delete(fn);
+  };
+}
+
+// Clears ephemeral per-workspace/per-session stores and module caches so
+// state from one workspace or user never leaks into the next.
+export function clearEphemeralState(): void {
+  useBeanDraftStore().clear();
+  useLabelReadStore().dismiss();
+  useChatHandoverStore().clear();
+  useChatProposalStore().clear();
+  useBrewSessionStore().reset();
+  for (const fn of cacheClearers) fn();
+}
 
 // Remembers the selected workspace per browser (a convenience only; the
 // server decides access). Storage can be unavailable, e.g. private mode.
@@ -53,8 +79,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   function select(id: string | null): void {
+    const changed = currentId.value !== null && id !== currentId.value;
     currentId.value = id;
     save(id);
+    if (changed) clearEphemeralState();
   }
 
   // Drops the loaded list. An explicit logout also forgets the remembered
@@ -64,6 +92,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     workspaces.value = [];
     loaded.value = false;
     if (forgetSelection) select(null);
+    clearEphemeralState();
   }
 
   return { workspaces, loaded, current, canEdit, load, ensureLoaded, create, select, reset };
