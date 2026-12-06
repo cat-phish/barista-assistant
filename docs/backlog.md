@@ -227,7 +227,9 @@ Recording a brew: what's measured, and how fast it is to log.
 
 ### 7. Flavor wheel: intensity, and flavors in Insights
 
-- **Status:** idea
+- **Status:** in progress. Insights → Beans ranks logged flavor picks per
+  bean. Intensity, comparison with the roaster’s profile, and rating
+  comparisons remain open.
 - **Why:** the flavor wheel (roadmap, "Flavor wheel") records a flavor as
   just picked. "A hint of lemon" and "lemon everywhere" look the same, to
   you and to the AI. And the picks are counted nowhere yet, though that
@@ -239,8 +241,8 @@ Recording a brew: what's measured, and how fast it is to log.
     `[{ key, intensity }]` (or keys staying valid on their own, so old
     clients and backups still work), tapping a picked chip to cycle it, and
     the AI reading "Lemon (strong)".
-  - Insights: flavors per bean (which ones keep coming up), compared with
-    the roaster's `flavorProfile`; flavors against rating.
+  - Insights follow-ups: compare picks with the roaster's `flavorProfile`
+    and compare flavors against rating.
 - **Size:** S–M each.
 - **Depends on:** nothing.
 - **Open questions:**

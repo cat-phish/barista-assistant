@@ -35,6 +35,24 @@ const process = computed(() => pieOf(countBy(beans.value, (b) => b.processId), (
 const roaster = computed(() => pieOf(countBy(beans.value, (b) => b.roasterName.trim()), same, 'Beans'));
 const area = computed(() => pieOf(countBy(beans.value, (b) => b.originArea), (k) => ORIGIN_AREAS[k as OriginArea]?.label ?? k, 'Beans'));
 
+// docs/api/stats.md §11: the saved flavor labels on the filtered brew rows.
+const flavorsByBean = computed(() => {
+  const brewsByBean = new Map<string, StatsBrew[]>();
+  for (const brew of brews.value) {
+    if (!brew.flavors.length) continue;
+    const group = brewsByBean.get(brew.beanId);
+    if (group) group.push(brew);
+    else brewsByBean.set(brew.beanId, [brew]);
+  }
+
+  return beans.value.flatMap((bean) => {
+    const group = brewsByBean.get(bean.id);
+    if (!group) return [];
+    const flavors = countBy(group, (brew) => [...new Set(brew.flavors)]);
+    return [{ id: bean.id, label: beanLabel(bean), flavors }];
+  }).sort((a, b) => a.label.localeCompare(b.label));
+});
+
 // Roast levels in their own order, light to dark, not by count.
 const roast = computed(() => {
   const counts = countBy(beans.value, (b) => b.roastLevel);
@@ -95,6 +113,19 @@ const usageChart = computed(() => usedAndLeftOf(usage.value, USAGE_BARS));
 
 <template>
   <div class="charts">
+    <section class="card bean-flavors">
+      <h2>Flavors by bean</h2>
+      <p v-if="!flavorsByBean.length">No flavor picks in these brews.</p>
+      <details v-for="bean in flavorsByBean" :key="bean.id" :open="flavorsByBean.length === 1">
+        <summary>{{ bean.label }}</summary>
+        <ul>
+          <li v-for="flavor in bean.flavors" :key="flavor.key">
+            {{ flavor.key }} · {{ flavor.n }} {{ flavor.n === 1 ? 'brew' : 'brews' }}
+          </li>
+        </ul>
+      </details>
+    </section>
+
     <ChartCard chart-id="beans.country" title="Beans by country" :note="`${scope}; a blend counts under each country`" :empty="country.labels.length === 0" empty-text="No countries recorded yet." :table="country.table">
       <StatsChart kind="doughnut" label="Beans by country" :labels="country.labels" :series="country.series" />
     </ChartCard>
@@ -177,5 +208,14 @@ const usageChart = computed(() => usedAndLeftOf(usage.value, USAGE_BARS));
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
   gap: var(--space-3);
+}
+.bean-flavors {
+  align-self: start;
+}
+.bean-flavors details + details {
+  margin-top: var(--space-2);
+}
+.bean-flavors summary {
+  cursor: pointer;
 }
 </style>
