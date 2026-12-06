@@ -1,10 +1,10 @@
-// Runs before each test file, before worker modules are imported (config.ts
-// reads the environment at import time).
+// Runs before each integration test file, before worker modules are imported
+// (config.ts reads the environment at import time).
 import { afterAll, beforeEach } from "vitest";
-import { resetTestData } from "../../testing/db.js";
-import { applyTestEnv } from "../../testing/test-env.js";
+import { closeTestDb, resetTestData } from "../../testing/db.js";
+import { applyTestEnv, cleanupTestPhotoDirs } from "../../testing/test-env.js";
 
-applyTestEnv();
+applyTestEnv({ createPhotoDir: false });
 
 beforeEach(async () => {
   await resetTestData();
@@ -12,5 +12,6 @@ beforeEach(async () => {
 
 afterAll(async () => {
   const { pool } = await import("../src/db.js");
-  await pool.end();
+  await Promise.allSettled([pool.end(), closeTestDb()]);
+  cleanupTestPhotoDirs();
 });

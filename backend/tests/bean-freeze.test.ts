@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { todayIn } from "@barista/shared/localDate";
+import { addDays } from "@barista/shared/recapPeriods";
 import { workspaces } from "@barista/shared/schema";
 import { db } from "../src/db.js";
 import { addMember, newBean, newUser, newWorkspace } from "./helpers.js";
 
-const today = () => new Date().toISOString().slice(0, 10);
-const daysFromNow = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+const today = () => todayIn("UTC");
+const daysFromNow = (n: number) => addDays(today(), n);
 
 async function setup() {
   const owner = await newUser();

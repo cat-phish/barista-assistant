@@ -161,7 +161,7 @@ describe("the model list and Test", () => {
   let worker: Worker<AiCheckJobData, AiCheckResult> | null = null;
   let connection: Redis | null = null;
   let received: AiCheckJobData | null = null;
-  beforeEach(() => {
+  beforeEach(async () => {
     received = null;
     connection = new Redis(process.env.REDIS_URL ?? "", { password: process.env.REDIS_PASSWORD, maxRetriesPerRequest: null });
     worker = new Worker<AiCheckJobData, AiCheckResult>(
@@ -172,6 +172,7 @@ describe("the model list and Test", () => {
       },
       { connection },
     );
+    await worker.waitUntilReady();
   });
   afterEach(async () => {
     await worker?.close();

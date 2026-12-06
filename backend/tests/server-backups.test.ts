@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -17,11 +17,12 @@ beforeEach(async () => {
   admin = await newUser();
   expect(await setAdmin(` ${admin.email.toUpperCase()} `, true)).toBe(true);
 });
-afterEach(() => {
+afterEach(async () => {
   delete process.env.BACKUP_DIR;
   delete process.env.BACKUP_TIMEZONE;
   delete process.env.BACKUP_DOWNLOADS;
   delete process.env.ALLOW_REGISTRATION;
+  if (dir) await rm(dir, { recursive: true, force: true });
 });
 
 describe("server backups (docs/api/server.md §10)", () => {

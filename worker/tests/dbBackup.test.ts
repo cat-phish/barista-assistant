@@ -1,10 +1,10 @@
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { gunzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { dbBackupFileName } from "@barista/shared/jobs";
 import { serverSettings } from "@barista/shared/schema";
 import { db } from "../src/db.js";
@@ -13,6 +13,9 @@ import { runDbBackup, type Dumper } from "../src/dbBackup.js";
 let dir: string;
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "barista-dumps-"));
+});
+afterEach(async () => {
+  if (dir) await rm(dir, { recursive: true, force: true });
 });
 
 const fakeDump = (text: string): Dumper => () => ({ stdout: Readable.from([text]), done: Promise.resolve() });

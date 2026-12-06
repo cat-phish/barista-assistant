@@ -7,30 +7,46 @@ export function testConnectionOptions(): mysql.ConnectionOptions {
   return { uri: process.env.DATABASE_URL, password: process.env.DATABASE_PASSWORD };
 }
 
-// Empties every table except the migration journal, and Redis database 1.
-// DELETE in one transaction, not TRUNCATE: TRUNCATE recreates each table's
-// file, about 200 ms a table on a slow disk (10 s before every test), while
-// a test leaves only a few rows to delete and one commit to write. No table
-// but the journal has an auto-increment counter to reset.
-export async function resetTestData(): Promise<void> {
-  const connection = await mysql.createConnection(testConnectionOptions());
-  try {
-    const [rows] = await connection.query<mysql.RowDataPacket[]>("SHOW TABLES");
-    const tables = rows.map((r) => String(Object.values(r)[0])).filter((t) => t !== "__drizzle_migrations");
-    await connection.query("SET FOREIGN_KEY_CHECKS = 0");
-    await connection.beginTransaction();
-    for (const table of tables) await connection.query(`DELETE FROM \`${table}\``);
-    await connection.commit();
-    await connection.query("SET FOREIGN_KEY_CHECKS = 1");
-  } finally {
-    await connection.end();
-  }
+let resetPool: mysql.Pool | null = null;
+let resetRedis: Redis | null = null;
+let cachedResetSql: string | null = null;
 
-  const redis = new Redis(process.env.REDIS_URL ?? "", { password: process.env.REDIS_PASSWORD, lazyConnect: true });
-  try {
-    await redis.connect();
-    await redis.flushdb(); // database 1 only
-  } finally {
-    redis.disconnect();
+// Empties every table except the migration journal, and Redis database 1.
+// Reuses a pooled connection + Redis client and caches SHOW TABLES once per
+// worker process, running all DELETEs in a single transaction round-trip.
+export async function resetTestData(): Promise<void> {
+  assertTestDatabase();
+  if (!resetPool) {
+    resetPool = mysql.createPool({
+      ...testConnectionOptions(),
+      connectionLimit: 2,
+      multipleStatements: true,
+    });
   }
+  if (!cachedResetSql) {
+    const [rows] = await resetPool.query<mysql.RowDataPacket[]>("SHOW TABLES");
+    const tables = rows.map((r) => String(Object.values(r)[0])).filter((t) => t !== "__drizzle_migrations");
+    const deletes = tables.map((t) => `DELETE FROM \`${t}\`;`).join(" ");
+    cachedResetSql = `SET FOREIGN_KEY_CHECKS = 0; START TRANSACTION; ${deletes} COMMIT; SET FOREIGN_KEY_CHECKS = 1;`;
+  }
+  await resetPool.query(cachedResetSql);
+
+  if (!resetRedis) {
+    resetRedis = new Redis(process.env.REDIS_URL ?? "", { password: process.env.REDIS_PASSWORD });
+    resetRedis.on("error", () => {});
+  }
+  await resetRedis.flushdb(); // database 1 only
+}
+
+// Closes the cached test-reset connections if initialized.
+export async function closeTestDb(): Promise<void> {
+  const p = resetPool;
+  const r = resetRedis;
+  resetPool = null;
+  resetRedis = null;
+  cachedResetSql = null;
+  await Promise.allSettled([
+    p ? p.end() : Promise.resolve(),
+    r ? r.quit().catch(() => r.disconnect()) : Promise.resolve(),
+  ]);
 }

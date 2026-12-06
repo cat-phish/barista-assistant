@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { addMember, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
+import { todayIn } from "@barista/shared/localDate";
+import { addDays, justEnded } from "@barista/shared/recapPeriods";
 import * as schema from "@barista/shared/schema";
 import { freezeYearInCoffee } from "@barista/shared/yearFreeze";
 import { YEAR_FIGURES_VERSION } from "@barista/shared/yearInCoffee";
@@ -8,13 +10,18 @@ import { connection as queueConnection, recapSummaryQueue } from "../src/queue.j
 
 // A recap's AI summary (docs/api/recaps.md §11c, "AI summary").
 describe("recap summaries", () => {
-  const week = { kind: "weekly", periodStart: "2026-11-02", scope: "mine" } as const;
+  const pastMonday = justEnded("weekly", todayIn("UTC"), 1).start;
+  const pastTuesday = addDays(pastMonday, 1);
+  const pastSunday = addDays(pastMonday, -1);
+  const priorMonday = addDays(pastMonday, -7);
+  const pastMonth = justEnded("monthly", todayIn("UTC"), 1).start;
+  const week = { kind: "weekly", periodStart: pastMonday, scope: "mine" } as const;
 
   it("queues a summary for a period that has ended, and reads it back", async () => {
     const owner = await newUser("owner");
     const ws = (await newWorkspace(owner)).id;
     const base = `/api/workspaces/${ws}/recaps`;
-    const query = `?kind=weekly&periodStart=2026-11-02&scope=mine`;
+    const query = `?kind=weekly&periodStart=${pastMonday}&scope=mine`;
     expect((await owner.agent.get(base + query)).body).toEqual({ recap: null });
 
     const res = await owner.agent.post(base).send(week);
@@ -26,23 +33,23 @@ describe("recap summaries", () => {
     expect((await owner.agent.post(base).send(week)).body.recap.status).toBe("pending");
     expect((await owner.agent.get(base + query)).body.recap).toMatchObject({ status: "pending" });
     // Everyone's is its own.
-    expect((await owner.agent.get(`${base}?kind=weekly&periodStart=2026-11-02&scope=all`)).body.recap).toBeNull();
+    expect((await owner.agent.get(`${base}?kind=weekly&periodStart=${pastMonday}&scope=all`)).body.recap).toBeNull();
   });
 
   it("refuses a period not started on a period start, in progress, or with summaries off", async () => {
     const owner = await newUser("owner");
     const ws = (await newWorkspace(owner)).id;
     const base = `/api/workspaces/${ws}/recaps`;
-    expect((await owner.agent.post(base).send({ ...week, periodStart: "2026-11-03" })).status).toBe(400); // a Tuesday
+    expect((await owner.agent.post(base).send({ ...week, periodStart: pastTuesday })).status).toBe(400); // a Tuesday
     expect((await owner.agent.post(base).send({ ...week, kind: "yearly" })).status).toBe(400); // not 1 January
     expect((await owner.agent.post(base).send({ kind: "yearly", periodStart: "2999-01-01", scope: "mine" })).body.code).toBe("recap_in_progress");
     expect((await owner.agent.post(base).send({ kind: "monthly", periodStart: "2999-01-01", scope: "mine" })).body.code).toBe("recap_in_progress");
-    // Sunday weeks: 1 Nov is a start.
+    // Sunday weeks: Sunday before pastMonday is a valid completed start.
     await owner.agent.patch("/api/auth/me/preferences").send({ weekStartsOn: 0 });
-    expect((await owner.agent.post(base).send({ ...week, periodStart: "2026-11-01" })).status).toBe(202);
+    expect((await owner.agent.post(base).send({ ...week, periodStart: pastSunday })).status).toBe(202);
     // Automatic summaries off still leaves Write summary (docs/api/recaps.md §11c).
     await owner.agent.patch("/api/auth/me/preferences").send({ recapAutoSummaries: { weekly: false, monthly: false, yearly: false, yearInCoffee: false } });
-    expect((await owner.agent.post(base).send({ kind: "monthly", periodStart: "2026-10-01", scope: "all" })).status).toBe(202);
+    expect((await owner.agent.post(base).send({ kind: "monthly", periodStart: pastMonth, scope: "all" })).status).toBe(202);
   });
 
   it("a week with no summary falls back to the old week start's, closest first", async () => {
@@ -97,15 +104,15 @@ describe("recap summaries", () => {
     await addMember(owner, ws, viewer, "viewer");
     const base = `/api/workspaces/${ws}/recaps`;
     expect((await viewer.agent.post(base).send(week)).status).toBe(403);
-    expect((await viewer.agent.get(`${base}?kind=weekly&periodStart=2026-11-02&scope=mine`)).status).toBe(200);
-    expect((await stranger.agent.get(`${base}?kind=weekly&periodStart=2026-11-02&scope=mine`)).status).toBe(404);
+    expect((await viewer.agent.get(`${base}?kind=weekly&periodStart=${pastMonday}&scope=mine`)).status).toBe(200);
+    expect((await stranger.agent.get(`${base}?kind=weekly&periodStart=${pastMonday}&scope=mine`)).status).toBe(404);
   });
 
   it("does not double-charge while pending and refunds when the queue is unavailable", async () => {
     const owner = await newUser("owner");
     const ws = (await newWorkspace(owner)).id;
     const base = `/api/workspaces/${ws}/recaps`;
-    const budgetKey = `aibudget:${new Date().toISOString().slice(0, 10)}:u:${owner.id}`;
+    const budgetKey = `aibudget:${todayIn("UTC")}:u:${owner.id}`;
     expect((await owner.agent.post(base).send(week)).status).toBe(202);
     const afterFirst = Number(await queueConnection.get(budgetKey) ?? 0);
     expect(afterFirst).toBeGreaterThan(0);
@@ -114,7 +121,7 @@ describe("recap summaries", () => {
     expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(afterFirst);
     // QueueUnavailableError refunds the unit.
     const spy = vi.spyOn(recapSummaryQueue, "add").mockRejectedValueOnce(new Error("redis down"));
-    const otherWeek = { kind: "weekly", periodStart: "2026-10-26", scope: "mine" } as const;
+    const otherWeek = { kind: "weekly", periodStart: priorMonday, scope: "mine" } as const;
     expect((await owner.agent.post(base).send(otherWeek)).status).toBe(503);
     spy.mockRestore();
     expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(afterFirst);

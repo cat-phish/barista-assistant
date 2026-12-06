@@ -7,7 +7,7 @@ import { testConnectionOptions } from "./db.js";
 import { applyTestEnv, TEST_DATABASE } from "./test-env.js";
 
 export default async function setup(): Promise<void> {
-  applyTestEnv();
+  applyTestEnv({ createPhotoDir: false });
   let connection: mysql.Connection;
   try {
     connection = await mysql.createConnection(testConnectionOptions());

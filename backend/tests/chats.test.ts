@@ -858,12 +858,17 @@ describe("the reply stream", () => {
     const reply = start.body.messages[1].id as string;
     await publish(reply, { type: "text", text: "Hel" });
     await publish(reply, { type: "text", text: "lo" });
-    // Finished once the stream is open: one opened later just gets the result.
-    setTimeout(() => void finish(reply, "Hello").then(() => publish(reply, { type: "end" })), 300);
-
+    // Finish as soon as the open stream receives the replayed chunks (no wall-clock sleep).
+    let finished = false;
     const res = await owner.agent.get(`${url(workspaceId)}/${start.body.chat.id}/messages/${reply}/stream`).buffer(true).parse((r, done) => {
       let body = "";
-      r.on("data", (c: Buffer) => (body += c.toString()));
+      r.on("data", (c: Buffer) => {
+        body += c.toString();
+        if (!finished && body.includes('{"text":"lo"}')) {
+          finished = true;
+          void finish(reply, "Hello").then(() => publish(reply, { type: "end" }));
+        }
+      });
       r.on("end", () => done(null, body));
     });
     expect(res.headers["content-type"]).toMatch(/text\/event-stream/);
