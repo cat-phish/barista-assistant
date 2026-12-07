@@ -4,6 +4,7 @@ import { defineConfig } from "vitest/config";
 const PURE_UNIT = [
   "tests/aiDetails.test.ts",
   "tests/anthropic.test.ts",
+  "tests/composeParity.test.ts",
   "tests/evalRatio.test.ts",
   "tests/label.test.ts",
   "tests/labelWeb.test.ts",

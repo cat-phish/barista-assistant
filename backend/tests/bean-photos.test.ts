@@ -174,7 +174,7 @@ describe("bean photos (docs/api/bean-photos.md §4c)", () => {
       // One in the middle keeps its position too.
       const middle = (await replace(owner, base, ids[3]!, await jpeg(100, 50))).body.photos.map((p: { id: string }) => p.id);
       expect(middle[3]).not.toBe(ids[3]);
-      expect(middle.filter((id: string, i: number) => i !== 3)).toEqual([fresh.id, ids[1], ids[2], ids[4], ids[5]]);
+      expect(middle.filter((_id: string, i: number) => i !== 3)).toEqual([fresh.id, ids[1], ids[2], ids[4], ids[5]]);
     });
 
     it("refuses what isn't an image, viewers, and photos of another bean or workspace", async () => {

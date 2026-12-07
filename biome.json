@@ -1,0 +1,40 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "shared/src/**/*.ts",
+      "backend/src/**/*.ts",
+      "backend/tests/**/*.ts",
+      "worker/src/**/*.ts",
+      "worker/tests/**/*.ts",
+      "frontend/src/**/*.ts",
+      "testing/**/*.ts"
+    ]
+  },
+  "formatter": {
+    "enabled": false
+  },
+  "assist": {
+    "enabled": false
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "none",
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noFallthroughSwitchClause": "error",
+        "noDebugger": "error"
+      },
+      "correctness": {
+        "noConstAssign": "error",
+        "noUnreachable": "error"
+      }
+    }
+  }
+}

@@ -28,7 +28,8 @@ services:
     volumes:
       - ${CADDY_DATA_DIR:?set CADDY_DATA_DIR in .env}:/data
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
   backend:
     image: catphish403/barista-assistant-backend:${IMAGE_TAG:-latest}
@@ -51,12 +52,34 @@ services:
       - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
       - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
       - VAPID_SUBJECT=${VAPID_SUBJECT:-}
+      # true lets people send webhooks to addresses on a private network
+      # (ntfy or Gotify on your LAN). See .env.example.
+      - ALLOW_PRIVATE_WEBHOOKS=${ALLOW_PRIVATE_WEBHOOKS:-false}
       - CORS_ORIGIN=${APP_URL:-https://localhost:42069}
       # Requests arrive through the frontend's Caddy: trust it for the
       # client IP, so the login rate limit is per device.
       - TRUST_PROXY=1
       # false closes sign-ups (a public server); existing accounts still log in.
       - ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-true}
+      # Caps on one person's use (see .env.example); empty = the default.
+      - REGISTER_LIMIT_PER_HOUR=${REGISTER_LIMIT_PER_HOUR:-}
+      - HEAVY_IMPORT_LIMIT_PER_HOUR=${HEAVY_IMPORT_LIMIT_PER_HOUR:-}
+      - PHOTO_UPLOAD_LIMIT_PER_HOUR=${PHOTO_UPLOAD_LIMIT_PER_HOUR:-}
+      - SONG_UPLOAD_LIMIT_PER_HOUR=${SONG_UPLOAD_LIMIT_PER_HOUR:-}
+      - TEST_SEND_LIMIT_PER_HOUR=${TEST_SEND_LIMIT_PER_HOUR:-}
+      - MAX_OWNED_WORKSPACES=${MAX_OWNED_WORKSPACES:-}
+      - AI_DAILY_USER_UNITS=${AI_DAILY_USER_UNITS:-}
+      - AI_DAILY_WORKSPACE_UNITS=${AI_DAILY_WORKSPACE_UNITS:-}
+      # Email verification (docs/api/auth.md §1d); off unless EMAIL_VERIFICATION=true.
+      - EMAIL_VERIFICATION=${EMAIL_VERIFICATION:-false}
+      - APP_URL=${APP_URL:-https://localhost:42069}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_SECURE=${SMTP_SECURE:-}
+      - SMTP_REQUIRE_TLS=${SMTP_REQUIRE_TLS:-}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - MAIL_FROM=${MAIL_FROM:-}
       # The zone scheduled backups' hour is in (e.g. America/Los_Angeles).
       - BACKUP_TIMEZONE=${BACKUP_TIMEZONE:-UTC}
       # false keeps database dumps on the server (no downloads in the app).
@@ -99,10 +122,14 @@ services:
       # Optional, so not a secret file: Compose won't start if a secret's
       # variable is missing, which would stop installs that don't set it.
       - AI_CONFIG_SECRET=${AI_CONFIG_SECRET:-}
+      - AI_REQUEST_TIMEOUT_MS=${AI_REQUEST_TIMEOUT_MS:-}
       - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
       - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
       - VAPID_SUBJECT=${VAPID_SUBJECT:-}
-      - OPENAI_MODEL=${OPENAI_MODEL}
+      # true lets people send webhooks to addresses on a private network
+      # (ntfy or Gotify on your LAN). See .env.example.
+      - ALLOW_PRIVATE_WEBHOOKS=${ALLOW_PRIVATE_WEBHOOKS:-false}
+      - OPENAI_MODEL=${OPENAI_MODEL:-}
       # Reads bean labels from photos (docs/api/bean-label.md §4d); empty = OPENAI_MODEL.
       - OPENAI_VISION_MODEL=${OPENAI_VISION_MODEL:-}
       # Looks beans up on the web (Responses API web search); empty = the vision model.
@@ -118,6 +145,8 @@ services:
       - db_password
       - redis_password
       - openai_api_key
+    # Allow in-flight AI requests (default 180 s) and scheduled backups to finish cleanly.
+    stop_grace_period: 3m
     depends_on:
       db:
         condition: service_healthy
@@ -128,7 +157,7 @@ services:
         condition: service_healthy
 
   db:
-    image: mariadb:lts
+    image: mariadb:12.3
     restart: unless-stopped
     # An empty variable means no secret file, and MariaDB must not initialize
     # users with empty passwords.
@@ -168,7 +197,7 @@ services:
       retries: 20
 
   redis:
-    image: redis:alpine
+    image: redis:8-alpine
     restart: unless-stopped
     # Redis can't read its password from a file, so read the secret here.
     # Refuse to start without it: `--requirepass ""` would mean NO password.

@@ -131,7 +131,7 @@
     "dev": "tsc -b --watch"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5",
+    "@types/node": "^22.15.0",
     "@types/web-push": "^3.6.4",
     "typescript": "^7.0.2"
   },

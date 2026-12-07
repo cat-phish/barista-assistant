@@ -41,7 +41,8 @@ services:
     volumes:
       - ${CADDY_DATA_DIR:-caddy_data}:/data
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
   backend:
     build:
@@ -85,6 +86,7 @@ services:
       - REGISTER_LIMIT_PER_HOUR=${REGISTER_LIMIT_PER_HOUR:-}
       - HEAVY_IMPORT_LIMIT_PER_HOUR=${HEAVY_IMPORT_LIMIT_PER_HOUR:-}
       - PHOTO_UPLOAD_LIMIT_PER_HOUR=${PHOTO_UPLOAD_LIMIT_PER_HOUR:-}
+      - SONG_UPLOAD_LIMIT_PER_HOUR=${SONG_UPLOAD_LIMIT_PER_HOUR:-}
       - TEST_SEND_LIMIT_PER_HOUR=${TEST_SEND_LIMIT_PER_HOUR:-}
       - MAX_OWNED_WORKSPACES=${MAX_OWNED_WORKSPACES:-}
       - AI_DAILY_USER_UNITS=${AI_DAILY_USER_UNITS:-}
@@ -94,6 +96,8 @@ services:
       - APP_URL=${APP_URL:-https://localhost:42069}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_SECURE=${SMTP_SECURE:-}
+      - SMTP_REQUIRE_TLS=${SMTP_REQUIRE_TLS:-}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
       - MAIL_FROM=${MAIL_FROM:-}
@@ -155,7 +159,7 @@ services:
       # true lets people send webhooks to addresses on a private network
       # (ntfy or Gotify on your LAN). See .env.example.
       - ALLOW_PRIVATE_WEBHOOKS=${ALLOW_PRIVATE_WEBHOOKS:-false}
-      - OPENAI_MODEL=${OPENAI_MODEL}
+      - OPENAI_MODEL=${OPENAI_MODEL:-}
       # Reads bean labels from photos (docs/api/bean-label.md §4d); empty = OPENAI_MODEL.
       - OPENAI_VISION_MODEL=${OPENAI_VISION_MODEL:-}
       # Looks beans up on the web (Responses API web search); empty = the vision model.
@@ -172,6 +176,8 @@ services:
       - db_password
       - redis_password
       - openai_api_key
+    # Allow in-flight AI requests (default 180 s) and scheduled backups to finish cleanly.
+    stop_grace_period: 3m
     depends_on:
       db:
         condition: service_healthy
@@ -182,7 +188,7 @@ services:
         condition: service_healthy
 
   db:
-    image: mariadb:lts
+    image: mariadb:12.3
     restart: unless-stopped
     # Same guard as redis: an empty variable means no secret file, and MariaDB
     # must not initialize users with empty passwords.
@@ -228,7 +234,7 @@ services:
       retries: 20
 
   redis:
-    image: redis:alpine
+    image: redis:8-alpine
     restart: unless-stopped
     # Redis can't read its password from a file, so read the secret here and
     # hand off to the image's entrypoint (which drops to the redis user).

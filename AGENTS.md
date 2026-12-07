@@ -102,9 +102,9 @@
     no "(optional)" tag and no "Optional" in its hint.
 11. **Tests before pushing `testing`:** `testing` is what the test server
     pulls, so run `npm test` at the repo root on the `dev` commit first, and
-    push `testing` only once every suite passes. Nothing checks this
-    automatically (the workflows only publish images). If a suite fails, fix
-    it on a branch off `dev` rather than pushing anyway.
+    push `testing` only once every suite passes. GitHub Actions runs CI again
+    on the pushed commit before publishing images. If a local suite fails,
+    fix it on a branch off `dev` before pushing.
     Every push of `testing` also adds a section to
     `docs/testing-checklist.md` (in the `dev` commit being pushed) with one
     unticked item per user-visible change, written as what to try on the

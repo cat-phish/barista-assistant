@@ -528,7 +528,7 @@ describe("menu branding (docs/api/menu.md §7b)", () => {
   const png = () => sharp({ create: { width: 300, height: 120, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
 
   it("sets an accent colour and tagline that guests see", async () => {
-    const { owner, ws, base } = await setup();
+    const { owner, base } = await setup();
     expect((await owner.agent.get(base)).body).toMatchObject({ accentColor: null, tagline: null, logoId: null });
     const set = await owner.agent.patch(base).send({ accentColor: " #8A4B2A ", tagline: "  Coffee, slowly  " });
     expect(set.body).toMatchObject({ accentColor: "#8a4b2a", tagline: "Coffee, slowly" });

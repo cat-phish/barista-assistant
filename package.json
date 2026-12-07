@@ -5,7 +5,11 @@
   "directories": {
     "doc": "docs"
   },
+  "engines": {
+    "node": ">=22 <23"
+  },
   "scripts": {
+    "lint": "biome check .",
     "test": "npm run build -w shared && npm run typecheck:tests -w frontend -w backend -w worker && npm test -w frontend && npm test -w backend && npm test -w worker",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "test:db:create": "./scripts/create-test-db.sh"
@@ -31,5 +35,8 @@
     "@esbuild-kit/core-utils": {
       "esbuild": ">=0.25.0"
     }
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10"
   }
 }

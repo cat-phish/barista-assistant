@@ -21,7 +21,6 @@ import {
 import { summarizeHistory, type BrewHistory } from "@barista/shared/brewHistory";
 import { and, asc, desc, eq, getTableColumns, gt, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { settingsZone } from "./zone.js";
-import { config } from "./config.js";
 import {
   drinksServed,
   loadBean,

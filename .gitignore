@@ -21,3 +21,8 @@ lexicons/
 .plans/
 
 .claude/settings.local.json
+
+# Local Docker volume mounts (DB dumps & uploaded photos) and security audit reports.
+backups/
+photos/
+audit/
