@@ -8,8 +8,12 @@ All technical documentation lives under `docs/`:
 - `docs/architecture.md` — system components, boundaries, and data flow.
 - `docs/glossary.md` — definitions of domain terms used in code and UI.
 - `docs/adr/` — short records explaining major architectural decisions.
-- `docs/specs/` — behavioral specifications (index in `docs/specs/000-overview.md`).
-- `docs/api/` — human-readable API guides paired with generated OpenAPI schemas.
+- Existing behavior is documented in `docs/api/README.md` and its section guides,
+  `docs/schema.md`, and `docs/timer_architecture.md`.
+- `docs/specs/` is reserved for future structured specifications. Create its
+  overview with the first spec. Until then, `python3 scripts/spec.py lint`
+  reports zero specs. Its backlog check recognizes workflow-format entries. This project's
+  numbered backlog headings fall outside that check.
 - `docs/backlog.md` — planned ideas, bugs, tech debt, and open questions.
 
 ## Local Setup

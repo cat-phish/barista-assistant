@@ -38,6 +38,7 @@ its number is left unused.
 - J. Backups: 45
 - K. Look & feel: 46
 - L. Security: 54–58
+- M. Maintenance: 73–82
 
 - D. AI suggestions: 11–22
 - E. Insights: 23–28
@@ -1780,20 +1781,18 @@ audit notes; the fixed ones are listed in `roadmap.md`.
   - Restore and import: stream the 250 MB upload to disk rather than
     buffering it; parse and `checkBackup` off the event loop; cap rows per
     table; one restore at a time per person.
-  - Chat: per-token limits.
-  - Webhooks: resolve the address once and connect to it (closes DNS
-    rebinding between the check and the fetch; SEC-50).
+  - Chat: per-token limits. Document the per-user chat stream cap and the AI
+    check, chat summary and preference-update hourly caps in the API guides.
+    Expose the four existing overrides in both Compose files and the env example.
   - Rate limits: move the limiter stores to Redis (they reset on restart
     and don't span replicas); a count of sign-ups per account as well as
     per IP; a real-Caddy test with two visitors to check `trusted_proxies`.
   - Sign-up (SEC-32): the duplicate-email answer differs from a new one.
     Fixing it needs a "check your email" sign-up (SMTP), so it is an
     owner decision.
-  - Push (SEC-05): a second account posting a known endpoint takes it
-    over; a 409 would break shared browsers. Owner decision.
 - **Size:** M
 - **Depends on:** nothing.
-- **Open questions:** the two owner decisions above.
+- **Open questions:** the sign-up decision above.
 
 ### 57. Deployment hardening
 
@@ -1808,7 +1807,9 @@ audit notes; the fixed ones are listed in `roadmap.md`.
   - TLS: the `tls internal` root CA is fetched over plain HTTP and trusted
     by devices (SEC-35); for a public host use a real certificate or a
     tunnel/proxy, and set `trusted_proxies` and `TRUST_PROXY=1` first.
-  - Clear the bean-photo service-worker cache on logout (SEC-38).
+  - Encrypt notification channel credentials in `notification_channels.config`
+    with `shared/src/secrets.ts`. Read existing rows during migration and test
+    delivery, credential updates and backup/restore (maintenance item 76).
   - Secrets as Docker secret files, not plain env; the backend port stays
     on loopback (SEC-40).
 - **Size:** M
@@ -1824,15 +1825,102 @@ audit notes; the fixed ones are listed in `roadmap.md`.
 - **Approach:**
   - Removing or demoting a member also stops their open streams, queued
     jobs and reminders (SEC-03, 20, 21).
-  - Decide whether the saved `request.system` shows a person's private AI
-    prompt to every member (SEC-02, 22).
+  - Check legacy saved AI requests and imports against the personal-prompt
+    redaction rules (SEC-02, 22). The Sprint 1 Cooldown covers this check.
   - One dislike must not let the model auto-apply any learned-preference
     change; chat attachments and the rolling summary shouldn't carry
     instruction-level standing (SEC-80, 81); a web-lookup link should match
     the roaster's site (SEC-83).
-  - Admin AI base URL: https only, with an SDK timeout (SEC-53).
+  - Admin AI base URL: https only (SEC-53). Coordinate SDK timeouts with
+    item 77 so the worker finishes within the backend request deadline.
   - Public menu: no hidden bean fields when batches differ only in them
     (SEC-93); logos while the menu is off (SEC-94; deliberate today).
 - **Size:** M
 - **Depends on:** nothing.
 - **Open questions:** the private-prompt decision.
+
+## M. Maintenance
+
+These are ideas from the Sprint 1 closeout. The old PR numbers identify the
+original scope. Each entry can be picked up separately.
+
+### 73. Share browser-safe domain logic (2.1)
+
+- Move the 19 pure modules from `shared/src`, schema enums and settings defaults, from `shared/src/schema.ts`, and DTOs from `shared/src/jobs.ts` into a browser-safe `@barista/domain` workspace with zero runtime dependencies. Keep shared-package imports working for the server.
+- Wire the new workspace into the root and frontend manifests and the frontend Docker build.
+- Replace mirrors in `frontend/src/lib` (recap periods, roast age, chat periods, flavors, AI details, bean carry, extraction, scaling, recap and year figures) and `frontend/src/api/types.ts`. Cover ice in extraction yield, the `RepeatKeep` options and `PromptSectionText.prompts`.
+- Replace the seven raw-source parity checks and duplicate roast-age test with behavioral coverage against the shared implementation. Retain the yearly figures parity guarantee.
+- Remove the worker local-date shim, unify zone helpers, consolidate serving units, water ratios, duration and month formatting, and move eval entry points into `worker/scripts`.
+- **Depends on** existing shared exports. **Accept when** all five workspaces and the frontend Docker image build and root tests pass.
+
+### 74. Consolidate catalog routes and transactions (2.2)
+
+- Export the transaction type from `backend/src/db.ts` and replace repeated grouping by array spread with linear grouping.
+- Share checklist CRUD between prep tools and brew problems. Share catalog CRUD, next-position and single-statement reordering where behavior matches across roasting machines, vessels, guests, ingredients, drink categories, bean processes, notes, brewer methods, recipe styles, water profiles, brewers and grinders.
+- Align create-schema strictness, archive updates, UUID/date, unique-array, slug and currency validation in `backend/src/validation.ts` and the routes. Test status codes for missing records, invalid input and insufficient roles.
+- Review transaction and row-lock coverage for research, AI preferences, brew servings, menu currency, default water profiles, invites, email verification, roasts, bean process membership, clearing rest dates on thaw, and notification-kind updates.
+- **Depends on** route contracts in `docs/api/`. **Accept when** backend build and tests pass, including competing writes to single-default and ordering fields.
+
+### 75. Share tasting controls, checklist forms and styles (2.3)
+
+- Extract `BrewTastingFields.vue` for `BrewFields.vue` and `JournalEntryView.vue`. Preserve quick-rating saves, field visibility and entry details.
+- Consolidate eight matching workspace CRUD clients in `frontend/src/api`, the prep-tool and brew-problem lists/forms, native dialog handling and blob downloads. Keep file downloads independent of the zip library.
+- Consolidate repeated small text, button, filter and drag-handle CSS and dark-mode tokens in `base.css`. Remove duplicate or unused rules in MenuBuilderView, RecipeFormView, BrewView and YearInCoffeeView, and stale ExportBar comments.
+- **Depends on** the existing rating and field registries. **Accept when** frontend build/tests pass and both rating forms honor the same settings.
+
+### 76. Split the database schema and index common queries (3.1)
+
+- Split `shared/src/schema.ts` by domain, keeping its public exports. Standardize index declarations and narrow enum-backed varchar types.
+- Generate and inspect one composite-index migration under `backend/drizzle` for brew logs, beans, experiments, recipe steps, bean photos, bean freezes, analyses, parameter suggestions and roasts.
+- Coordinate the notification credential migration and old-row compatibility with item 57 (`backend/src/routes/notifications.ts`, `shared/src/notify.ts`).
+- **Depends on** settling the pure exports in item 73 if both touch the schema. **Accept when** shared/backend/worker build, the migration applies to existing data, and backup and notification tests pass.
+
+### 77. Bound AI requests and batch worker reads (3.2)
+
+Start in `worker/src/{context,periodContext,suggestContext,brewProfile,chat,chatPeriodInput,chatSummary,processor,research}.ts`, `worker/src/ai/`, and the prompt builders.
+
+- Batch the four per-bean lookup loops in context, period, suggestion and brew-profile loading. Pass loaded settings down, build each AI input once, and batch recap membership queries. Bound recap-summary enqueue waits during Redis outages and make pending rows recoverable. Include returned year-freeze failures in the tick total.
+- In the worker AI clients, align job, SDK and backend wait deadlines (item 58), disable stacked SDK retries, handle truncated output and accumulate Anthropic pause turns. Fix hidden experiments in `chatPeriodInput.ts`.
+- Bound chat, chat-summary and period-context input size. Record token usage consistently across jobs.
+- Split `worker/src/{llm,prompt}.ts` by responsibility, share a provider-neutral request interface, derive compatible strict schemas from Zod, and resolve unused `experimentFindings`. Check processor and research callers.
+- **Depends on** provider contracts and queue wait limits. **Accept when** worker build/tests pass, query count stays bounded as bean count grows, and timeout, pause, truncation and hidden-field cases have coverage.
+
+### 78. Separate backend services and bound exports (3.3)
+
+- Break the menu/public-menu import cycle. Extract menu loading, brew log, recipe, bean, chat and experiment services plus common coffee schemas. Keep route wiring in `app.ts`. Move chat stream lifecycle handling with the chat service.
+- Split `backup.ts` into registry, upgrades, validation, export and restore. Export from a repeatable-read snapshot, validate a copy of input, and coordinate photo writes outside the insert transaction with rollback cleanup.
+- Stream zip output in `backupZip.ts` and `chatExport.ts`, limit export requests, chunk large ID filters in CSV/backup, and narrow list export to selected records. Review the chat pair lookup (`theTwo`) and filter the year-song sweep by non-null MIME.
+- **Depends on** the backup/restore contract and item 56's work on incoming files. **Accept when** backend build/tests pass, concurrent writes yield a consistent backup, and large exports stay within SQL parameter limits.
+
+### 79. Reduce frontend view size and redundant work (3.4)
+
+- Split `BrewView.vue` into selection and plan application, batch scaling, suggestion, steeping and saved stages, and session guard. Replace the chained render ticks with explicit plan application.
+- Separate bean-form state, recipe step editing, chat streaming/composition/messages and bean dialogs in BeanFormView, RecipeFormView, StatsChatView and BeansView.
+- Support cancellation in `api/client.ts`, deduplicate AI-availability fetches, scope stats loading to its consumers, and cache workspace catalogs. Guard AI and flavor-wheel caches against old requests completing after logout, workspace changes or refresh.
+- Limit Workbox precaching to the shell and brew/timer, cache secondary chunks at runtime, and review chunk boundaries in `vite.config.ts`. Update StatsChart in place and share the chart theme observer.
+- **Depends on** offline brew/timer behavior and workspace invalidation. **Accept when** frontend build/tests pass, a late response cannot replace newer state, offline brewing works, and the generated service worker precaches substantially fewer chunks.
+
+### 80. Cover shared, worker and backend boundaries (4.1)
+
+Use `shared/tests/`, `worker/tests/{worker,llm,composeParity}.test.ts` (shared fixtures in `worker/tests/helpers.ts`), and `backend/tests/{helpers.ts,analyze.test.ts,settings.test.ts}`.
+
+- Add shared tests for outbound address classification and pinned DNS, secret-file loading in `env.ts`, and notification delivery in `notify.ts`.
+- Share worker seeders and a typed AI mock. Cover reminder dispatch, failure handlers and real Redis publishing in worker tests. Check SDK errors, retries and streaming against concrete invariants in `llm.test.ts`.
+- Add backend analysis-route coverage, share binary parsing, test-worker setup and limiter reset helpers, and consolidate repeated settings fixtures.
+- Extend Compose parity coverage to fail when an expected option is missing from both manifests. Check the four overrides in item 56 using resolved service environments.
+- **Depends on** existing isolated and integration test projects. **Accept when** root tests run these cases with database setup confined to integration suites.
+
+### 81. Exercise frontend components and browser journeys (4.2)
+
+- Add Vue Test Utils and a DOM test environment to frontend Vitest. Cover the API client, guest/role/admin router guards and safe redirects, auth/workspace stores, BrewTimer, tasting and quick-rating forms, and RecapSummaryCard.
+- Add five to seven Playwright journeys under `e2e/` spanning login, bean/recipe creation, pour-over timer, save and quick-rate, repeat brew, public menu and Insights/chat.
+- **Depends on** item 75 for the shared tasting component cases. **Accept when** frontend tests and the documented browser smoke command pass.
+
+### 82. Correlate logs and bring reference docs up to date (4.3)
+
+- Add structured request/job logging through `@barista/shared/logger`, pino and pino-http in backend app/startup and worker startup, with correlation IDs and `LOG_LEVEL`.
+- Replace the long schema copy in `docs/schema.md` with a short relationship and invariants guide pointing to the schema modules.
+- Remove obsolete timer component and Vite snippets from `docs/timer_architecture.md` and resolve its conflicting layout descriptions.
+- Check the API index, workspaces, auth, brew logs, backup and LLM contract guides against their implementation, including the duplicate §2d reference.
+- Archive the historical roadmap under `docs/archive/`, repair the duplicated backlog contents and retire agent rules once shared code/tests enforce them.
+- **Depends on** items 73, 75 and 76 for the parity rules and schema references. **Accept when** shared/backend/worker build, root tests pass, request/job logs can be correlated and doc references resolve.
