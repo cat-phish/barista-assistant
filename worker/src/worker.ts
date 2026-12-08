@@ -1,16 +1,17 @@
 import "dotenv/config";
+import { writeFile } from "node:fs/promises";
 import { RESEARCH_DRAFT_QUEUE, type ResearchDraftJobData, type ResearchDraftResult, PREFERENCES_QUEUE, type PreferencesJobData, AI_CHECK_QUEUE, AI_PREVIEW_QUEUE, BEAN_REVIEW_QUEUE, BREW_ANALYSIS_QUEUE, CHAT_QUEUE, CHAT_SUMMARY_JOB, LABEL_READ_QUEUE, MAINTENANCE_QUEUE, PARAMETER_SUGGESTION_QUEUE, RECAP_SUMMARY_QUEUE, REMINDER_QUEUE, RECAP_TICK_JOB, STEEP_REMINDER_JOB, BEAN_REST_TICK_JOB, LEGACY_REST_REMINDER_JOB, GREEN_LOW_JOB, ROASTED_LOW_JOB, type AiCheckJobData, type AiCheckResult, type AiPreviewJobData, type BeanReviewJobData, type BeanReviewResult, type BrewAnalysisJobData, type ChatJobData, type ChatSummaryJobData, type DbBackupJobData, type LabelReadJobData, type LabelReadResult, type ParameterSuggestionJobData, type RecapSummaryJobData, type GreenLowJobData, type RoastedLowJobData, type RateReminderJobData, type RecapTickJobData, type BeanRestTickJobData, type SteepReminderJobData } from "@barista/shared/jobs";
 import { UnrecoverableError, Worker, type Job } from "bullmq";
 import { Redis } from "ioredis";
 import { config } from "./config.js";
 import { pool } from "./db.js";
 import { failSuggestion, failureMessage, processAiPreview, processBeanReview, processBrewAnalysis, processParameterSuggestion, settleRequest, type JobResult } from "./processor.js";
-import { processRecapTick, type RecapTickResult } from "./recaps.js";
-import { processYearFreeze, processYearInCoffeePush } from "./yearFreeze.js";
+import type { RecapTickResult } from "./recaps.js";
+import { runRecapTick } from "./recapTick.js";
 import { failRecapSummary, writeRecapSummary, type RecapSummaryResult } from "./recapSummary.js";
 import { learnPreferences, type LearnResult } from "./learnPreferences.js";
 import { processResearchDraft } from "./researchDraft.js";
-import { closeLearnQueue } from "./learnQueue.js";
+import { closeProducer, logErrors } from "./producer.js";
 import { processGreenLow, processRoastedLow, processRateReminder, processSteepReminder, type ReminderResult } from "./reminders.js";
 import { processBeanRestTick, type BeanRestTickResult } from "./beanRest.js";
 import { runDbBackup, type BackupResult } from "./dbBackup.js";
@@ -26,6 +27,7 @@ const connection = new Redis(config.redis.url, {
   maxRetriesPerRequest: null,
   ...(config.redis.password ? { password: config.redis.password } : {}),
 });
+logErrors(connection, "Worker Redis");
 
 const worker = new Worker<BrewAnalysisJobData, JobResult>(BREW_ANALYSIS_QUEUE, (job: Job<BrewAnalysisJobData>) => processBrewAnalysis(job.data), {
   connection,
@@ -136,7 +138,9 @@ researchDrafts.on("error", (err) => console.error("Research draft worker error:"
 
 // Chat replies and summaries (docs/api/llm-contract.md §9e): one attempt; a
 // failed one is saved as failed, so only something unexpected ends up here.
-const chatPublisher = redisPublisher(new Redis(config.redis.url, { maxRetriesPerRequest: 1, ...(config.redis.password ? { password: config.redis.password } : {}) }));
+const publisherRedis = new Redis(config.redis.url, { maxRetriesPerRequest: 1, ...(config.redis.password ? { password: config.redis.password } : {}) });
+logErrors(publisherRedis, "Chat publisher Redis");
+const chatPublisher = redisPublisher(publisherRedis);
 const chats = new Worker<ChatJobData | ChatSummaryJobData, ChatResult | ChatSummaryResult>(
   CHAT_QUEUE,
   (job: Job<ChatJobData | ChatSummaryJobData>) => (job.name === CHAT_SUMMARY_JOB ? processChatSummary(job.data as ChatSummaryJobData) : processChatReply(job.data as ChatJobData, chatPublisher)),
@@ -165,13 +169,7 @@ type ReminderOutcome = ReminderResult | RecapTickResult | BeanRestTickResult;
 function runReminder(job: Job<ReminderData>): Promise<ReminderOutcome> {
   switch (job.name) {
     case RECAP_TICK_JOB:
-      return processRecapTick().then(async (result) => {
-        // Your Year in Coffee frozen from 7 December (docs/api/recaps.md §11c).
-        const year = await processYearFreeze();
-        if (year.frozen || year.failed) console.log(`Year in Coffee: ${year.frozen} frozen${year.failed ? `, ${year.failed} failed` : ""}`);
-        const pushed = await processYearInCoffeePush();
-        return { sent: result.sent + pushed.sent, failed: result.failed + pushed.failed };
-      });
+      return runRecapTick();
     case STEEP_REMINDER_JOB:
       return processSteepReminder(job.data as SteepReminderJobData);
     case BEAN_REST_TICK_JOB:
@@ -212,14 +210,29 @@ maintenance.on("error", (err) => console.error("Maintenance worker error:", err.
 
 publishEnvStatus().catch((err: unknown) => console.error("AI status not saved:", err instanceof Error ? err.message : err));
 
+const workers = [worker, suggestions, recapSummaries, learning, previews, labels, beanReviews, researchDrafts, chats, aiChecks, reminders, maintenance];
+
+// The container's healthcheck (docker-compose.yml) reads this file's age: it's
+// touched every 30 s while Redis is connected and every worker is running.
+const HEARTBEAT_FILE = "/tmp/worker-heartbeat";
+const heartbeat = setInterval(() => {
+  if (connection.status === "ready" && workers.every((w) => w.isRunning())) void writeFile(HEARTBEAT_FILE, new Date().toISOString()).catch(() => undefined);
+}, 30_000);
+heartbeat.unref();
+
+let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) return; // a second signal while closing changes nothing
+  shuttingDown = true;
+  clearInterval(heartbeat);
   console.log(`${signal} received, finishing active jobs`);
   // close() waits for running jobs to finish before resolving.
-  const results = await Promise.allSettled([worker.close(), suggestions.close(), recapSummaries.close(), learning.close(), closeLearnQueue(), previews.close(), labels.close(), beanReviews.close(), researchDrafts.close(), chats.close(), aiChecks.close(), reminders.close(), maintenance.close()]);
+  const results = await Promise.allSettled([...workers.map((w) => w.close()), closeProducer()]);
   results.push(...(await Promise.allSettled([pool.end()])));
   for (const r of results) {
     if (r.status === "rejected") console.error("Error during shutdown:", r.reason);
   }
+  publisherRedis.disconnect();
   connection.disconnect();
   process.exit(0);
 }

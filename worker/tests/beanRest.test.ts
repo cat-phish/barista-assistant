@@ -117,4 +117,23 @@ describe("processBeanRestTick", () => {
     expect(await processBeanRestTick(now, send)).toEqual({ sent: 0, failed: 1 });
     expect(await remindedOn(id)).toBeNull();
   });
+
+  it("two ticks at once send one reminder: each bean is claimed before it's sent", async () => {
+    const { bean, remindedOn } = await setup();
+    const id = await bean();
+    // Slow enough that both ticks have read the bean as due before either sends.
+    const send = vi.fn().mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    const results = await Promise.all([processBeanRestTick(now, send), processBeanRestTick(now, send)]);
+    expect(results.reduce((n, r) => n + r.sent, 0)).toBe(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await remindedOn(id)).toBe("2026-11-10");
+  });
+
+  it("gives the claim back when sending fails, keeping the previous reminder day", async () => {
+    const { bean, remindedOn } = await setup({ restReminderRepeatDays: 1 });
+    const id = await bean({ restLastRemindedOn: "2026-11-09" });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await processBeanRestTick(now, vi.fn().mockRejectedValue(new NotificationError("down")))).toEqual({ sent: 0, failed: 1 });
+    expect(await remindedOn(id)).toBe("2026-11-09");
+  });
 });

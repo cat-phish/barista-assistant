@@ -703,6 +703,17 @@ chatsRouter.put("/:chatId/messages/:messageId/proposals/:index", async (req: Req
 
 // Per-user cap on concurrent SSE Redis connections (S4).
 const activeStreamsByUser = new Map<string, number>();
+
+// Every open reply stream, so a shutdown can end them: server.close() waits
+// for open connections, and a stream stays open for as long as a reply takes.
+const openStreams = new Set<() => void>();
+// Ends every open stream (the browser reconnects and carries on from its
+// last event); how many there were.
+export function endChatStreams(): number {
+  const n = openStreams.size;
+  for (const stop of [...openStreams]) stop();
+  return n;
+}
 const maxStreamsPerUser = (): number => (Number(process.env.CHAT_MAX_STREAMS_PER_USER) > 0 ? Number(process.env.CHAT_MAX_STREAMS_PER_USER) : 4);
 
 chatsRouter.get("/:chatId/messages/:messageId/stream", async (req: Request<StreamParams>, res: Response) => {
@@ -757,11 +768,15 @@ chatsRouter.get("/:chatId/messages/:messageId/stream", async (req: Request<Strea
   const redis = new Redis(config.redis.url, { maxRetriesPerRequest: null, ...(config.redis.password ? { password: config.redis.password } : {}) });
   redis.on("error", (err: Error) => console.error("Chat stream Redis error:", err.message));
   let open = true;
-  req.on("close", () => {
+  const stop = (): void => {
     open = false;
+    openStreams.delete(stop);
     redis.disconnect();
     releaseStream();
-  });
+    if (!res.writableEnded) res.end();
+  };
+  openStreams.add(stop);
+  req.on("close", stop);
 
   const key = chatReplyKey(messageId);
   let lastId = req.header("last-event-id") ?? "0";
@@ -809,6 +824,7 @@ chatsRouter.get("/:chatId/messages/:messageId/stream", async (req: Request<Strea
       res.end(); // the browser reconnects, and carries on from its last event
     }
   } finally {
+    openStreams.delete(stop);
     redis.disconnect();
     releaseStream();
   }

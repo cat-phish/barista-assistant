@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { backupCron, DB_BACKUP_JOB, DB_BACKUP_SCHEDULER, dbBackupFileName } from "@barista/shared/jobs";
+import { backupCron, DB_BACKUP_FILE, DB_BACKUP_JOB, DB_BACKUP_SCHEDULER, dbBackupFileName } from "@barista/shared/jobs";
 import { listAdmins, setAdmin } from "../src/adminAccess.js";
 import { maintenanceQueue } from "../src/queue.js";
 import { anonymous, newUser, type TestUser } from "./helpers.js";
@@ -135,6 +135,9 @@ describe("backup schedule and file names", () => {
     expect(backupCron({ frequency: "off", hour: 3, weekday: 0 })).toBeNull();
     expect(backupCron({ frequency: "daily", hour: 3, weekday: 5 })).toBe("0 3 * * *");
     expect(backupCron({ frequency: "weekly", hour: 23, weekday: 6 })).toBe("0 23 * * 6");
-    expect(dbBackupFileName(new Date("2026-10-24T03:07:09Z"))).toBe("barista-db-2026-10-24-0307Z.sql.gz");
+    expect(dbBackupFileName(new Date("2026-10-24T03:07:09Z"))).toBe("barista-db-2026-10-24-030709Z.sql.gz");
+    // Dumps named before seconds were added are still listed, served and pruned.
+    expect(DB_BACKUP_FILE.test("barista-db-2026-10-24-0307Z.sql.gz")).toBe(true);
+    expect(DB_BACKUP_FILE.test(dbBackupFileName(new Date()))).toBe(true);
   });
 });

@@ -28,13 +28,14 @@ export async function processYearFreeze(now: Date = new Date()): Promise<{ froze
   if (now.getTime() + EARLIEST_OFFSET_MS < Date.parse(`${year}-${YEAR_OUT_ON}T00:00:00Z`)) return out;
   const period = yearInCoffeePeriod(year);
 
-  // Who brewed where (a day either side covers every offset; the exact local
+  // Who brewed where (a day either side covers every offset, CLAUDE.md rule
+  // 16: 1 January in UTC+14 is still 31 December in UTC; the exact local
   // dates are the counting's), among people still members.
   const brewed = await db
     .selectDistinct({ workspaceId: brewLogs.workspaceId, userId: brewLogs.userId })
     .from(brewLogs)
     .innerJoin(workspaceMembers, and(eq(workspaceMembers.workspaceId, brewLogs.workspaceId), eq(workspaceMembers.userId, brewLogs.userId)))
-    .where(and(gte(brewLogs.timestamp, new Date(`${year}-01-01T00:00:00Z`)), lt(brewLogs.timestamp, new Date(Date.parse(`${period.end}T00:00:00Z`) + 2 * 86_400_000)), eq(brewLogs.steeping, false)));
+    .where(and(gte(brewLogs.timestamp, new Date(Date.parse(`${year}-01-01T00:00:00Z`) - 86_400_000)), lt(brewLogs.timestamp, new Date(Date.parse(`${period.end}T00:00:00Z`) + 2 * 86_400_000)), eq(brewLogs.steeping, false)));
   if (!brewed.length) return out;
   const workspaceIds = [...new Set(brewed.map((b) => b.workspaceId))];
   const members = await db

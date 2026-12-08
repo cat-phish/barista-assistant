@@ -2,26 +2,13 @@
 // analysis, for a person who learns automatically. Never fails the job it
 // follows; the backend queues it after likes and dislikes.
 import { eq } from "drizzle-orm";
-import { Queue } from "bullmq";
-import { Redis } from "ioredis";
 import { withPreferenceDefaults } from "@barista/shared/aiPreferences";
 import { LEARN_DELAY_MS, PREFERENCES_JOB, PREFERENCES_QUEUE, preferencesJobId, type PreferencesJobData } from "@barista/shared/jobs";
 import { userPreferences, users } from "@barista/shared/schema";
 import type { AiDetail } from "@barista/shared/aiDetails";
-import { config } from "./config.js";
 import { db } from "./db.js";
 import { isWorkspaceMember } from "./preferences.js";
-
-let queue: Queue<PreferencesJobData> | null = null;
-function preferencesQueue(): Queue<PreferencesJobData> {
-  queue ??= new Queue<PreferencesJobData>(PREFERENCES_QUEUE, {
-    connection: new Redis(config.redis.url, { maxRetriesPerRequest: null, ...(config.redis.password ? { password: config.redis.password } : {}) }),
-  });
-  return queue;
-}
-export async function closeLearnQueue(): Promise<void> {
-  await queue?.close();
-}
+import { producerQueue } from "./producer.js";
 
 export async function learnAfterAnalysis(userId: string | null, workspaceId: string, hidden: ReadonlySet<AiDetail>): Promise<void> {
   if (!userId || hidden.has("learnedPreferences")) return;
@@ -29,7 +16,7 @@ export async function learnAfterAnalysis(userId: string | null, workspaceId: str
     const [row] = await db.select({ p: users.aiPreferences, preferences: users.preferences }).from(users).where(eq(users.id, userId));
     if (!row || withPreferenceDefaults(row.p).learn !== "auto" || !userPreferences(row.preferences ?? null).learnAboutMe) return;
     if (!(await isWorkspaceMember(userId, workspaceId))) return; // SEC-20
-    await preferencesQueue().add(PREFERENCES_JOB, { userId, workspaceId }, {
+    await producerQueue<PreferencesJobData>(PREFERENCES_QUEUE).add(PREFERENCES_JOB, { userId, workspaceId }, {
       jobId: preferencesJobId(userId, workspaceId),
       delay: LEARN_DELAY_MS,
       attempts: 2,

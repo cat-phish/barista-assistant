@@ -8,6 +8,7 @@ import { sweepChatPhotos, sweepOrphanPhotos } from "./photos.js";
 import { sweepOrphanSongs } from "./routes/yearSong.js";
 import { sweepOrphanAvatars } from "./routes/chatAvatar.js";
 import { pruneAllChats } from "./chatData.js";
+import { endChatStreams } from "./routes/chats.js";
 
 const server = app.listen(config.port, () => {
   console.log(`Backend listening on port ${config.port}`);
@@ -37,8 +38,17 @@ getBackupSettings()
 syncRecapSchedule().catch((err: unknown) => console.error("Recap schedule not set:", err instanceof Error ? err.message : err));
 syncBeanRestSchedule().catch((err: unknown) => console.error("Resting beans schedule not set:", err instanceof Error ? err.message : err));
 
+// How long open connections get to finish before the process exits anyway.
+const SHUTDOWN_TIMEOUT_MS = 10_000;
+let shuttingDown = false;
 function shutdown(signal: string): void {
+  if (shuttingDown) return; // a second signal while closing changes nothing
+  shuttingDown = true;
   console.log(`${signal} received, shutting down`);
+  setTimeout(() => {
+    console.error(`Shutdown took over ${SHUTDOWN_TIMEOUT_MS / 1000} s; exiting`);
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT_MS).unref();
   server.close(() => {
     Promise.allSettled([pool.end(), closeQueue()])
       .then((results) => {
@@ -48,6 +58,11 @@ function shutdown(signal: string): void {
       })
       .finally(() => process.exit(0));
   });
+  // Chat reply streams would keep server.close() waiting; idle keep-alive
+  // connections too.
+  const streams = endChatStreams();
+  if (streams) console.log(`Ended ${streams} chat stream(s)`);
+  server.closeIdleConnections();
 }
 
 process.on("SIGINT", () => shutdown("SIGINT"));

@@ -27,6 +27,8 @@ export const config = {
   // Decrypts AI keys saved in Settings.
   aiConfigSecret: aiConfigSecretFromEnv(),
   concurrency: Number(process.env.WORKER_CONCURRENCY ?? 2),
+  // How long a scheduled database dump may run before it's stopped (docs/api/server.md §10).
+  backupDumpTimeoutMs: Number(process.env.BACKUP_DUMP_TIMEOUT_MS) > 0 ? Number(process.env.BACKUP_DUMP_TIMEOUT_MS) : 30 * 60_000,
   // Zone for brews logged without a UTC offset (older ones); null = UTC.
   brewTimezone: parseTimeZone(process.env.BREW_TIMEZONE),
   // Where the app is opened, for links in reminders (no trailing slash);

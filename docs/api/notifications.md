@@ -335,11 +335,14 @@ Weekly, monthly and yearly recaps, and Your Year in Coffee (recaps.md §11c).
     year go as one per workspace: title "Your month and year in coffee",
     message "Your monthly and yearly recaps are ready.", linking to the
     year. A week ending that day still goes on its own.
-- **AI summary first:** with that kind's `recapAutoSummaries` on and AI in
-  the workspace, the summary (llm-contract.md §9f) is written on the row
-  before sending, once per row; a failure is recorded there and doesn't
-  stop the notification. With the push off it's written all the same and
-  the row is claimed with nothing sent.
+- **AI summary queued:** with that kind's `recapAutoSummaries` on and AI in
+  the workspace, the tick sets the row `pending` and queues its summary
+  (llm-contract.md §9f) on the `recap-summary` queue, the same job Write
+  summary queues, once per row. The tick doesn't wait for it, so the
+  notification can arrive while the recap still shows "Writing the
+  summary…". A summary that can't be queued is marked failed on the row and
+  doesn't stop the notification. With the push off it's queued all the same
+  and the row is claimed with nothing sent.
 - **Once only:** a `recaps` row (scope `mine`) claims each send through its
   `notified_at`. A send that fails on every channel, or finds no enabled
   channel, gives the claim back, so a later tick that day tries again. Only
