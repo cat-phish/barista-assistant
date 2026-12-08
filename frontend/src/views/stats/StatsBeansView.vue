@@ -2,7 +2,7 @@
 // Insights → Beans: where the coffee came from and how it rated, spend over
 // time, rating against roast age, and coffee used vs stock left per bean.
 // Which beans: all of them unfiltered; with a filter, the ones it brewed.
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { CoffeeSpecies, OriginArea, RoastLevel, StatsBean, StatsBrew } from '../../api/types';
 import ChartCard from '../../components/charts/ChartCard.vue';
 import PinnedCharts from '../../components/charts/PinnedCharts.vue';
@@ -52,6 +52,20 @@ const flavorsByBean = computed(() => {
     return [{ id: bean.id, label: beanLabel(bean), flavors }];
   }).sort((a, b) => a.label.localeCompare(b.label));
 });
+// One bean's flavors at a time; starts on the bean with the most flavor picks.
+const flavorBeanId = ref<string | null>(null);
+const flavorBean = computed(() => {
+  const list = flavorsByBean.value;
+  const picked = list.find((b) => b.id === flavorBeanId.value);
+  if (picked) return picked;
+  const picks = (b: (typeof list)[number]) => b.flavors.reduce((s, f) => s + f.n, 0);
+  return list.reduce<(typeof list)[number] | undefined>((best, b) => (!best || picks(b) > picks(best) ? b : best), undefined);
+});
+const flavorChart = computed(() => barOf(flavorBean.value?.flavors ?? [], same, 'Brews'));
+const flavorTable = computed(() => ({
+  head: ['Bean', 'Flavor', 'Brews'],
+  rows: flavorsByBean.value.flatMap((b) => b.flavors.map((f) => [b.label, f.key, f.n])),
+}));
 
 // Roast levels in their own order, light to dark, not by count.
 const roast = computed(() => {
@@ -113,18 +127,17 @@ const usageChart = computed(() => usedAndLeftOf(usage.value, USAGE_BARS));
 
 <template>
   <div class="charts">
-    <section class="card bean-flavors">
-      <h2>Flavors by bean</h2>
-      <p v-if="!flavorsByBean.length">No flavor picks in these brews.</p>
-      <details v-for="bean in flavorsByBean" :key="bean.id" :open="flavorsByBean.length === 1">
-        <summary>{{ bean.label }}</summary>
-        <ul>
-          <li v-for="flavor in bean.flavors" :key="flavor.key">
-            {{ flavor.key }} · {{ flavor.n }} {{ flavor.n === 1 ? 'brew' : 'brews' }}
-          </li>
-        </ul>
-      </details>
-    </section>
+    <ChartCard chart-id="beans.flavors" title="Flavors by bean" note="Brews with each flavor picked; the 10 most common" :empty="!flavorBean" empty-text="No flavor picks in these brews." :table="flavorTable">
+      <template #period>
+        <div v-if="flavorsByBean.length > 1" class="field flavor-bean">
+          <label for="flavor-bean">Bean</label>
+          <select id="flavor-bean" :value="flavorBean?.id" @change="flavorBeanId = ($event.target as HTMLSelectElement).value">
+            <option v-for="b in flavorsByBean" :key="b.id" :value="b.id">{{ b.label }}</option>
+          </select>
+        </div>
+      </template>
+      <StatsChart kind="bar" horizontal :label="`Flavors of ${flavorBean?.label ?? ''}`" :labels="flavorChart.labels" :series="flavorChart.series" :height="barsHeight(flavorChart.labels.length)" />
+    </ChartCard>
 
     <ChartCard chart-id="beans.country" title="Beans by country" :note="`${scope}; a blend counts under each country`" :empty="country.labels.length === 0" empty-text="No countries recorded yet." :table="country.table">
       <StatsChart kind="doughnut" label="Beans by country" :labels="country.labels" :series="country.series" />
@@ -209,13 +222,7 @@ const usageChart = computed(() => usedAndLeftOf(usage.value, USAGE_BARS));
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
   gap: var(--space-3);
 }
-.bean-flavors {
-  align-self: start;
-}
-.bean-flavors details + details {
-  margin-top: var(--space-2);
-}
-.bean-flavors summary {
-  cursor: pointer;
+.flavor-bean {
+  margin-bottom: var(--space-2);
 }
 </style>

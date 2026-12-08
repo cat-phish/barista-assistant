@@ -120,8 +120,10 @@ out to keep the reply small.
     empty for any other brew.
   - `flavors`: the coffee's flavors picked on the wheel (§6), by label, for
     Your Year in Coffee's top flavors (recaps.md §11c) and Insights → Beans.
-    Flavors by bean ranks these labels by the number of matching brews
-    that picked each one, using the page's filters.
+    Flavors by bean is a chart card: a bar chart of one bean's 10 most
+    picked labels (a Bean picker switches beans; it starts on the bean with
+    the most picks), counted as the number of matching brews that picked
+    each one, using the page's filters. Its table lists every bean's labels.
   - `experimentId`, `experimentOption`: for an experiment's cup ticked to
     count as a brew too (`experimentCountsAsBrew`), the experiment (§6d;
     `null` once deleted) and its option; else both `null`.
