@@ -340,7 +340,7 @@ describe("processParameterSuggestion", () => {
     await processParameterSuggestion({ suggestionId });
     expect(await row(suggestionId)).toMatchObject({ recap: RESULT.recap, matches: { bagRecipe: 2, beanBrewer: 1, bean: 1, similarBean: 1 } });
     // What was sent, saved with it (docs/api/analysis.md §8c).
-    expect((await row(suggestionId))!.request).toEqual(suggestionSent(llm.mock.calls[0]![1], new Set()));
+    expect((await row(suggestionId))!.request).toEqual({ ...suggestionSent(llm.mock.calls[0]![1], new Set()), redactionVersion: 1 });
     expect((await row(suggestionId))!.request?.sections).toContain("suggestCore");
   });
 

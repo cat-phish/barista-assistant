@@ -203,7 +203,8 @@ trial") and opens an experiment's start page brewing it against the
 recipe (experiments.md §6d, `twoRecipes`).
 
 `POST`s answer `409` with `code: "ai_not_configured"` when the workspace has no
-AI (§2d), and `503` when the queue can't be reached (nothing is saved).
+AI (§2d), and `503` when the enqueue was refused. If Redis cannot confirm
+acceptance, the turn or summary stays pending so a late job can still finish.
 
 ## The Chat tab
 

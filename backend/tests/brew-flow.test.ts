@@ -302,15 +302,15 @@ describe("suggestions and analysis", () => {
     const id = crypto.randomUUID();
     const older = crypto.randomUUID();
     await db.insert(llmAnalyses).values([
-      { id: older, brewLogId: log, reasoning: "old", suggestedGrindDelta: "finer", suggestedTempDelta: 0, createdAt: new Date(Date.now() - 60_000) },
-      { id, brewLogId: log, reasoning: "r", suggestedGrindDelta: "finer", suggestedTempDelta: 0, request: sent },
+      { id: older, brewLogId: log, reasoning: "old", suggestedGrindDelta: "finer", suggestedTempDelta: 0, createdAt: new Date(Date.now() - 60_000), request: { ...sent, system: "legacy custom prompt" } },
+      { id, brewLogId: log, reasoning: "r", suggestedGrindDelta: "finer", suggestedTempDelta: 0, request: { ...sent, redactionVersion: 1 } },
     ]);
 
     const latest = (await owner.agent.get(`/api/workspaces/${ws.id}/brew-logs/${log}`)).body.brewLog.latestAnalysis;
     expect(latest).toMatchObject({ id, hasRequest: true });
     expect(latest).not.toHaveProperty("request");
     expect((await viewer.agent.get(`/api/brew-logs/${log}/analyses/${id}/request`)).body).toEqual({ request: sent });
-    expect((await owner.agent.get(`/api/brew-logs/${log}/analyses/${older}/request`)).body).toEqual({ request: null }); // from before it was saved
+    expect((await viewer.agent.get(`/api/brew-logs/${log}/analyses/${older}/request`)).body).toEqual({ request: null });
     expect((await owner.agent.get(`/api/brew-logs/${other}/analyses/${id}/request`)).status).toBe(404); // another brew's
     expect((await outsider.agent.get(`/api/brew-logs/${log}/analyses/${id}/request`)).status).toBe(404);
   });

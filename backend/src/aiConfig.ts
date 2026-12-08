@@ -5,7 +5,7 @@ import { workspaceAiConfigs } from "@barista/shared/schema";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { Response } from "express";
-import { db } from "./db.js";
+import { db, type Database } from "./db.js";
 import { sendError } from "./http.js";
 import { checkAi, connection, JobTimeoutError, QueueUnavailableError } from "./queue.js";
 import { getAiEnvStatus, getServerAi } from "./serverSettings.js";
@@ -16,11 +16,11 @@ export interface AiStatus {
   model: string | null; // the main model in use
 }
 
-export async function aiStatus(workspaceId: string): Promise<AiStatus> {
+export async function aiStatus(workspaceId: string, reader: Pick<Database, "select"> = db): Promise<AiStatus> {
   const [[own], server, env] = await Promise.all([
-    db.select({ model: workspaceAiConfigs.model }).from(workspaceAiConfigs).where(eq(workspaceAiConfigs.workspaceId, workspaceId)),
-    getServerAi(),
-    getAiEnvStatus(),
+    reader.select({ model: workspaceAiConfigs.model }).from(workspaceAiConfigs).where(eq(workspaceAiConfigs.workspaceId, workspaceId)),
+    getServerAi(reader),
+    getAiEnvStatus(reader),
   ]);
   const source = aiSource(Boolean(own), server, env.configured);
   const model = source === "workspace" ? own!.model : source === "server" ? server.model : source === "env" ? env.model : null;
@@ -108,8 +108,8 @@ const budgetKeys = (workspaceId: string, userId: string, day = utcDay()): [strin
 
 export type AiRefund = () => Promise<void>;
 
-export async function spendAi(res: Response, workspaceId: string, userId: string, cost: number, opts: { failClosed?: boolean } = {}): Promise<AiRefund | null> {
-  if (!(await requireAi(res, workspaceId))) return null;
+export async function spendAi(res: Response, workspaceId: string, userId: string, cost: number, opts: { failClosed?: boolean; reader?: Pick<Database, "select"> } = {}): Promise<AiRefund | null> {
+  if (!(await requireAi(res, workspaceId, opts.reader))) return null;
   const day = utcDay();
   const [userKey, workspaceKey] = budgetKeys(workspaceId, userId, day);
   const userCap = limit("AI_DAILY_USER_UNITS", 100);
@@ -173,9 +173,35 @@ export async function holdAiSlot(res: Response, name: string, userId: string, tt
   };
 }
 
+// Keep the in-flight slot when Redis may still accept the first job.
+export async function runChargedAiJob(
+  res: Response,
+  workspaceId: string,
+  userId: string,
+  options: { slot: string; timeoutMs: number; cost: number; failClosed?: boolean },
+  run: (refund: AiRefund) => Promise<void>,
+): Promise<void> {
+  const release = await holdAiSlot(res, options.slot, userId, Math.ceil(options.timeoutMs / 1000) + 15);
+  if (!release) return;
+  let unconfirmed = false;
+  try {
+    const refund = await spendAi(res, workspaceId, userId, options.cost, options);
+    if (!refund) return;
+    try {
+      await run(refund);
+    } catch (err) {
+      unconfirmed = err instanceof QueueUnavailableError && err.unconfirmed;
+      if ((err instanceof QueueUnavailableError && !unconfirmed) || (err instanceof JobTimeoutError && err.removedBeforeStart)) await refund();
+      throw err;
+    }
+  } finally {
+    if (!unconfirmed) await release();
+  }
+}
+
 // Before queueing an AI job: sends 409 and returns false when nothing would answer it.
-export async function requireAi(res: Response, workspaceId: string): Promise<boolean> {
-  if ((await aiStatus(workspaceId)).available) return true;
+export async function requireAi(res: Response, workspaceId: string, reader?: Pick<Database, "select">): Promise<boolean> {
+  if ((await aiStatus(workspaceId, reader)).available) return true;
   sendError(res, 409, "No AI is set up for this workspace (Settings → AI)", { code: "ai_not_configured" });
   return false;
 }

@@ -139,7 +139,9 @@ hand; a later read without the lookup keeps them, Start over clears them.
   isn't an image that can be read"`); `403` viewer or `readLabels` is off;
   `413` body over 25 MB; `502` the AI call failed (the provider's error,
   e.g. a model that can't take images, or an answer that didn't parse);
-  `503` the queue is unreachable; `504` no answer in time.
+  `429` `ai_busy` or `ai_limit`; `503` the queue is unreachable or could
+  not confirm acceptance; `504` no answer in time. When acceptance is
+  unknown, the budget stays charged and the in-flight slot expires on its own.
 
 ## `POST /api/workspaces/:workspaceId/bean-label/web`
 
@@ -176,6 +178,7 @@ what was typed in.
 ```
 
 - **Errors:** `400` invalid body or no name; `403` viewer, `readLabels` or
-  `labelWebLookup` is off; `502` the job itself failed; `503` the queue is
-  unreachable; `504` no answer in time.
+  `labelWebLookup` is off; `429` `ai_busy` or `ai_limit`;
+  `502` the job itself failed; `503` the queue is unreachable or could not
+  confirm acceptance; `504` no answer in time.
 

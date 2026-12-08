@@ -153,8 +153,10 @@ which belong to them, not the workspace (`auth.md` §1d). The 👍/👎 itself
 `parameter_suggestions`, `analysis.md` §8c) is large and only for looking
 back at, so a file leaves it out unless asked (`aiRequests`,
 `AI_REQUEST_COLUMNS` in `backend/src/backup.ts`). Restoring or importing
-a file with it keeps it (checked like any JSON column); without it, those
-rows have none. In the app, a backup, and an export of the journal or
+a file keeps a snapshot only if it has the worker’s redaction marker.
+Older snapshots are dropped during restore or import and left out of new
+exports. Analysis and suggestion results are kept. In the app, a backup,
+and an export of the journal or
 beans (which carry analyses and suggestions), first ask "Include what was
 sent to the AI?" (`frontend/src/components/AiRequestsChoice.vue`).
 

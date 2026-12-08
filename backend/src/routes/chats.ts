@@ -19,7 +19,7 @@ import { buildChatsZip, importChats } from "../chatExport.js";
 import { deleteAllChatsOf, ownChatLimitsSchema, deleteChats, pinnedChatsOf, pruneChatsOf, userChatBytes, wouldDelete } from "../chatData.js";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
 import { config } from "../config.js";
-import { db } from "../db.js";
+import { db, type Database } from "../db.js";
 import { parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { chatPhotoPath, PHOTO_MAX_UPLOAD_BYTES, processPhoto, writeChatPhotoFile } from "../photos.js";
@@ -230,7 +230,7 @@ async function addTurn(opts: {
   content: string;
   attachments: ChatAttachment[];
   photoIds: string[];
-  charge: () => Promise<AiRefund | null>;
+  charge: (reader: Pick<Database, "select">) => Promise<AiRefund | null>;
 }): Promise<AddTurnResult> {
   const { chatId, userId, workspaceId, newChatTitle, content, attachments, charge } = opts;
   const uniquePhotos = [...new Set(opts.photoIds)];
@@ -264,7 +264,7 @@ async function addTurn(opts: {
           .for("update");
         if (free.length !== uniquePhotos.length) return { kind: "bad_photo" as const };
       }
-      const refund = await charge();
+      const refund = await charge(tx);
       if (!refund) return { kind: "refused" as const };
       state.refund = refund;
       if (newChatTitle !== undefined) {
@@ -326,7 +326,7 @@ chatsRouter.post("/:chatId/summary", chatSummaryLimiter, async (req: Request<Cha
     const messages = await tx.select({ position: aiChatMessages.position, status: aiChatMessages.status }).from(aiChatMessages).where(eq(aiChatMessages.chatId, chatId)).orderBy(asc(aiChatMessages.position));
     if (row?.summaryStatus === "pending" || messages.some((m) => m.status === "pending")) return { kind: "busy" as const };
     if (messages.filter((m) => m.status === "done").length < SUMMARY_MIN_MESSAGES) return { kind: "short" as const };
-    const refund = await spendAi(res, workspaceId, userId, AI_COST.chatSummary);
+    const refund = await spendAi(res, workspaceId, userId, AI_COST.chatSummary, { reader: tx });
     if (!refund) return { kind: "refused" as const };
     try {
       await tx.update(aiChats).set({ summaryStatus: "pending", summaryRequestedAt: sql`NOW()` }).where(eq(aiChats.id, chatId));
@@ -500,7 +500,7 @@ chatsRouter.post("/", async (req: Request<Params>, res: Response<ChatPair>) => {
     content: body.content,
     attachments,
     photoIds,
-    charge: () => spendAi(res, workspaceId, userId, AI_COST.chat),
+    charge: (reader) => spendAi(res, workspaceId, userId, AI_COST.chat, { reader }),
   });
   if (turn.kind === "refused") return;
   if (turn.kind === "bad_photo") {
@@ -641,7 +641,7 @@ chatsRouter.post("/:chatId/messages", async (req: Request<ChatParams>, res: Resp
     content: body.content,
     attachments,
     photoIds,
-    charge: () => spendAi(res, workspaceId, userId, AI_COST.chat),
+    charge: (reader) => spendAi(res, workspaceId, userId, AI_COST.chat, { reader }),
   });
   if (turn.kind === "refused") return;
   if (turn.kind === "missing") {

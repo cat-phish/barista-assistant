@@ -147,7 +147,7 @@ recapsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Recap
   const claimed = await db.transaction(async (tx) => {
     const [existing] = await tx.select({ id: recaps.id, status: recaps.status }).from(recaps).where(key).for("update");
     if (existing?.status === "pending") return { kind: "pending" as const, id: existing.id };
-    const refund = await spendAi(res, workspaceId, userId, AI_COST.recap);
+    const refund = await spendAi(res, workspaceId, userId, AI_COST.recap, { reader: tx });
     if (!refund) return { kind: "refused" as const };
     const id = existing?.id ?? randomUUID();
     try {

@@ -1822,15 +1822,15 @@ export const recaps = mysqlTable(
 );
 
 // 9. LLM Analyses (AI Parameter Suggestions)
-// What was sent to the AI for an analysis or a suggestion
-// (docs/api/analysis.md §8c): the system prompt, the keys of the sections it
-// was built from (worker/src/prompt.ts), and the input as JSON. Saved with
-// the result; backups and exports leave it out unless asked.
+// AI request snapshots (docs/api/analysis.md §8c). The worker marks them after redaction.
 export interface AiRequest {
   sections: string[];
   system: string;
   input: Record<string, unknown>;
 }
+
+export const AI_REQUEST_REDACTION_VERSION = 1;
+export type SavedAiRequest = AiRequest & { redactionVersion?: typeof AI_REQUEST_REDACTION_VERSION };
 
 export const llmAnalyses = mysqlTable("llm_analyses", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -1862,7 +1862,7 @@ export const llmAnalyses = mysqlTable("llm_analyses", {
   // Made by auto-analyze (docs/api/analysis.md §8), not asked for: these
   // count toward the workspace's daily cap.
   auto: boolean("auto").notNull().default(false),
-  request: jsonValue<AiRequest>("request"), // null on analyses made before it was saved
+  request: jsonValue<SavedAiRequest>("request"), // null on analyses made before it was saved
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 export const ANALYSIS_CONFIDENCE = ["low", "medium", "high"] as const;
@@ -1928,7 +1928,7 @@ export const parameterSuggestions = mysqlTable("parameter_suggestions", {
   feedbackAt: timestamp("feedback_at"), // when feedback last changed (migration 0124)
   model: varchar("model", { length: 100 }),
   promptVersion: varchar("prompt_version", { length: 30 }),
-  request: jsonValue<AiRequest>("request"), // what was sent; null until done
+  request: jsonValue<SavedAiRequest>("request"), // what was sent; null until done
   createdAt: timestamp("created_at").defaultNow().notNull(),
   completedAt: timestamp("completed_at"),
 });

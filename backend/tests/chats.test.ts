@@ -1,20 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { access, utimes } from "node:fs/promises";
+import files from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { AI_SERVER_KEY, CHAT_LIMITS_KEY, DEFAULT_SERVER_AI, DEFAULT_SERVER_CHAT_LIMITS, nextMaxDaysSetAt } from "@barista/shared/aiConfig";
 import { CHAT_EVENT_FIELD, chatReplyKey, type ChatStreamEvent } from "@barista/shared/jobs";
-import { aiChatMessages, aiChatPhotos, aiChats, serverSettings, workspaceAiConfigs, type ChatProposal } from "@barista/shared/schema";
+import { aiChatMessages, aiChatPhotos, aiChats, beanPhotos, serverSettings, workspaceAiConfigs, type ChatProposal } from "@barista/shared/schema";
 import { eq } from "drizzle-orm";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { Redis } from "ioredis";
 import sharp from "sharp";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAdmin } from "../src/adminAccess.js";
 import { overLimits, userChatBytes } from "../src/chatData.js";
 import { config } from "../src/config.js";
-import { db } from "../src/db.js";
+import { db, pool } from "../src/db.js";
 import { proposalsSchema } from "../src/chatProposal.js";
 import { endChatStreams } from "../src/routes/chats.js";
-import { chatPhotoPath, sweepChatPhotos, sweepOrphanPhotos, writeChatPhotoFile } from "../src/photos.js";
+import { chatPhotoPath, sweepChatPhotos, sweepOrphanPhotos, writeChatPhotoFile, photoPath, writePhotoFile } from "../src/photos.js";
 import { chatQueue } from "../src/queue.js";
 import { saveChatLimits } from "../src/serverSettings.js";
 import { addMember, newBean, newBrewLog, newUser, newWorkspace, type TestUser } from "./helpers.js";
@@ -48,6 +50,20 @@ describe("chats", () => {
     const reply = res.body.messages[1].id as string;
     expect((await chatQueue.getJob(`chat-${reply}`))?.data).toEqual({ messageId: reply, photos: [] });
     expect((await owner.agent.get(url(workspaceId))).body.chats.map((c: { id: string }) => c.id)).toEqual([res.body.chat.id]);
+  });
+
+  it("creates a chat when only one SQL connection is free", async () => {
+    const held = await Promise.all(Array.from({ length: 9 }, () => pool.getConnection()));
+    const request = owner.agent.post(url(workspaceId)).send({ content: "Use one connection" }).then((res) => res.status);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const deadline = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 1800); });
+      expect(await Promise.race([request, deadline])).toBe(202);
+    } finally {
+      clearTimeout(timer);
+      for (const connection of held) connection.release();
+      await request;
+    }
   });
 
   it("takes one message at a time", async () => {
@@ -425,6 +441,62 @@ describe("photos", () => {
     // The bean photo sweep leaves chat photos alone.
     await sweepOrphanPhotos();
     await access(chatPhotoPath(workspaceId, fresh.id));
+  });
+
+  it("preserves an expired chat photo claimed after the sweep selected it", async () => {
+    const photo = await upload(owner);
+    await db.update(aiChatPhotos).set({ createdAt: new Date(Date.now() - 25 * 3600_000) }).where(eq(aiChatPhotos.id, photo.id));
+    const selected = db.select.bind(db);
+    const selectSpy = vi.spyOn(db, "select").mockImplementationOnce((fields) => {
+      const query = selected(fields);
+      const from = query.from.bind(query);
+      vi.spyOn(query, "from").mockImplementationOnce((table) => {
+        const builder = from(table);
+        const execute = builder.execute.bind(builder);
+        vi.spyOn(builder, "execute").mockImplementationOnce(async () => {
+          const rows = await execute();
+          const sent = await owner.agent.post(url(workspaceId)).send({ content: "Claimed", photoIds: [photo.id] });
+          expect(sent.status).toBe(202);
+          return rows;
+        });
+        return builder;
+      });
+      return query;
+    });
+    try {
+      await sweepChatPhotos();
+      const [row] = await db.select().from(aiChatPhotos).where(eq(aiChatPhotos.id, photo.id));
+      expect(row?.messageId).toBeTruthy();
+      await access(chatPhotoPath(workspaceId, photo.id));
+    } finally {
+      selectSpy.mockRestore();
+    }
+  });
+
+  it("preserves a photo written after listing the last orphan in a workspace", async () => {
+    const old = randomUUID();
+    const fresh = randomUUID();
+    const beanId = await newBean(owner, workspaceId);
+    await writePhotoFile(workspaceId, old, Buffer.from("orphan"));
+    const past = new Date(Date.now() - 15 * 60_000);
+    await utimes(photoPath(workspaceId, old), past, past);
+    const rm = files.rm;
+    const spy = vi.spyOn(files, "rm").mockImplementation(async (path, opts) => {
+      if (path === photoPath(workspaceId, old)) {
+        await writePhotoFile(workspaceId, fresh, Buffer.from("new"));
+        await db.insert(beanPhotos).values({ id: fresh, beanId, position: 0, width: 1, height: 1 });
+      }
+      return rm(path, opts);
+    });
+    syncBuiltinESMExports();
+    try {
+      await sweepOrphanPhotos();
+      expect(spy).toHaveBeenCalledWith(photoPath(workspaceId, old), { force: true });
+      await access(photoPath(workspaceId, fresh));
+    } finally {
+      spy.mockRestore();
+      syncBuiltinESMExports();
+    }
   });
 
   it("prevents two concurrent sends from claiming the same photo", async () => {

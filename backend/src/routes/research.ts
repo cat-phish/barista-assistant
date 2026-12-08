@@ -20,7 +20,7 @@ import {
 import { users, workspaces } from "@barista/shared/schema";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
-import { AI_COST, holdAiSlot, spendAi } from "../aiConfig.js";
+import { AI_COST, runChargedAiJob } from "../aiConfig.js";
 import { researchDraftTimeoutMs } from "../config.js";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
@@ -157,30 +157,26 @@ workspaceResearchRouter.post("/draft", async (req: Request<WorkspaceParams>, res
   const body = parseBody(draftSchema, req, res);
   if (!body) return;
   // One at a time per person, and the budget fails closed (SEC-05).
-  const release = await holdAiSlot(res, "researchDraft", userId, Math.ceil(researchDraftTimeoutMs() / 1000) + 5);
-  if (!release) return;
   try {
-    const refund = await spendAi(res, workspaceId, userId, AI_COST.researchDraft, { failClosed: true });
-    if (!refund) return;
-    try {
+    await runChargedAiJob(res, workspaceId, userId, {
+      slot: "researchDraft",
+      timeoutMs: researchDraftTimeoutMs(),
+      cost: AI_COST.researchDraft,
+      failClosed: true,
+    }, async () => {
       res.json(await requestResearchDrafts({ text: body.text, requestedBy: userId, workspaceId }));
-    } catch (err) {
-      if (err instanceof QueueUnavailableError) {
-        await refund();
-        console.error("Could not queue research drafts:", err.message);
-        sendError(res, 503, "Drafting is temporarily unavailable. Try again shortly.");
-        return;
-      }
-      if (err instanceof JobTimeoutError) {
-        // Nothing was asked of the AI: the unit goes back.
-        if (err.removedBeforeStart) await refund();
-        sendError(res, 504, "The drafts weren't written in time. Try again shortly.");
-        return;
-      }
-      console.error("Research draft failed:", err instanceof Error ? err.message : err);
-      sendError(res, 502, "The AI couldn't draft the findings. Try again shortly.");
+    });
+  } catch (err) {
+    if (err instanceof QueueUnavailableError) {
+      console.error("Could not queue research drafts:", err.message);
+      sendError(res, 503, "Drafting is temporarily unavailable. Try again shortly.");
+      return;
     }
-  } finally {
-    await release();
+    if (err instanceof JobTimeoutError) {
+      sendError(res, 504, "The drafts weren't written in time. Try again shortly.");
+      return;
+    }
+    console.error("Research draft failed:", err instanceof Error ? err.message : err);
+    sendError(res, 502, "The AI couldn't draft the findings. Try again shortly.");
   }
 });

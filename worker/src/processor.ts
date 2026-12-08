@@ -2,7 +2,7 @@ import { learnAfterAnalysis } from "./learnQueue.js";
 import { randomUUID } from "node:crypto";
 import type { AiPreviewJobData, BeanReviewJobData, BeanReviewResult, BrewAnalysisJobData, ParameterSuggestionJobData } from "@barista/shared/jobs";
 import { EMPTY_AI_PROMPT, isCustomPrompt } from "@barista/shared/aiPrompt";
-import { analysisRequests, beans, brewLogs, DEFAULT_WORKSPACE_SETTINGS, llmAnalyses, parameterSuggestions, users, withDefaults, workspaces, type AiRequest, type SuggestMatch, type WorkspaceSettings } from "@barista/shared/schema";
+import { AI_REQUEST_REDACTION_VERSION, analysisRequests, beans, brewLogs, DEFAULT_WORKSPACE_SETTINGS, llmAnalyses, parameterSuggestions, users, withDefaults, workspaces, type AiRequest, type SuggestMatch, type WorkspaceSettings } from "@barista/shared/schema";
 import type { AiDetail } from "@barista/shared/aiDetails";
 import { and, count, eq, gte } from "drizzle-orm";
 import { loadBeanReviewContext } from "./beanReview.js";
@@ -112,7 +112,7 @@ export async function processBrewAnalysis({ brewLogId, auto = false, note }: Bre
 
   const analysisId = randomUUID();
   try {
-    await db.insert(llmAnalyses).values({ id: analysisId, brewLogId, ...analysis, auto, model: ai.models.main, promptVersion: versionFor(custom), request: analysisSent(context, hidden, custom) });
+    await db.insert(llmAnalyses).values({ id: analysisId, brewLogId, ...analysis, auto, model: ai.models.main, promptVersion: versionFor(custom), request: { ...analysisSent(context, hidden, custom), redactionVersion: AI_REQUEST_REDACTION_VERSION } });
   } catch (err) {
     // The log may have been deleted while the LLM call was running (FK violation).
     if ((await loadBrewContext(brewLogId)) === null) {
@@ -153,7 +153,7 @@ export async function processParameterSuggestion({ suggestionId }: ParameterSugg
       matches: matchCounts(context),
       model: ai.models.main,
       promptVersion: versionFor(custom),
-      request: suggestionSent(context, hidden, custom),
+      request: { ...suggestionSent(context, hidden, custom), redactionVersion: AI_REQUEST_REDACTION_VERSION },
       completedAt: new Date(),
     })
     .where(eq(parameterSuggestions.id, suggestionId));

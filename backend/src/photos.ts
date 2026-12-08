@@ -6,7 +6,7 @@ import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { aiChatPhotos, beanPhotos, beans, workspaces } from "@barista/shared/schema";
-import { and, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
 import { photoDir } from "./config.js";
 import { db } from "./db.js";
 import { SONG_DIR } from "./routes/yearSong.js";
@@ -109,16 +109,13 @@ export async function sweepOrphanPhotos(graceMs = ORPHAN_GRACE_MS): Promise<numb
   for (const dir of dirs) {
     if (!dir.isDirectory() || dir.name === CHAT_DIR || dir.name === SONG_DIR || dir.name === AVATAR_DIR) continue;
     const files = await readdir(join(photoDir(), dir.name));
-    let remaining = files.length;
     for (const file of files) {
       if (known.has(`${dir.name}/${file}`)) continue;
       const fullPath = join(photoDir(), dir.name, file);
       if (!(await isOlderThan(fullPath, graceMs))) continue;
       await rm(fullPath, { force: true });
       removed++;
-      remaining--;
     }
-    if (files.length > 0 && remaining === 0) await rm(join(photoDir(), dir.name), { recursive: true, force: true });
   }
   return removed;
 }
@@ -131,14 +128,13 @@ export async function sweepChatPhotos(graceMs = ORPHAN_GRACE_MS): Promise<number
   const unsent = and(isNull(aiChatPhotos.messageId), lt(aiChatPhotos.createdAt, new Date(Date.now() - UNSENT_MS)));
   const old = await db.select({ id: aiChatPhotos.id, workspaceId: aiChatPhotos.workspaceId }).from(aiChatPhotos).where(unsent);
   let removed = 0;
-  if (old.length) {
-    await db.delete(aiChatPhotos).where(inArray(aiChatPhotos.id, old.map((p) => p.id)));
-    for (const p of old) {
-      const fullPath = chatPhotoPath(p.workspaceId, p.id);
-      if (await stat(fullPath).then(() => true, () => false)) {
-        await rm(fullPath, { force: true });
-        removed++;
-      }
+  for (const p of old) {
+    const [deleted] = await db.delete(aiChatPhotos).where(and(eq(aiChatPhotos.id, p.id), unsent));
+    if (deleted.affectedRows !== 1) continue;
+    const fullPath = chatPhotoPath(p.workspaceId, p.id);
+    if (await stat(fullPath).then(() => true, () => false)) {
+      await rm(fullPath, { force: true });
+      removed++;
     }
   }
   const rows = await db.select({ id: aiChatPhotos.id, workspaceId: aiChatPhotos.workspaceId }).from(aiChatPhotos);

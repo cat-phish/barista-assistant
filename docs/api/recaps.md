@@ -382,8 +382,9 @@ stored: they're worked out from the brews each time.
 - **Auth Required:** `true` (owners and baristas)
 - **Body:** `{ "kind", "periodStart", "scope" }`.
 - **Success (`202 Accepted`):** `{ "recap": {...} }`, `pending`, the job
-  queued (§9f). One already pending is returned as it is; a done or failed
-  one is written again.
+  queued (§9f). If Redis cannot confirm acceptance, the claimed recap
+  stays pending so a late job can still finish. One already pending is
+  returned as it is. A done or failed recap is written again.
 - **Errors:** `400` for a `periodStart` that doesn't start a period (weeks
   start on the caller's `weekStartsOn`); `409` with `code`
   `recap_in_progress` (the period

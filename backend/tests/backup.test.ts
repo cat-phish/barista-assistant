@@ -9,7 +9,7 @@ import { db } from "../src/db.js";
 import { addMember, brewerId, menuAdd, menuSection, newBean, newBrewLog, newUser, newWorkspace, styleId, type TestUser } from "./helpers.js";
 
 // What was sent to the AI, saved with an analysis and a suggestion.
-const SENT = { sections: ["core", "end"], system: "You are an expert.", input: { brew: { rating: 4 } } };
+const SENT = { redactionVersion: 1 as const, sections: ["core", "end"], system: "You are an expert.", input: { brew: { rating: 4 } } };
 
 // A workspace with something in every table a backup has.
 async function populated() {
@@ -196,6 +196,19 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect(restored.status, JSON.stringify(restored.body)).toBe(201);
     const copy = (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/backup?aiRequests=true`)).body;
     expect(copy.tables.llm_analyses[0].request).toEqual(SENT);
+
+    const { redactionVersion: _version, ...legacy } = SENT;
+    full.tables.llm_analyses[0].request = { ...legacy, system: "old private instructions" };
+    full.tables.parameter_suggestions[0].request = { ...legacy, input: { preferences: { mine: ["old private preference"] } } };
+    const oldRestore = await owner.agent.post("/api/workspaces/restore").send({ name: "Legacy AI", slug: `old-${randomUUID().slice(0, 8)}`, backup: full });
+    expect(oldRestore.status, JSON.stringify(oldRestore.body)).toBe(201);
+    const oldBase = `/api/workspaces/${oldRestore.body.workspaceId}`;
+    const oldCopy = (await owner.agent.get(`${oldBase}/backup?aiRequests=true`)).body;
+    expect(oldCopy.tables.llm_analyses[0]).toMatchObject({ reasoning: "Fine", request: null });
+    expect(oldCopy.tables.parameter_suggestions[0]).toMatchObject({ reasoning: "Stay", request: null });
+    const exported = await owner.agent.post(`${oldBase}/export`).send({ lists: ["brew_logs"], aiRequests: true });
+    expect(exported.status, JSON.stringify(exported.body)).toBe(200);
+    expect(exported.body.tables.llm_analyses[0]).toMatchObject({ reasoning: "Fine", request: null });
 
     // Checked like any column.
     full.tables.llm_analyses[0].request = { system: 1 };

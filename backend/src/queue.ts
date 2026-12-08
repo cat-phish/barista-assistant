@@ -68,6 +68,7 @@ import {
   type ResearchDraftResult,
 } from "@barista/shared/jobs";
 import type { AiRequest, BackupSettings } from "@barista/shared/schema";
+import { randomUUID } from "node:crypto";
 import { Queue, QueueEvents } from "bullmq";
 import { Redis } from "ioredis";
 import { backupTimezone, beanReviewTimeoutMs, config, labelReadTimeoutMs, labelWebTimeoutMs, previewTimeoutMs, researchDraftTimeoutMs } from "./config.js";
@@ -109,7 +110,12 @@ export const brewAnalysisQueue = track(new Queue<BrewAnalysisJobData>(BREW_ANALY
 // Both kinds of reminder share the queue; the job name says which.
 export const reminderQueue = track(new Queue<ReminderJobData>(REMINDER_QUEUE, { connection }), "Reminder queue");
 
-export class QueueUnavailableError extends Error {}
+export class QueueUnavailableError extends Error {
+  constructor(message: string, readonly unconfirmed = false) {
+    super(message);
+  }
+}
+class RedisDeadline extends QueueUnavailableError {}
 
 // BullMQ waits for Redis to come back rather than failing, which would hang the
 // request; give up after a few seconds so the API can answer 503.
@@ -119,7 +125,7 @@ const ENQUEUE_TIMEOUT_MS = 3000;
 async function withTimeout<T>(work: () => Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new QueueUnavailableError("Timed out reaching Redis")), ENQUEUE_TIMEOUT_MS);
+    timer = setTimeout(() => reject(new RedisDeadline("Timed out reaching Redis")), ENQUEUE_TIMEOUT_MS);
   });
   try {
     return await Promise.race([work(), timeout]);
@@ -131,6 +137,43 @@ async function withTimeout<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+function acknowledgementLost(err: unknown): boolean {
+  return err instanceof RedisDeadline || /connection is closed|socket|ECONN|ETIMEDOUT|max retries per request/i.test(String(err));
+}
+
+// An acknowledgement can be lost after Redis accepted the job. Look up the
+// same ID and keep the original attempt alive while reconciling.
+async function confirmEnqueue<T, U>(queue: Queue, enqueue: () => Promise<T>, find: () => Promise<U | undefined>): Promise<T | U> {
+  await withTimeout(() => queue.waitUntilReady());
+  if (connection.status !== "ready") throw new QueueUnavailableError("Redis is disconnected");
+  const pending = Promise.resolve().then(enqueue);
+  try {
+    return await withTimeout(() => pending);
+  } catch (err) {
+    if (!acknowledgementLost(err)) throw err;
+    const found = await withTimeout(find).catch(() => undefined);
+    if (found !== undefined) return found;
+    if (err instanceof RedisDeadline) {
+      try {
+        return await withTimeout(() => pending);
+      } catch (lateError) {
+        if (!acknowledgementLost(lateError)) throw lateError;
+      }
+    }
+    throw new QueueUnavailableError("Redis did not confirm that the job was queued", true);
+  }
+}
+
+// The caller already has a pending row or a fixed job ID to wait on.
+async function enqueuePending(queue: Queue, jobId: string, add: () => Promise<unknown>): Promise<void> {
+  try {
+    await confirmEnqueue(queue, add, () => queue.getJob(jobId));
+  } catch (err) {
+    if (!(err instanceof QueueUnavailableError) || !err.unconfirmed) throw err;
+    console.error(`Could not confirm enqueue on ${queue.name} for ${jobId}`);
+  }
+}
+
 // auto: queued by auto-analyze, after delayMs (docs/api/analysis.md §8).
 // note: a one-off note from whoever asked (docs/api/auth.md §1c).
 export interface AnalysisJobOptions {
@@ -139,34 +182,36 @@ export interface AnalysisJobOptions {
   note?: string;
 }
 
-export function enqueueBrewAnalysis(brewLogId: string, { auto = false, delayMs = 0, note }: AnalysisJobOptions = {}): Promise<string> {
+export async function enqueueBrewAnalysis(brewLogId: string, { auto = false, delayMs = 0, note }: AnalysisJobOptions = {}): Promise<string> {
   const data: BrewAnalysisJobData = auto ? { brewLogId, auto: true } : { brewLogId, ...(note ? { note } : {}) };
   const jobId = brewAnalysisJobId(brewLogId);
-  return withTimeout(async () => {
-    if (!auto) {
-      // An automatic analysis still waiting: run it now, as asked for (so
-      // the daily cap doesn't apply). It may start meanwhile; then it's
-      // simply the job already running.
-      const waiting = await brewAnalysisQueue.getJob(jobId);
-      if (waiting && (await waiting.isDelayed())) {
+  if (!auto) {
+    const waiting = await withTimeout(async () => {
+      const job = await brewAnalysisQueue.getJob(jobId);
+      return job && await job.isDelayed() ? job : undefined;
+    });
+    if (waiting) {
+      // An automatic analysis still waiting: run it now, as asked for.
+      return confirmEnqueue(brewAnalysisQueue, async () => {
         await waiting.updateData(data);
         await waiting.promote().catch(() => undefined);
         return jobId;
-      }
+      }, async () => {
+        const job = await brewAnalysisQueue.getJob(jobId);
+        return job && !job.data.auto && !(await job.isDelayed()) ? jobId : undefined;
+      });
     }
-    // Same jobId while waiting/active => BullMQ returns the existing job instead of adding one.
-    // (One already waiting or running keeps the data it was queued with.)
-    const job = await brewAnalysisQueue.add(BREW_ANALYSIS_JOB, data, {
-      jobId,
-      delay: delayMs,
-      attempts: 3,
-      backoff: { type: "exponential", delay: 5000 },
-      removeOnComplete: true,
-      removeOnFail: true,
-    });
-    if (!job.id) throw new Error("BullMQ returned a job without an id");
-    return job.id;
-  });
+  }
+  // Same jobId while waiting/active: BullMQ keeps the existing job.
+  const job = await confirmEnqueue(brewAnalysisQueue, () => brewAnalysisQueue.add(BREW_ANALYSIS_JOB, data, {
+    jobId,
+    delay: delayMs,
+    attempts: 3,
+    backoff: { type: "exponential", delay: 5000 },
+    removeOnComplete: true,
+    removeOnFail: true,
+  }), () => brewAnalysisQueue.getJob(jobId));
+  return job.id ?? jobId;
 }
 
 // A deleted brew's automatic analysis that hasn't started (the worker skips
@@ -183,14 +228,17 @@ export function cancelWaitingAnalysis(brewLogId: string): Promise<void> {
 export const parameterSuggestionQueue = track(new Queue<ParameterSuggestionJobData>(PARAMETER_SUGGESTION_QUEUE, { connection }), "Parameter suggestion queue");
 
 export async function enqueueParameterSuggestion(suggestionId: string): Promise<void> {
-  await withTimeout(() =>
-    parameterSuggestionQueue.add(PARAMETER_SUGGESTION_JOB, { suggestionId }, {
-      jobId: `suggest-${suggestionId}`,
+  const jobId = `suggest-${suggestionId}`;
+  await enqueuePending(
+    parameterSuggestionQueue,
+    jobId,
+    () => parameterSuggestionQueue.add(PARAMETER_SUGGESTION_JOB, { suggestionId }, {
+      jobId,
       attempts: 3,
       backoff: { type: "exponential", delay: 5000 },
       removeOnComplete: true,
       removeOnFail: true,
-    })
+    }),
   );
 }
 
@@ -199,15 +247,18 @@ export async function enqueueParameterSuggestion(suggestionId: string): Promise<
 // failures are just dropped after the retries.
 export const preferencesQueue = track(new Queue<PreferencesJobData>(PREFERENCES_QUEUE, { connection }), null);
 export async function enqueueLearnPreferences(data: PreferencesJobData, delayMs = LEARN_DELAY_MS): Promise<void> {
-  await withTimeout(() =>
-    preferencesQueue.add(PREFERENCES_JOB, data, {
-      jobId: preferencesJobId(data.userId, data.workspaceId),
+  const jobId = preferencesJobId(data.userId, data.workspaceId);
+  await enqueuePending(
+    preferencesQueue,
+    jobId,
+    () => preferencesQueue.add(PREFERENCES_JOB, data, {
+      jobId,
       delay: delayMs,
       attempts: 2,
       backoff: { type: "exponential", delay: 10_000 },
       removeOnComplete: true,
       removeOnFail: true,
-    })
+    }),
   );
 }
 
@@ -251,7 +302,12 @@ async function addAndWait<D, R>(queue: Queue<D, R>, name: string, data: D, timeo
     return e;
   });
   // bullmq's name type is generic over the data; this queue only has the one job name.
-  const job = await withTimeout(() => queue.add(name as never, data as never, { removeOnComplete: { age: 60 }, removeOnFail: { age: 60 } }));
+  const jobId = randomUUID();
+  const job = await confirmEnqueue(queue, () => queue.add(name as never, data as never, {
+    jobId,
+    removeOnComplete: { age: 60 },
+    removeOnFail: { age: 60 },
+  }), () => queue.getJob(jobId));
   try {
     return (await job.waitUntilFinished(events, timeoutMs)) as R;
   } catch (err) {
@@ -298,10 +354,12 @@ export function requestResearchDrafts(data: ResearchDraftJobData): Promise<Resea
 export const chatQueue = track(new Queue<ChatJobData | ChatSummaryJobData>(CHAT_QUEUE, { connection }), "Chat queue");
 // Summarize and continue (docs/api/chat.md §12, "Long chats").
 export async function enqueueChatSummary(chatId: string, through: number): Promise<void> {
-  await withTimeout(() => chatQueue.add(CHAT_SUMMARY_JOB, { chatId }, { jobId: chatSummaryJobId(chatId, through), removeOnComplete: true, removeOnFail: true }));
+  const jobId = chatSummaryJobId(chatId, through);
+  await enqueuePending(chatQueue, jobId, () => chatQueue.add(CHAT_SUMMARY_JOB, { chatId }, { jobId, removeOnComplete: true, removeOnFail: true }));
 }
 export async function enqueueChatReply(messageId: string, photos: ChatJobPhoto[]): Promise<void> {
-  await withTimeout(() => chatQueue.add(CHAT_JOB, { messageId, photos }, { jobId: chatJobId(messageId), removeOnComplete: true, removeOnFail: true }));
+  const jobId = chatJobId(messageId);
+  await enqueuePending(chatQueue, jobId, () => chatQueue.add(CHAT_JOB, { messageId, photos }, { jobId, removeOnComplete: true, removeOnFail: true }));
 }
 
 // Settings' model list and Test (docs/api/workspaces.md §2d).
@@ -344,8 +402,11 @@ async function enqueueReminder(name: string, jobId: string | undefined, data: Re
 // pending; retried once.
 export const recapSummaryQueue = track(new Queue<RecapSummaryJobData>(RECAP_SUMMARY_QUEUE, { connection }), "Recap summary queue");
 export async function enqueueRecapSummary(recapId: string): Promise<void> {
-  await withTimeout(() =>
-    recapSummaryQueue.add(RECAP_SUMMARY_JOB, { recapId }, { jobId: recapSummaryJobId(recapId), attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: true, removeOnFail: true })
+  const jobId = recapSummaryJobId(recapId);
+  await enqueuePending(
+    recapSummaryQueue,
+    jobId,
+    () => recapSummaryQueue.add(RECAP_SUMMARY_JOB, { recapId }, { jobId, attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: true, removeOnFail: true }),
   );
 }
 

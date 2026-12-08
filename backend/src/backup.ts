@@ -1,6 +1,5 @@
-// Workspace backup and restore (docs/api/backup.md §2b). A backup is every
-// row the workspace owns, table by table, with the IDs as stored: they're
-// only references inside the file. Restore makes a new workspace and gives
+// Workspace backup and restore (docs/api/backup.md §2b). IDs in the backup
+// are only references inside the file. Restore makes a new workspace and gives
 // every row a new ID, rewriting the references. Which column points where
 // comes from the schema's foreign keys, so the list below only says which
 // tables are backed up, in insert order, and how their rows are found.
@@ -8,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { eq, getTableColumns, inArray, type Column } from "drizzle-orm";
 import { getTableConfig, type MySqlTable } from "drizzle-orm/mysql-core";
 import { z } from "zod";
+import { savedAiRequestSchema } from "./aiRequest.js";
 import { startingPointsSchema, unavailableMethodsSchema } from "./grinderStart.js";
 import { scalesByDefault } from "@barista/shared/brew";
 import type { RecipeCopy } from "@barista/shared/recipeCopy";
@@ -338,9 +338,7 @@ const ENUMS: Record<string, readonly string[]> = {
   "recaps.status": RECAP_SUMMARY_STATUSES,
 };
 // JSON columns, checked by what the API accepts.
-// What was sent to the AI (docs/api/analysis.md §8c), when the file has it.
 const suggestionVote = z.object({ vote: z.enum(SUGGESTION_VOTES), reason: z.string().max(MAX_FEEDBACK_REASON).nullable() }).strict();
-const aiRequest = z.object({ sections: z.array(z.string()), system: z.string(), input: z.record(z.string(), z.unknown()) }).strict().nullable();
 // A brew's copy of its recipe (docs/api/brew-logs.md §6, "Recipe copy"):
 // typed against RecipeCopy so the two can't drift.
 const num = z.number();
@@ -428,8 +426,8 @@ const JSON_SCHEMAS: Record<string, z.ZodType> = {
   "prep_tools.methodKinds": z.array(z.enum(METHOD_KINDS)),
   "brew_problems.methodKinds": z.array(z.enum(METHOD_KINDS)),
   "notes.blocks": noteBlocksSchema,
-  "llm_analyses.request": aiRequest,
-  "parameter_suggestions.request": aiRequest,
+  "llm_analyses.request": savedAiRequestSchema,
+  "parameter_suggestions.request": savedAiRequestSchema,
   "parameter_suggestions.alternativesAsked": z.array(z.enum(SUGGEST_ALTERNATIVES)).nullable(),
   "parameter_suggestions.matches": z.partialRecord(z.enum(SUGGEST_MATCHES), z.number().int().min(0)).nullable(),
   "parameter_suggestions.routes": z
@@ -577,10 +575,11 @@ export async function buildBackup(workspaceId: string, options: BackupOptions = 
         for (const u of await db.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, missing))) emails.set(u.id, u.email);
       }
     }
-    const aiColumn = options.aiRequests ? undefined : AI_REQUEST_COLUMNS[t.name];
+    const aiColumn = AI_REQUEST_COLUMNS[t.name];
     const personal = PERSONAL_COLUMNS[t.name] ?? [];
     tables[t.name] = rows.map(({ workspaceId: _ws, ...row }) => {
-      if (aiColumn) delete row[aiColumn];
+      if (aiColumn && options.aiRequests) row[aiColumn] = savedAiRequestSchema.safeParse(row[aiColumn]).data ?? null;
+      else if (aiColumn) delete row[aiColumn];
       for (const key of personal) delete row[key];
       for (const key of t.userColumns) {
         const id = row[key] as string | null;

@@ -2,8 +2,8 @@ import { LABEL_READ_QUEUE, type LabelFields, type LabelReadJobData, type LabelRe
 import { Worker } from "bullmq";
 import { Redis } from "ioredis";
 import sharp from "sharp";
-import { afterEach, describe, expect, it } from "vitest";
-import { connection as queueConnection } from "../src/queue.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { connection as queueConnection, labelReadQueue } from "../src/queue.js";
 import { addMember, newUser, newWorkspace } from "./helpers.js";
 
 // Reading a bean label (docs/api/bean-label.md §4d). The real worker isn't
@@ -160,6 +160,68 @@ describe("reading a bean label from photos", () => {
     const ws = (await newWorkspace(owner)).id;
     const res = await owner.agent.post(`/api/workspaces/${ws}/bean-label`).send({ images: [await jpeg(10, 10)], web: true });
     expect(res.status).toBe(400);
+  });
+
+  it("reconciles a late enqueue acknowledgement and refunds a definite rejection", async () => {
+    await startWorker();
+    const owner = await newUser();
+    const ws = (await newWorkspace(owner)).id;
+    const url = `/api/workspaces/${ws}/bean-label`;
+    const body = { images: [await jpeg(10, 10)] };
+    const budgetKey = `aibudget:${new Date().toISOString().slice(0, 10)}:u:${owner.id}`;
+    const add = labelReadQueue.add.bind(labelReadQueue);
+    let acknowledge!: () => void;
+    const acknowledgement = new Promise<void>((resolve) => { acknowledge = resolve; });
+    const spy = vi.spyOn(labelReadQueue, "add")
+      .mockRejectedValueOnce(new Error("definite rejection before dispatch"))
+      .mockImplementationOnce(async (...args) => {
+        const job = await add(...args);
+        await acknowledgement;
+        return job;
+      });
+    try {
+      expect((await owner.agent.post(url).send(body)).status).toBe(503);
+      expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(0);
+      expect((await owner.agent.post(url).send(body)).status).toBe(200);
+      expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(3);
+      expect(spy).toHaveBeenCalledTimes(2);
+    } finally {
+      acknowledge();
+      spy.mockRestore();
+    }
+  });
+
+  it("holds the charge and blocks a retry while enqueue acceptance is unknown", async () => {
+    await startWorker();
+    const owner = await newUser();
+    const ws = (await newWorkspace(owner)).id;
+    const url = `/api/workspaces/${ws}/bean-label`;
+    const body = { images: [await jpeg(10, 10)] };
+    const budgetKey = `aibudget:${new Date().toISOString().slice(0, 10)}:u:${owner.id}`;
+    const add = labelReadQueue.add.bind(labelReadQueue);
+    let allowDispatch!: () => void;
+    const dispatch = new Promise<void>((resolve) => { allowDispatch = resolve; });
+    const spy = vi.spyOn(labelReadQueue, "add").mockImplementationOnce(async (...args) => {
+      await dispatch;
+      return add(...args);
+    });
+    try {
+      expect((await owner.agent.post(url).send(body)).status).toBe(503);
+      expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(3);
+      const retry = await owner.agent.post(url).send(body);
+      expect(retry.status).toBe(429);
+      expect(retry.body.code).toBe("ai_busy");
+      const args = spy.mock.calls[0]!;
+      allowDispatch();
+      await vi.waitFor(async () => {
+        expect(await labelReadQueue.getJob(args[2]!.jobId!)).toBeDefined();
+      });
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      allowDispatch();
+      await spy.mock.results[0]?.value;
+      spy.mockRestore();
+    }
   });
 
   it("never charges AI budget for invalid bodies, unreadable photos, or unstarted timeouts", async () => {

@@ -4,6 +4,9 @@
 > the author can write the public root `CHANGELOG.md` in their own voice.
 
 ## Unreleased
+- (2026-12-07) Saved AI request details are shown and exported only when the worker recorded that private text was redacted. Older analysis and suggestion results stay in history.
+- (2026-12-07) Chats and recap summaries can be requested when the SQL pool is busy. Photo cleanup preserves newly uploaded photos and photos added to a chat during cleanup.
+- (2026-12-07) If Redis is slow to acknowledge an AI job, the server checks the job ID before refunding a charge or allowing an immediate retry.
 - (2026-12-07) Recap AI summaries written automatically are now queued: a recap notification can arrive while its recap still shows "Writing the summary…".
 - (2026-12-07) Resting-bean reminders can no longer be sent twice when two checks run at once.
 - (2026-12-07) Your Year in Coffee now counts a brew made early on 1 January in time zones far ahead of UTC (such as UTC+14).

@@ -335,7 +335,7 @@ that's gone or archived shows by name only.
 
 ## 8c. What was sent to the AI
 
-Each analysis and each suggestion keeps exactly what the worker sent:
+Analyses and suggestions can keep a redacted snapshot of what the worker sent:
 `request`, a JSON column on `llm_analyses` and `parameter_suggestions`,
 built from the request itself (`analysisSent` / `suggestionSent`,
 `worker/src/llm.ts`):
@@ -350,8 +350,10 @@ built from the request itself (`analysisSent` / `suggestionSent`,
 - The person's own instructions and a request's note (`docs/api/auth.md` §1c)
   are saved as `[written by the person who asked; not shown to other members]`,
   since any member can read this (SEC-22).
-- `null` on analyses made before it was saved, on a suggestion until it's
-  done, and after a restore or import of a file without it.
+- Older snapshots can contain personal text in the prompt or input. The
+  worker adds `redactionVersion: 1` after redacting a new snapshot. The
+  request endpoints return `null` for unmarked snapshots and omit the
+  marker from visible snapshots. The analysis or suggestion stays in history.
 - It's large (often 10-30 KB), so rows are returned without it: an
   analysis (`latestAnalysis`, §6) and a suggestion (§8b) carry
   `"hasRequest": true | false` instead, and it's read on its own.
@@ -434,7 +436,7 @@ off with `beanReviews` and sets what the dialog starts with
   being how many brews were sent.
 - **Errors:** `400` invalid body or a brewer outside the workspace; `403`
   viewer, or `beanReviews` off; `404` bean not found; `409` no brews match;
-  `502` the AI failed; `503` the queue (Redis) is unavailable; `504` no answer
+  `429` `ai_busy` or `ai_limit`; `502` the AI failed; `503` the queue (Redis) is unavailable; `504` no answer
   in time (`BEAN_REVIEW_TIMEOUT_MS`, default 60 s).
 
 ### `POST /api/workspaces/:workspaceId/beans/:beanId/review-draft/preview`

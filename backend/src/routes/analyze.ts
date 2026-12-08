@@ -1,3 +1,4 @@
+import { brewAnalysisJobId } from "@barista/shared/jobs";
 import { Router, type Request, type Response } from "express";
 import { requireResourceMembership, WRITE_ROLES } from "../auth/membership.js";
 import type { AiRequestResponse } from "./parameterSuggestions.js";
@@ -7,6 +8,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { analysisRequests, brewLogs, DEFAULT_WORKSPACE_SETTINGS, llmAnalyses, MAX_FEEDBACK_REASON, withDefaults, workspaces } from "@barista/shared/schema";
 import { AI_COST, spendAi } from "../aiConfig.js";
+import { visibleAiRequest } from "../aiRequest.js";
 import { db } from "../db.js";
 import { enqueueBrewAnalysis, QueueUnavailableError } from "../queue.js";
 import { sendPreview } from "../preview.js";
@@ -70,6 +72,10 @@ analyzeRouter.post(
     try {
       jobId = await enqueueBrewAnalysis(brewLogId, { note: body.note || undefined });
     } catch (err) {
+      if (err instanceof QueueUnavailableError && err.unconfirmed) {
+        res.status(202).json({ status: "queued", jobId: brewAnalysisJobId(brewLogId), message: "Waiting for analysis queue confirmation." });
+        return;
+      }
       if (err instanceof QueueUnavailableError) {
         await refund();
         console.error("Could not queue brew analysis:", err.message);
@@ -146,6 +152,6 @@ analyzeRouter.get(
       sendError(res, 404, "Analysis not found");
       return;
     }
-    res.json({ request: row.request });
+    res.json({ request: visibleAiRequest(row.request) });
   }
 );

@@ -13,7 +13,7 @@ import { sendPreview } from "../preview.js";
 import { noteSchema } from "./aiPrompt.js";
 import { LEARN_OFF, learnAfterSignal, learnsAboutMe } from "./aiPreferences.js";
 import type { SuggestionPreview } from "@barista/shared/jobs";
-import { SUGGESTION_COLUMNS, type SuggestionRow } from "../aiRequest.js";
+import { SUGGESTION_COLUMNS, visibleAiRequest, type SuggestionRow } from "../aiRequest.js";
 import {
   beans,
   brewers,
@@ -213,7 +213,7 @@ parameterSuggestionsRouter.get("/:suggestionId/request", async (req: Request<Sug
     sendError(res, 404, "Suggestion not found");
     return;
   }
-  res.json({ request: row.request });
+  res.json({ request: visibleAiRequest(row.request) });
 });
 
 // Like or dislike it (docs/api/analysis.md §8b, "Feedback"): the whole

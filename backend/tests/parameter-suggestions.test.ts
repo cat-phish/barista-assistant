@@ -95,7 +95,12 @@ describe("parameter suggestions", () => {
     expect((await owner.agent.get(`${base}/${id}/request`)).body).toEqual({ request: null });
 
     const sent = { sections: ["suggestCore", "end"], system: "Suggest.", input: { batch: { doseGrams: 15 } } };
-    await db.update(parameterSuggestions).set({ status: "done", request: sent }).where(eq(parameterSuggestions.id, id));
+    await db.update(parameterSuggestions).set({ status: "done", request: { ...sent, input: { preferences: { mine: ["private preference"], recentVotes: ["private vote"] } } } }).where(eq(parameterSuggestions.id, id));
+    expect((await viewer.agent.get(`${base}/${id}/request`)).body).toEqual({ request: null });
+    expect((await owner.agent.get(`${base}/${id}`)).body.suggestion).toMatchObject({ hasRequest: false, status: "done" });
+
+    const saved = { ...sent, redactionVersion: 1 as const };
+    await db.update(parameterSuggestions).set({ request: saved }).where(eq(parameterSuggestions.id, id));
     const done = (await owner.agent.get(`${base}/${id}`)).body.suggestion;
     expect(done).toMatchObject({ hasRequest: true });
     expect(done).not.toHaveProperty("request");

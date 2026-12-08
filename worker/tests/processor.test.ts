@@ -102,7 +102,7 @@ describe("processBrewAnalysis", () => {
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject(ANALYSIS);
     // What was sent, saved with it (docs/api/analysis.md §8c).
-    expect(saved[0]!.request).toEqual(analysisSent(context, new Set()));
+    expect(saved[0]!.request).toEqual({ ...analysisSent(context, new Set()), redactionVersion: 1 });
     expect(saved[0]!.request).toMatchObject({ sections: expect.arrayContaining(["core", "output", "end"]), system: expect.stringContaining("Analyze this one brew"), input: { brew: { tastingNotes: "day 8" } } });
   });
 
