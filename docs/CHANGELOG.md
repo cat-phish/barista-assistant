@@ -14,3 +14,10 @@
 - (2026-12-07) Server database dumps are named to the second (`barista-db-YYYY-MM-DD-HHmmssZ.sql.gz`) and stop after `BACKUP_DUMP_TIMEOUT_MS` (default 30 minutes).
 - (2026-12-07) `GET /health` also checks Redis; the frontend and worker containers have healthchecks.
 - (2026-12-06) Initial project scaffold.
+- (2026-12-06) Returning to an active brew on a phone restores the screen wake lock. Journal and recipe forms reload when you open a different record in the same tab.
+- (2026-12-06) Viewers following edit links go to the corresponding read-only list. AI controls follow the active workspace, and pending results stay with the brew or chat that requested them.
+- (2026-12-06) Journal and bean CSV filenames use the date on the device.
+- (2026-12-05) Insights → Beans ranks logged flavors for each coffee using the page's filters.
+- (2026-12-05) AI previews use no budget units. Chat summaries count toward the budget along with other AI requests.
+- (2026-12-05) Chat photos are saved with their messages. Bean photo uploads accept raster images, and failed test notifications show a short error.
+- (2026-12-05) Invite-only registration requires email verification before a new member can accept an invite.

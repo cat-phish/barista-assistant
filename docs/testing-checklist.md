@@ -226,3 +226,35 @@ to try on the test server.
       Settings → Fields → hide Taste attributes: they go away on normal
       brews, but stay shown on experiment cups or if already scored.
       (23db866, 2026-12-04)
+
+## 2026-12-08: `52e7362..73f32d1`
+
+- [ ] Insights → Beans → Flavors by bean: log the same flavor on two brews of one bean and a different flavor on one of them. The two-brew flavor comes first. Narrow the date range or change Only mine and confirm the counts follow the visible brews. (14b2c4a, 2026-12-05)
+- [ ] In a workspace with an AI budget, use Preview what's sent before requesting an analysis or reading a bean label. The preview uses zero units, and a valid request uses its configured units. In AI Chat, write a summary and check that it uses units too. (183cca2, 2026-12-05)
+- [ ] In AI Chat, send a photo with a prompt and reopen the chat while the reply is streaming. The picture stays attached to the message and the reply resumes. (5df5579, 2026-12-05)
+- [ ] In notification settings, send a test notification to each configured destination. Working destinations deliver the message and an unreachable webhook gets a short error. (2a44e63, 2026-12-05)
+- [ ] Upload a JPEG or PNG as a bean photo and open the saved bean. The picture loads. Try an SVG copy and confirm the form reports a format error. (2a44e63, 2026-12-05)
+- [ ] On an invite-only test instance with email verification configured, accept an invite with an unverified address. Confirm the verification email and then sign in to the invited workspace. (2a44e63, 2026-12-05)
+- [ ] On a phone, start a brew timer, switch to another app, then come back. The timer keeps counting and the screen stays awake again. (e7da633, 2026-12-06)
+- [ ] Open two different journal entries one after the other. Rate this brew starts with the second entry's notes and ratings. Clear a note and save, then reopen to confirm the field is empty. Open two recipe edit links in the same tab and confirm the form loads the current recipe. (e7da633, 2026-12-06)
+- [ ] As a viewer, follow an edit link for a grinder or experiment. The corresponding read-only list opens. Switch between two workspaces with different AI settings and confirm the AI controls follow the active workspace. (e7da633, 2026-12-06)
+- [ ] With analysis, suggestions, or a chat summary pending, open a different entry or chat. The result only appears for the record that requested it. Change the Insights filters, then switch workspaces and confirm each workspace keeps its own settings. (e7da633, 2026-12-06)
+- [ ] In dark mode, open a confirmation dialog and the chat attachment picker. Text and buttons remain readable. Open a bean, a recipe, and the Journal in a workspace without an AI model and check that AI-only controls and labels disappear. (e7da633, 2026-12-06)
+- [ ] In Settings → Data, download a Journal or Beans CSV near a UTC date boundary. Its filename uses the date displayed on the device. (e7da633, 2026-12-06)
+- [ ] Start the test stack with the release Compose file. Frontend, backend, and worker become healthy and the app opens. If Redis is unavailable on that instance, the backend health check fails and recovers after Redis returns. (0cc9d0f..3efb6b6, 2026-12-07)
+- [ ] With automatic recap summaries and notifications enabled, open a weekly or monthly recap from its notification. If the push arrives while the summary is queued, the recap shows “Writing the summary…” and the summary appears when the job finishes. (3efb6b6, 2026-12-07)
+- [ ] Enable resting-bean notifications and set a test bean to enter its rest window. Confirm one notice arrives, including when the worker restarts around the scheduled check. (3efb6b6, 2026-12-07)
+- [ ] In a UTC+14 test workspace with a brew logged early on January 1 local time, compare the frozen Your Year in Coffee with the Yearly recap. Both include that brew in the new year. (3efb6b6, 2026-12-07)
+- [ ] In Settings → Server → Backups, choose Back up now. Confirm the new dump's UTC filename includes seconds. Use Download if enabled, or check the backup folder. (3efb6b6, 2026-12-07)
+- [ ] With two workspace members, open older analyses and suggestions, including any restored from a backup. The results are still readable. Saved request details and exports omit older requests whose redaction could not be verified. A fresh result shows its redacted request without the other member's private preferences or custom prompt text. (1dc6eee, 2026-12-08)
+- [ ] From separate test sessions, send AI Chat messages and request a recap summary while the workspace is busy. Each request finishes or reports its own error, and the app stays responsive. A summary already pending uses no additional units. (1dc6eee, 2026-12-08)
+- [ ] Upload a bean photo and send a chat photo while restarting the backend on the test instance. After the restart, reopen the saved bean and chat message. Both committed photos are still available. (1dc6eee, 2026-12-08)
+- [ ] If reading a bean label reports an unavailable queue on the test instance, check the job and the usage entry. While acceptance is unknown, a retry reports that the request is busy. A late accepted job keeps one charge, and a confirmed enqueue rejection is refunded. (1dc6eee, 2026-12-08)
+
+- [ ] Insights → Beans → Flavors by bean: with flavors logged on two
+      beans, the chart opens on the bean with the most flavor picks and
+      shows up to 10 flavors ranked by brew count. Switch beans and check
+      that the bars change and the table lists flavors for both beans.
+      Narrow the date range or toggle Only mine and check that the
+      counts follow the matching brews. With no matching flavor picks,
+      the card shows its empty message. (73f32d1, 2026-12-08)
