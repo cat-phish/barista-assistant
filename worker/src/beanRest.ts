@@ -82,23 +82,34 @@ export async function processBeanRestTick(now: Date = new Date(), send: Send = s
   let sent = 0;
   let failed = 0;
   for (const group of due.values()) {
+    // Claimed first, as recaps are: a bean whose reminder day another tick
+    // has just moved is theirs to send, so two ticks never send it twice.
+    const claimed: typeof group.beans = [];
+    for (const b of group.beans) {
+      const [result] = await db
+        .update(beans)
+        .set({ restLastRemindedOn: group.day })
+        .where(and(eq(beans.id, b.id), isNotNull(beans.restingUntil), b.restLastRemindedOn === null ? isNull(beans.restLastRemindedOn) : eq(beans.restLastRemindedOn, b.restLastRemindedOn)));
+      if (result.affectedRows > 0) claimed.push(b);
+    }
+    if (claimed.length === 0) continue;
+    // Given back unless sent: with no channel yet, or every channel failing, a later tick tries again.
+    const unclaim = () => Promise.all(claimed.map((b) => db.update(beans).set({ restLastRemindedOn: b.restLastRemindedOn }).where(and(eq(beans.id, b.id), eq(beans.restLastRemindedOn, group.day)))));
     try {
       const result = await deliver(
         group.userId,
         {
-          title: group.beans.length === 1 ? "Your beans are ready to brew" : `${group.beans.length} beans are ready to brew`,
-          message: restMessage(group.beans),
+          title: claimed.length === 1 ? "Your beans are ready to brew" : `${claimed.length} beans are ready to brew`,
+          message: restMessage(claimed),
           url: config.appUrl ? `${config.appUrl}/beans/resting` : null,
         },
         send,
         push,
       );
-      // No channel: nothing's marked, so adding one later still reminds.
-      if (result.status !== "sent") continue;
-      for (const b of group.beans) await db.update(beans).set({ restLastRemindedOn: group.day }).where(eq(beans.id, b.id));
-      sent++;
+      if (result.status === "sent") sent++;
+      else await unclaim();
     } catch (err) {
-      // Every channel failed: tried again next tick.
+      await unclaim();
       console.error(`Resting beans reminder for ${group.userId} failed:`, err instanceof Error ? err.message : err);
       failed++;
     }

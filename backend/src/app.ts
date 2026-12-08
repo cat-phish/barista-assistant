@@ -4,6 +4,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { sql } from "drizzle-orm";
 import { config } from "./config.js";
 import { db } from "./db.js";
+import { pingRedis } from "./queue.js";
 import { sendError } from "./http.js";
 import { analyzeRouter } from "./routes/analyze.js";
 import { authRouter } from "./routes/auth.js";
@@ -57,6 +58,7 @@ import { workspacesRouter } from "./routes/workspaces.js";
 interface HealthResponse {
   status: "ok" | "error";
   db: "up" | "down";
+  redis: "up" | "down";
 }
 
 // The Express app without a listening server, so tests can drive it directly.
@@ -80,14 +82,21 @@ const bodyParser = (path: string) =>
 app.use((req, res, next) => bodyParser(req.path)(req, res, next));
 app.use(cookieParser());
 
+// The container's healthcheck: both the database and Redis (every queue and
+// chat stream needs it) must answer.
 app.get("/health", async (_req: Request, res: Response<HealthResponse>) => {
-  try {
-    await db.execute(sql`select 1`);
-    res.json({ status: "ok", db: "up" });
-  } catch (err) {
-    console.error("Health check failed:", err);
-    res.status(503).json({ status: "error", db: "down" });
-  }
+  const [dbUp, redisUp] = await Promise.all([
+    db.execute(sql`select 1`).then(
+      () => true,
+      (err: unknown) => {
+        console.error("Health check failed:", err);
+        return false;
+      },
+    ),
+    pingRedis(),
+  ]);
+  const body: HealthResponse = { status: dbUp && redisUp ? "ok" : "error", db: dbUp ? "up" : "down", redis: redisUp ? "up" : "down" };
+  res.status(body.status === "ok" ? 200 : 503).json(body);
 });
 
 app.use("/api/auth/me/song", yearSongRouter); // docs/api/auth.md §1, "Year song"

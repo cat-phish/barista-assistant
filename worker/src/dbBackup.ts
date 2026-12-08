@@ -22,22 +22,39 @@ export interface Dump {
 }
 export type Dumper = () => Dump;
 
+// Runs a dump command; one still running after timeoutMs is killed and
+// fails, so a hung dump can't hold the one-at-a-time maintenance queue.
+export function spawnDump(command: string, args: string[], env: NodeJS.ProcessEnv, timeoutMs: number): Dump {
+  const child = spawn(command, args, { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  let stderr = "";
+  child.stderr.on("data", (c: Buffer) => (stderr = (stderr + c.toString()).slice(-2000)));
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    child.kill("SIGKILL");
+  }, timeoutMs);
+  const done = new Promise<void>((resolve, reject) => {
+    child.on("error", (err) => reject(new Error(`${command} couldn't start: ${err.message}`)));
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (timedOut) reject(new Error(`${command} timed out after ${timeoutMs / 1000} s`));
+      else if (code === 0) resolve();
+      else reject(new Error(`${command} exited with ${code}: ${stderr.trim() || "no message"}`));
+    });
+  });
+  return { stdout: child.stdout, done };
+}
+
 // mariadb-dump of the app's database, as the app's own user. The password
 // goes in MYSQL_PWD, never on the command line (where `ps` would show it).
 export function mariadbDump(): Dump {
   const url = new URL(config.database.url);
-  const child = spawn(
+  return spawnDump(
     "mariadb-dump",
     ["--single-transaction", "--no-tablespaces", "-h", url.hostname, "-P", url.port || "3306", "-u", decodeURIComponent(url.username), url.pathname.slice(1)],
-    { env: { ...process.env, MYSQL_PWD: config.database.password ?? decodeURIComponent(url.password) }, stdio: ["ignore", "pipe", "pipe"] },
+    { MYSQL_PWD: config.database.password ?? decodeURIComponent(url.password) },
+    config.backupDumpTimeoutMs,
   );
-  let stderr = "";
-  child.stderr.on("data", (c: Buffer) => (stderr = (stderr + c.toString()).slice(-2000)));
-  const done = new Promise<void>((resolve, reject) => {
-    child.on("error", (err) => reject(new Error(`mariadb-dump couldn't start: ${err.message}`)));
-    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`mariadb-dump exited with ${code}: ${stderr.trim() || "no message"}`))));
-  });
-  return { stdout: child.stdout, done };
 }
 
 async function readSetting<T extends object>(key: string, fallback: T): Promise<T> {

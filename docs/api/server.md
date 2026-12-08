@@ -59,8 +59,11 @@ alongside the dumps (or use a workspace `.zip` backup, which has them).
 - **The dump** (worker, `worker/src/dbBackup.ts`): `mariadb-dump
   --single-transaction --no-tablespaces` as the app's database user (the
   password through `MYSQL_PWD`, not the command line), gzipped to
-  `barista-db-YYYY-MM-DD-HHmmZ.sql.gz` (UTC) via a hidden `.partial` file
-  that's renamed when complete. Then all but the newest `keep` dumps are
+  `barista-db-YYYY-MM-DD-HHmmssZ.sql.gz` (UTC; dumps made before seconds
+  were added are named `…-HHmmZ.sql.gz` and still listed) via a hidden
+  `.partial` file that's renamed when complete. A dump still running after
+  `BACKUP_DUMP_TIMEOUT_MS` (default 30 minutes) is stopped and counts as
+  failed. Then all but the newest `keep` dumps are
   deleted (other files in the folder are left alone). Failures are retried
   once, a minute later.
 - **Status** (`server_settings` key `"backups_status"`): `lastRunAt`,
@@ -133,7 +136,7 @@ It replaces the whole database. From the app's folder:
 
 ```sh
 docker compose stop backend worker
-gunzip -c backups/barista-db-2026-10-24-0300Z.sql.gz | docker compose exec -T db sh -c \
+gunzip -c backups/barista-db-2026-10-24-030000Z.sql.gz | docker compose exec -T db sh -c \
   'mariadb -uroot -p"$(cat /run/secrets/db_root_password)" coffee_journal'
 docker compose start backend worker
 ```

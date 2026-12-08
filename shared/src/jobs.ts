@@ -350,10 +350,12 @@ export function backupCron(settings: Pick<BackupSettings, "frequency" | "hour" |
   return settings.frequency === "daily" ? `0 ${settings.hour} * * *` : `0 ${settings.hour} * * ${settings.weekday}`;
 }
 
-// Dump files: "barista-db-2026-10-24-0300Z.sql.gz" (UTC). Only names that
-// match are listed, served or pruned.
-export const DB_BACKUP_FILE = /^barista-db-\d{4}-\d{2}-\d{2}-\d{4}Z\.sql\.gz$/;
+// Dump files: "barista-db-2026-10-24-030000Z.sql.gz" (UTC, to the second, so
+// a manual run in the same minute as the schedule's gets its own file). Older
+// dumps without seconds ("-0300Z") still match. Only names that match are
+// listed, served or pruned.
+export const DB_BACKUP_FILE = /^barista-db-\d{4}-\d{2}-\d{2}-\d{4}(\d{2})?Z\.sql\.gz$/;
 export function dbBackupFileName(at: Date): string {
   const iso = at.toISOString(); // 2026-10-24T03:00:00.000Z
-  return `barista-db-${iso.slice(0, 10)}-${iso.slice(11, 13)}${iso.slice(14, 16)}Z.sql.gz`;
+  return `barista-db-${iso.slice(0, 10)}-${iso.slice(11, 13)}${iso.slice(14, 16)}${iso.slice(17, 19)}Z.sql.gz`;
 }

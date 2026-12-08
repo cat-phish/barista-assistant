@@ -72,29 +72,42 @@ import { Queue, QueueEvents } from "bullmq";
 import { Redis } from "ioredis";
 import { backupTimezone, beanReviewTimeoutMs, config, labelReadTimeoutMs, labelWebTimeoutMs, previewTimeoutMs, researchDraftTimeoutMs } from "./config.js";
 
+// Without a listener, connection errors (e.g. Redis restarting) are
+// unhandled; each is logged once until the message changes.
+function logErrors(emitter: { on(event: "error", listener: (err: Error) => void): unknown }, label: string | null): void {
+  let last = "";
+  emitter.on("error", (err: Error) => {
+    if (label && err.message !== last) console.error(`${label} error:`, err.message);
+    last = err.message;
+  });
+}
+
 // Producer side of the brew-analysis queue (docs/api/llm-contract.md §9).
 export const connection = new Redis(config.redis.url, {
   maxRetriesPerRequest: 1,
   ...(config.redis.password ? { password: config.redis.password } : {}),
 });
+logErrors(connection, "Queue Redis");
 
-export const brewAnalysisQueue = new Queue<BrewAnalysisJobData>(BREW_ANALYSIS_QUEUE, { connection });
+// Failed jobs kept for a look in Redis: the newest 100, for up to a week.
+// Only for jobs with a fresh id each time: a job with a fixed id (an
+// analysis, a chat reply, a summary) is removed when it fails, because a
+// kept one would make Try again's add() a no-op.
+const KEEP_FAILED = { count: 100, age: 7 * 24 * 3600 } as const;
 
-// Without a listener, connection errors (e.g. Redis restarting) are unhandled.
-let lastError = "";
-brewAnalysisQueue.on("error", (err: Error) => {
-  if (err.message !== lastError) console.error("Brew analysis queue error:", err.message);
-  lastError = err.message;
-});
+// Every queue, so closeQueue() closes them all.
+const queues: Queue[] = [];
+function track<Q extends Queue>(queue: Q, label: string | null): Q {
+  logErrors(queue, label);
+  queues.push(queue);
+  return queue;
+}
+
+export const brewAnalysisQueue = track(new Queue<BrewAnalysisJobData>(BREW_ANALYSIS_QUEUE, { connection }), "Brew analysis queue");
 
 // Delayed rate-later reminders (docs/api/notifications.md §1b).
 // Both kinds of reminder share the queue; the job name says which.
-export const reminderQueue = new Queue<ReminderJobData>(REMINDER_QUEUE, { connection });
-let lastReminderError = "";
-reminderQueue.on("error", (err: Error) => {
-  if (err.message !== lastReminderError) console.error("Reminder queue error:", err.message);
-  lastReminderError = err.message;
-});
+export const reminderQueue = track(new Queue<ReminderJobData>(REMINDER_QUEUE, { connection }), "Reminder queue");
 
 export class QueueUnavailableError extends Error {}
 
@@ -167,12 +180,7 @@ export function cancelWaitingAnalysis(brewLogId: string): Promise<void> {
 
 // "Suggest parameters" (docs/api/analysis.md §8b): one job per request, its
 // row already saved as pending. Retried like an analysis.
-export const parameterSuggestionQueue = new Queue<ParameterSuggestionJobData>(PARAMETER_SUGGESTION_QUEUE, { connection });
-let lastSuggestionError = "";
-parameterSuggestionQueue.on("error", (err: Error) => {
-  if (err.message !== lastSuggestionError) console.error("Parameter suggestion queue error:", err.message);
-  lastSuggestionError = err.message;
-});
+export const parameterSuggestionQueue = track(new Queue<ParameterSuggestionJobData>(PARAMETER_SUGGESTION_QUEUE, { connection }), "Parameter suggestion queue");
 
 export async function enqueueParameterSuggestion(suggestionId: string): Promise<void> {
   await withTimeout(() =>
@@ -189,8 +197,7 @@ export async function enqueueParameterSuggestion(suggestionId: string): Promise<
 // Learning preferences (docs/api/llm-contract.md §9g): one job per person
 // and workspace; while one waits, more signals join it. Not shown, so
 // failures are just dropped after the retries.
-export const preferencesQueue = new Queue<PreferencesJobData>(PREFERENCES_QUEUE, { connection });
-preferencesQueue.on("error", () => undefined);
+export const preferencesQueue = track(new Queue<PreferencesJobData>(PREFERENCES_QUEUE, { connection }), null);
 export async function enqueueLearnPreferences(data: PreferencesJobData, delayMs = LEARN_DELAY_MS): Promise<void> {
   await withTimeout(() =>
     preferencesQueue.add(PREFERENCES_JOB, data, {
@@ -207,12 +214,7 @@ export async function enqueueLearnPreferences(data: PreferencesJobData, delayMs 
 // Previews (docs/api/analysis.md §8d): the worker builds what would be sent
 // and the request waits for it. Finished jobs stay a minute, so the answer
 // can still be read if it came before the wait began.
-export const aiPreviewQueue = new Queue<AiPreviewJobData, AiRequest | null>(AI_PREVIEW_QUEUE, { connection });
-let lastPreviewError = "";
-aiPreviewQueue.on("error", (err: Error) => {
-  if (err.message !== lastPreviewError) console.error("AI preview queue error:", err.message);
-  lastPreviewError = err.message;
-});
+export const aiPreviewQueue = track(new Queue<AiPreviewJobData, AiRequest | null>(AI_PREVIEW_QUEUE, { connection }), "AI preview queue");
 // removedBeforeStart: the job was still waiting and was taken off the queue,
 // so no AI call was made for it (SEC-05: only then is the budget given back).
 export class JobTimeoutError extends Error {
@@ -235,10 +237,14 @@ const queueEvents = new Map<string, QueueEvents>();
 // rejects with its reason.
 async function addAndWait<D, R>(queue: Queue<D, R>, name: string, data: D, timeoutMs: number): Promise<R> {
   const events = await withTimeout(async () => {
-    waitConnection ??= new Redis(config.redis.url, { maxRetriesPerRequest: null, ...(config.redis.password ? { password: config.redis.password } : {}) });
+    if (!waitConnection) {
+      waitConnection = new Redis(config.redis.url, { maxRetriesPerRequest: null, ...(config.redis.password ? { password: config.redis.password } : {}) });
+      logErrors(waitConnection, "Queue events Redis");
+    }
     let e = queueEvents.get(queue.name);
     if (!e) {
       e = new QueueEvents(queue.name, { connection: waitConnection });
+      logErrors(e, `Queue events "${queue.name}"`);
       queueEvents.set(queue.name, e);
     }
     await e.waitUntilReady();
@@ -268,48 +274,28 @@ export function previewAiRequest(data: AiPreviewJobData): Promise<AiRequest | nu
 
 // Reading a bean label (docs/api/bean-label.md §4d): an AI call, so a longer
 // wait; not retried (the person tries again).
-export const labelReadQueue = new Queue<LabelReadJobData, LabelReadResult>(LABEL_READ_QUEUE, { connection });
-let lastLabelError = "";
-labelReadQueue.on("error", (err: Error) => {
-  if (err.message !== lastLabelError) console.error("Label queue error:", err.message);
-  lastLabelError = err.message;
-});
+export const labelReadQueue = track(new Queue<LabelReadJobData, LabelReadResult>(LABEL_READ_QUEUE, { connection }), "Label queue");
 export function readBeanLabel(data: LabelReadJobData): Promise<LabelReadResult> {
   return addAndWait(labelReadQueue, LABEL_READ_JOB, data, data.lookUp ? labelWebTimeoutMs() : labelReadTimeoutMs());
 }
 
 // A draft of a bean's Review (docs/api/analysis.md §8e): the same, an AI call
 // the request waits for.
-export const beanReviewQueue = new Queue<BeanReviewJobData, BeanReviewResult | null>(BEAN_REVIEW_QUEUE, { connection });
-let lastBeanReviewError = "";
-beanReviewQueue.on("error", (err: Error) => {
-  if (err.message !== lastBeanReviewError) console.error("Bean review queue error:", err.message);
-  lastBeanReviewError = err.message;
-});
+export const beanReviewQueue = track(new Queue<BeanReviewJobData, BeanReviewResult | null>(BEAN_REVIEW_QUEUE, { connection }), "Bean review queue");
 export function requestBeanReview(data: BeanReviewJobData): Promise<BeanReviewResult | null> {
   return addAndWait(beanReviewQueue, BEAN_REVIEW_JOB, data, beanReviewTimeoutMs());
 }
 
 // Research drafts from text (docs/api/research.md §1f, "Drafts"): the same,
 // an AI call the request waits for; nothing stored.
-export const researchDraftQueue = new Queue<ResearchDraftJobData, ResearchDraftResult>(RESEARCH_DRAFT_QUEUE, { connection });
-let lastResearchDraftError = "";
-researchDraftQueue.on("error", (err: Error) => {
-  if (err.message !== lastResearchDraftError) console.error("Research draft queue error:", err.message);
-  lastResearchDraftError = err.message;
-});
+export const researchDraftQueue = track(new Queue<ResearchDraftJobData, ResearchDraftResult>(RESEARCH_DRAFT_QUEUE, { connection }), "Research draft queue");
 export function requestResearchDrafts(data: ResearchDraftJobData): Promise<ResearchDraftResult> {
   return addAndWait(researchDraftQueue, RESEARCH_DRAFT_JOB, data, researchDraftTimeoutMs());
 }
 
 // A chat reply (docs/api/llm-contract.md §9e): one attempt, since a retry
 // would repeat text the person has already read.
-export const chatQueue = new Queue<ChatJobData | ChatSummaryJobData>(CHAT_QUEUE, { connection });
-let lastChatError = "";
-chatQueue.on("error", (err: Error) => {
-  if (err.message !== lastChatError) console.error("Chat queue error:", err.message);
-  lastChatError = err.message;
-});
+export const chatQueue = track(new Queue<ChatJobData | ChatSummaryJobData>(CHAT_QUEUE, { connection }), "Chat queue");
 // Summarize and continue (docs/api/chat.md §12, "Long chats").
 export async function enqueueChatSummary(chatId: string, through: number): Promise<void> {
   await withTimeout(() => chatQueue.add(CHAT_SUMMARY_JOB, { chatId }, { jobId: chatSummaryJobId(chatId, through), removeOnComplete: true, removeOnFail: true }));
@@ -319,12 +305,7 @@ export async function enqueueChatReply(messageId: string, photos: ChatJobPhoto[]
 }
 
 // Settings' model list and Test (docs/api/workspaces.md §2d).
-export const aiCheckQueue = new Queue<AiCheckJobData, AiCheckResult>(AI_CHECK_QUEUE, { connection });
-let lastAiCheckError = "";
-aiCheckQueue.on("error", (err: Error) => {
-  if (err.message !== lastAiCheckError) console.error("AI check queue error:", err.message);
-  lastAiCheckError = err.message;
-});
+export const aiCheckQueue = track(new Queue<AiCheckJobData, AiCheckResult>(AI_CHECK_QUEUE, { connection }), "AI check queue");
 export function checkAi(data: AiCheckJobData): Promise<AiCheckResult> {
   return addAndWait(aiCheckQueue, AI_CHECK_JOB, data, labelReadTimeoutMs());
 }
@@ -354,19 +335,14 @@ async function enqueueReminder(name: string, jobId: string | undefined, data: Re
       attempts: 3,
       backoff: { type: "exponential", delay: 30_000 },
       removeOnComplete: true,
-      removeOnFail: true,
+      removeOnFail: jobId ? true : KEEP_FAILED,
     })
   );
 }
 
 // A recap's AI summary (docs/api/llm-contract.md §9f): its row already
 // pending; retried once.
-export const recapSummaryQueue = new Queue<RecapSummaryJobData>(RECAP_SUMMARY_QUEUE, { connection });
-let lastRecapSummaryError = "";
-recapSummaryQueue.on("error", (err: Error) => {
-  if (err.message !== lastRecapSummaryError) console.error("Recap summary queue error:", err.message);
-  lastRecapSummaryError = err.message;
-});
+export const recapSummaryQueue = track(new Queue<RecapSummaryJobData>(RECAP_SUMMARY_QUEUE, { connection }), "Recap summary queue");
 export async function enqueueRecapSummary(recapId: string): Promise<void> {
   await withTimeout(() =>
     recapSummaryQueue.add(RECAP_SUMMARY_JOB, { recapId }, { jobId: recapSummaryJobId(recapId), attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: true, removeOnFail: true })
@@ -377,53 +353,54 @@ export async function enqueueRecapSummary(recapId: string): Promise<void> {
 // hour, for whoever's recap time has come. Set (or reset) at start-up.
 export async function syncRecapSchedule(): Promise<void> {
   await withTimeout(() =>
-    reminderQueue.upsertJobScheduler(RECAP_TICK_SCHEDULER, { pattern: RECAP_TICK_PATTERN }, { name: RECAP_TICK_JOB, data: {}, opts: { removeOnComplete: true, removeOnFail: 20 } })
+    reminderQueue.upsertJobScheduler(RECAP_TICK_SCHEDULER, { pattern: RECAP_TICK_PATTERN }, { name: RECAP_TICK_JOB, data: {}, opts: { removeOnComplete: true, removeOnFail: KEEP_FAILED } })
   );
 }
 // Resting beans' reminders (docs/api/notifications.md §1b): the same kind of tick.
 export async function syncBeanRestSchedule(): Promise<void> {
   await withTimeout(() =>
-    reminderQueue.upsertJobScheduler(BEAN_REST_TICK_SCHEDULER, { pattern: BEAN_REST_TICK_PATTERN }, { name: BEAN_REST_TICK_JOB, data: {}, opts: { removeOnComplete: true, removeOnFail: 20 } })
+    reminderQueue.upsertJobScheduler(BEAN_REST_TICK_SCHEDULER, { pattern: BEAN_REST_TICK_PATTERN }, { name: BEAN_REST_TICK_JOB, data: {}, opts: { removeOnComplete: true, removeOnFail: KEEP_FAILED } })
   );
 }
 
 // Scheduled server backups (docs/api/server.md §10): a job scheduler that
 // runs the database dump on the admins' schedule, and one-off runs.
-export const maintenanceQueue = new Queue<DbBackupJobData>(MAINTENANCE_QUEUE, { connection });
-let lastMaintenanceError = "";
-maintenanceQueue.on("error", (err: Error) => {
-  if (err.message !== lastMaintenanceError) console.error("Maintenance queue error:", err.message);
-  lastMaintenanceError = err.message;
-});
+export const maintenanceQueue = track(new Queue<DbBackupJobData>(MAINTENANCE_QUEUE, { connection }), "Maintenance queue");
 
-const BACKUP_JOB_OPTS = { attempts: 2, backoff: { type: "exponential", delay: 60_000 }, removeOnComplete: true, removeOnFail: 20 } as const;
+const BACKUP_JOB_OPTS = { attempts: 2, backoff: { type: "exponential", delay: 60_000 }, removeOnComplete: true, removeOnFail: KEEP_FAILED } as const;
 
 // Makes the scheduler match the settings: created or moved, or removed when off.
 export async function syncBackupSchedule(settings: BackupSettings): Promise<void> {
   const pattern = backupCron(settings);
   if (!pattern) {
-    await maintenanceQueue.removeJobScheduler(DB_BACKUP_SCHEDULER);
+    await withTimeout(() => maintenanceQueue.removeJobScheduler(DB_BACKUP_SCHEDULER));
     return;
   }
-  await maintenanceQueue.upsertJobScheduler(
-    DB_BACKUP_SCHEDULER,
-    { pattern, tz: backupTimezone() },
-    { name: DB_BACKUP_JOB, data: { reason: "schedule" }, opts: BACKUP_JOB_OPTS },
+  await withTimeout(() =>
+    maintenanceQueue.upsertJobScheduler(DB_BACKUP_SCHEDULER, { pattern, tz: backupTimezone() }, { name: DB_BACKUP_JOB, data: { reason: "schedule" }, opts: BACKUP_JOB_OPTS })
   );
 }
 
 // When the next scheduled dump runs, or null when off.
 export async function nextBackupAt(): Promise<string | null> {
-  const scheduler = await maintenanceQueue.getJobScheduler(DB_BACKUP_SCHEDULER);
+  const scheduler = await withTimeout(() => maintenanceQueue.getJobScheduler(DB_BACKUP_SCHEDULER));
   return scheduler?.next ? new Date(scheduler.next).toISOString() : null;
 }
 
 export async function enqueueBackupNow(): Promise<void> {
-  await maintenanceQueue.add(DB_BACKUP_JOB, { reason: "manual" }, BACKUP_JOB_OPTS);
+  await withTimeout(() => maintenanceQueue.add(DB_BACKUP_JOB, { reason: "manual" }, BACKUP_JOB_OPTS));
+}
+
+// GET /health: whether Redis answers, within the enqueue timeout.
+export async function pingRedis(): Promise<boolean> {
+  return withTimeout(() => connection.ping()).then(
+    (reply) => reply === "PONG",
+    () => false,
+  );
 }
 
 export async function closeQueue(): Promise<void> {
-  await Promise.all([brewAnalysisQueue.close(), reminderQueue.close(), recapSummaryQueue.close(), maintenanceQueue.close(), parameterSuggestionQueue.close(), preferencesQueue.close(), aiPreviewQueue.close(), labelReadQueue.close(), chatQueue.close(), ...[...queueEvents.values()].map((e) => e.close())]);
+  await Promise.all([...queues.map((q) => q.close()), ...[...queueEvents.values()].map((e) => e.close())]);
   connection.disconnect();
   waitConnection?.disconnect();
 }

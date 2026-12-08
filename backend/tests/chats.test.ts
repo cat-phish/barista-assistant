@@ -13,6 +13,7 @@ import { overLimits, userChatBytes } from "../src/chatData.js";
 import { config } from "../src/config.js";
 import { db } from "../src/db.js";
 import { proposalsSchema } from "../src/chatProposal.js";
+import { endChatStreams } from "../src/routes/chats.js";
 import { chatPhotoPath, sweepChatPhotos, sweepOrphanPhotos, writeChatPhotoFile } from "../src/photos.js";
 import { chatQueue } from "../src/queue.js";
 import { saveChatLimits } from "../src/serverSettings.js";
@@ -940,6 +941,28 @@ describe("the reply stream", () => {
       if (prev === undefined) delete process.env.CHAT_MAX_STREAMS_PER_USER;
       else process.env.CHAT_MAX_STREAMS_PER_USER = prev;
     }
+  });
+});
+
+describe("ending reply streams at shutdown", () => {
+  it("endChatStreams() ends an open stream so the server can close", async () => {
+    const start = await owner.agent.post(url(workspaceId)).send({ content: "Hi" });
+    const reply = start.body.messages[1].id as string;
+    await publish(reply, { type: "text", text: "Hel" });
+    let ended = 0;
+    const res = await owner.agent.get(`${url(workspaceId)}/${start.body.chat.id}/messages/${reply}/stream`).buffer(true).parse((r, done) => {
+      let body = "";
+      r.on("data", (c: Buffer) => {
+        body += c.toString();
+        // Open and still writing: end it as a shutdown would.
+        if (!ended && body.includes('{"text":"Hel"}')) ended = endChatStreams();
+      });
+      r.on("end", () => done(null, body));
+    });
+    expect(ended).toBe(1);
+    expect(res.body).toContain('"Hel"');
+    expect(res.body).not.toContain("event: done");
+    expect(endChatStreams()).toBe(0);
   });
 });
 

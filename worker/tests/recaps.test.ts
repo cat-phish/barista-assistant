@@ -10,11 +10,15 @@ import { resolveAi } from "../src/ai/resolve.js";
 import type { AiClient } from "../src/ai/client.js";
 import { processRecapTick, recapMessage, recapsDueNow as dueIn, recapZone, zonedNow } from "../src/recaps.js";
 import { DEFAULT_PREFERENCES, type UserPreferences } from "@barista/shared/schema";
+import { RECAP_SUMMARY_JOB, recapSummaryJobId } from "@barista/shared/jobs";
 
 // docs/api/notifications.md §1b "Recaps": real database, fake sending (and AI).
 vi.mock("../src/llm.js", async (importOriginal) => ({ ...(await importOriginal<typeof import("../src/llm.js")>()), requestRecapSummary: vi.fn() }));
 vi.mock("../src/ai/resolve.js", async (importOriginal) => ({ ...(await importOriginal<typeof import("../src/ai/resolve.js")>()), resolveAi: vi.fn() }));
 const llm = vi.mocked(requestRecapSummary);
+// Automatic summaries are queued for the recap-summary worker, never written in the tick.
+const add = vi.hoisted(() => vi.fn());
+vi.mock("../src/producer.js", async (importOriginal) => ({ ...(await importOriginal<typeof import("../src/producer.js")>()), producerQueue: () => ({ add }) }));
 vi.mocked(resolveAi).mockResolvedValue({ provider: "openai", models: { main: "m", vision: "v", web: "w" } } as unknown as AiClient);
 const prefs = (p: Partial<UserPreferences> = {}): UserPreferences => ({ ...DEFAULT_PREFERENCES, timeZone: "Europe/London", ...p });
 // Recap settings stored before the per-kind switches (docs/api/auth.md §1), as an older row has them.
@@ -207,30 +211,30 @@ describe("processRecapTick", () => {
     expect(await processRecapTick(new Date("2026-11-09T16:00:00Z"), send)).toEqual({ sent: 1, failed: 0 }); // 8:00 there
   });
 
-  it("an automatic summary is written first, once, and a failure doesn't stop the notification", async () => {
+  it("an automatic summary is queued once, without waiting on the AI, and a failed send doesn't queue it again", async () => {
     await brew("2026-11-03T08:00:00Z", 4);
     await db.update(users).set({ preferences: { timeZone: "Europe/London", recapAutoSummaries: { weekly: true, monthly: true, yearly: true, yearInCoffee: true } } }).where(eq(users.id, userId));
     llm.mockReset();
-    llm.mockRejectedValueOnce(new Error("AI down"));
+    add.mockReset().mockResolvedValue({});
     const failing = vi.fn().mockRejectedValue(new NotificationError("answered 503"));
     expect(await processRecapTick(monday, failing)).toEqual({ sent: 0, failed: 1 });
-    expect((await db.select().from(recaps))[0]).toMatchObject({ status: "failed", error: "AI down", notifiedAt: null });
-    // The retried send doesn't ask the AI again.
+    const [row] = await db.select().from(recaps);
+    expect(row).toMatchObject({ status: "pending", notifiedAt: null });
+    expect(add).toHaveBeenCalledWith(RECAP_SUMMARY_JOB, { recapId: row!.id }, expect.objectContaining({ jobId: recapSummaryJobId(row!.id) }));
+    // The retried send doesn't queue it again; the tick itself never asks the AI.
     const send = vi.fn().mockResolvedValue(undefined);
     expect(await processRecapTick(monday, send)).toEqual({ sent: 1, failed: 0 });
-    expect(llm).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(llm).not.toHaveBeenCalled();
   });
 
-  it("an old stored recapAi auto still writes it: the summary is on the row when the notification goes", async () => {
+  it("a summary that can't be queued is marked failed, and the notification still goes", async () => {
     await brew("2026-11-03T08:00:00Z", 4);
     await db.update(users).set({ preferences: legacy({ timeZone: "Europe/London", recapAi: "auto" }) }).where(eq(users.id, userId));
-    llm.mockReset();
-    llm.mockResolvedValue({ summary: { summary: "Good week.", highlights: ["Try finer"] }, usage: null });
-    const send = vi.fn(async () => {
-      expect((await db.select().from(recaps))[0]).toMatchObject({ status: "done", summary: "Good week." });
-    });
+    add.mockReset().mockRejectedValue(new Error("Redis down"));
+    const send = vi.fn().mockResolvedValue(undefined);
     expect(await processRecapTick(monday, send)).toEqual({ sent: 1, failed: 0 });
-    expect(send).toHaveBeenCalledTimes(1);
+    expect((await db.select().from(recaps))[0]).toMatchObject({ status: "failed", error: "Redis down" });
   });
 
   it("sends nothing with notifications off (an old stored recapNotify false too)", async () => {
@@ -247,13 +251,12 @@ describe("processRecapTick", () => {
     await brew("2026-11-03T08:00:00Z", 4);
     const off = { weekly: false, monthly: false, yearly: false, yearInCoffee: false };
     await db.update(users).set({ preferences: { timeZone: "Europe/London", recapPushes: off, recapAutoSummaries: { ...off, weekly: true } } }).where(eq(users.id, userId));
-    llm.mockReset();
-    llm.mockResolvedValue({ summary: { summary: "Quiet week.", highlights: [] }, usage: null });
+    add.mockReset().mockResolvedValue({});
     const send = vi.fn().mockResolvedValue(undefined);
     expect(await processRecapTick(monday, send)).toEqual({ sent: 0, failed: 0 });
     expect(await processRecapTick(monday, send)).toEqual({ sent: 0, failed: 0 });
     expect(send).not.toHaveBeenCalled();
-    expect(llm).toHaveBeenCalledTimes(1);
-    expect(await db.select().from(recaps)).toMatchObject([{ status: "done", summary: "Quiet week." }]);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(await db.select().from(recaps)).toMatchObject([{ status: "pending" }]);
   });
 });

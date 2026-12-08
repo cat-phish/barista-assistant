@@ -12,6 +12,8 @@ import { processYearFreeze, processYearInCoffeePush } from "../src/yearFreeze.js
 vi.mock("../src/llm.js", async (importOriginal) => ({ ...(await importOriginal<typeof import("../src/llm.js")>()), requestRecapSummary: vi.fn() }));
 vi.mock("../src/ai/resolve.js", async (importOriginal) => ({ ...(await importOriginal<typeof import("../src/ai/resolve.js")>()), resolveAi: vi.fn() }));
 const llm = vi.mocked(requestRecapSummary);
+const add = vi.hoisted(() => vi.fn());
+vi.mock("../src/producer.js", async (importOriginal) => ({ ...(await importOriginal<typeof import("../src/producer.js")>()), producerQueue: () => ({ add }) }));
 
 // Your Year in Coffee frozen on 7 December (docs/api/recaps.md §11c): real database.
 describe("freezing Your Year in Coffee", () => {
@@ -23,8 +25,8 @@ describe("freezing Your Year in Coffee", () => {
     await db.insert(workspaceMembers).values({ userId: id, workspaceId: ws, role: "barista" });
     return id;
   };
-  const brew = (userId: string, timestamp: string) =>
-    db.insert(brewLogs).values({ id: randomUUID(), workspaceId: ws, userId, beanId: bean, timestamp: new Date(timestamp), utcOffsetMinutes: 0, actualDoseGrams: 15, actualWaterGrams: 250, actualTimeSec: 150 });
+  const brew = (userId: string, timestamp: string, utcOffsetMinutes = 0) =>
+    db.insert(brewLogs).values({ id: randomUUID(), workspaceId: ws, userId, beanId: bean, timestamp: new Date(timestamp), utcOffsetMinutes, actualDoseGrams: 15, actualWaterGrams: 250, actualTimeSec: 150 });
   const frozen = async (userId: string) =>
     (await db.select({ scope: recaps.scope, figures: recaps.figures }).from(recaps).where(and(eq(recaps.userId, userId), eq(recaps.kind, "yearInCoffee"), eq(recaps.periodStart, "2026-01-01"))))
       .map((r) => [r.scope, r.figures?.figures.recap.brews])
@@ -62,9 +64,16 @@ describe("freezing Your Year in Coffee", () => {
     expect(await frozen(auckland)).toEqual([["all", 2], ["mine", 1]]);
   });
 
-  it("writes its AI summary straight after, with the switch on and AI set up", async () => {
+  it("counts a brew on 1 January in UTC+14, which is still 31 December in UTC", async () => {
+    const kiritimati = await person("Pacific/Kiritimati");
+    await brew(kiritimati, "2025-12-31T15:00:00Z", 840); // 05:00 on 1 January there
+    expect(await processYearFreeze(new Date("2026-12-07T08:00:00Z"))).toEqual({ frozen: 2, failed: 0 });
+    expect(await frozen(kiritimati)).toEqual([["all", 1], ["mine", 1]]);
+  });
+
+  it("queues its AI summary straight after, with the switch on and AI set up", async () => {
     vi.mocked(resolveAi).mockResolvedValue({ provider: "openai", models: { main: "gpt-test", vision: "v", web: "w" } } as unknown as AiClient);
-    llm.mockResolvedValue({ summary: { summary: "A year of Guji.", highlights: ["Try a natural next year"] }, usage: null });
+    add.mockReset().mockResolvedValue({});
     const on = await person("Europe/London", true);
     const off = await person("Europe/London");
     await brew(on, "2026-02-01T08:00:00Z");
@@ -72,9 +81,10 @@ describe("freezing Your Year in Coffee", () => {
     expect(await processYearFreeze(new Date("2026-12-07T08:00:00Z"))).toEqual({ frozen: 4, failed: 0 });
     const rows = await db.select({ userId: recaps.userId, scope: recaps.scope, status: recaps.status, summary: recaps.summary }).from(recaps).where(eq(recaps.kind, "yearInCoffee"));
     const of = (userId: string) => rows.filter((r) => r.userId === userId).map((r) => [r.scope, r.status, r.summary]).sort();
-    expect(of(on)).toEqual([["all", "done", "A year of Guji."], ["mine", "done", "A year of Guji."]]);
+    expect(of(on)).toEqual([["all", "pending", null], ["mine", "pending", null]]);
     expect(of(off)).toEqual([["all", "none", null], ["mine", "none", null]]);
-    expect(llm.mock.calls[0]![1].kind).toBe("yearInCoffee");
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(llm).not.toHaveBeenCalled(); // the recap-summary worker writes them
   });
 
   it("pushes on 7 December at the person's time, once, with its push on and brews in it", async () => {

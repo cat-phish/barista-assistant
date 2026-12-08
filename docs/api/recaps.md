@@ -113,8 +113,9 @@ live; Your Year in Coffee is a **frozen copy**. Built in phases:
    6 December against the same dates a year before, sends the months'
    summaries for January to November, and, with a frozen copy, its
    highlights (llm-contract.md §9f). With the `yearInCoffee` AI summary
-   switch on and AI set up, the worker writes it straight after freezing
-   (`processYearFreeze`), once per row: one written by hand first stands.
+   switch on and AI set up, the worker queues it straight after freezing
+   (`processYearFreeze`, on the `recap-summary` queue), once per row: one
+   written by hand first stands.
    On the slides it's an "in a few words" slide before the summary card,
    shown once written, or to someone who can write it (Write summary);
    only with a model.
@@ -345,10 +346,11 @@ stored: they're worked out from the brews each time.
 
 - Always: a **Write summary** button; **Rewrite** once written.
 - `recapAutoSummaries[kind]` on: the notification's tick (notifications.md §1b,
-  "Recaps") writes the summary for the person's own brews before sending
-  (or on its own, with that kind's push off),
-  when the workspace has AI, once per row (a failure isn't retried
-  automatically; Try again is). Other periods and scope `all` use the
+  "Recaps") queues the summary for the person's own brews as it sends
+  (or on its own, with that kind's push off); the notification doesn't
+  wait for it,
+  when the workspace has AI, once per row (the job is retried once, as
+  Write summary's is; after that, Try again). Other periods and scope `all` use the
   button.
 - The card shows "Writing the summary…" while `pending` (polled every
   3 s, for up to three minutes), the summary and its highlights with

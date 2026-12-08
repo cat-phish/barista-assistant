@@ -10,7 +10,9 @@ import { localBrewDate } from "./localDate.js";
 import { deliver } from "./reminders.js";
 import { settingsZone } from "./zone.js";
 import { resolveAi } from "./ai/resolve.js";
-import { failRecapSummary, writeRecapSummary } from "./recapSummary.js";
+import { RECAP_SUMMARY_JOB, RECAP_SUMMARY_QUEUE, recapSummaryJobId, type RecapSummaryJobData } from "@barista/shared/jobs";
+import { failRecapSummary } from "./recapSummary.js";
+import { producerQueue } from "./producer.js";
 
 // Recap notifications (docs/api/notifications.md §1b, "Recaps"). Every
 // quarter hour the tick looks for people whose local time has reached
@@ -135,15 +137,23 @@ async function claim(workspaceId: string, userId: string, kind: RecapKind, perio
   return row ? (row.status === "none" ? row.id : "") : null;
 }
 
-// recapAutoSummaries (docs/api/recaps.md §11c): the summary is written before
-// the notification goes, when the workspace has AI. A failure is recorded
-// on the row (Try again in the recap) and doesn't stop the notification.
+// recapAutoSummaries (docs/api/recaps.md §11c): when the workspace has AI,
+// the row goes pending and its summary is queued on the recap-summary queue
+// (the same job Write summary queues), so the tick never waits on the AI.
+// A failure is recorded on the row (Try again in the recap) and doesn't stop
+// the notification.
 export async function autoSummary(recapId: string, workspaceId: string): Promise<void> {
   if (!recapId) return;
   if (!(await resolveAi(workspaceId).then(() => true, () => false))) return;
   await db.update(recaps).set({ status: "pending", error: null, updatedAt: new Date() }).where(eq(recaps.id, recapId));
   try {
-    await writeRecapSummary({ recapId });
+    await producerQueue<RecapSummaryJobData>(RECAP_SUMMARY_QUEUE).add(RECAP_SUMMARY_JOB, { recapId }, {
+      jobId: recapSummaryJobId(recapId),
+      attempts: 2,
+      backoff: { type: "exponential", delay: 5000 },
+      removeOnComplete: true,
+      removeOnFail: true,
+    });
   } catch (err) {
     await failRecapSummary(recapId, err instanceof Error ? err.message.slice(0, 200) : String(err));
   }
