@@ -22,6 +22,7 @@ export interface HistoryBest {
   tempC: number | null;
   rating: number | null; // null: no brew in the row was rated, so it's the latest
   at: string;
+  recipe?: string | null; // a brewer row's: the recipe that brew used, as grind depends on it
 }
 
 export interface HistoryRow {
@@ -80,7 +81,14 @@ function rowsBy(brews: readonly HistoryBrew[], key: "recipe" | "brewer", current
       lastAt: latest.at,
       bestRating: rated.length ? Math.max(...rated) : null,
       current: id === currentId,
-      best: { grindSetting: best.grindSetting, grinder: best.grinder, tempC: best.tempC, rating: best.rating, at: best.at },
+      best: {
+        grindSetting: best.grindSetting,
+        grinder: best.grinder,
+        tempC: best.tempC,
+        rating: best.rating,
+        at: best.at,
+        ...(key === "brewer" ? { recipe: best.recipe } : {}),
+      },
     };
   });
   // Most brewed first, then the most recent.

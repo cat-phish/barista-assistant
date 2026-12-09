@@ -204,13 +204,14 @@ own brews unless `mine=0` (Only mine, as Suggest's `mine`).
         { "id": "uuid", "name": "V60 Standard", "brewer": "V60", "brews": 4, "lastAt": "…", "bestRating": 4.5, "current": true,
           "best": { "grindSetting": 18, "grinder": "Comandante C40", "tempC": 94, "rating": 4.5, "at": "…" } }
       ],
-      "brewers": [{ "id": "uuid", "name": "V60", "brews": 4, "lastAt": "…", "bestRating": 4.5, "current": true, "best": { … } }]
+      "brewers": [{ "id": "uuid", "name": "V60", "brews": 4, "lastAt": "…", "bestRating": 4.5, "current": true, "best": { …, "recipe": "V60 Standard" } }]
     }
   }
   ```
   - Rows most brewed first. `best`: the best-rated brew's settings, else
     the latest's (`rating` `null`). A brew without a recipe counts only
-    under its brewer.
+    under its brewer. A brewer row covers all its recipes, so its `best` also
+    has `recipe`, the name of the one that brew used (`null` without one).
 - **Errors:** `404` not a member, or not a bean of this workspace.
 
 ### `GET /api/workspaces/:workspaceId/parameter-suggestions/:suggestionId`

@@ -477,6 +477,7 @@ export const PROMPT_SECTION_TEXTS: readonly PromptSectionText[] = [
       "history counts every brew of this coffee (all bags): how many, the first and last, and per recipe and per " +
       "brewer how many, the last, the best rating and the best (else latest) brew's grind, grinder and tempC; " +
       "current marks the recipe and brewer chosen now. Trust its counts over the brews sent, which are only some. " +
+      "A brewer's row covers all its recipes, and its best.recipe says which one that grind was for. " +
       "With source auto, each brew's match says why it was picked, nearest first: bagRecipe (this bag, this " +
       "recipe), beanRecipe (another bag of this coffee, this " +
       "recipe), beanBrewer (this coffee on this brewer, another recipe), bean (this coffee, any recipe or brewer), " +
@@ -486,7 +487,9 @@ export const PROMPT_SECTION_TEXTS: readonly PromptSectionText[] = [
       "coffee's brews on another recipe or brewer (allowing for the method, batch and grinder: a setting only " +
       "carries over on the same grinder), else similar beans on this recipe or brewer, adjusted for roast and " +
       "roast age; then confidence is at most medium. With no history at all, start from the recipe's targets and " +
-      "the grinder's starting point, with low confidence.",
+      "the grinder's starting point, with low confidence. Grind belongs to its recipe: with no brew of this recipe " +
+      "in brews or history, and a setting for this grinder in recipe.grindStartingPoints, start from that setting, " +
+      "never from another recipe's grind, even on the same brewer.",
   },
   {
     key: "suggestEspresso",

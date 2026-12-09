@@ -155,6 +155,7 @@ export interface HistoryBest {
   tempC: number | null;
   rating: number | null; // null: none rated, so the latest brew
   at: string;
+  recipe?: string | null; // a brewer row's
 }
 export interface HistoryRow {
   id: string;

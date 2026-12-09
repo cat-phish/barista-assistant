@@ -264,6 +264,8 @@ describe("best match (auto, docs/api/analysis.md §8b)", () => {
       ["Chemex", 1, false],
     ]);
     expect(history.recipes[0]!.best).toMatchObject({ grindSetting: 20, grinder: "Ode", rating: 3 }); // equal ratings: the newest
+    // A brewer row mixes recipes, so its best says whose grind it is.
+    expect(history.brewers[1]!.best.recipe).toBe("Chemex 3-cup");
   });
 });
 

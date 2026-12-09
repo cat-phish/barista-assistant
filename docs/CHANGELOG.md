@@ -4,6 +4,7 @@
 > the author can write the public root `CHANGELOG.md` in their own voice.
 
 ## Unreleased
+- (2026-12-09) Suggest parameters no longer takes the grind from a different recipe on the same brewer when the recipe has its own starting grind.
 - (2026-12-09) **Use these values** on a parameter suggestion now fills in its grind after repeating a brew or starting from an AI chat proposal.
 - (2026-12-09) The Quick entry pop-up shows the extraction yield on its TDS and Brix steps.
 - (2026-12-09) A parameter suggestion, recap summary, chat reply or chat summary stuck for 10 minutes now shows as failed, and its AI budget units are given back. Failed suggestions have a **Try again** button, and a failed chat reply's **Retry** is now **Try again**.

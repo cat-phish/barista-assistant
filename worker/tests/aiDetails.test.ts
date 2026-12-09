@@ -354,7 +354,7 @@ const HISTORY_ROW: Record<Exclude<keyof HistoryRow, "id">, Sees> = {
   current: "always",
   best: "always", // field by field in HISTORY_BEST
 };
-const HISTORY_BEST: Record<keyof HistoryBest, Sees> = { grindSetting: "always", grinder: "always", tempC: "temp", rating: "always", at: "always" };
+const HISTORY_BEST: Record<keyof HistoryBest, Sees> = { grindSetting: "always", grinder: "always", tempC: "temp", rating: "always", at: "always", recipe: "always" };
 const ANALYSIS: Record<keyof PastAnalysis, Sees> = {
   reasoning: "always",
   nextStep: "always",
@@ -398,7 +398,7 @@ const suggest: SuggestContext = {
       },
     ],
     brewers: [
-      { id: "brewer-1", name: "V60", brews: 3, lastAt: "2026-10-01T07:00:00.000Z", bestRating: 4.5, current: true, best: { grindSetting: 18, grinder: "C40", tempC: 94, rating: 4.5, at: "2026-09-01T07:00:00.000Z" } },
+      { id: "brewer-1", name: "V60", brews: 3, lastAt: "2026-10-01T07:00:00.000Z", bestRating: 4.5, current: true, best: { grindSetting: 18, grinder: "C40", tempC: 94, rating: 4.5, at: "2026-09-01T07:00:00.000Z", recipe: "House" } },
     ],
   },
   brews: [{ ...brew, sameBag: false, sameBean: false, sameRecipe: true, sameGrinder: true, bean: full.bean, analysis: pastAnalysis, match: "similarBean" } as SuggestBrew],
@@ -435,7 +435,11 @@ const SUGGEST_PLACES: Array<[string, Record<string, Sees>, (input: Obj) => Obj |
   ["batch", BATCH, (i) => i.batch as Obj | undefined],
   ["history", HISTORY, (i) => i.history as Obj | undefined],
   ["history row", HISTORY_ROW, (i) => ((i.history as Obj | undefined)?.recipes as Obj[] | undefined)?.[0]],
-  ["history best", HISTORY_BEST, (i) => ((i.history as Obj | undefined)?.recipes as Obj[] | undefined)?.[0]?.best as Obj | undefined],
+  ["history best", HISTORY_BEST, (i) => {
+    const h = i.history as Obj | undefined;
+    const best = (rows: unknown) => (rows as Obj[] | undefined)?.[0]?.best as Obj | undefined;
+    return h && { ...best(h.recipes), ...best(h.brewers) }; // recipe is only on a brewer row's
+  }],
   ["recipe option", RECIPE_OPTION, (i) => ((i.options as Obj | undefined)?.recipes as Obj[] | undefined)?.[0]],
   ["brewer option", BREWER_OPTION, (i) => ((i.options as Obj | undefined)?.brewers as Obj[] | undefined)?.[0]],
   ["bean option", BEAN_OPTION, (i) => ((i.options as Obj | undefined)?.beans as Obj[] | undefined)?.[0]],
