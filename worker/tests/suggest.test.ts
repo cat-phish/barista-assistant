@@ -3,7 +3,7 @@ import { RESEARCH_FINDINGS } from "@barista/shared/research";
 import { DEFAULT_RESEARCH } from "@barista/shared/researchSettings";
 import { randomUUID } from "node:crypto";
 import type { SuggestionPreview } from "@barista/shared/jobs";
-import { beans, brewers, brewLogs, grinders, llmAnalyses, parameterSuggestions, recipes, recipeSteps, users, workspaces, type SuggestSource } from "@barista/shared/schema";
+import { beans, brewers, brewLogs, grinders, llmAnalyses, parameterSuggestions, recipeGrindSettings, recipes, recipeSteps, users, workspaces, type SuggestSource } from "@barista/shared/schema";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../src/db.js";
@@ -266,6 +266,22 @@ describe("best match (auto, docs/api/analysis.md §8b)", () => {
     expect(history.recipes[0]!.best).toMatchObject({ grindSetting: 20, grinder: "Ode", rating: 3 }); // equal ratings: the newest
     // A brewer row mixes recipes, so its best says whose grind it is.
     expect(history.brewers[1]!.best.recipe).toBe("Chemex 3-cup");
+  });
+});
+
+describe("a recipe with no saved starting grind (llm-contract.md §9b)", () => {
+  const starts = async (over: Partial<SuggestRequest> = {}) =>
+    (await loadSuggestContext(request("bagRecipe", { beanId: id.kenya, recipeId: id.strong, ...over })))!.recipe!.grindStartingPoints;
+
+  it("gets the grind of its best brew on this grinder, any coffee", async () => {
+    await db.update(brewLogs).set({ actualGrindSetting: 17 }).where(eq(brewLogs.id, log.day2!)); // Guji on Strong; Kenya never was
+    expect(await starts()).toEqual([{ grinderName: "C40", setting: 17 }]);
+    expect(await starts({ grinderId: id.ode })).toEqual([]); // never brewed on it
+  });
+
+  it("keeps the saved one", async () => {
+    await db.insert(recipeGrindSettings).values({ id: randomUUID(), recipeId: id.strong, grinderId: id.c40, setting: 15 });
+    expect(await starts()).toEqual([{ grinderName: "C40", setting: 15 }]);
   });
 });
 

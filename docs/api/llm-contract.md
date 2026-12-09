@@ -535,7 +535,10 @@ deleted with its bean) is skipped.
    recipe, not this one: name, kind) and `beans` (other active beans with
    weight left: the bean as in step 1, its roast age today, `gramsLeft`).
    Each has a short `ref` (`r1`, `b1`, `n1`) the AI answers with; its id
-   stays in the worker. Then `history`, whatever the source: the coffee's
+   stays in the worker. A recipe with no saved starting grind for the
+   grinder gets one in `grindStartingPoints`: the grind of its best brew
+   on that grinder, any coffee (newest among equals; the asker's own when
+   `onlyMine`). Then `history`, whatever the source: the coffee's
    brew counts (`summarizeHistory`, `@barista/shared/brewHistory`, as the
    history panel shows them, `analysis.md` §8b): total, first and last
    dates, and per recipe and per brewer the count, last date, best rating

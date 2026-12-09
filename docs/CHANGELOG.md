@@ -4,6 +4,7 @@
 > the author can write the public root `CHANGELOG.md` in their own voice.
 
 ## Unreleased
+- (2026-12-09) Suggest parameters: a recipe without a saved starting grind now starts from your best brew of it on that grinder.
 - (2026-12-09) Suggest parameters no longer takes the grind from a different recipe on the same brewer when the recipe has its own starting grind.
 - (2026-12-09) **Use these values** on a parameter suggestion now fills in its grind after repeating a brew or starting from an AI chat proposal.
 - (2026-12-09) The Quick entry pop-up shows the extraction yield on its TDS and Brix steps.

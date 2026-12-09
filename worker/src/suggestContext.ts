@@ -387,6 +387,31 @@ async function loadHistory(r: SuggestRequest, coffee: readonly string[], before:
   );
 }
 
+// A recipe with no saved starting grind for this grinder gets the grind of its
+// best brew on it (newest among equals), any coffee: with none to go on, the AI
+// borrows another recipe's.
+async function withBrewedGrind(r: SuggestRequest, recipe: BrewContext["recipe"], grinder: string | undefined, before: Date | undefined): Promise<BrewContext["recipe"]> {
+  if (!recipe || !r.recipeId || !r.grinderId || !grinder || recipe.grindStartingPoints.some((p) => p.grinderName === grinder)) return recipe;
+  const [best] = await db
+    .select({ setting: brewLogs.actualGrindSetting })
+    .from(brewLogs)
+    .where(
+      and(
+        eq(brewLogs.recipeId, r.recipeId),
+        eq(brewLogs.grinderId, r.grinderId),
+        isNotNull(brewLogs.actualGrindSetting),
+        eq(brewLogs.steeping, false),
+        countsAsBrew,
+        before ? lt(brewLogs.timestamp, before) : undefined,
+        mineOnly(r),
+      ),
+    )
+    .orderBy(desc(brewLogs.rating), desc(brewLogs.timestamp))
+    .limit(1);
+  if (best?.setting == null) return recipe;
+  return { ...recipe, grindStartingPoints: [...recipe.grindStartingPoints, { grinderName: grinder, setting: best.setting }] };
+}
+
 // options.ratedOnly: leave out brews without a rating (aiHidden
 // "unratedHistory"). options.before: only brews before then (npm run eval
 // rebuilds a past brew's suggestion).
@@ -461,6 +486,7 @@ export async function loadSuggestContext(
   const kinds = r.alternativesAsked ?? [];
   const alternatives = ws && kinds.length ? await loadOptions(r, ws.workspaceId, kinds, today) : {};
   const batch = batchFor(r, recipe, (recipe?.methodKind ?? brewer?.kind) === "espresso");
+  const started = await withBrewedGrind(r, recipe, grinder?.name, options.before);
   const profile =
     ws && options.profile
       ? await loadBrewProfile(
@@ -483,7 +509,7 @@ export async function loadSuggestContext(
     roastAgeDays: age?.ageDays ?? null,
     daysFrozen: age?.daysFrozen ?? null,
     // Step times for the batch asked with, as the brew page will time it.
-    recipe: recipe && scaledToBrew(recipe, batch.waterGrams),
+    recipe: started && scaledToBrew(started, batch.waterGrams),
     brewer,
     grinder,
     history,

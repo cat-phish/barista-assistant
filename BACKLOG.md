@@ -932,7 +932,11 @@ What the analysis worker sends to the LLM and what comes back.
     main route at 80 or coarser in 5/5 on `gpt-6.1-terra` and 4/5 on
     `gpt-6-luna` before, and at 65 in 5/5 on both after. The same leak on
     Soup (80 ml) went from 84 to 65. Setups with brews of their own recipe
-    stayed within a step or so.
+    stayed within a step or so. **No saved starting grind** (`2026-12-d`):
+    the recipe's best brew on the grinder is sent as one; with Soup's
+    removed, 5/5 went from 84–87 to 67 on `gpt-6.1-terra`. Still borrows
+    another recipe's grind when the recipe was never brewed on the grinder
+    and has none saved.
 - **Approach:** for each entry, find brews that show it and check it with
   the eval (`docs/api/llm-contract.md` §9, "Evaluating changes"): `run
   --label before`, change `worker/src/prompt.ts` (bump `PROMPT_VERSION`),
