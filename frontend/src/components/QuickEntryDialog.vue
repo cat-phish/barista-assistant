@@ -5,9 +5,9 @@
 // Full form closes it with what was typed kept. Built on the native <dialog>
 // like ConfirmDialog.vue.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import type { QuickKey, Vessel } from '../api/types';
+import type { QuickKey, RecipeStyle, Vessel } from '../api/types';
 import { netYield, type BrewDraft } from '../lib/brewDraft';
-import { brixToTds } from '../lib/extraction';
+import { brixToTds, extractionHint } from '../lib/extraction';
 import { formatGrams } from '../lib/format';
 import { nudgeSpec } from '../lib/nudge';
 import { quickLabel, quickNudge } from '../lib/quickEntry';
@@ -20,7 +20,7 @@ import TimeInput from './TimeInput.vue';
 import VesselField from './VesselField.vue';
 
 const draft = defineModel<BrewDraft>({ required: true });
-const props = defineProps<{ open: boolean; steps: QuickKey[]; espresso: boolean; vessels: Vessel[]; saving?: boolean }>();
+const props = defineProps<{ open: boolean; steps: QuickKey[]; espresso: boolean; vessels: Vessel[]; recipeStyle: RecipeStyle | null; saving?: boolean }>();
 const emit = defineEmits<{ (e: 'save'): void; (e: 'full-form'): void }>();
 const { prefs, temperatureUnit } = usePreferences();
 const { show } = useFieldVisibility();
@@ -55,6 +55,8 @@ const netHint = computed(() => {
   const net = key.value === 'yield' && draft.value.vesselId ? netYield(draft.value) : null;
   return net === null ? '' : `Yield ${formatGrams(net)} g`;
 });
+
+const eyHint = computed(() => (key.value === 'tds' || key.value === 'brix' ? extractionHint(draft.value, props.espresso, props.recipeStyle) : ''));
 
 // Brix fills in TDS, as on the log form.
 const brix = ref('');
@@ -117,6 +119,7 @@ function onEnter(e: KeyboardEvent): void {
       <NudgeButtons v-if="nudge && key === 'brix'" v-model="brix" :spec="nudge" :label="`Adjust the ${label}`" />
       <NudgeButtons v-else-if="nudge && key === 'time'" v-model="draft.time" :spec="nudge" :label="`Adjust the ${label}`" />
       <NudgeButtons v-else-if="nudge && textField" v-model="draft[textField]" :spec="nudge" :label="`Adjust the ${label}`" />
+      <span v-if="eyHint" class="muted small" aria-live="polite">{{ eyHint }}</span>
     </div>
     <VesselField v-if="vesselShown" id="quick-vessel" v-model="draft" :vessels="vessels" />
     <div class="actions">

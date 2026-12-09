@@ -1,6 +1,7 @@
 // Extraction yield from a TDS reading (docs/api/brew-logs.md §6), worked out,
 // not stored. The worker has the same rule (worker/src/context.ts).
 import type { RecipeStyle } from '../api/types';
+import { netYield, type BrewDraft } from './brewDraft';
 
 // The grounds sit in the water: the liquid they keep is as strong as the cup,
 // so the beverage is the water, not the measured yield.
@@ -22,6 +23,26 @@ export function extractionYield(input: {
   if (tdsPercent === null || !(doseGrams > 0)) return null;
   const beverage = usesWater(style) ? input.waterGrams : input.yieldGrams;
   return beverage === null ? null : Math.round(((tdsPercent * beverage) / doseGrams) * 10) / 10;
+}
+
+// Extraction yield from the TDS as typed, e.g. "Extraction ≈ 20.2%", or a hint
+// when the weight it needs is missing. Nothing on ice: that TDS isn't saved.
+export function extractionHint(
+  draft: Pick<BrewDraft, 'tds' | 'dose' | 'water' | 'ice' | 'yieldGrams' | 'vesselId' | 'vesselGrams'>,
+  espresso: boolean,
+  style: RecipeStyle | null,
+): string {
+  const num = (s: string): number | null => {
+    const n = Number(s.replace(',', '.'));
+    return s.trim() && Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const tds = num(draft.tds);
+  if (tds === null || (!espresso && num(draft.ice) !== null)) return '';
+  const dose = num(draft.dose);
+  const ey = extractionYield({ tdsPercent: tds, doseGrams: dose ?? 0, yieldGrams: netYield(draft), waterGrams: espresso ? null : num(draft.water), style });
+  if (ey !== null) return `Extraction ≈ ${ey}%`;
+  if (!dose) return '';
+  return usesWater(style) ? 'Enter the water to see extraction' : `Weigh the ${espresso ? 'shot' : 'brewed coffee'} to see extraction`;
 }
 
 // TDS % from a °Brix reading, for refractometers that read Brix. Coffee isn't

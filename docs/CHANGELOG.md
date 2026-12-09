@@ -4,6 +4,7 @@
 > the author can write the public root `CHANGELOG.md` in their own voice.
 
 ## Unreleased
+- (2026-12-09) The Quick entry pop-up shows the extraction yield on its TDS and Brix steps.
 - (2026-12-09) A parameter suggestion, recap summary, chat reply or chat summary stuck for 10 minutes now shows as failed, and its AI budget units are given back. Failed suggestions have a **Try again** button, and a failed chat reply's **Retry** is now **Try again**.
 - (2026-12-09) Saved AI request details from before private-text redaction are now deleted from the database. The analyses and suggestions themselves stay.
 - (2026-12-08) Insights → Beans: Flavors by bean is now a chart card like the others, with a bar chart of one bean's top flavors and a Bean picker.

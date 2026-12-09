@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brixToTds, DEFAULT_EY_ESPRESSO, DEFAULT_EY_FILTER, expectedBrix, expectedEy, expectedTds, extractionYield, type EyBrew } from './extraction';
+import { brixToTds, DEFAULT_EY_ESPRESSO, DEFAULT_EY_FILTER, expectedBrix, expectedEy, expectedTds, extractionHint, extractionYield, type EyBrew } from './extraction';
 
 const brew = { tdsPercent: 1.38, doseGrams: 15, yieldGrams: 220, waterGrams: 250 };
 
@@ -67,5 +67,23 @@ describe('expected readings', () => {
     expect(expectedEy([log('r1', 'filter', 21)], opts)).toBe(DEFAULT_EY_FILTER);
     expect(expectedEy([], { ...opts, espresso: true })).toBe(DEFAULT_EY_ESPRESSO);
     expect(expectedEy([{ ...log('r1', 'filter', 21), tdsPercent: null }, log('r1', 'filter', 22)], opts)).toBe(DEFAULT_EY_FILTER);
+  });
+});
+
+describe('extractionHint', () => {
+  const draft = { tds: '1,38', dose: '15', water: '250', yieldGrams: '220', vesselId: '', vesselGrams: null, ice: '' };
+
+  it('shows the extraction from the draft as typed', () => {
+    expect(extractionHint(draft, false, null)).toBe('Extraction ≈ 20.2%');
+  });
+
+  it('says what is missing', () => {
+    expect(extractionHint({ ...draft, yieldGrams: '' }, false, null)).toBe('Weigh the brewed coffee to see extraction');
+    expect(extractionHint({ ...draft, water: '' }, false, 'immersion')).toBe('Enter the water to see extraction');
+  });
+
+  it('is empty without a TDS, or brewed onto ice', () => {
+    expect(extractionHint({ ...draft, tds: '' }, false, null)).toBe('');
+    expect(extractionHint({ ...draft, ice: '100' }, false, null)).toBe('');
   });
 });

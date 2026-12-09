@@ -4,7 +4,7 @@
 import { computed, ref, watch } from 'vue';
 import type { BrewProblem, FlavorPick, Grinder, Guest, MethodKind, PrepTool, RecipeStyle, Vessel, WaterProfile } from '../api/types';
 import { netYield, type BrewDraft, type BrewDraftErrors } from '../lib/brewDraft';
-import { brixToTds, DEFAULT_EY_ESPRESSO, DEFAULT_EY_FILTER, expectedBrix, expectedTds, extractionYield, usesWater } from '../lib/extraction';
+import { brixToTds, DEFAULT_EY_ESPRESSO, DEFAULT_EY_FILTER, expectedBrix, expectedTds, extractionHint, usesWater } from '../lib/extraction';
 import { DILUTION_WITH, isColdStyle, STEEP_TEMPS } from '../lib/coldBrew';
 import { formatGrams } from '../lib/format';
 import { grinderRetentionText } from '../lib/grinderRetention';
@@ -132,27 +132,11 @@ watch(
   { immediate: true },
 );
 
-// Extraction yield from the TDS as typed, e.g. "Extraction ≈ 20.2%", or a hint
-// when the yield it needs is missing.
 const num = (s: string): number | null => {
   const n = Number(s.replace(',', '.'));
   return s.trim() && Number.isFinite(n) && n > 0 ? n : null;
 };
-const extractionHint = computed(() => {
-  const tds = num(draft.value.tds);
-  if (tds === null) return '';
-  const style = props.recipeStyle ?? null;
-  const ey = extractionYield({
-    tdsPercent: tds,
-    doseGrams: num(draft.value.dose) ?? 0,
-    yieldGrams: netYield(draft.value),
-    waterGrams: props.espresso ? null : num(draft.value.water),
-    style,
-  });
-  if (ey !== null) return `Extraction ≈ ${ey}%`;
-  if (!num(draft.value.dose)) return '';
-  return usesWater(style) ? 'Enter the water to see extraction' : `Weigh the ${props.espresso ? 'shot' : 'brewed coffee'} to see extraction`;
-});
+const eyHint = computed(() => extractionHint(draft.value, props.espresso ?? false, props.recipeStyle ?? null));
 
 // A Brix reading fills in TDS as it's typed. Only TDS is saved, so Brix starts
 // empty; typing a TDS that no longer matches it clears it.
@@ -321,7 +305,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
         <NudgeButtons v-if="nudges.has('tds') && !onIce" v-model="draft.tds" :spec="specs.tds" :expected="expectedTdsBox" label="Adjust the TDS" />
         <span v-if="onIce && draft.tds.trim()" class="hint">Not saved while there's ice</span>
         <span v-else-if="showErrors && errors.tds" class="field-error">{{ errors.tds }}</span>
-        <span v-else-if="extractionHint && !onIce" class="hint">{{ extractionHint }}</span>
+        <span v-else-if="eyHint" class="hint">{{ eyHint }}</span>
       </div>
     </div>
     <div class="form-row">
