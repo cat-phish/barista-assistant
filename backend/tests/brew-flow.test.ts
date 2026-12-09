@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { brewAnalysisJobId } from "@barista/shared/jobs";
 import { brewLogs } from "@barista/shared/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { readFileSync } from "node:fs";
 import { app } from "../src/app.js";
 import { db } from "../src/db.js";
 import { brewAnalysisQueue } from "../src/queue.js";
@@ -313,6 +314,28 @@ describe("suggestions and analysis", () => {
     expect((await viewer.agent.get(`/api/brew-logs/${log}/analyses/${older}/request`)).body).toEqual({ request: null });
     expect((await owner.agent.get(`/api/brew-logs/${other}/analyses/${id}/request`)).status).toBe(404); // another brew's
     expect((await outsider.agent.get(`/api/brew-logs/${log}/analyses/${id}/request`)).status).toBe(404);
+  });
+
+  it("migration 0148: deletes saved AI requests from before redaction, keeping the rows", async () => {
+    const { owner, ws } = await setup();
+    const bean = await newBean(owner, ws.id);
+    const log = await newBrewLog(owner, ws.id, bean);
+    const { db } = await import("../src/db.js");
+    const { llmAnalyses, parameterSuggestions } = await import("@barista/shared/schema");
+    const sent = { sections: ["core"], system: "s", input: {} };
+    // legacy, another version, current, none
+    const requests = [sent, { ...sent, redactionVersion: 0 as 1 }, { ...sent, redactionVersion: 1 as const }, null];
+    await db.insert(llmAnalyses).values(requests.map((request) => ({ id: crypto.randomUUID(), brewLogId: log, reasoning: "r", suggestedGrindDelta: "finer" as const, suggestedTempDelta: 0, request })));
+    await db.insert(parameterSuggestions).values(requests.map((request) => ({ id: crypto.randomUUID(), beanId: bean, source: "bean" as const, maxBrews: 5, request })));
+    const migration = readFileSync(new URL("../drizzle/0148_redact_old_ai_requests.sql", import.meta.url), "utf8");
+    for (const statement of migration.split("--> statement-breakpoint")) await db.execute(sql.raw(statement));
+    for (const rows of [
+      await db.select({ request: llmAnalyses.request }).from(llmAnalyses).where(eq(llmAnalyses.brewLogId, log)),
+      await db.select({ request: parameterSuggestions.request }).from(parameterSuggestions).where(eq(parameterSuggestions.beanId, bean)),
+    ]) {
+      expect(rows).toHaveLength(4);
+      expect(rows.flatMap((r) => (r.request ? [r.request.redactionVersion] : []))).toEqual([1]);
+    }
   });
 
   it("viewers can't analyze; outsiders can't tell whether a log exists", async () => {

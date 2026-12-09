@@ -360,7 +360,8 @@ built from the request itself (`analysisSent` / `suggestionSent`,
 - Older snapshots can contain personal text in the prompt or input. The
   worker adds `redactionVersion: 1` after redacting a new snapshot. The
   request endpoints return `null` for unmarked snapshots and omit the
-  marker from visible snapshots. The analysis or suggestion stays in history.
+  marker from visible snapshots. Migration `0148` deleted the unmarked
+  snapshots that were stored. The analysis or suggestion stays in history.
 - It's large (often 10-30 KB), so rows are returned without it: an
   analysis (`latestAnalysis`, §6) and a suggestion (§8b) carry
   `"hasRequest": true | false` instead, and it's read on its own.
