@@ -912,6 +912,21 @@ What the analysis worker sends to the LLM and what comes back.
     got a longer route 100% on the old vs 7% on the new. Sour-and-strong
     still gets a longer route (93% both); overall 77% → 98%. Still to
     do: watch new Suggest runs on the test machine.
+  - **A Soup suggestion used a Zuppa Lunga grind** (2026-12-05, checked on
+    `jordbux-12-09-26`, suggestion `86a490c3`, prompt `2026-12-b.r3`).
+    Soup (100 ml) on the Oxo Rapid Brewer with a bag of Tarrazu that had
+    never been brewed as Soup. Suggest offered grind 80 ("a little finer")
+    and 85. The recipe's starting grind is 65, and Soup brews of other
+    coffees used 67. The cup ground at 85 was very sour (2 stars).
+    Cause, from rebuilding the request: the source was "this bag, this
+    recipe", so no brews were sent. The only grind for this brewer was in
+    `history.brewers`, whose best brew was a Zuppa Lunga (220 g water) at
+    85. That row covers every recipe on the brewer and doesn't name the
+    recipe (`shared/src/brewHistory.ts` `rowsBy`), so the AI read it as a
+    comparable brew. Likely fix: name the recipe on each brewer row's best
+    brew, and say in `suggestHistory` (`shared/src/aiPrompt.ts`) that
+    another recipe's grind doesn't carry over when this recipe has a
+    starting grind for the grinder.
 - **Approach:** for each entry, find brews that show it and check it with
   the eval (`docs/api/llm-contract.md` §9, "Evaluating changes"): `run
   --label before`, change `worker/src/prompt.ts` (bump `PROMPT_VERSION`),
