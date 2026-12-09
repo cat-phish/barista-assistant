@@ -192,6 +192,12 @@ export function suggestionFitsGrinder(p: StartingParameters, grinderId: string):
   return (p.grinderId ?? '') === grinderId;
 }
 
+// A grind held from a repeated brew or a chat proposal beats the pre-fill, so
+// using a suggestion with a setting for that grinder has to let it go.
+export function keptOverSuggestion<T extends { grinderId: string }>(held: T | null, p: StartingParameters): T | null {
+  return p.grindSetting !== null && held?.grinderId === p.grinderId ? null : held;
+}
+
 // 'repeat': taken from the brew being repeated (lib/repeatBrew.ts).
 // 'grinder': the grinder's own starting point (docs/api/grinders.md §3b).
 export type GrindSource = 'last' | 'suggestion' | 'recipe' | 'grinder' | 'repeat' | 'proposal' | 'none';

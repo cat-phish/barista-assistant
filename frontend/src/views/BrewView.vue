@@ -85,7 +85,7 @@ import { grinderRetentionText } from '../lib/grinderRetention';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { batchSuffix, beanLabel as pickerLabel, inBrewPicker, restReady, restingUntil, roastAgeDays } from '../lib/beans';
 import { formatDay, formatDoseLine, formatGrams, formatGrind, formatListDay, formatTime, formatWhen } from '../lib/format';
-import { ALTERNATIVE_LABELS, BEAN_FILTER_LABELS, CONFIDENCE_LABELS, chooseGrind, filtersSummary, filtersToSource, findingTitles, heldForRatio, matchesSummary, METHOD_FILTER_LABELS, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, type SuggestFilters, startingParameters, suggestionFitsGrinder, withRoute, type GrindSource, type RouteValues, type StartingParameters } from '../lib/suggest';
+import { ALTERNATIVE_LABELS, BEAN_FILTER_LABELS, CONFIDENCE_LABELS, chooseGrind, filtersSummary, filtersToSource, findingTitles, heldForRatio, matchesSummary, METHOD_FILTER_LABELS, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, type SuggestFilters, startingParameters, suggestionFitsGrinder, withRoute, type GrindSource, type RouteValues, type StartingParameters, keptOverSuggestion } from '../lib/suggest';
 import { useParameterSuggestion } from '../composables/useParameterSuggestion';
 import { useAiAvailable } from '../composables/useAiAvailable';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -975,6 +975,8 @@ function useSuggestion(route: number): void {
 function applySuggestion(p: StartingParameters): void {
   if (p.tempC !== null) draft.temp = tempText(p.tempC, temperatureUnit.value);
   ratioKept.value = p.ratio === null ? '' : applyRatio(p.ratio);
+  repeatGrind.value = keptOverSuggestion(repeatGrind.value, p);
+  proposalGrind.value = keptOverSuggestion(proposalGrind.value, p);
   void refreshGrind(); // the suggestion may now supply the grind
 }
 // A suggested ratio moves the batch around what's held (heldForRatio).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, type ParameterSuggestion, type Recipe } from '../api/types';
-import { ALTERNATIVE_LABELS, chooseGrind, findingTitles, RESEARCH_TITLES, withRoute, gramsAdvice, heldForRatio, filtersSummary, filtersToSource, matchesSummary, MATCH_LABELS, rpmAdvice, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, startingParameters, suggestionFitsGrinder } from './suggest';
+import { ALTERNATIVE_LABELS, chooseGrind, findingTitles, keptOverSuggestion, RESEARCH_TITLES, withRoute, gramsAdvice, heldForRatio, filtersSummary, filtersToSource, matchesSummary, MATCH_LABELS, rpmAdvice, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, startingParameters, suggestionFitsGrinder } from './suggest';
 
 const recipe = { targetTempC: 94, grindSettings: [{ grinderId: 'c40', grinderName: 'Comandante C40', setting: 19 }] } as unknown as Recipe;
 const suggestion = (over: Partial<ParameterSuggestion> = {}): ParameterSuggestion => ({
@@ -108,6 +108,21 @@ describe('analysis advice', () => {
     expect(rpmAdvice(-50)).toBe('Lower the grinder speed by 50 RPM');
     expect(rpmAdvice(0)).toBeNull();
     expect(rpmAdvice(null)).toBeNull();
+  });
+});
+
+describe('keptOverSuggestion: a used suggestion replaces a held grind', () => {
+  const held = { grinderId: 'g1', grind: '67' };
+  const p = (grinderId: string, grindSetting: number | null) => ({ grinderId, grindSetting }) as Parameters<typeof keptOverSuggestion>[1];
+
+  it("drops a repeat's or proposal's grind for the same grinder", () => {
+    expect(keptOverSuggestion(held, p('g1', 85))).toBeNull();
+  });
+
+  it('keeps it when the suggestion has no grind, or is for another grinder', () => {
+    expect(keptOverSuggestion(held, p('g1', null))).toBe(held);
+    expect(keptOverSuggestion(held, p('g2', 85))).toBe(held);
+    expect(keptOverSuggestion(null, p('g1', 85))).toBeNull();
   });
 });
 
