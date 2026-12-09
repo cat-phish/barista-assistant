@@ -17,7 +17,7 @@ import { db, pool } from "../src/db.js";
 import { proposalsSchema } from "../src/chatProposal.js";
 import { endChatStreams } from "../src/routes/chats.js";
 import { chatPhotoPath, sweepChatPhotos, sweepOrphanPhotos, writeChatPhotoFile, photoPath, writePhotoFile } from "../src/photos.js";
-import { chatQueue } from "../src/queue.js";
+import { chatQueue, connection } from "../src/queue.js";
 import { saveChatLimits } from "../src/serverSettings.js";
 import { addMember, newBean, newBrewLog, newUser, newWorkspace, type TestUser } from "./helpers.js";
 
@@ -1039,6 +1039,29 @@ describe("ending reply streams at shutdown", () => {
 });
 
 describe("AI budget enforcement on chats and summaries (S1)", () => {
+  it("gives back what a stale reply or summary cost, once", async () => {
+    const spent = async () => Number((await connection.get(`aibudget:${new Date().toISOString().slice(0, 10)}:u:${owner.id}`)) ?? 0);
+    const old = new Date(Date.now() - 11 * 60_000);
+    const start = await owner.agent.post(url(workspaceId)).send({ content: "m1" });
+    const chat = `${url(workspaceId)}/${start.body.chat.id}`;
+    expect(await spent()).toBe(1);
+    await db.update(aiChatMessages).set({ createdAt: old }).where(eq(aiChatMessages.id, start.body.messages[1].id));
+    await owner.agent.get(chat);
+    await owner.agent.get(chat);
+    expect(await spent()).toBe(0);
+
+    for (let i = 2; i <= 7; i++) {
+      const next = await owner.agent.post(`${chat}/messages`).send({ content: `m${i}` });
+      await finish(next.body.messages[1].id, `r${i}`);
+    }
+    expect((await owner.agent.post(`${chat}/summary`)).status).toBe(202);
+    expect(await spent()).toBe(8);
+    await db.update(aiChats).set({ summaryRequestedAt: old }).where(eq(aiChats.id, start.body.chat.id));
+    await owner.agent.get(chat);
+    await owner.agent.get(chat);
+    expect(await spent()).toBe(6);
+  });
+
   it("enforces spendAi on POST/DELETE /:chatId/summary loop, POST /chats, and POST /:chatId/messages", async () => {
     const prev = process.env.AI_DAILY_USER_UNITS;
     try {

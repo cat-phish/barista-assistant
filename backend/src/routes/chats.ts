@@ -14,7 +14,7 @@ import { Redis } from "ioredis";
 import { z } from "zod";
 import { chartSnapshotSchema } from "../chatChart.js";
 import { labelPeriod, periodSpecSchema } from "../chatPeriod.js";
-import { AI_COST, requireAi, spendAi, STALE_MS, type AiRefund } from "../aiConfig.js";
+import { AI_COST, refundStaleAi, requireAi, spendAi, STALE_MS, type AiRefund } from "../aiConfig.js";
 import { buildChatsZip, importChats } from "../chatExport.js";
 import { deleteAllChatsOf, ownChatLimitsSchema, deleteChats, pinnedChatsOf, pruneChatsOf, userChatBytes, wouldDelete } from "../chatData.js";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
@@ -120,20 +120,23 @@ async function ownChat(res: Response, userId: string, workspaceId: string, chatI
 }
 
 const STALE_ERROR = "The reply stopped before it finished";
+// A summary has no row of its own, so its charge is noted under the chat's.
+const summaryCharge = (chatId: string): string => `summary:${chatId}`;
 // A reply or a summary still pending after STALE_MS: the worker died, so it's
-// marked failed and the chat can be used again (docs/api/chat.md §12).
-function settleStale(chatId: string): Promise<unknown> {
+// marked failed, its charge given back, and the chat can be used again
+// (docs/api/chat.md §12).
+async function settleStale(chatId: string): Promise<void> {
   const cutoff = new Date(Date.now() - STALE_MS);
-  return Promise.all([
-    db
-      .update(aiChatMessages)
-      .set({ status: "failed", error: STALE_ERROR })
-      .where(and(eq(aiChatMessages.chatId, chatId), eq(aiChatMessages.status, "pending"), lt(aiChatMessages.createdAt, cutoff))),
-    db
-      .update(aiChats)
-      .set({ summaryStatus: "failed" })
-      .where(and(eq(aiChats.id, chatId), eq(aiChats.summaryStatus, "pending"), lt(aiChats.summaryRequestedAt, cutoff))),
-  ]);
+  const stale = and(eq(aiChatMessages.chatId, chatId), eq(aiChatMessages.status, "pending"), lt(aiChatMessages.createdAt, cutoff));
+  for (const { id } of await db.select({ id: aiChatMessages.id }).from(aiChatMessages).where(stale)) {
+    const [reply] = await db.update(aiChatMessages).set({ status: "failed", error: STALE_ERROR }).where(and(eq(aiChatMessages.id, id), stale));
+    if (reply.affectedRows) await refundStaleAi(id);
+  }
+  const [summary] = await db
+    .update(aiChats)
+    .set({ summaryStatus: "failed" })
+    .where(and(eq(aiChats.id, chatId), eq(aiChats.summaryStatus, "pending"), lt(aiChats.summaryRequestedAt, cutoff)));
+  if (summary.affectedRows) await refundStaleAi(summaryCharge(chatId));
 }
 
 type MessageRow = Omit<ChatMessage, "attachments" | "proposals" | "photos"> & { attachments: ChatAttachment[] | null; proposals: ChatProposal[] | null };
@@ -228,7 +231,7 @@ async function addTurn(opts: {
   content: string;
   attachments: ChatAttachment[];
   photoIds: string[];
-  charge: (reader: Pick<Database, "select">) => Promise<AiRefund | null>;
+  charge: (reader: Pick<Database, "select">, replyId: string) => Promise<AiRefund | null>;
 }): Promise<AddTurnResult> {
   const { chatId, userId, workspaceId, newChatTitle, content, attachments, charge } = opts;
   const uniquePhotos = [...new Set(opts.photoIds)];
@@ -262,7 +265,7 @@ async function addTurn(opts: {
           .for("update");
         if (free.length !== uniquePhotos.length) return { kind: "bad_photo" as const };
       }
-      const refund = await charge(tx);
+      const refund = await charge(tx, ids[1]);
       if (!refund) return { kind: "refused" as const };
       state.refund = refund;
       if (newChatTitle !== undefined) {
@@ -324,7 +327,7 @@ chatsRouter.post("/:chatId/summary", chatSummaryLimiter, async (req: Request<Cha
     const messages = await tx.select({ position: aiChatMessages.position, status: aiChatMessages.status }).from(aiChatMessages).where(eq(aiChatMessages.chatId, chatId)).orderBy(asc(aiChatMessages.position));
     if (row?.summaryStatus === "pending" || messages.some((m) => m.status === "pending")) return { kind: "busy" as const };
     if (messages.filter((m) => m.status === "done").length < SUMMARY_MIN_MESSAGES) return { kind: "short" as const };
-    const refund = await spendAi(res, workspaceId, userId, AI_COST.chatSummary, { reader: tx });
+    const refund = await spendAi(res, workspaceId, userId, AI_COST.chatSummary, { reader: tx, rowId: summaryCharge(chatId) });
     if (!refund) return { kind: "refused" as const };
     try {
       await tx.update(aiChats).set({ summaryStatus: "pending", summaryRequestedAt: sql`NOW()` }).where(eq(aiChats.id, chatId));
@@ -498,7 +501,7 @@ chatsRouter.post("/", async (req: Request<Params>, res: Response<ChatPair>) => {
     content: body.content,
     attachments,
     photoIds,
-    charge: (reader) => spendAi(res, workspaceId, userId, AI_COST.chat, { reader }),
+    charge: (reader, rowId) => spendAi(res, workspaceId, userId, AI_COST.chat, { reader, rowId }),
   });
   if (turn.kind === "refused") return;
   if (turn.kind === "bad_photo") {
@@ -639,7 +642,7 @@ chatsRouter.post("/:chatId/messages", async (req: Request<ChatParams>, res: Resp
     content: body.content,
     attachments,
     photoIds,
-    charge: (reader) => spendAi(res, workspaceId, userId, AI_COST.chat, { reader }),
+    charge: (reader, rowId) => spendAi(res, workspaceId, userId, AI_COST.chat, { reader, rowId }),
   });
   if (turn.kind === "refused") return;
   if (turn.kind === "missing") {

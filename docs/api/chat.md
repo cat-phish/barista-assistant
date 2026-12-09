@@ -30,7 +30,9 @@ made some (below).
 - `status`: `done`; `pending` while the reply is being written; `failed` with
   `error` saying why. A failed reply keeps whatever it had written in `content`
   and isn't sent to the AI on later turns. A reply still pending after 10
-  minutes (the worker died) is marked failed the next time the chat is read.
+  minutes (the worker died) is marked failed the next time the chat is read,
+  and its AI budget charge is given back, once. It still counts toward the
+  daily message limit.
 
 | Route | |
 | --- | --- |
@@ -125,7 +127,8 @@ while it's written (sending waits, with a `409`), `failed` if that try
 failed (the old summary stays), and `null` otherwise. One still pending
 10 minutes after it was asked for (`summaryRequestedAt`: the worker died) is
 marked failed the next time the chat is read, sent to or summarized, as a
-stuck reply is, so the chat isn't held for good. A summary counts
+stuck reply is, so the chat isn't held for good; its charge is given back
+too. A summary counts
 toward the chat's size and goes in the export, as `summary` and
 `summaryThrough` on the chat; importing renumbers it with the messages.
 
