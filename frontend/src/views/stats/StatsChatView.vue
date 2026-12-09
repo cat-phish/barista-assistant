@@ -624,7 +624,7 @@ onBeforeUnmount(() => {
             <span v-if="m.status === 'pending' && !m.content" class="typing" role="status" :aria-label="`${named ? responder.name : 'The AI'} is writing`"><span></span><span></span><span></span></span>
             <div v-if="m.status === 'failed'" class="failed" role="alert">
               <span>{{ m.error ?? 'The reply failed' }}.</span>
-              <button v-if="composing" type="button" class="btn-link" @click="retry(m)">Retry</button>
+              <button v-if="composing" type="button" class="btn-link" @click="retry(m)">Try again</button>
             </div>
             <ChatProposalCard
               v-for="(p, i) in m.proposals"

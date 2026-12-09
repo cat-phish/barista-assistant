@@ -267,7 +267,7 @@ bottom. On a phone the chat list is a drawer behind **Chats**.
   elements, never as HTML: anything else the model writes, HTML included,
   is shown as text, and a link that isn't `http(s)` is only its text. Your own
   messages stay as typed.
-- A failed reply has **Retry**, which puts the message and its attachments
+- A failed reply has **Try again**, which puts the message and its attachments
   back in the box.
 - **Proposal cards** (`ChatProposalCard.vue`, `lib/chatProposal.ts`) under a
   reply: the kind, title, why and the values it would set. **Open** (owners

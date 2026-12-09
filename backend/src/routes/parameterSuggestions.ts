@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, lt, type SQL } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
-import { AI_COST, spendAi } from "../aiConfig.js";
+import { AI_COST, refundStaleAi, spendAi, STALE_MS } from "../aiConfig.js";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
 import { alternativeKinds } from "../validation.js";
@@ -76,6 +76,20 @@ const tenth = (n: number | null | undefined): number | null => (n == null ? null
 // What each source needs to pick brews by.
 const NEEDS_RECIPE: readonly SuggestSource[] = ["bagRecipe", "beanRecipe", "recipe"];
 const NEEDS_BREWER: readonly SuggestSource[] = ["bagBrewer", "beanBrewer", "brewer"];
+
+const STALE_ERROR = "The suggestion stopped before it finished";
+// Marks matching suggestions still pending after STALE_MS failed, and gives
+// their charge back (docs/api/analysis.md §8b).
+async function settleStale(which: SQL): Promise<void> {
+  const stale = and(which, eq(parameterSuggestions.status, "pending"), lt(parameterSuggestions.createdAt, new Date(Date.now() - STALE_MS)));
+  for (const { id } of await db.select({ id: parameterSuggestions.id }).from(parameterSuggestions).where(stale)) {
+    const [updated] = await db
+      .update(parameterSuggestions)
+      .set({ status: "failed", error: STALE_ERROR, completedAt: new Date() })
+      .where(and(eq(parameterSuggestions.id, id), eq(parameterSuggestions.status, "pending")));
+    if (updated.affectedRows) await refundStaleAi(id);
+  }
+}
 
 // Mounted at /api/workspaces/:workspaceId/parameter-suggestions
 export const parameterSuggestionsRouter = Router({ mergeParams: true });
@@ -155,9 +169,11 @@ async function resolveRequest(req: Request<WorkspaceParams>, res: Response): Pro
 parameterSuggestionsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<ParameterSuggestionResponse>) => {
   const values = await resolveRequest(req, res);
   if (!values) return;
-  const refund = await spendAi(res, req.params.workspaceId, authedUserId(req), AI_COST.suggestion);
-  if (!refund) return;
+  // The page stops polling long before STALE_MS, so an abandoned one is settled here.
+  await settleStale(eq(parameterSuggestions.requestedBy, authedUserId(req)));
   const id = randomUUID();
+  const refund = await spendAi(res, req.params.workspaceId, authedUserId(req), AI_COST.suggestion, { rowId: id });
+  if (!refund) return;
   await db.insert(parameterSuggestions).values({ id, ...values });
   try {
     await enqueueParameterSuggestion(id);
@@ -188,11 +204,17 @@ parameterSuggestionsRouter.post("/preview", async (req: Request<WorkspaceParams>
 parameterSuggestionsRouter.get("/:suggestionId", async (req: Request<SuggestionParams>, res: Response<ParameterSuggestionResponse>) => {
   const { workspaceId, suggestionId } = req.params;
   if (!(await requireMembership(res, authedUserId(req), workspaceId))) return;
-  const [row] = await db
-    .select({ suggestion: SUGGESTION_COLUMNS })
-    .from(parameterSuggestions)
-    .innerJoin(beans, eq(parameterSuggestions.beanId, beans.id))
-    .where(and(eq(parameterSuggestions.id, suggestionId), eq(beans.workspaceId, workspaceId)));
+  const read = () =>
+    db
+      .select({ suggestion: SUGGESTION_COLUMNS })
+      .from(parameterSuggestions)
+      .innerJoin(beans, eq(parameterSuggestions.beanId, beans.id))
+      .where(and(eq(parameterSuggestions.id, suggestionId), eq(beans.workspaceId, workspaceId)));
+  let [row] = await read();
+  if (row?.suggestion.status === "pending") {
+    await settleStale(eq(parameterSuggestions.id, suggestionId));
+    [row] = await read();
+  }
   if (!row) {
     sendError(res, 404, "Suggestion not found");
     return;

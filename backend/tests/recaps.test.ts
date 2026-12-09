@@ -5,6 +5,7 @@ import { addDays, justEnded } from "@barista/shared/recapPeriods";
 import * as schema from "@barista/shared/schema";
 import { freezeYearInCoffee } from "@barista/shared/yearFreeze";
 import { YEAR_FIGURES_VERSION } from "@barista/shared/yearInCoffee";
+import { eq } from "drizzle-orm";
 import { db } from "../src/db.js";
 import { connection as queueConnection, recapSummaryQueue } from "../src/queue.js";
 
@@ -125,6 +126,32 @@ describe("recap summaries", () => {
     expect((await owner.agent.post(base).send(otherWeek)).status).toBe(503);
     spy.mockRestore();
     expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(afterFirst);
+  });
+
+  it("one still pending after 10 minutes is failed and refunded once, and can be asked again", async () => {
+    const owner = await newUser("owner");
+    const ws = (await newWorkspace(owner)).id;
+    const base = `/api/workspaces/${ws}/recaps`;
+    const query = `?kind=weekly&periodStart=${pastMonday}&scope=mine`;
+    const spent = async () => Number((await queueConnection.get(`aibudget:${new Date().toISOString().slice(0, 10)}:u:${owner.id}`)) ?? 0);
+    const age = () => db.update(schema.recaps).set({ updatedAt: new Date(Date.now() - 11 * 60_000) }).where(eq(schema.recaps.workspaceId, ws));
+
+    await owner.agent.post(base).send(week);
+    await age();
+    expect((await owner.agent.get(base + query)).body.recap).toMatchObject({ status: "failed", error: "The summary stopped before it finished" });
+    await owner.agent.get(base + query);
+    expect(await spent()).toBe(0);
+
+    // POST settles a stale one itself, then writes it again.
+    await owner.agent.post(base).send(week);
+    await age();
+    expect((await owner.agent.post(base).send(week)).body.recap.status).toBe("pending");
+    expect(await spent()).toBe(2);
+
+    // An automatic summary was never charged: failed, nothing given back.
+    await db.insert(schema.recaps).values({ id: crypto.randomUUID(), workspaceId: ws, userId: owner.id, kind: "weekly", periodStart: priorMonday, scope: "mine", status: "pending", updatedAt: new Date(Date.now() - 11 * 60_000) });
+    expect((await owner.agent.get(`${base}?kind=weekly&periodStart=${priorMonday}&scope=mine`)).body.recap.status).toBe("failed");
+    expect(await spent()).toBe(2);
   });
 });
 

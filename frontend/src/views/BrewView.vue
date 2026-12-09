@@ -1846,7 +1846,10 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         <AiNoteField v-if="!suggestBlocked" id="suggest-note" v-model="suggestNote" />
         <button v-if="!suggestBlocked" class="btn-link small preview-link" type="button" @click="previewing = 'suggest'">Preview what's sent</button>
         <p v-if="suggestBlocked" class="muted small">{{ suggestBlocked }}</p>
-        <p v-if="suggester.state.value === 'error'" class="form-error" role="alert">{{ suggester.error.value }}</p>
+        <template v-if="suggester.state.value === 'error'">
+          <p class="form-error" role="alert">{{ suggester.error.value }}</p>
+          <button v-if="!suggestBlocked" class="btn-link small preview-link" type="button" @click="suggest">Try again</button>
+        </template>
         <p v-else-if="suggester.state.value === 'slow'" class="muted" aria-live="polite">Still working on it. Try again in a moment.</p>
         <template v-else-if="suggestion">
           <div v-if="suggestion.recap" class="recap">

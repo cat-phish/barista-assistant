@@ -4,6 +4,7 @@
 > the author can write the public root `CHANGELOG.md` in their own voice.
 
 ## Unreleased
+- (2026-12-09) A parameter suggestion or recap summary stuck for 10 minutes now shows as failed, and its AI budget units are given back. Failed suggestions have a **Try again** button, and a failed chat reply's **Retry** is now **Try again**.
 - (2026-12-08) Insights → Beans: Flavors by bean is now a chart card like the others, with a bar chart of one bean's top flavors and a Bean picker.
 - (2026-12-07) Saved AI request details are shown and exported only when the worker recorded that private text was redacted. Older analysis and suggestion results stay in history.
 - (2026-12-07) Chats and recap summaries can be requested when the SQL pool is busy. Photo cleanup preserves newly uploaded photos and photos added to a chat during cleanup.

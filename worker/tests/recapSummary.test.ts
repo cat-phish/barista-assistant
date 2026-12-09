@@ -200,6 +200,12 @@ describe("writeRecapSummary", () => {
     expect((await db.select().from(recaps).where(eq(recaps.id, mine)))[0]).toMatchObject({ status: "failed", error: "No brews in this period" });
   });
 
+  it("skips one already failed: a stale one was refunded, so a late job mustn't call the AI", async () => {
+    await brew("2026-11-03T08:00:00Z", { rating: 4 });
+    expect(await writeRecapSummary({ recapId: await recap({ status: "failed" }) })).toEqual({ status: "skipped", reason: "already failed" });
+    expect(llm).not.toHaveBeenCalled();
+  });
+
   it("skips when the user is no longer a workspace member (SEC-20)", async () => {
     await brew("2026-11-03T08:00:00Z", { rating: 4 });
     const id = await recap();

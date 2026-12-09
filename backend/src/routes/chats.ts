@@ -14,7 +14,7 @@ import { Redis } from "ioredis";
 import { z } from "zod";
 import { chartSnapshotSchema } from "../chatChart.js";
 import { labelPeriod, periodSpecSchema } from "../chatPeriod.js";
-import { AI_COST, requireAi, spendAi, type AiRefund } from "../aiConfig.js";
+import { AI_COST, requireAi, spendAi, STALE_MS, type AiRefund } from "../aiConfig.js";
 import { buildChatsZip, importChats } from "../chatExport.js";
 import { deleteAllChatsOf, ownChatLimitsSchema, deleteChats, pinnedChatsOf, pruneChatsOf, userChatBytes, wouldDelete } from "../chatData.js";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
@@ -31,8 +31,6 @@ const CHAT_PHOTOS_MAX = 4;
 // What a reply is sent, for the model and for the job's size.
 const PHOTOS_SENT = 6;
 const TITLE_MAX = 60;
-// Longer than any reply takes: the worker died.
-const STALE_MS = 10 * 60_000;
 const STREAM_BLOCK_MS = 10_000;
 
 export interface ChatPhoto {

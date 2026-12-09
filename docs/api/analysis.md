@@ -217,6 +217,13 @@ own brews unless `mine=0` (Only mine, as Suggest's `mine`).
 
 Any member. The frontend polls it until `status` is `done` or `failed`.
 
+A suggestion still `pending` after 10 minutes means the worker died. It is
+marked `failed` ("The suggestion stopped before it finished") and its charge
+is given back, once. This happens when it's next read, or when the person who
+asked for it asks for another. A suggestion nobody was charged for (one from
+an imported backup) gets nothing back. The brew page shows **Try again** under
+a failed one.
+
 - **Success Response (`200 OK`):**
   ```json
   {

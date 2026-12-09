@@ -30,6 +30,8 @@ export async function writeRecapSummary({ recapId }: RecapSummaryJobData): Promi
   if (!row) return { status: "skipped", reason: "recap no longer exists" };
   if (!(await isWorkspaceMember(row.recap.userId, row.recap.workspaceId))) return { status: "skipped", reason: "not a member" }; // SEC-20
   const { recap } = row;
+  // Gave up on as stale, and refunded (docs/api/recaps.md §11c).
+  if (recap.status === "failed") return { status: "skipped", reason: "already failed" };
   const prefs = userPreferences(row.preferences ?? null);
   const hidden = new Set(withDefaults(DEFAULT_WORKSPACE_SETTINGS, row.settings ?? null).aiHidden);
   // Your Year in Coffee: 1 January–6 December against the same dates a year

@@ -49,6 +49,10 @@ export async function sendAiCheck(res: Response, data: AiCheckJobData): Promise<
 export const AI_COST = { analysis: 1, suggestion: 2, review: 2, label: 3, labelWeb: 5, recap: 2, researchDraft: 1, chat: 1, chatSummary: 2, preferences: 1 } as const;
 const limit = (name: string, fallback: number): number => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback);
 const BUDGET_TTL_SECONDS = 36 * 60 * 60;
+// A job still pending after this long is longer than any takes: the worker died.
+export const STALE_MS = 10 * 60_000;
+// What a row was charged, so it can be given back if the row goes stale.
+const chargeKey = (rowId: string): string => `aicharge:${rowId}`;
 
 // Atomic check-and-increment across user & workspace daily keys, setting TTL if missing.
 const SPEND_AI_LUA = `
@@ -100,6 +104,7 @@ return 0
 // refunds around UTC midnight always credit the right day.
 // failClosed (the research draft route, SEC-05): when Redis can't count it,
 // refuse with 503 rather than let it through.
+// rowId: the row the job fills in; the charge is noted for refundStaleAi.
 const utcDay = (): string => new Date().toISOString().slice(0, 10);
 const budgetKeys = (workspaceId: string, userId: string, day = utcDay()): [string, string] => [
   `aibudget:${day}:u:${userId}`,
@@ -108,7 +113,7 @@ const budgetKeys = (workspaceId: string, userId: string, day = utcDay()): [strin
 
 export type AiRefund = () => Promise<void>;
 
-export async function spendAi(res: Response, workspaceId: string, userId: string, cost: number, opts: { failClosed?: boolean; reader?: Pick<Database, "select"> } = {}): Promise<AiRefund | null> {
+export async function spendAi(res: Response, workspaceId: string, userId: string, cost: number, opts: { failClosed?: boolean; reader?: Pick<Database, "select">; rowId?: string } = {}): Promise<AiRefund | null> {
   if (!(await requireAi(res, workspaceId, opts.reader))) return null;
   const day = utcDay();
   const [userKey, workspaceKey] = budgetKeys(workspaceId, userId, day);
@@ -122,6 +127,7 @@ export async function spendAi(res: Response, workspaceId: string, userId: string
       return null;
     }
     charged = true;
+    if (opts.rowId) await connection.set(chargeKey(opts.rowId), JSON.stringify({ workspaceId, userId, cost, day }), "EX", BUDGET_TTL_SECONDS);
   } catch (err) {
     if (opts.failClosed) {
       console.error("AI budget check failed, refusing the request:", err instanceof Error ? err.message : err);
@@ -134,8 +140,21 @@ export async function spendAi(res: Response, workspaceId: string, userId: string
   return async () => {
     if (!charged || refunded) return;
     refunded = true;
+    if (opts.rowId) await connection.del(chargeKey(opts.rowId)).catch((err: Error) => console.error("AI charge note not removed:", err.message));
     await refundAi(workspaceId, userId, cost, day);
   };
+}
+// Gives back a stale row's charge, once. Rows nobody was charged for
+// (automatic summaries, imported rows) have no note, so get nothing.
+export async function refundStaleAi(rowId: string): Promise<void> {
+  try {
+    const note = await connection.getdel(chargeKey(rowId));
+    if (!note) return;
+    const { workspaceId, userId, cost, day } = JSON.parse(note) as { workspaceId: string; userId: string; cost: number; day: string };
+    await refundAi(workspaceId, userId, cost, day);
+  } catch (err) {
+    console.error("AI stale refund failed:", err instanceof Error ? err.message : err);
+  }
 }
 // Gives `cost` back when no AI call was made for it after all (SEC-05).
 export async function refundAi(workspaceId: string, userId: string, cost: number, day = utcDay()): Promise<void> {

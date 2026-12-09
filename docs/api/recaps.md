@@ -356,6 +356,11 @@ stored: they're worked out from the brews each time.
   3 s, for up to three minutes), the summary and its highlights with
   "Written <when>", or why it failed with **Try again**. Viewers see a
   summary but can't ask for one.
+- A summary still `pending` after 10 minutes means the worker died. The next
+  read or request marks it `failed` ("The summary stopped before it
+  finished") and gives back its charge, once. Automatic summaries are never
+  charged, so nothing is given back for them. The worker skips a job for a
+  summary that is already `failed`.
 
 ### `GET /api/workspaces/:workspaceId/recaps?kind&periodStart&scope`
 

@@ -3,7 +3,7 @@ import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace, type T
 import { eq } from "drizzle-orm";
 import { parameterSuggestions } from "@barista/shared/schema";
 import { db } from "../src/db.js";
-import { parameterSuggestionQueue } from "../src/queue.js";
+import { connection, parameterSuggestionQueue } from "../src/queue.js";
 
 // "Suggest parameters" (docs/api/analysis.md §8b).
 async function setup(): Promise<{ owner: TestUser; ws: string; bean: string; recipe: string; v60: string; base: string }> {
@@ -15,6 +15,38 @@ async function setup(): Promise<{ owner: TestUser; ws: string; bean: string; rec
 }
 
 describe("parameter suggestions", () => {
+  const spent = async (userId: string) => Number((await connection.get(`aibudget:${new Date().toISOString().slice(0, 10)}:u:${userId}`)) ?? 0);
+  const age = (id: string) => db.update(parameterSuggestions).set({ createdAt: new Date(Date.now() - 11 * 60_000) }).where(eq(parameterSuggestions.id, id));
+
+  it("one still pending after 10 minutes is failed and refunded, once", async () => {
+    const { owner, bean, base } = await setup();
+    const ask = async () => (await owner.agent.post(base).send({ beanId: bean, source: "bean" })).body.suggestion.id as string;
+    const stale = await ask();
+    const fresh = await ask();
+    expect(await spent(owner.id)).toBe(4);
+    await age(stale);
+    expect((await owner.agent.get(`${base}/${stale}`)).body.suggestion).toMatchObject({ status: "failed", error: "The suggestion stopped before it finished" });
+    await owner.agent.get(`${base}/${stale}`);
+    expect(await spent(owner.id)).toBe(2);
+    expect((await owner.agent.get(`${base}/${fresh}`)).body.suggestion.status).toBe("pending");
+  });
+
+  it("asking again settles an abandoned one; one never charged isn't refunded", async () => {
+    const { owner, bean, base } = await setup();
+    const ask = async () => (await owner.agent.post(base).send({ beanId: bean, source: "bean" })).body.suggestion.id as string;
+    const abandoned = await ask();
+    await age(abandoned);
+    await ask();
+    expect(await spent(owner.id)).toBe(2);
+    const [row] = await db.select().from(parameterSuggestions).where(eq(parameterSuggestions.id, abandoned));
+    expect(row?.status).toBe("failed");
+    // As a backup import would leave it: pending, with no charge behind it.
+    const imported = crypto.randomUUID();
+    await db.insert(parameterSuggestions).values({ ...row!, id: imported, status: "pending" });
+    expect((await owner.agent.get(`${base}/${imported}`)).body.suggestion.status).toBe("failed");
+    expect(await spent(owner.id)).toBe(2);
+  });
+
   it("saves a pending request with the workspace's defaults and the recipe's brewer, and queues it", async () => {
     const { owner, bean, recipe, v60, base } = await setup();
     const res = await owner.agent.post(base).send({ beanId: bean, recipeId: recipe });
