@@ -561,6 +561,11 @@ describe("parseSuggestionMessage and onlySuggestionsThatApply", () => {
     expect(onlySuggestionsThatApply(parsed, suggestContext(), new Set())).toMatchObject({ grindSetting: 19, grindRpm: null, tempC: 94 }); // the C40 is fixed speed
     expect(onlySuggestionsThatApply(withRoute(parsed, { grindSetting: 55 }), suggestContext(), new Set()).grindSetting).toBeNull(); // the C40 goes to 40
     expect(onlySuggestionsThatApply(parsed, suggestContext({ grinder: null }), new Set()).grindSetting).toBeNull();
+    // Never brewed on this grinder and none saved: no grind, and the AI is told.
+    const unknown = suggestContext({ recipe: { ...suggestContext().recipe!, grindStartingPoints: [] } });
+    expect(onlySuggestionsThatApply(parsed, unknown, new Set()).grindSetting).toBeNull();
+    expect(toSuggestInput(unknown)).toHaveProperty("grindUnknown", true);
+    expect(toSuggestInput(suggestContext())).not.toHaveProperty("grindUnknown");
     const ek = suggestContext({ grinder: { ...grinder!, variableSpeed: true, rpmMin: 300, rpmMax: 1500 } });
     expect(onlySuggestionsThatApply(parsed, ek, new Set()).grindRpm).toBe(900);
     expect(onlySuggestionsThatApply(parsed, ek, without("rpm", "temp"))).toMatchObject({ grindRpm: null, tempC: null });

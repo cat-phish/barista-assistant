@@ -538,7 +538,9 @@ deleted with its bean) is skipped.
    stays in the worker. A recipe with no saved starting grind for the
    grinder gets one in `grindStartingPoints`: the grind of its best brew
    on that grinder, any coffee (newest among equals; the asker's own when
-   `onlyMine`). Then `history`, whatever the source: the coffee's
+   `onlyMine`). With a recipe and grinder and still no setting, the input
+   has `grindUnknown: true`, and every route's `grindSetting` is saved as
+   `null` whatever the AI answers. Then `history`, whatever the source: the coffee's
    brew counts (`summarizeHistory`, `@barista/shared/brewHistory`, as the
    history panel shows them, `analysis.md` §8b): total, first and last
    dates, and per recipe and per brewer the count, last date, best rating
@@ -563,7 +565,7 @@ deleted with its bean) is skipped.
    | --- | --- | --- |
    | `suggestCore` | always | values for a brew about to be made; what each source picks (bag: this exact bag; bean: every bag of the coffee); the batch is the barista's, never changed, and a different batch size drains differently (grind); `sameBag`/`sameBean`/`sameRecipe`/`sameGrinder`, and an earlier analysis judged by the brew after it; another bag of this coffee carries over, allowing for its roast age; another bean's brews show the recipe, brewer or grinder, not this bean; start from the best-rated comparable brews (else the recipe's targets), levers as the research findings say |
    | `suggestHistory` | always | `history` is counted, not guessed: the recap uses its counts; for `auto`, what each `match` tier is (`bagRecipe`, `beanRecipe`, `beanBrewer`, `bean`, `similarBean`, `method`) and that nearer tiers weigh more; on a first brew of this coffee on this recipe or brewer, carry the grind and temperature over from the nearest tier (this coffee on another recipe or brewer, else similar beans on this one), adjusted for method, batch, roast and age, and lower the confidence; with no history at all, the recipe's targets and the grinder's starting point; with no brew of this recipe, its starting point for the grinder beats another recipe's grind, even on the same brewer |
-   | `suggestOutput` | always | what each field holds: 2-3 routes, the main pick first; the second moves a different lever (after a kept well-rated brew, one change worth exploring), a third only for another real choice (never a rounding step), each with a label, why, the finding keys it follows and its values; grind on the named grinder's dial from brews on it or its starting point, else null; a ratio for the batch, null to keep it |
+   | `suggestOutput` | always | what each field holds: 2-3 routes, the main pick first; the second moves a different lever (after a kept well-rated brew, one change worth exploring), a third only for another real choice (never a rounding step), each with a label, why, the finding keys it follows and its values; grind on the named grinder's dial from brews on it or its starting point, else null (always null with `grindUnknown`); a ratio for the batch, null to keep it |
    | `suggestEspresso` | the recipe or a brew is espresso | windows and ratio as targets; the ratio sets the shot weight for the batch's dose; pre-infusion and profile in `nextStep` |
    | `suggestAlternatives` | `options` are sent | what each kind of option is; at most one of each, only with a reason (style or ratio for the roast or flavor profile, a brewer or bean that suits better); `option` is its ref, `why` in plain words; empty when nothing stands out; the values stay for this setup |
 

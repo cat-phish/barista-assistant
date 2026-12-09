@@ -19,7 +19,7 @@ import type { BrewerInfo, SuggestContext } from "./suggestContext.js";
 // compared across changes (npm run eval). Bump it whenever the input, the
 // prompt or the schema changes.
 // It carries the research version (@barista/shared/research) after the dot.
-export const PROMPT_VERSION = `2026-12-d.${RESEARCH_VERSION}`;
+export const PROMPT_VERSION = `2026-12-e.${RESEARCH_VERSION}`;
 // The chat's own prompt (CHAT_SYSTEM, CHAT_PROPOSALS): replies don't store
 // it, the eval's propose runs do (docs/api/llm-contract.md §9e).
 export const CHAT_PROMPT_VERSION = "2026-12-b";
@@ -179,6 +179,13 @@ function brewerInput(b: BrewerInfo | null, hidden: ReadonlySet<AiDetail>): Recor
 
 // "Suggest parameters" (§9b): the brew about to be made, and the earlier
 // brews (each marked like it or not, with the analysis given after it).
+// A recipe with no setting for this grinder, saved or brewed (suggestContext's
+// withBrewedGrind): another recipe's grind would be a guess, so none is given.
+export function grindUnknown(c: SuggestContext): boolean {
+  const grinder = c.grinder?.name;
+  return !!c.recipe && !!grinder && !c.recipe.grindStartingPoints.some((p) => p.grinderName === grinder);
+}
+
 export function toSuggestInput(context: SuggestContext, hidden: ReadonlySet<AiDetail> = new Set()): LlmInput {
   const input = {
     ratingScale: context.ratingScale,
@@ -190,6 +197,7 @@ export function toSuggestInput(context: SuggestContext, hidden: ReadonlySet<AiDe
     recipe: recipeInput(context.recipe, hidden),
     brewer: brewerInput(context.brewer, hidden),
     grinder: context.grinder?.name,
+    grindUnknown: grindUnknown(context) || undefined,
     history: historyInput(context.history, hidden),
     brews: context.brews.map(({ sameBag, sameBean, sameRecipe, sameGrinder, bean, analysis, match, ...b }) => ({
       ...brewInput(b, hidden),

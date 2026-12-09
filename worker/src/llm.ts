@@ -13,7 +13,7 @@ import type { BrewContext } from "./context.js";
 import type { BeanReviewContext } from "./beanReview.js";
 import type { PeriodContext } from "./periodContext.js";
 import { INSTRUCTIONS_INTRO, LOCKED_SECTIONS, NOTE_INTRO } from "@barista/shared/aiPrompt";
-import { PREFERENCES_SYSTEM, BEAN_REVIEW_SECTIONS, buildChatData, buildChatSystem, buildRecapSystem, customized, toPeriodInput, buildSystemPrompt, PROMPT_SECTIONS, promptSections, SUGGEST_SECTIONS, toBeanReviewInput, toLlmInput, toSuggestInput, type LlmInput, type PromptCustom, type PromptSection } from "./prompt.js";
+import { PREFERENCES_SYSTEM, BEAN_REVIEW_SECTIONS, buildChatData, buildChatSystem, buildRecapSystem, customized, toPeriodInput, buildSystemPrompt, PROMPT_SECTIONS, promptSections, SUGGEST_SECTIONS, toBeanReviewInput, toLlmInput, grindUnknown, toSuggestInput, type LlmInput, type PromptCustom, type PromptSection } from "./prompt.js";
 import type { SuggestContext } from "./suggestContext.js";
 import type { LearnInput } from "./learnPreferences.js";
 import { MAX_LEARNED_CHANGES, MAX_PREFERENCE_TEXT, PREFERENCE_CHANGES } from "@barista/shared/aiPreferences";
@@ -488,7 +488,7 @@ export function onlySuggestionsThatApply(s: ParameterSuggestionResult, context: 
     const out: SuggestedRoute = { ...r, findings: [...new Set(r.findings)].filter((k) => allowed.has(k)) };
     // A setting only means something on the grinder chosen, within its dial.
     const offDial = out.grindSetting !== null && g !== null && ((g.settingMin !== null && out.grindSetting < g.settingMin) || (g.settingMax !== null && out.grindSetting > g.settingMax));
-    if (!g || offDial) out.grindSetting = null;
+    if (!g || offDial || grindUnknown(context)) out.grindSetting = null;
     if (!g?.variableSpeed || hidden.has("rpm")) out.grindRpm = null;
     if (hidden.has("temp")) out.tempC = null;
     // A ratio outside what the method brews at is a slip (e.g. 1:2 for a pour
