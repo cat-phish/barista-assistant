@@ -923,10 +923,16 @@ What the analysis worker sends to the LLM and what comes back.
     `history.brewers`, whose best brew was a Zuppa Lunga (220 g water) at
     85. That row covers every recipe on the brewer and doesn't name the
     recipe (`shared/src/brewHistory.ts` `rowsBy`), so the AI read it as a
-    comparable brew. Likely fix: name the recipe on each brewer row's best
-    brew, and say in `suggestHistory` (`shared/src/aiPrompt.ts`) that
-    another recipe's grind doesn't carry over when this recipe has a
-    starting grind for the grinder.
+    comparable brew. **Fixed (2026-12-09, `2026-12-c.r3`):** each brewer
+    row's best brew names its recipe, and `suggestHistory`
+    (`shared/src/aiPrompt.ts`) says another recipe's grind doesn't carry
+    over when this recipe has a starting grind for the grinder.
+    **Eval** (16 suggestions from `jordbux-12-09-26`, `--suggest
+    bagRecipe`, `eval/leak-*.json`): this setup, run 5 times, put the
+    main route at 80 or coarser in 5/5 on `gpt-6.1-terra` and 4/5 on
+    `gpt-6-luna` before, and at 65 in 5/5 on both after. The same leak on
+    Soup (80 ml) went from 84 to 65. Setups with brews of their own recipe
+    stayed within a step or so.
 - **Approach:** for each entry, find brews that show it and check it with
   the eval (`docs/api/llm-contract.md` §9, "Evaluating changes"): `run
   --label before`, change `worker/src/prompt.ts` (bump `PROMPT_VERSION`),
