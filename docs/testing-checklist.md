@@ -258,3 +258,23 @@ to try on the test server.
       Narrow the date range or toggle Only mine and check that the
       counts follow the matching brews. With no matching flavor picks,
       the card shows its empty message. (73f32d1, 2026-12-08)
+
+## 2026-12-09: `0735793..38d3497`
+
+- [ ] Ask for a parameter suggestion, a recap summary, an AI chat reply and
+      a chat summary, restarting the worker while one is pending. After 10
+      minutes it shows as failed and its AI budget units come back. A failed
+      suggestion or chat reply has a Try again button that works.
+      (0735793..74fa7bf, 2026-12-09)
+- [ ] Open an analysis and a suggestion from before 2026-12-07. The results
+      still show; their saved request details are gone. (ea68da2, 2026-12-09)
+- [ ] Open the Quick entry pop-up on a brew with a dose and yield, then
+      enter TDS or Brix. The extraction yield shows under it and matches the
+      brew form. (13d812a, 2026-12-09)
+- [ ] Repeat a brew, ask Suggest parameters, then tap Use these values on a
+      route with a different grind. The grind field takes the suggested
+      value. (b30b14d, 2026-12-09)
+- [ ] Pick a bean never brewed with Soup (100 ml) but brewed with Zuppa Lunga
+      on the Rapid Brewer, and ask Suggest parameters for Soup. The grind
+      starts near the Soup recipe's 65, not near the Zuppa Lunga grind.
+      (babe47f, 2026-12-09)
