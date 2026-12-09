@@ -1,7 +1,7 @@
 # Features
 
 What the app does, briefly, kept up to date as features land. The contracts
-are in `schema.md`, `api/` (index in `api/README.md`) and `timer_architecture.md`; upcoming work is in `backlog.md`, and completed
+are in `schema.md`, `api/` (index in `api/README.md`) and `timer_architecture.md`; upcoming work is in `BACKLOG.md`, and completed
 work is in `roadmap.md`.
 
 ## Accounts & workspaces
@@ -542,4 +542,4 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
 
 ## Planned
 Features and ideas not built yet (Settings, editable styles, units, ingredient
-stock, the public menu page and more) live in [`backlog.md`](backlog.md).
+stock, the public menu page and more) live in [`BACKLOG.md`](../BACKLOG.md).

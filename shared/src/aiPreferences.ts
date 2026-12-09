@@ -1,5 +1,5 @@
 // Learned preferences (docs/api/auth.md §1d, docs/api/llm-contract.md §9g;
-// docs/backlog.md item 20): what the AI has learned a person likes and turns
+// BACKLOG.md item 20): what the AI has learned a person likes and turns
 // down, kept on users.ai_preferences. Pure helpers shared by the backend
 // routes and the worker's learning job.
 

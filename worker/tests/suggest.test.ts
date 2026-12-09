@@ -391,7 +391,7 @@ describe("step temps (docs/api/llm-contract.md §9b)", () => {
   });
 });
 
-// Thin body got "Longer ratio" routes (docs/backlog.md item 15): the prompt
+// Thin body got "Longer ratio" routes (BACKLOG.md item 15): the prompt
 // must say which way the ratio moves for body.
 describe("ratio direction for body (docs/api/llm-contract.md §9)", () => {
   it("leverOrder and the routes say thin means less water", () => {

@@ -1,4 +1,4 @@
-// Research settings (docs/api/research.md §1f; docs/backlog.md item 21):
+// Research settings (docs/api/research.md §1f; BACKLOG.md item 21):
 // which built-in findings (research.ts) go to the AI, and findings people
 // add themselves. A person has their own (users.research), a workspace its
 // defaults and shared findings (workspaces.research). Pure helpers shared by

@@ -65,5 +65,5 @@ workspaces (`docs/api/workspaces.md`, `docs/api/auth.md`).
 | LLM worker jobs and what the AI sees | `docs/api/llm-contract.md` |
 | Timer UI, PWA, mobile viewport | `docs/timer_architecture.md` |
 | Workspace backup and restore | `docs/api/backup.md` |
-| Planned work | `docs/backlog.md` |
+| Planned work | `BACKLOG.md` |
 | Project terms | `docs/glossary.md` |

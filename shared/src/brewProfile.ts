@@ -1,5 +1,5 @@
 // A barista's brew profile (docs/api/llm-contract.md §9, "Brew profile";
-// docs/backlog.md item 19): running figures worked out from all of their
+// BACKLOG.md item 19): running figures worked out from all of their
 // rated brews, so the AI gets them in a few lines instead of working them
 // out from the handful of brews it's sent. Pure, so Insights can share the
 // same numbers later. Worked out when a job runs; nothing is stored.

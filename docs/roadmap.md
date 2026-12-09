@@ -4,7 +4,7 @@ Design agreed on 2026-10-19. Each phase is its own feature branch off `dev`.
 The detailed contracts live in `schema.md`, `api/` (index in `api/README.md`) and
 `timer_architecture.md` once a phase is built; this file keeps the overall
 plan and the decisions behind it. Planned work that isn't built yet lives in
-[`backlog.md`](backlog.md).
+[`BACKLOG.md`](../BACKLOG.md).
 
 ## Model
 
@@ -3011,7 +3011,7 @@ decisions behind it:
 - **Photos and menu:** 100 MP decode cap, 60 uploads per person per hour,
   `Cache-Control: public, max-age=30` on the public menu.
 
-Left, with the reasons, in `backlog.md` section L (items 54–58). Two need an
+Left, with the reasons, in `BACKLOG.md` section L (items 54–58). Two need an
 owner decision: a duplicate-email sign-up still answers differently (SEC-32),
 and a push endpoint can still move between accounts (SEC-05).
 
@@ -3045,7 +3045,7 @@ recaps.
 - **Decision: no linking yet.** Linking a guest to a member would fill that
   member's Insights and recaps unasked, so it waits for an invite they
   accept. Until then Only mine still means brews you logged. Left in
-  `backlog.md` item 67.
+  `BACKLOG.md` item 67.
 
 ## Grinder starting points and methods it can't do (built)
 

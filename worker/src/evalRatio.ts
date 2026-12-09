@@ -1,5 +1,5 @@
 // Made-up brews for testing which way Suggest parameters moves the ratio
-// (docs/backlog.md item 15, "Thin body gets a longer ratio"). Unlike eval.ts
+// (BACKLOG.md item 15, "Thin body gets a longer ratio"). Unlike eval.ts
 // this WRITES to the database: `seed` replaces the `eval-ratio` workspace (and
 // only it) with scenarios across pour over, immersion and espresso, and points
 // eval/brews.json at each scenario's setup brew. Run from the repo root:

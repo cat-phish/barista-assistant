@@ -85,7 +85,7 @@ const props = defineProps<{
   savedFlavors?: readonly FlavorPick[]; // editing: the brew's picks as stored (labels of ones the wheel no longer has)
   // A long cold brew batch (cold brew, Kyoto drip): its yield is the
   // concentrate made, which its servings and stock are worked out from
-  // (docs/backlog.md item 14), so it's always asked for.
+  // (BACKLOG.md item 14), so it's always asked for.
   batch?: boolean;
   batchEstimateGrams?: number | null; // the estimate when it isn't weighed
   // What the nudge buttons fill in on an empty box (lib/nudge.ts):

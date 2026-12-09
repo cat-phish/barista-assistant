@@ -529,7 +529,7 @@ With it on:
 ## 1d. Learned preferences
 
 What the AI has learned each person likes and turns down
-(docs/api/llm-contract.md §9g, docs/backlog.md item 20), like "prefers
+(docs/api/llm-contract.md §9g, BACKLOG.md item 20), like "prefers
 19-20% EY" or "turns down cooler-water ideas", each with how many brews or
 votes back it. It belongs to the person, like Your AI prompt (§1c): the same
 in every workspace, stored as `users.ai_preferences` (`AiPreferences` in

@@ -27,7 +27,7 @@
      contract changes, and cite `docs/api/<file>.md §N` in code comments.
    - PWA config, mobile viewport & pour-over timer UI: read
      `docs/timer_architecture.md`.
-   - Planned features and ideas: read `docs/backlog.md` when asked to review
+   - Planned features and ideas: read `BACKLOG.md` when asked to review
      or pick upcoming work, and update it when plans change.
 2. **Small Diffs:** Implement one feature or route at a time. Plan your steps
    before writing code and avoid massive multi-file refactors.
@@ -165,7 +165,7 @@
     respecting Settings → Fields (`useFieldVisibility`) the same way as
     `BrewFields.vue`.
 18. **Local plans live in `.plans/`:** store working plans that aren't
-    product-level `docs/backlog.md` items (e.g. cleanup/refactoring
+    product-level `BACKLOG.md` items (e.g. cleanup/refactoring
     sprints, multi-PR execution playbooks, temporary migration checklists)
     in the gitignored `.plans/` directory. When asked to write or read a
     local plan, use `.plans/<name>.md` and update its checklist items as

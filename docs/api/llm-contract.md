@@ -438,7 +438,7 @@ be reached the request goes through, except a research draft, which is refused
 
 Running figures worked out from the barista's own rated brews, so the AI
 gets in a few lines what it would otherwise have to work out (badly) from
-the handful of brews it's sent (docs/backlog.md item 19). Worked out each
+the handful of brews it's sent (BACKLOG.md item 19). Worked out each
 time a job runs (`worker/src/brewProfile.ts`, from the pure
 `buildBrewProfile` in `@barista/shared/brewProfile`, which Insights can
 share); nothing is stored, so it's always current and needs no backup.
@@ -483,7 +483,7 @@ Not in it yet: a taste summary of older notes.
 
 ## Learned preferences
 
-What this barista likes and turns down (docs/backlog.md item 20,
+What this barista likes and turns down (BACKLOG.md item 20,
 docs/api/auth.md §1d), sent with every analysis and suggestion as
 `preferences` (`worker/src/preferences.ts`), unless `learnedPreferences` is
 hidden. With the person's Learn about me off (docs/api/auth.md §1d) only

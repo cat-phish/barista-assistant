@@ -14,7 +14,7 @@ All technical documentation lives under `docs/`:
   overview with the first spec. Until then, `python3 scripts/spec.py lint`
   reports zero specs. Its backlog check recognizes workflow-format entries. This project's
   numbered backlog headings fall outside that check.
-- `docs/backlog.md` — planned ideas, bugs, tech debt, and open questions.
+- `BACKLOG.md` — planned ideas, bugs, tech debt, and open questions.
 
 ## Local Setup
 1. Copy `.env.example` to `.env` (if present) and install dependencies.

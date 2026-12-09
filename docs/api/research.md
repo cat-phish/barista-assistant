@@ -2,7 +2,7 @@
 
 Which of the research findings the AI's analyses and suggestions build on
 (`RESEARCH_FINDINGS` in `@barista/shared/research`, llm-contract.md §9
-"Research findings"; docs/backlog.md item 21) are sent, and findings people
+"Research findings"; BACKLOG.md item 21) are sent, and findings people
 add themselves. Helpers and types live in `@barista/shared/researchSettings`.
 
 **Who has what.** Like the prompt (§1c) and learned preferences (§1d), the

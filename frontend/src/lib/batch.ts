@@ -1,4 +1,4 @@
-// A long cold brew batch (cold brew, Kyoto drip) as stock (docs/backlog.md
+// A long cold brew batch (cold brew, Kyoto drip) as stock (BACKLOG.md
 // item 14): how much concentrate it made, what's left, and each serving's
 // share of it. The share decides a serving's caffeine, so the yield should be
 // weighed after straining; without it, it's estimated and shown with "≈".

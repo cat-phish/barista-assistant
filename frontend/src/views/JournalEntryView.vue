@@ -105,7 +105,7 @@ function yieldText(l: BrewLog): string {
 const canModify = computed(() => !!log.value && canModifyBrewLog(log.value, workspaces.current?.role, auth.user?.id));
 
 // A long cold brew (cold brew, Kyoto drip) is a batch: servings are taken
-// from it, so its yield (the concentrate made) matters (docs/backlog.md item
+// from it, so its yield (the concentrate made) matters (BACKLOG.md item
 // 14). Unweighed, it's estimated from the brewer's retention, else the roast's.
 // By the style it was brewed as (kept when the recipe changes), or because
 // it already has servings.

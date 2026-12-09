@@ -5,7 +5,7 @@
 
 One variable tested at a time, to learn what a person likes: hotter or
 cooler, a shorter or longer ratio, two pours or five (Insights →
-Experiments, `docs/backlog.md` item 72). A **template** says what to test;
+Experiments, `BACKLOG.md` item 72). A **template** says what to test;
 an **experiment** is a person's run of one on one bean and brewer. Its
 brews are ordinary brew logs that name the experiment and the option they
 brewed (§6 `experimentId`, `experimentOption`), so they use up bean stock

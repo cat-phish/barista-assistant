@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// "In the fridge" on the Brew page (docs/backlog.md item 14, on trial): the
+// "In the fridge" on the Brew page (BACKLOG.md item 14, on trial): the
 // workspace's open cold brew batches, with what's left, Log a serving (on
 // the batch's journal entry) and Batch finished. Hidden when there are none.
 import { onMounted, ref } from 'vue';

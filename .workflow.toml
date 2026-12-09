@@ -5,7 +5,7 @@ managed_by = "dev-workflow"
 
 [specs]
 dir = "docs/specs"
-backlog = "docs/backlog.md"
+backlog = "BACKLOG.md"
 check_overview = true
 
 [ratchet]

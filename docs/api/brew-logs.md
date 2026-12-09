@@ -145,7 +145,7 @@ both set or both `null`: the suggestion must be one of this workspace's
 beans', `done`, and have that route (one from before routes has only `0`),
 else `400`. Deleting the suggestion clears `suggestionId`
 (`suggestionRoute` is then meaningless). Not sent to the AI yet: learned
-preferences (`docs/backlog.md` items 19–20) will use it.
+preferences (`BACKLOG.md` items 19–20) will use it.
 
 `experimentId` and `experimentOption` are the experiment (§6d) the brew was
 for and the option it brewed (`a`–`d`); `null` when none. Sent on create or
@@ -165,7 +165,7 @@ Ignored when `experimentOption` is `null`.
 **Taste attributes:** `sweetness`, `acidity`, `body`, `bitterness` and
 `clarity`, whole numbers 1–5 or `null` (not scored), for any brew. An
 experiment's results compare them by option (§6d). Not sent to the AI yet
-(`docs/backlog.md` item 72, phase 4).
+(`BACKLOG.md` item 72, phase 4).
 
 **Who it's for** (backlog 67): `forMe` (default `true`) says whoever logged
 it drank some; `guests` lists the named guests it was for (§2d,
