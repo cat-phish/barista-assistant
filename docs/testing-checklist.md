@@ -218,7 +218,7 @@ to try on the test server.
 
 ## 2026-12-04: `522df70..23db866`
 
-- [ ] Save a brew with "Rate later" (or unrated) and open it from the
+- [x] Save a brew with "Rate later" (or unrated) and open it from the
       notification or Journal: the inline "Rate this brew" form shows the
       five 1–5 taste attributes (Sweetness, Acidity, Body, Bitterness,
       Clarity) alongside the star rating, flavor wheel and notes. Save:
