@@ -288,3 +288,9 @@ to try on the test server.
 - [ ] Make a new recipe without a grind setting and ask Suggest parameters
       before ever brewing it. The suggestion has no grind number and says to
       dial it in by taste. (66c6ce6, 2026-12-09)
+
+## 2026-12-09: `6bbdc88..ba8de57`
+
+- [ ] Update the stack on Unraid (pull and `up`). It starts even if Docker
+      fails Redis's first healthchecks with "OCI runtime exec failed", and
+      Redis shows healthy within 2 minutes. (ba8de57, 2026-12-09)
