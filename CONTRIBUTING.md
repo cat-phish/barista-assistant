@@ -12,9 +12,9 @@ All technical documentation lives under `docs/`:
   `docs/schema.md`, and `docs/timer_architecture.md`.
 - `docs/specs/` is reserved for future structured specifications. Create its
   overview with the first spec. Until then, `python3 scripts/spec.py lint`
-  reports zero specs. Its backlog check recognizes workflow-format entries. This project's
-  numbered backlog headings fall outside that check.
-- `BACKLOG.md` — planned ideas, bugs, tech debt, and open questions.
+  reports zero specs. It also checks the format of `BACKLOG.md` entries.
+- `BACKLOG.md` — planned ideas, bugs, tech debt, and open questions, as
+  `B-<NNN>` entries (rules at the top of the file).
 
 ## Local Setup
 1. Copy `.env.example` to `.env` (if present) and install dependencies.
