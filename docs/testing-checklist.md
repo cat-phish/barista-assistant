@@ -278,3 +278,13 @@ to try on the test server.
       on the Rapid Brewer, and ask Suggest parameters for Soup. The grind
       starts near the Soup recipe's 65, not near the Zuppa Lunga grind.
       (babe47f, 2026-12-09)
+
+## 2026-12-09: `562bd69..66c6ce6`
+
+- [ ] Take a recipe with no saved grind setting for your grinder that you've
+      brewed with one coffee, and ask Suggest parameters for a different
+      coffee. The grind starts near what you used on that recipe, not on
+      another recipe. (f7037bb, 2026-12-09)
+- [ ] Make a new recipe without a grind setting and ask Suggest parameters
+      before ever brewing it. The suggestion has no grind number and says to
+      dial it in by taste. (66c6ce6, 2026-12-09)
