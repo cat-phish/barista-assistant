@@ -3,7 +3,9 @@ import { aiChatMessages, aiChats, beans, brewLogs, users, workspaces } from "@ba
 import type { ChatStreamEvent } from "@barista/shared/jobs";
 import { UnrecoverableError } from "bullmq";
 import { and, eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Redis } from "ioredis";
+import { config } from "../src/config.js";
 import type { AiClient } from "../src/ai/client.js";
 import { resolveAi } from "../src/ai/resolve.js";
 import { attachedIn, chatTurns, loadAttachments, processChatReply, type ChatPublisher } from "../src/chat.js";
@@ -17,6 +19,9 @@ vi.mock("../src/llm.js", async (importOriginal) => ({ ...(await importOriginal<t
 vi.mock("../src/ai/resolve.js", () => ({ resolveAi: vi.fn() }));
 const stream = vi.mocked(streamReply);
 vi.mocked(resolveAi).mockResolvedValue({ provider: "openai", apiKey: "k", models: { main: "m", vision: "m", web: "m" } } as unknown as AiClient);
+
+const redis = new Redis(config.redis.url, config.redis.password ? { password: config.redis.password } : {});
+afterAll(() => redis.disconnect());
 
 const turn = (position: number, role: "user" | "assistant", status = "done") => ({ position, role, status, content: `m${position}` });
 
@@ -207,8 +212,10 @@ describe("processChatReply", () => {
       onText("Grind");
       throw new UnrecoverableError("OpenAI rejected the request (400): nope");
     });
+    await redis.set(`aicharge:${replyId}`, "{}", "EX", 60);
     expect(await processChatReply({ messageId: replyId, photos: [] }, publisher)).toEqual({ status: "failed" });
     expect(await saved()).toMatchObject({ content: "Grind", status: "failed", error: "The AI service refused the request" });
+    expect(await redis.get(`aicharge:${replyId}`)).toBeNull();
     expect(events.at(-1)).toEqual({ type: "end" });
   });
 

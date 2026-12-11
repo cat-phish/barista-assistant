@@ -215,6 +215,7 @@ export async function processAiPreview(data: AiPreviewJobData): Promise<AiReques
 // Every attempt failed: the brew page shows why, with "Try again".
 export async function failSuggestion(suggestionId: string, error: string): Promise<void> {
   await db.update(parameterSuggestions).set({ status: "failed", error, completedAt: new Date() }).where(eq(parameterSuggestions.id, suggestionId));
+  await clearAiCharge(suggestionId);
 }
 
 // What the journal says when every attempt failed (the details are in the

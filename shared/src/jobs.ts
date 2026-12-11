@@ -361,7 +361,7 @@ export function dbBackupFileName(at: Date): string {
 }
 
 // What a row's AI job was charged, in Redis: the backend writes it and gives it
-// back if the row goes stale; the worker deletes it once the job succeeds.
+// back if the row goes stale; the worker deletes it once the job finishes.
 export const aiChargeKey = (rowId: string): string => `aicharge:${rowId}`;
 // A chat summary has no row of its own, so its charge is noted under the chat's.
 export const summaryChargeId = (chatId: string): string => `summary:${chatId}`;

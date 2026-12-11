@@ -5,7 +5,9 @@ import { randomUUID } from "node:crypto";
 import type { SuggestionPreview } from "@barista/shared/jobs";
 import { beans, brewers, brewLogs, grinders, llmAnalyses, parameterSuggestions, recipeGrindSettings, recipes, recipeSteps, users, workspaces, type SuggestSource } from "@barista/shared/schema";
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Redis } from "ioredis";
+import { config } from "../src/config.js";
 import { db } from "../src/db.js";
 import { requestSuggestion, suggestionSent } from "../src/llm.js";
 import { failSuggestion, processAiPreview, processParameterSuggestion } from "../src/processor.js";
@@ -21,6 +23,9 @@ const RESULT = { recap: "Brewed twice on the House recipe.", reasoning: "Last cu
   routes: [{ label: "A touch finer", why: "Sour.", findings: [], grindSetting: 19, grindRpm: null, tempC: 94, ratio: 16 }],
   alternatives: [],
 };
+
+const redis = new Redis(config.redis.url, config.redis.password ? { password: config.redis.password } : {});
+afterAll(() => redis.disconnect());
 
 let workspaceId: string;
 let userId: string;
@@ -390,7 +395,9 @@ describe("processParameterSuggestion", () => {
     expect(llm).not.toHaveBeenCalled();
 
     const failing = await pending();
+    await redis.set(`aicharge:${failing}`, "{}", "EX", 60);
     await failSuggestion(failing, "The AI service couldn't be reached");
+    expect(await redis.get(`aicharge:${failing}`)).toBeNull();
     expect(await row(failing)).toMatchObject({ status: "failed", error: "The AI service couldn't be reached" });
   });
 });

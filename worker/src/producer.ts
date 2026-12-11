@@ -28,8 +28,8 @@ function producerConnection(): Redis {
   return connection;
 }
 
-// A job that succeeded used its charge: without this, a later stalled run of
-// the same recap or chat would refund it. Never throws: the result is saved.
+// A finished job (saved or failed) settles its charge: without this, a later
+// stalled run of the same recap or chat would refund it. Never throws.
 export async function clearAiCharge(rowId: string): Promise<void> {
   try {
     await producerConnection().del(aiChargeKey(rowId));

@@ -71,6 +71,7 @@ export async function writeRecapSummary({ recapId }: RecapSummaryJobData): Promi
   }
   if (context.figures.brews === 0) {
     await db.update(recaps).set({ status: "failed", error: "No brews in this period", updatedAt: new Date() }).where(eq(recaps.id, recapId));
+    await clearAiCharge(recapId);
     return { status: "skipped", reason: "no brews" };
   }
   const custom = await promptFor(recap.userId, null);
@@ -115,4 +116,5 @@ export function yearHighlights(f: YearFigures): YearHighlights {
 // Every attempt failed: the recap shows why, with Try again.
 export async function failRecapSummary(recapId: string, error: string): Promise<void> {
   await db.update(recaps).set({ status: "failed", error, updatedAt: new Date() }).where(eq(recaps.id, recapId));
+  await clearAiCharge(recapId);
 }

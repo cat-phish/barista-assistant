@@ -96,8 +96,10 @@ describe("processChatSummary", () => {
   it("keeps the old summary when it fails", async () => {
     await db.update(aiChats).set({ summary: "Earlier.", summaryThrough: 4 }).where(eq(aiChats.id, chatId));
     llm.mockRejectedValueOnce(new Error("down"));
+    await redis.set(`aicharge:summary:${chatId}`, "{}", "EX", 60);
     expect(await processChatSummary({ chatId })).toEqual({ status: "failed" });
     expect(await chat()).toMatchObject({ summary: "Earlier.", summaryThrough: 4, summaryStatus: "failed" });
+    expect(await redis.get(`aicharge:summary:${chatId}`)).toBeNull();
   });
 
   it("does nothing unless asked", async () => {

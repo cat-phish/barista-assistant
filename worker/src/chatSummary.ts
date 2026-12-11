@@ -55,6 +55,7 @@ export async function processChatSummary({ chatId }: ChatSummaryJobData): Promis
   } catch (err) {
     console.error(`Chat summary ${chatId} failed: ${err instanceof Error ? err.message : String(err)}`);
     await db.update(aiChats).set({ summaryStatus: "failed" }).where(eq(aiChats.id, chatId));
+    await clearAiCharge(summaryChargeId(chatId));
     return { status: "failed" };
   }
 }

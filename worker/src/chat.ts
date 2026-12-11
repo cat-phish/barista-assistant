@@ -199,6 +199,7 @@ export async function processChatReply({ messageId, photos }: ChatJobData, publi
       .update(aiChatMessages)
       .set({ content: splitProposals(written).text, status: "failed", error: failureMessage(err instanceof UnrecoverableError) })
       .where(eq(aiChatMessages.id, messageId));
+    await clearAiCharge(messageId);
   }
   await pieces.flush().catch(() => undefined);
   await publisher.publish(messageId, { type: "end" });

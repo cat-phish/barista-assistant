@@ -10,7 +10,7 @@ import { resolveAi } from "../src/ai/resolve.js";
 import type { AiClient } from "../src/ai/client.js";
 import { loadPeriodContext, PERIOD_MAX_BREWS, spreadAcrossMonths } from "../src/periodContext.js";
 import { toPeriodInput } from "../src/prompt.js";
-import { writeRecapSummary } from "../src/recapSummary.js";
+import { failRecapSummary, writeRecapSummary } from "../src/recapSummary.js";
 import { freezeYearInCoffee } from "@barista/shared/yearFreeze";
 
 // docs/api/llm-contract.md §9f: real database, fake AI.
@@ -210,8 +210,14 @@ describe("writeRecapSummary", () => {
     await writeRecapSummary({ recapId: await recap({ scope: "all" }) });
     expect(llm.mock.calls[0]![1].figures.brews).toBe(1);
     const mine = await recap();
+    await redis.set(`aicharge:${mine}`, "{}", "EX", 60);
     expect(await writeRecapSummary({ recapId: mine })).toEqual({ status: "skipped", reason: "no brews" });
     expect((await db.select().from(recaps).where(eq(recaps.id, mine)))[0]).toMatchObject({ status: "failed", error: "No brews in this period" });
+    expect(await redis.get(`aicharge:${mine}`)).toBeNull();
+    // Every attempt failed (the worker's "failed" handler).
+    await redis.set(`aicharge:${mine}`, "{}", "EX", 60);
+    await failRecapSummary(mine, "down");
+    expect(await redis.get(`aicharge:${mine}`)).toBeNull();
   });
 
   it("skips one already failed: a stale one was refunded, so a late job mustn't call the AI", async () => {
