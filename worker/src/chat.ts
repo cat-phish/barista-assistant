@@ -14,6 +14,7 @@ import { experimentResultLines } from "./experiments.js";
 import { resolveAi } from "./ai/resolve.js";
 import { buildChatRequest, streamReply, type ChatTurn } from "./llm.js";
 import { failureMessage, promptFor } from "./processor.js";
+import { clearAiCharge } from "./producer.js";
 import { beanInput, compact, recipeInput, toLlmInput, type LlmInput } from "./prompt.js";
 
 const HISTORY_MESSAGES = 40;
@@ -190,6 +191,7 @@ export async function processChatReply({ messageId, photos }: ChatJobData, publi
       .update(aiChatMessages)
       .set({ content: text, proposals: proposals.length ? proposals : null, status: "done", model, promptTokens: reply.usage?.promptTokens ?? null, completionTokens: reply.usage?.completionTokens ?? null })
       .where(eq(aiChatMessages.id, messageId));
+    await clearAiCharge(messageId);
   } catch (err) {
     console.error(`Chat reply ${messageId} failed: ${err instanceof Error ? err.message : String(err)}`);
     result = { status: "failed" };

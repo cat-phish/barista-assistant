@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { aiChatMessages, aiChats, users, workspaces } from "@barista/shared/schema";
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Redis } from "ioredis";
+import { config } from "../src/config.js";
 import type { AiClient } from "../src/ai/client.js";
 import { resolveAi } from "../src/ai/resolve.js";
 import { chatTurns } from "../src/chat.js";
@@ -35,6 +37,9 @@ describe("chatTurns after a summary", () => {
     expect(buildChatRequest("m", [{ role: "user", content: "Hi" }]).messages).toHaveLength(2);
   });
 });
+
+const redis = new Redis(config.redis.url, config.redis.password ? { password: config.redis.password } : {});
+afterAll(() => redis.disconnect());
 
 describe("processChatSummary", () => {
   let chatId: string;
@@ -79,6 +84,13 @@ describe("processChatSummary", () => {
     expect(sent.earlierSummary).toBe("Earlier.");
     expect(sent.messages.map((m) => m.content)).toEqual(["m11", "m12", "m13", "m14"]);
     expect(await chat()).toMatchObject({ summary: "Both.", summaryThrough: 14 });
+  });
+
+  it("drops the charge note once saved, so a later stalled run can't refund it", async () => {
+    await redis.set(`aicharge:summary:${chatId}`, "{}", "EX", 60);
+    answer("A summary.");
+    await processChatSummary({ chatId });
+    expect(await redis.get(`aicharge:summary:${chatId}`)).toBeNull();
   });
 
   it("keeps the old summary when it fails", async () => {

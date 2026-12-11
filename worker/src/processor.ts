@@ -7,6 +7,7 @@ import type { AiDetail } from "@barista/shared/aiDetails";
 import { and, count, eq, gte } from "drizzle-orm";
 import { loadBeanReviewContext } from "./beanReview.js";
 import { loadBrewContext } from "./context.js";
+import { clearAiCharge } from "./producer.js";
 import { db } from "./db.js";
 import { resolveAi } from "./ai/resolve.js";
 import { analysisSent, analyzeWithLlm, beanReviewSent, PROMPT_VERSION, requestBeanReview, requestSuggestion, suggestionSent } from "./llm.js";
@@ -157,6 +158,7 @@ export async function processParameterSuggestion({ suggestionId }: ParameterSugg
       completedAt: new Date(),
     })
     .where(eq(parameterSuggestions.id, suggestionId));
+  await clearAiCharge(suggestionId);
   return { status: "saved", id: suggestionId };
 }
 

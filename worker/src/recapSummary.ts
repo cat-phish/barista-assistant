@@ -10,6 +10,7 @@ import { requestRecapSummary } from "./llm.js";
 import { loadPeriodContext, type YearHighlights } from "./periodContext.js";
 import { isWorkspaceMember } from "./preferences.js";
 import { promptFor } from "./processor.js";
+import { clearAiCharge } from "./producer.js";
 import { RECAP_PROMPT_VERSION } from "./prompt.js";
 
 // A recap's (or Your Year in Coffee's) AI summary (docs/api/llm-contract.md §9f, docs/api/recaps.md
@@ -89,6 +90,7 @@ export async function writeRecapSummary({ recapId }: RecapSummaryJobData): Promi
       updatedAt: new Date(),
     })
     .where(eq(recaps.id, recapId));
+  await clearAiCharge(recapId);
   return { status: "saved", id: recapId };
 }
 

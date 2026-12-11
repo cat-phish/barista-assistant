@@ -359,3 +359,9 @@ export function dbBackupFileName(at: Date): string {
   const iso = at.toISOString(); // 2026-10-24T03:00:00.000Z
   return `barista-db-${iso.slice(0, 10)}-${iso.slice(11, 13)}${iso.slice(14, 16)}${iso.slice(17, 19)}Z.sql.gz`;
 }
+
+// What a row's AI job was charged, in Redis: the backend writes it and gives it
+// back if the row goes stale; the worker deletes it once the job succeeds.
+export const aiChargeKey = (rowId: string): string => `aicharge:${rowId}`;
+// A chat summary has no row of its own, so its charge is noted under the chat's.
+export const summaryChargeId = (chatId: string): string => `summary:${chatId}`;

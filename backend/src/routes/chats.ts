@@ -5,7 +5,7 @@ import { workspaceZone } from "../zone.js";
 import { randomUUID } from "node:crypto";
 import { chatSummaryLimiter, heavyImportLimiter, photoUploadLimiter } from "../limits.js";
 import { access, readFile } from "node:fs/promises";
-import { CHAT_EVENT_FIELD, chatReplyKey, type ChatJobPhoto, type ChatStreamEvent } from "@barista/shared/jobs";
+import { CHAT_EVENT_FIELD, chatReplyKey, summaryChargeId, type ChatJobPhoto, type ChatStreamEvent } from "@barista/shared/jobs";
 import { effectiveChatLimits, NO_CHAT_LIMITS, type ChatLimits, type OwnChatLimits, type ServerChatLimits } from "@barista/shared/aiConfig";
 import { aiChatMessages, aiChatPhotos, aiChats, beans, brewLogs, CHAT_ATTACHMENT_KINDS, DEFAULT_WORKSPACE_SETTINGS, MAX_CHAT_ATTACHMENTS, recipes, users, withDefaults, workspaceMembers, workspaces, type AiChat, type AiChatMessage, type ChatAttachment, CHAT_PROPOSAL_STATES, type ChatProposal } from "@barista/shared/schema";
 import { and, asc, count, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
@@ -120,8 +120,6 @@ async function ownChat(res: Response, userId: string, workspaceId: string, chatI
 }
 
 const STALE_ERROR = "The reply stopped before it finished";
-// A summary has no row of its own, so its charge is noted under the chat's.
-const summaryCharge = (chatId: string): string => `summary:${chatId}`;
 // A reply or a summary still pending after STALE_MS: the worker died, so it's
 // marked failed, its charge given back, and the chat can be used again
 // (docs/api/chat.md §12).
@@ -136,7 +134,7 @@ async function settleStale(chatId: string): Promise<void> {
     .update(aiChats)
     .set({ summaryStatus: "failed" })
     .where(and(eq(aiChats.id, chatId), eq(aiChats.summaryStatus, "pending"), lt(aiChats.summaryRequestedAt, cutoff)));
-  if (summary.affectedRows) await refundStaleAi(summaryCharge(chatId));
+  if (summary.affectedRows) await refundStaleAi(summaryChargeId(chatId));
 }
 
 type MessageRow = Omit<ChatMessage, "attachments" | "proposals" | "photos"> & { attachments: ChatAttachment[] | null; proposals: ChatProposal[] | null };
@@ -327,7 +325,7 @@ chatsRouter.post("/:chatId/summary", chatSummaryLimiter, async (req: Request<Cha
     const messages = await tx.select({ position: aiChatMessages.position, status: aiChatMessages.status }).from(aiChatMessages).where(eq(aiChatMessages.chatId, chatId)).orderBy(asc(aiChatMessages.position));
     if (row?.summaryStatus === "pending" || messages.some((m) => m.status === "pending")) return { kind: "busy" as const };
     if (messages.filter((m) => m.status === "done").length < SUMMARY_MIN_MESSAGES) return { kind: "short" as const };
-    const refund = await spendAi(res, workspaceId, userId, AI_COST.chatSummary, { reader: tx, rowId: summaryCharge(chatId) });
+    const refund = await spendAi(res, workspaceId, userId, AI_COST.chatSummary, { reader: tx, rowId: summaryChargeId(chatId) });
     if (!refund) return { kind: "refused" as const };
     try {
       await tx.update(aiChats).set({ summaryStatus: "pending", summaryRequestedAt: sql`NOW()` }).where(eq(aiChats.id, chatId));

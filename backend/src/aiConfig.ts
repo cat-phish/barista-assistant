@@ -1,6 +1,6 @@
 // Whether a workspace has AI, and from where (docs/api/workspaces.md §2d).
 import { aiSource, type AiSource } from "@barista/shared/aiConfig";
-import type { AiCheckJobData } from "@barista/shared/jobs";
+import { aiChargeKey, type AiCheckJobData } from "@barista/shared/jobs";
 import { workspaceAiConfigs } from "@barista/shared/schema";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -51,8 +51,6 @@ const limit = (name: string, fallback: number): number => (Number(process.env[na
 const BUDGET_TTL_SECONDS = 36 * 60 * 60;
 // A job still pending after this long is longer than any takes: the worker died.
 export const STALE_MS = 10 * 60_000;
-// What a row was charged, so it can be given back if the row goes stale.
-const chargeKey = (rowId: string): string => `aicharge:${rowId}`;
 
 // Atomic check-and-increment across user & workspace daily keys, setting TTL if missing.
 const SPEND_AI_LUA = `
@@ -127,7 +125,7 @@ export async function spendAi(res: Response, workspaceId: string, userId: string
       return null;
     }
     charged = true;
-    if (opts.rowId) await connection.set(chargeKey(opts.rowId), JSON.stringify({ workspaceId, userId, cost, day }), "EX", BUDGET_TTL_SECONDS);
+    if (opts.rowId) await connection.set(aiChargeKey(opts.rowId), JSON.stringify({ workspaceId, userId, cost, day }), "EX", BUDGET_TTL_SECONDS);
   } catch (err) {
     if (opts.failClosed) {
       console.error("AI budget check failed, refusing the request:", err instanceof Error ? err.message : err);
@@ -140,7 +138,7 @@ export async function spendAi(res: Response, workspaceId: string, userId: string
   return async () => {
     if (!charged || refunded) return;
     refunded = true;
-    if (opts.rowId) await connection.del(chargeKey(opts.rowId)).catch((err: Error) => console.error("AI charge note not removed:", err.message));
+    if (opts.rowId) await connection.del(aiChargeKey(opts.rowId)).catch((err: Error) => console.error("AI charge note not removed:", err.message));
     await refundAi(workspaceId, userId, cost, day);
   };
 }
@@ -148,7 +146,7 @@ export async function spendAi(res: Response, workspaceId: string, userId: string
 // (automatic summaries, imported rows) have no note, so get nothing.
 export async function refundStaleAi(rowId: string): Promise<void> {
   try {
-    const note = await connection.getdel(chargeKey(rowId));
+    const note = await connection.getdel(aiChargeKey(rowId));
     if (!note) return;
     const { workspaceId, userId, cost, day } = JSON.parse(note) as { workspaceId: string; userId: string; cost: number; day: string };
     await refundAi(workspaceId, userId, cost, day);

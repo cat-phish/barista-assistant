@@ -2,13 +2,14 @@
 // llm-contract.md §9e): the chat's finished messages, all but the newest
 // KEEP_RECENT, folded with any earlier summary into one the replies send
 // ahead of the messages after it.
-import type { ChatSummaryJobData } from "@barista/shared/jobs";
+import { summaryChargeId, type ChatSummaryJobData } from "@barista/shared/jobs";
 import { aiChatMessages, aiChats } from "@barista/shared/schema";
 import { asc, eq } from "drizzle-orm";
 import { resolveAi } from "./ai/resolve.js";
 import { withProposals } from "./chat.js";
 import { db } from "./db.js";
 import { complete } from "./llm.js";
+import { clearAiCharge } from "./producer.js";
 import { CHAT_SUMMARY_SYSTEM } from "./prompt.js";
 
 // Left as they are, so the reply after a summary still has the thread's end.
@@ -49,6 +50,7 @@ export async function processChatSummary({ chatId }: ChatSummaryJobData): Promis
     const text = (message?.content ?? "").trim().slice(0, SUMMARY_MAX);
     if (!text) throw new Error("The AI returned an empty summary");
     await db.update(aiChats).set({ summary: text, summaryThrough: covered.at(-1)!.position, summaryStatus: null }).where(eq(aiChats.id, chatId));
+    await clearAiCharge(summaryChargeId(chatId));
     return { status: "saved" };
   } catch (err) {
     console.error(`Chat summary ${chatId} failed: ${err instanceof Error ? err.message : String(err)}`);

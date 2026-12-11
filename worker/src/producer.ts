@@ -1,7 +1,8 @@
 // Queues the worker adds jobs to (learning preferences, recap summaries):
-// one Redis connection for all of them, made on first use and closed with
+// one Redis connection for all of them (and for clearing AI charge notes), made on first use and closed with
 // them at shutdown. BullMQ leaves a connection it was handed open on
 // close(), so closeProducer() disconnects it too.
+import { aiChargeKey } from "@barista/shared/jobs";
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
 import { config } from "./config.js";
@@ -19,14 +20,28 @@ export function logErrors(emitter: { on(event: "error", listener: (err: Error) =
   });
 }
 
+function producerConnection(): Redis {
+  if (!connection) {
+    connection = new Redis(config.redis.url, { maxRetriesPerRequest: null, ...(config.redis.password ? { password: config.redis.password } : {}) });
+    logErrors(connection, "Producer Redis");
+  }
+  return connection;
+}
+
+// A job that succeeded used its charge: without this, a later stalled run of
+// the same recap or chat would refund it. Never throws: the result is saved.
+export async function clearAiCharge(rowId: string): Promise<void> {
+  try {
+    await producerConnection().del(aiChargeKey(rowId));
+  } catch (err) {
+    console.error("AI charge note not removed:", err instanceof Error ? err.message : err);
+  }
+}
+
 export function producerQueue<D>(name: string): Queue<D> {
   let queue = queues.get(name);
   if (!queue) {
-    if (!connection) {
-      connection = new Redis(config.redis.url, { maxRetriesPerRequest: null, ...(config.redis.password ? { password: config.redis.password } : {}) });
-      logErrors(connection, "Producer Redis");
-    }
-    queue = new Queue(name, { connection });
+    queue = new Queue(name, { connection: producerConnection() });
     logErrors(queue, `Queue "${name}"`);
     queues.set(name, queue);
   }

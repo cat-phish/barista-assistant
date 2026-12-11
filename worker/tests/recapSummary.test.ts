@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { beans, brewers, brewLogGuests, brewLogs, brewServings, guests, recaps, users, workspaceMembers, workspaces } from "@barista/shared/schema";
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Redis } from "ioredis";
+import { config } from "../src/config.js";
 import { db } from "../src/db.js";
 import { requestRecapSummary, type RecapSummary } from "../src/llm.js";
 import { resolveAi } from "../src/ai/resolve.js";
@@ -128,6 +130,9 @@ describe("spreadAcrossMonths", () => {
   });
 });
 
+const redis = new Redis(config.redis.url, config.redis.password ? { password: config.redis.password } : {});
+afterAll(() => redis.disconnect());
+
 describe("writeRecapSummary", () => {
   const recap = async (fields: Partial<typeof recaps.$inferInsert> = {}) => {
     const id = randomUUID();
@@ -148,6 +153,15 @@ describe("writeRecapSummary", () => {
     expect(context.period).toEqual(week);
     expect(context.previous).toEqual(before);
     expect([...(hidden ?? [])]).toEqual(["tds"]);
+  });
+
+  it("drops the charge note once saved, so a later stalled run can't refund it", async () => {
+    await brew("2026-11-03T08:00:00Z", { rating: 4 });
+    llm.mockResolvedValue({ summary: ANSWER, usage: null });
+    const id = await recap();
+    await redis.set(`aicharge:${id}`, "{}", "EX", 60);
+    await writeRecapSummary({ recapId: id });
+    expect(await redis.get(`aicharge:${id}`)).toBeNull();
   });
 
   it("a year gets its months' written summaries, same scope", async () => {
