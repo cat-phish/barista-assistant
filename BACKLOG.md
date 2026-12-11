@@ -1547,6 +1547,7 @@ the history of what was built and why; this file is what's next.
   - Check the API index, workspaces, auth, brew logs, backup and LLM contract guides against their implementation, including the duplicate §2d reference.
   - Archive the historical roadmap under `docs/archive/`, repair the duplicated backlog contents and retire agent rules once shared code/tests enforce them.
   - **Depends on** items 73, 75 and 76 for the parity rules and schema references. **Accept when** shared/backend/worker build, root tests pass, request/job logs can be correlated and doc references resolve.
+- B-085 [debt] (2026-12-11, from morning-plan) Comment the two early returns that keep the AI charge record on purpose so the stale sweep refunds it (worker/src/recapSummary.ts:32, worker/src/processor.ts:143)
 
 ## Questions
 
