@@ -102,6 +102,13 @@ describe("processChatSummary", () => {
     expect(await redis.get(`aicharge:summary:${chatId}`)).toBeNull();
   });
 
+  it("drops the charge note when there's nothing new to summarize", async () => {
+    await db.update(aiChats).set({ summary: "Earlier.", summaryThrough: 24 - KEEP_RECENT }).where(eq(aiChats.id, chatId));
+    await redis.set(`aicharge:summary:${chatId}`, "{}", "EX", 60);
+    expect((await processChatSummary({ chatId })).status).toBe("skipped");
+    expect(await redis.get(`aicharge:summary:${chatId}`)).toBeNull();
+  });
+
   it("does nothing unless asked", async () => {
     await db.update(aiChats).set({ summaryStatus: null }).where(eq(aiChats.id, chatId));
     expect((await processChatSummary({ chatId })).status).toBe("skipped");

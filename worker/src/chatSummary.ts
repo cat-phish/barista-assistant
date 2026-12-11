@@ -29,6 +29,7 @@ export async function processChatSummary({ chatId }: ChatSummaryJobData): Promis
     const covered = done.slice(0, Math.max(0, done.length - KEEP_RECENT)).filter((m) => m.position > after);
     if (!covered.length) {
       await db.update(aiChats).set({ summaryStatus: null }).where(eq(aiChats.id, chatId));
+      await clearAiCharge(summaryChargeId(chatId));
       return { status: "skipped", reason: "nothing new to summarize" };
     }
     const input = {
