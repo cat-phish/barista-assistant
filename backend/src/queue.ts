@@ -137,7 +137,7 @@ async function withTimeout<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-function acknowledgementLost(err: unknown): boolean {
+export function acknowledgementLost(err: unknown): boolean {
   return err instanceof RedisDeadline || /connection is closed|socket|ECONN|ETIMEDOUT|max retries per request/i.test(String(err));
 }
 
