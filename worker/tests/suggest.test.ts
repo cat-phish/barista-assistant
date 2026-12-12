@@ -400,6 +400,20 @@ describe("processParameterSuggestion", () => {
     expect(await redis.get(`aicharge:${failing}`)).toBeNull();
     expect(await row(failing)).toMatchObject({ status: "failed", error: "The AI service couldn't be reached" });
   });
+
+  it("refunds a pending suggestion removed with its bean before calling the provider", async () => {
+    const suggestionId = await pending({ requestedBy: userId });
+    const day = "2026-10-01";
+    const userKey = `aibudget:${day}:u:${userId}`;
+    const workspaceKey = `aibudget:${day}:w:${workspaceId}`;
+    await redis.set(userKey, 6, "EX", 60);
+    await redis.set(workspaceKey, 8, "EX", 60);
+    await redis.set(`aicharge:${suggestionId}`, JSON.stringify({ workspaceId, userId, cost: 2, day }), "EX", 60);
+    await db.delete(beans).where(eq(beans.id, id.guji));
+    expect(await processParameterSuggestion({ suggestionId })).toEqual({ status: "skipped", reason: "suggestion no longer exists" });
+    expect(llm).not.toHaveBeenCalled();
+    expect(await redis.mget(userKey, workspaceKey, `aicharge:${suggestionId}`)).toEqual(["4", "6", null]);
+  });
 });
 
 describe("step temps (docs/api/llm-contract.md §9b)", () => {

@@ -164,6 +164,35 @@ describe("writeRecapSummary", () => {
     expect(await redis.get(`aicharge:${id}`)).toBeNull();
   });
 
+  it.each(["before setup", "during setup", "after calling the provider"])("settles the charge when a recap is deleted %s", async (when) => {
+    const recapId = await recap();
+    const day = "2026-11-03";
+    const userKey = `aibudget:${day}:u:${userId}`;
+    const workspaceKey = `aibudget:${day}:w:${workspaceId}`;
+    await redis.set(userKey, 6, "EX", 60);
+    await redis.set(workspaceKey, 8, "EX", 60);
+    await redis.set(`aicharge:${recapId}`, JSON.stringify({ workspaceId, userId, cost: 2, day }), "EX", 60);
+    const deleteRecap = () => db.delete(recaps).where(eq(recaps.id, recapId));
+    const started = when === "after calling the provider";
+    if (when !== "before setup") await brew("2026-11-03T08:00:00Z", { rating: 4 });
+    if (started) {
+      llm.mockRejectedValueOnce(new Error("provider failed"));
+      await expect(writeRecapSummary({ recapId })).rejects.toThrow("provider failed");
+    }
+    if (when === "during setup") {
+      vi.mocked(resolveAi).mockImplementationOnce(async () => {
+        await deleteRecap();
+        return { provider: "openai", models: { main: "gpt-test", vision: "v", web: "w" } } as unknown as AiClient;
+      });
+      expect(await writeRecapSummary({ recapId })).toEqual({ status: "skipped", reason: "recap no longer exists" });
+    } else {
+      await deleteRecap();
+    }
+    await Promise.all([writeRecapSummary({ recapId }), writeRecapSummary({ recapId })]);
+    expect(llm).toHaveBeenCalledTimes(Number(started));
+    expect(await redis.mget(userKey, workspaceKey, `aicharge:${recapId}`)).toEqual(started ? ["6", "8", null] : ["4", "6", null]);
+  });
+
   it("a year gets its months' written summaries, same scope", async () => {
     await brew("2026-03-03T08:00:00Z", { rating: 4 });
     const month = (periodStart: string, fields: Partial<typeof recaps.$inferInsert> = {}) =>

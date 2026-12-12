@@ -1,6 +1,6 @@
 // Whether a workspace has AI, and from where (docs/api/workspaces.md §2d).
 import { aiSource, type AiSource } from "@barista/shared/aiConfig";
-import { aiChargeKey, type AiCheckJobData } from "@barista/shared/jobs";
+import { aiBudgetKeys, aiChargeKey, type AiCheckJobData, REFUND_AI_CHARGE_LUA, REFUND_AI_LUA } from "@barista/shared/jobs";
 import { workspaceAiConfigs } from "@barista/shared/schema";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -70,23 +70,6 @@ if redis.call("TTL", KEYS[2]) < 0 then redis.call("EXPIRE", KEYS[2], ttl) end
 return 1
 `;
 
-// Atomic floor-at-zero decrement on the budget day's keys (avoids going negative).
-const REFUND_AI_LUA = `
-local cost = tonumber(ARGV[1])
-for i = 1, #KEYS do
-  local cur = tonumber(redis.call("GET", KEYS[i]) or "0")
-  if cur > 0 then
-    local next = cur - cost
-    if next <= 0 then
-      redis.call("SET", KEYS[i], 0, "KEEPTTL")
-    else
-      redis.call("DECRBY", KEYS[i], cost)
-    end
-  end
-end
-return 1
-`;
-
 // Atomic compare-and-delete for in-flight lock release.
 const RELEASE_SLOT_LUA = `
 if redis.call("GET", KEYS[1]) == ARGV[1] then
@@ -104,17 +87,13 @@ return 0
 // refuse with 503 rather than let it through.
 // rowId: the row the job fills in; the charge is noted for refundStaleAi.
 const utcDay = (): string => new Date().toISOString().slice(0, 10);
-const budgetKeys = (workspaceId: string, userId: string, day = utcDay()): [string, string] => [
-  `aibudget:${day}:u:${userId}`,
-  `aibudget:${day}:w:${workspaceId}`,
-];
 
 export type AiRefund = () => Promise<void>;
 
 export async function spendAi(res: Response, workspaceId: string, userId: string, cost: number, opts: { failClosed?: boolean; reader?: Pick<Database, "select">; rowId?: string } = {}): Promise<AiRefund | null> {
   if (!(await requireAi(res, workspaceId, opts.reader))) return null;
   const day = utcDay();
-  const [userKey, workspaceKey] = budgetKeys(workspaceId, userId, day);
+  const [userKey, workspaceKey] = aiBudgetKeys(workspaceId, userId, day);
   const userCap = limit("AI_DAILY_USER_UNITS", 100);
   const workspaceCap = limit("AI_DAILY_WORKSPACE_UNITS", 1000);
   let charged = false;
@@ -146,10 +125,7 @@ export async function spendAi(res: Response, workspaceId: string, userId: string
 // (automatic summaries, imported rows) have no note, so get nothing.
 export async function refundStaleAi(rowId: string): Promise<void> {
   try {
-    const note = await connection.getdel(aiChargeKey(rowId));
-    if (!note) return;
-    const { workspaceId, userId, cost, day } = JSON.parse(note) as { workspaceId: string; userId: string; cost: number; day: string };
-    await refundAi(workspaceId, userId, cost, day);
+    await connection.eval(REFUND_AI_CHARGE_LUA, 1, aiChargeKey(rowId));
   } catch (err) {
     console.error("AI stale refund failed:", err instanceof Error ? err.message : err);
   }
@@ -157,7 +133,7 @@ export async function refundStaleAi(rowId: string): Promise<void> {
 // Gives `cost` back when no AI call was made for it after all (SEC-05).
 export async function refundAi(workspaceId: string, userId: string, cost: number, day = utcDay()): Promise<void> {
   try {
-    const [userKey, workspaceKey] = budgetKeys(workspaceId, userId, day);
+    const [userKey, workspaceKey] = aiBudgetKeys(workspaceId, userId, day);
     await connection.eval(REFUND_AI_LUA, 2, userKey, workspaceKey, cost);
   } catch (err) {
     console.error("AI budget refund failed:", err instanceof Error ? err.message : err);

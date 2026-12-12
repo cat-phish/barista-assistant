@@ -225,6 +225,9 @@ asked for it asks for another. A suggestion nobody was charged for (one from
 an imported backup) gets nothing back. The brew page shows **Try again** under
 a failed one.
 
+If the worker finds that a queued suggestion was deleted before it called the
+AI, it gives back the charge once.
+
 - **Success Response (`200 OK`):**
   ```json
   {

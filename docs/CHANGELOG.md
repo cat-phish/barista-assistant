@@ -4,6 +4,7 @@
 > the author can write the public root `CHANGELOG.md` in their own voice.
 
 ## Unreleased
+- (2026-12-12) A recap summary or parameter suggestion deleted before the worker calls the AI gives back its budget units.
 - (2026-12-10) Fixed: an AI request that finished or failed can no longer have its budget units given back if a later run of the same recap or chat summary gets stuck.
 - (2026-12-09) Suggest parameters leaves the grind blank for a recipe with no saved starting grind that was never brewed on that grinder.
 - (2026-12-09) Suggest parameters: a recipe without a saved starting grind now starts from your best brew of it on that grinder.

@@ -363,5 +363,50 @@ export function dbBackupFileName(at: Date): string {
 // What a row's AI job was charged, in Redis: the backend writes it and gives it
 // back if the row goes stale; the worker deletes it once the job finishes.
 export const aiChargeKey = (rowId: string): string => `aicharge:${rowId}`;
+
+export const aiBudgetKeys = (workspaceId: string, userId: string, day: string): [string, string] => [
+  `aibudget:${day}:u:${userId}`,
+  `aibudget:${day}:w:${workspaceId}`,
+];
+
+const DECREMENT_AI_BUDGET_LUA = `
+local function decrement(key, cost)
+  local current = tonumber(redis.call("GET", key) or "0")
+  if current > 0 then
+    redis.call("SET", key, math.max(0, current - cost), "KEEPTTL")
+  end
+end
+`;
+
+export const REFUND_AI_LUA = DECREMENT_AI_BUDGET_LUA + `
+local cost = tonumber(ARGV[1])
+for i = 1, #KEYS do decrement(KEYS[i], cost) end
+return 1
+`;
+
+// Consume the note and credit the original day's counters in one Redis operation.
+export const REFUND_AI_CHARGE_LUA = DECREMENT_AI_BUDGET_LUA + `
+local note = redis.call("GET", KEYS[1])
+if not note then return 0 end
+local charge = cjson.decode(note)
+if ARGV[1] ~= "unstarted" or not charge.started then
+  local prefix = "aibudget:" .. charge.day
+  decrement(prefix .. ":u:" .. charge.userId, charge.cost)
+  decrement(prefix .. ":w:" .. charge.workspaceId, charge.cost)
+end
+return redis.call("DEL", KEYS[1])
+`;
+
+export const MARK_AI_CHARGE_STARTED_LUA = `
+local note = redis.call("GET", KEYS[1])
+if not note then return 0 end
+local charge = cjson.decode(note)
+if not charge.started then
+  charge.started = true
+  redis.call("SET", KEYS[1], cjson.encode(charge), "KEEPTTL")
+end
+return 1
+`;
+
 // A chat summary has no row of its own, so its charge is noted under the chat's.
 export const summaryChargeId = (chatId: string): string => `summary:${chatId}`;

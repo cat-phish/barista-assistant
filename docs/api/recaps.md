@@ -361,6 +361,8 @@ stored: they're worked out from the brews each time.
   finished") and gives back its charge, once. Automatic summaries are never
   charged, so nothing is given back for them. The worker skips a job for a
   summary that is already `failed`.
+- If the worker finds that a queued recap was deleted before it called the AI,
+  it gives back the charge once.
 
 ### `GET /api/workspaces/:workspaceId/recaps?kind&periodStart&scope`
 

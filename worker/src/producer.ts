@@ -2,7 +2,7 @@
 // one Redis connection for all of them (and for clearing AI charge notes), made on first use and closed with
 // them at shutdown. BullMQ leaves a connection it was handed open on
 // close(), so closeProducer() disconnects it too.
-import { aiChargeKey } from "@barista/shared/jobs";
+import { aiChargeKey, MARK_AI_CHARGE_STARTED_LUA, REFUND_AI_CHARGE_LUA } from "@barista/shared/jobs";
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
 import { config } from "./config.js";
@@ -36,6 +36,14 @@ export async function clearAiCharge(rowId: string): Promise<void> {
   } catch (err) {
     console.error("AI charge note not removed:", err instanceof Error ? err.message : err);
   }
+}
+
+export async function markAiChargeStarted(rowId: string): Promise<boolean> {
+  return (await producerConnection().eval(MARK_AI_CHARGE_STARTED_LUA, 1, aiChargeKey(rowId))) === 1;
+}
+
+export async function refundDeletedAiCharge(rowId: string): Promise<void> {
+  await producerConnection().eval(REFUND_AI_CHARGE_LUA, 1, aiChargeKey(rowId), "unstarted");
 }
 
 export function producerQueue<D>(name: string): Queue<D> {

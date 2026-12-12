@@ -10,7 +10,7 @@ import { requestRecapSummary } from "./llm.js";
 import { loadPeriodContext, type YearHighlights } from "./periodContext.js";
 import { isWorkspaceMember } from "./preferences.js";
 import { promptFor } from "./processor.js";
-import { clearAiCharge } from "./producer.js";
+import { clearAiCharge, markAiChargeStarted, refundDeletedAiCharge } from "./producer.js";
 import { RECAP_PROMPT_VERSION } from "./prompt.js";
 
 // A recap's (or Your Year in Coffee's) AI summary (docs/api/llm-contract.md §9f, docs/api/recaps.md
@@ -28,7 +28,10 @@ export async function writeRecapSummary({ recapId }: RecapSummaryJobData): Promi
     .innerJoin(workspaces, eq(workspaces.id, recaps.workspaceId))
     .innerJoin(users, eq(users.id, recaps.userId))
     .where(eq(recaps.id, recapId));
-  if (!row) return { status: "skipped", reason: "recap no longer exists" };
+  if (!row) {
+    await refundDeletedAiCharge(recapId);
+    return { status: "skipped", reason: "recap no longer exists" };
+  }
   if (!(await isWorkspaceMember(row.recap.userId, row.recap.workspaceId))) return { status: "skipped", reason: "not a member" }; // SEC-20
   const { recap } = row;
   // Gave up on as stale, and refunded (docs/api/recaps.md §11c).
@@ -70,12 +73,25 @@ export async function writeRecapSummary({ recapId }: RecapSummaryJobData): Promi
     if (written.length) context.monthlySummaries = written;
   }
   if (context.figures.brews === 0) {
-    await db.update(recaps).set({ status: "failed", error: "No brews in this period", updatedAt: new Date() }).where(eq(recaps.id, recapId));
+    const [updated] = await db.update(recaps).set({ status: "failed", error: "No brews in this period", updatedAt: new Date() }).where(eq(recaps.id, recapId));
+    if (!updated.affectedRows) {
+      await refundDeletedAiCharge(recapId);
+      return { status: "skipped", reason: "recap no longer exists" };
+    }
     await clearAiCharge(recapId);
     return { status: "skipped", reason: "no brews" };
   }
   const custom = await promptFor(recap.userId, null);
   const ai = await resolveAi(recap.workspaceId, "writing");
+  const readStatus = () => db.select({ status: recaps.status }).from(recaps).where(eq(recaps.id, recapId));
+  let [current] = await readStatus();
+  // A missing charge can be an automatic recap or a concurrent refund after deletion.
+  if (current && current.status !== "failed" && !(await markAiChargeStarted(recapId))) [current] = await readStatus();
+  if (!current) {
+    await refundDeletedAiCharge(recapId);
+    return { status: "skipped", reason: "recap no longer exists" };
+  }
+  if (current.status === "failed") return { status: "skipped", reason: "already failed" };
   const { summary, usage } = await requestRecapSummary(ai, context, hidden, custom);
   await db
     .update(recaps)
@@ -115,6 +131,7 @@ export function yearHighlights(f: YearFigures): YearHighlights {
 
 // Every attempt failed: the recap shows why, with Try again.
 export async function failRecapSummary(recapId: string, error: string): Promise<void> {
-  await db.update(recaps).set({ status: "failed", error, updatedAt: new Date() }).where(eq(recaps.id, recapId));
-  await clearAiCharge(recapId);
+  const [updated] = await db.update(recaps).set({ status: "failed", error, updatedAt: new Date() }).where(eq(recaps.id, recapId));
+  if (updated.affectedRows) await clearAiCharge(recapId);
+  else await refundDeletedAiCharge(recapId);
 }

@@ -7,7 +7,7 @@ import type { AiDetail } from "@barista/shared/aiDetails";
 import { and, count, eq, gte } from "drizzle-orm";
 import { loadBeanReviewContext } from "./beanReview.js";
 import { loadBrewContext } from "./context.js";
-import { clearAiCharge } from "./producer.js";
+import { clearAiCharge, markAiChargeStarted, refundDeletedAiCharge } from "./producer.js";
 import { db } from "./db.js";
 import { resolveAi } from "./ai/resolve.js";
 import { analysisSent, analyzeWithLlm, beanReviewSent, PROMPT_VERSION, requestBeanReview, requestSuggestion, suggestionSent } from "./llm.js";
@@ -135,15 +135,26 @@ export async function processParameterSuggestion({ suggestionId }: ParameterSugg
     .innerJoin(beans, eq(parameterSuggestions.beanId, beans.id))
     .innerJoin(workspaces, eq(beans.workspaceId, workspaces.id))
     .where(eq(parameterSuggestions.id, suggestionId));
-  if (!row) return { status: "skipped", reason: "suggestion no longer exists" };
+  if (!row) {
+    await refundDeletedAiCharge(suggestionId);
+    return { status: "skipped", reason: "suggestion no longer exists" };
+  }
   if (row.suggestion.status !== "pending") return { status: "skipped", reason: `already ${row.suggestion.status}` };
 
   const hidden = new Set(withDefaults(DEFAULT_WORKSPACE_SETTINGS, row.settings ?? null).aiHidden);
   const context = await loadSuggestContext(row.suggestion, { ratedOnly: hidden.has("unratedHistory"), profile: hidden });
-  if (!context) return { status: "skipped", reason: "bean no longer exists" };
-
-  const custom = await promptFor(row.suggestion.requestedBy, row.suggestion.note, row.workspaceId);
-  const ai = await resolveAi(row.workspaceId, "suggest");
+  const custom = context && await promptFor(row.suggestion.requestedBy, row.suggestion.note, row.workspaceId);
+  const ai = context && await resolveAi(row.workspaceId, "suggest");
+  const readStatus = () => db.select({ status: parameterSuggestions.status }).from(parameterSuggestions).where(eq(parameterSuggestions.id, suggestionId));
+  let [current] = await readStatus();
+  // Recheck the row if another worker may have refunded its charge after deletion.
+  if (context && current?.status === "pending" && !(await markAiChargeStarted(suggestionId))) [current] = await readStatus();
+  if (!current) {
+    await refundDeletedAiCharge(suggestionId);
+    return { status: "skipped", reason: "suggestion no longer exists" };
+  }
+  if (current.status !== "pending") return { status: "skipped", reason: `already ${current.status}` };
+  if (!context || !custom || !ai) return { status: "skipped", reason: "bean no longer exists" };
   const { suggestion } = await requestSuggestion(ai, context, hidden, custom);
   await db
     .update(parameterSuggestions)
@@ -214,8 +225,9 @@ export async function processAiPreview(data: AiPreviewJobData): Promise<AiReques
 
 // Every attempt failed: the brew page shows why, with "Try again".
 export async function failSuggestion(suggestionId: string, error: string): Promise<void> {
-  await db.update(parameterSuggestions).set({ status: "failed", error, completedAt: new Date() }).where(eq(parameterSuggestions.id, suggestionId));
-  await clearAiCharge(suggestionId);
+  const [updated] = await db.update(parameterSuggestions).set({ status: "failed", error, completedAt: new Date() }).where(eq(parameterSuggestions.id, suggestionId));
+  if (updated.affectedRows) await clearAiCharge(suggestionId);
+  else await refundDeletedAiCharge(suggestionId);
 }
 
 // What the journal says when every attempt failed (the details are in the
