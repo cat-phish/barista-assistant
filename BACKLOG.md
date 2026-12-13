@@ -1548,6 +1548,7 @@ the history of what was built and why; this file is what's next.
   - Archive the historical roadmap under `docs/archive/`, repair the duplicated backlog contents and retire agent rules once shared code/tests enforce them.
   - **Depends on** items 73, 75 and 76 for the parity rules and schema references. **Accept when** shared/backend/worker build, root tests pass, request/job logs can be correlated and doc references resolve.
 - B-085 [debt] (2026-12-11, from morning-plan) Comment the two early returns that keep the AI charge record on purpose so the stale sweep refunds it (worker/src/recapSummary.ts:32, worker/src/processor.ts:143)
+- B-087 [debt] (2026-12-13, from brief-plan) Add "deleted during setup" and "two workers race" tests to suggestion tests to match recap test coverage (worker/tests/suggest.test.ts:404)
 
 ## Questions
 
@@ -1610,6 +1611,8 @@ the history of what was built and why; this file is what's next.
 
 - B-084 [question] (2026-10-29, from backlog) Should other members be able to get a resting bean's reminder, not only whoever set it resting (roadmap: Resting beans)?
   - **Area:** Home roasting
+
+- B-086 [question] (2026-12-13, from brief-plan) Decide whether refundDeletedAiCharge / markAiChargeStarted should log and continue instead of throwing, especially inside failSuggestion / failRecapSummary (worker/src/producer.ts:41-47)
 
 ## Done
 
