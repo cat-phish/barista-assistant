@@ -31,7 +31,7 @@ export interface UserPreferences {
   // resting is ready, then every restReminderRepeatDays (null = once).
   restReminders: boolean;
   restReminderRepeatDays: number | null; // 1–60
-  restingInBrewPickerDefault: boolean; // a bean added resting is offered in the brew picker
+  restingInBrewPickerDefault: boolean; // show resting beans in your brew picker, and default for new resting beans
   greenStockAlerts: boolean; // tell when a roast takes a green coffee below its low-stock threshold
   showGreenStock: boolean; // with home roasting on, the Beans page stock also shows green coffee left
   // Recaps (docs/api/recaps.md §11c): always there; per kind, what

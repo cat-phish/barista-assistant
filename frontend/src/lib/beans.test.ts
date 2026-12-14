@@ -236,11 +236,13 @@ describe('resting (docs/api/beans.md §4)', () => {
     expect(beanState(bean({ restingUntil: '2026-11-02' }))).toBe('resting');
     expect(beanState(bean({ archivedAt: '2026-11-01T00:00:00Z' }))).toBe('archived');
   });
-  it('offers a resting bean in the brew picker only with its box ticked', () => {
-    expect(inBrewPicker(bean({}))).toBe(true);
-    expect(inBrewPicker(bean({ restingUntil: '2026-11-02' }))).toBe(false);
-    expect(inBrewPicker(bean({ restingUntil: '2026-11-02', restInBrewPicker: true }))).toBe(true);
-    expect(inBrewPicker(bean({ archivedAt: '2026-11-01T00:00:00Z' }))).toBe(false);
+  it('offers a resting bean in the brew picker only when both the setting and its box are on', () => {
+    expect(inBrewPicker(bean({}), true)).toBe(true);
+    expect(inBrewPicker(bean({}), false)).toBe(true);
+    expect(inBrewPicker(bean({ restingUntil: '2026-11-02' }), true)).toBe(false);
+    expect(inBrewPicker(bean({ restingUntil: '2026-11-02', restInBrewPicker: true }), true)).toBe(true);
+    expect(inBrewPicker(bean({ restingUntil: '2026-11-02', restInBrewPicker: true }), false)).toBe(false);
+    expect(inBrewPicker(bean({ archivedAt: '2026-11-01T00:00:00Z' }), true)).toBe(false);
   });
 });
 

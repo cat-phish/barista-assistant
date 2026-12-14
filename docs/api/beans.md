@@ -37,7 +37,8 @@ roast. Freezing stops aging, so a frozen bean is always active.
   also ends the rest. From that day its reminders go out
   (`notifications.md` §1b, "Resting beans").
 - `restInBrewPicker` (boolean): offered in the brew picker while resting,
-  marked **Resting until …**; otherwise left out of it until it's active.
+  marked **Resting until …**, for viewers whose `restingInBrewPickerDefault`
+  (`auth.md` §1) is on; otherwise left out of it until it's active.
   Left out on `POST`, the adder's `restingInBrewPickerDefault`
   (`auth.md` §1) for a resting bean, else `false`.
 - Read-only: `restingBy`, who set the current ready day (they get the

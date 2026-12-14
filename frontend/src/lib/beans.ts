@@ -139,10 +139,11 @@ export function beanState(bean: Pick<Bean, 'archivedAt' | 'restingUntil'>): Bean
   if (bean.archivedAt !== null) return 'archived';
   return bean.restingUntil !== null ? 'resting' : 'active';
 }
-// Offered in the brew picker: active, or resting with its box ticked.
-export function inBrewPicker(bean: Pick<Bean, 'archivedAt' | 'restingUntil' | 'restInBrewPicker'>): boolean {
+// Offered in the brew picker: active, or resting when the viewer's setting
+// and the bean's own box are both on.
+export function inBrewPicker(bean: Pick<Bean, 'archivedAt' | 'restingUntil' | 'restInBrewPicker'>, showResting: boolean): boolean {
   const state = beanState(bean);
-  return state === 'active' || (state === 'resting' && bean.restInBrewPicker);
+  return state === 'active' || (state === 'resting' && showResting && bean.restInBrewPicker);
 }
 // The stock on the Beans page (docs/api/beans.md §4, "Stock"): every bean
 // not archived, split into ready (active, frozen or not) and resting, with

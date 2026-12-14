@@ -235,9 +235,11 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
 - `restReminderRepeatDays` (integer 1–60 or `null`, default `null`): remind
   again every that many days until the bean is made active; `null` = once.
   It applies to all your resting beans.
-- `restingInBrewPickerDefault` (default `true`): whether a bean you add
-  resting is offered in the brew picker while it rests
-  (`beans.md` §4 `restInBrewPicker`), unless the form says.
+- `restingInBrewPickerDefault` (default `true`): whether resting beans can
+  appear in your brew picker (`beans.md` §4 "Resting") — off hides every
+  resting bean regardless of its own box, on shows those with
+  `restInBrewPicker` ticked. Also seeds `restInBrewPicker` when you add a
+  resting bean, unless the form says.
 - `greenStockAlerts` (default `true`): tell when a roast you save takes a
   green coffee below its `lowStockGrams`, or a brew you save takes the home
   roasts below the workspace's `roastedLowStockGrams` (§1b).

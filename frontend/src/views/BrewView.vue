@@ -298,7 +298,7 @@ onMounted(async () => {
     drinks.value = d.drinks;
     categories.value = c.categories;
     // Archived beans can't be brewed, nor resting ones unless offered (§4).
-    beans.value = b.beans.filter(inBrewPicker);
+    beans.value = b.beans.filter((bean) => inBrewPicker(bean, prefs.value.restingInBrewPickerDefault));
     recipes.value = r.recipes;
     grinders.value = g.grinders;
     waterProfiles.value = w.waterProfiles;
