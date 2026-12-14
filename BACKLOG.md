@@ -134,6 +134,9 @@ the history of what was built and why; this file is what's next.
     - Not offered when restoring a backup as a new workspace?
     - One starter set, or a few (filter-only, espresso bar, café)?
     - Who writes and checks the recipes and their numbers?
+    - (2026-12-13, from user) A first-time setup step that asks for your
+      own equipment (brewer, grinder) and gives you a default recipe for it,
+      rather than only a generic starter set.
 
 - B-005 [idea] (2026-10-23, from backlog) Grind settings for multi-ring grinders
   - **Area:** Brewing & logging
@@ -1162,6 +1165,9 @@ the history of what was built and why; this file is what's next.
     - Login from the app: a token, or keep cookies some other way?
     - Ship the Android shell too, or keep Android on the PWA?
     - Ask contributors to agree to App Store distribution (a CLA)?
+    - (2026-12-13, from user) Sideload only, with no App Store or
+      TestFlight? Then a free Apple ID re-signs every 7 days, or the paid
+      account lasts a year. Android is B-088.
 
 - B-052 [idea] (2026-10-30, from backlog) Back up every setting
   - **Area:** Backups
@@ -1274,6 +1280,56 @@ the history of what was built and why; this file is what's next.
   - **Size:** part of item 1.
   - **Depends on:** 1.
   - **Open questions:** none.
+
+- B-088 [idea] (2026-12-13, from user) Android app
+  - **Area:** Deployment & the app
+  - **Status:** idea
+  - **Why:** an app you install from a file or a store, instead of adding
+    the PWA from Chrome.
+  - **Approach:** the same Capacitor shell as the iOS app (B-051), or a
+    Trusted Web Activity that wraps the hosted PWA. The PWA already has Web
+    Bluetooth on Android, so the gain is mostly install and launch.
+  - **Size:** M
+  - **Depends on:** the login and server-address decisions in B-051, if it
+    uses the Capacitor shell.
+  - **Open questions:**
+    - Sideloaded APK only, or Google Play?
+    - Capacitor shell (shared with iOS) or a Trusted Web Activity?
+    - What does it do that the installed PWA can't?
+
+- B-089 [idea] (2026-12-13, from user) "What's new" pop-up after an update
+  - **Area:** Deployment & the app
+  - **Status:** idea
+  - **Why:** people don't see new features unless they're told.
+  - **Approach:** after the app updates to a new version, show a short
+    list of user-visible changes once, with a way to read it again later.
+  - **Size:** M
+  - **Depends on:** nothing.
+  - **Open questions:**
+    - Triggered by a merge to `main`, or by a push of `testing` (today the
+      test server is the one people use)?
+    - Where do the notes come from: written by hand per release, or drafted
+      from `docs/testing-checklist.md` items?
+    - Per person (seen once each) or per device?
+
+- B-090 [idea] (2026-12-13, from user) Inventory by weighing the container
+  - **Area:** Brewing & logging
+  - **Status:** idea
+  - **Why:** the quickest stock check is putting the bag or jar on a scale.
+    Today you subtract the container's weight in your head.
+  - **Approach:** save containers (jars, canisters, bag types) with their
+    empty weight. Weigh the bean with its container and the app sets the
+    bean's remaining grams (inventory) to the weight minus the container.
+  - **Size:** M
+  - **Depends on:** nothing; reading the weight from a Bluetooth scale
+    would come with B-009.
+  - **Open questions:**
+    - Containers as their own list (new table, backups, rule 8) or a single
+      tare weight on each bean?
+    - Where it's done: the bean form, a stock-check page that walks through
+      every active bean, or both?
+    - Does a weigh-in get recorded (history of stock checks), or only
+      update the remaining weight?
 
 ## Issues
 
@@ -1615,6 +1671,12 @@ the history of what was built and why; this file is what's next.
 - B-086 [question] (2026-12-13, from brief-plan) Decide whether refundDeletedAiCharge / markAiChargeStarted should log and continue instead of throwing, especially inside failSuggestion / failRecapSummary (worker/src/producer.ts:41-47)
 
 ## Done
+
+- B-091 [idea] (2026-12-13, from user) Log a brew for another member
+  - **Area:** Brewing & logging
+  - **Status:** dropped (2026-12-13): left over from setting up guest
+    brews. Brews made for someone are "Who it's for" (built); a member's
+    share in their own stats is B-067.
 
 - B-061 [idea] (2026-11-16, from backlog) More than one species on a bean
   - **Area:** Brewing & logging
