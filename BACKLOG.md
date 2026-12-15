@@ -105,41 +105,6 @@ the history of what was built and why; this file is what's next.
     - Should editing a brew's values stay possible when analyses were made
       from the old ones?
 
-- B-004 [idea] (2026-11-09, from backlog) Starter data for a new workspace
-  - **Area:** Settings & configuration
-  - **Status:** planned: grilled 2026-12-14 as a first-time setup
-    wizard (your brewers, grinder, a starter recipe each); spec drafted:
-    `docs/specs/features/F-SETUP.md`. Extras are B-093.
-  - **Why:** a new workspace starts nearly empty: the default brewers, prep
-    tools and brew problems, and nothing else. Before the first brew you set
-    up recipes, equipment, water and notes from scratch, and an empty app
-    doesn't show what each page is for.
-  - **Approach:**
-    - When a workspace is first set up, offer to install starter data:
-      recipes (a few classic pour-over, espresso and Aeropress ones), more
-      brewers and grinders, water profiles, notes (with example calculators,
-      e.g. a descaling or water recipe), and drink categories or menu
-      entries. Never brew logs, beans or anything with history.
-    - Pick what to install by kind (checkboxes), with everything optional.
-    - Ship it as a bundled file in the list export format and install it
-      through the list import (`backend/src/listImport.ts`,
-      `docs/api/backup.md`), so it gets the same validation and matching
-      and there's no second seeding path to keep in step.
-  - **Size:** M (mostly choosing and writing the content).
-  - **Depends on:** nothing.
-  - **Open questions:**
-    - Offered only right after creating a workspace, or also later
-      (Settings → Data → "Install starter data")? Later means matching
-      against what's already there, which the import already does.
-    - Mark installed entries as examples (to find and remove them in one
-      go), or are they ordinary entries from the start?
-    - Not offered when restoring a backup as a new workspace?
-    - One starter set, or a few (filter-only, espresso bar, café)?
-    - Who writes and checks the recipes and their numbers?
-    - (2026-12-13, from user) A first-time setup step that asks for your
-      own equipment (brewer, grinder) and gives you a default recipe for it,
-      rather than only a generic starter set.
-
 - B-005 [idea] (2026-10-23, from backlog) Grind settings for multi-ring grinders
   - **Area:** Brewing & logging
   - **Status:** idea
@@ -1314,27 +1279,6 @@ the history of what was built and why; this file is what's next.
       from `docs/testing-checklist.md` items?
     - Per person (seen once each) or per device?
 
-- B-090 [idea] (2026-12-13, from user) Inventory by weighing the container
-  - **Area:** Brewing & logging
-  - **Status:** planned: grilled 2026-12-14 (containers list, default
-    containers per state, shared inventory rounds); spec drafted:
-    `docs/specs/features/F-INVENTORY.md`. Split stock is B-092.
-  - **Why:** the quickest stock check is putting the bag or jar on a scale.
-    Today you subtract the container's weight in your head.
-  - **Approach:** save containers (jars, canisters, bag types) with their
-    empty weight. Weigh the bean with its container and the app sets the
-    bean's remaining grams (inventory) to the weight minus the container.
-  - **Size:** M
-  - **Depends on:** nothing; reading the weight from a Bluetooth scale
-    would come with B-009.
-  - **Open questions:**
-    - Containers as their own list (new table, backups, rule 8) or a single
-      tare weight on each bean?
-    - Where it's done: the bean form, a stock-check page that walks through
-      every active bean, or both?
-    - Does a weigh-in get recorded (history of stock checks), or only
-      update the remaining weight?
-
 - B-092 [idea] (2026-12-14, from grill) One bean in several containers
   - **Area:** Brewing & logging
   - **Status:** idea
@@ -1701,6 +1645,18 @@ the history of what was built and why; this file is what's next.
 - B-086 [question] (2026-12-13, from brief-plan) Decide whether refundDeletedAiCharge / markAiChargeStarted should log and continue instead of throwing, especially inside failSuggestion / failRecapSummary (worker/src/producer.ts:41-47)
 
 ## Done
+
+- B-004 [idea] (2026-11-09, from backlog) Starter data for a new workspace
+  - **Area:** Settings & configuration
+  - **Status:** done (2026-12-14): the skippable workspace setup adds
+    selected brewers, a starter recipe per brewer, and a grinder. Owners
+    can rerun it from Settings → Data. Extras are B-093.
+
+- B-090 [idea] (2026-12-13, from user) Inventory by weighing the container
+  - **Area:** Brewing & logging
+  - **Status:** done (2026-12-14): save empty container weights, assign them
+    to beans, and count stock in the inventory list, one bean at a time,
+    or from a bean’s Weigh action. Split stock is B-092.
 
 - B-091 [idea] (2026-12-13, from user) Log a brew for another member
   - **Area:** Brewing & logging

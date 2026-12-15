@@ -3205,3 +3205,21 @@ Backlog item 60 (branch `green-received-date`, 2026-12-02).
   table.
 - Decided: green coffee only, since roasted beans already have a roast date
   and a purchase date; and display only, not sent to the AI.
+
+## First-time workspace setup (B-004)
+
+- After creating a workspace, choose brewers and name a grinder. Each
+  selected brewer comes with a starter recipe, and each step can be skipped.
+- Owners can run setup again from Settings → Data. If a brewer already exists
+  by name, setup can add its missing starter recipe. See
+  [F-SETUP](specs/features/F-SETUP.md).
+
+## Inventory by weighing the container (B-090)
+
+- Settings → Containers stores empty weights. A bean can have a container,
+  and workspace defaults can pick one for a new bean or a change of state.
+- **Do inventory** lets owners and baristas weigh beans in a list or one
+  at a time. Both views share the same in-progress entries. **Finish** saves
+  the round, and leaving with entries asks before discarding them.
+- **Weigh** counts a single bean. A count saves its current stock, container,
+  and last counted date. See [F-INVENTORY](specs/features/F-INVENTORY.md).

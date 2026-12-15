@@ -1,6 +1,6 @@
 # F-SETUP: First-time setup: your equipment and starter recipes
 
-Status: Approved
+Status: Verified
 Milestone: none
 
 Backlog: B-004 (extras are B-093).
@@ -114,9 +114,9 @@ Starter recipes:
 
 ## Tasks
 
-- [ ] Draft and verify the bundled starter file.
-- [ ] Backend: stop seeding `DEFAULT_BREWERS`; setup route using list import;
+- [x] Draft and verify the bundled starter file.
+- [x] Backend: stop seeding `DEFAULT_BREWERS`; setup route using list import;
   update tests that rely on default brewers.
-- [ ] Frontend: `SetupView.vue` wizard, redirect after create, Settings →
+- [x] Frontend: `SetupView.vue` wizard, redirect after create, Settings →
   Data rerun entry.
-- [ ] Docs: `docs/api/workspaces.md`, `docs/api/backup.md`, glossary.
+- [x] Docs: `docs/api/workspaces.md`, `docs/api/backup.md`, glossary.

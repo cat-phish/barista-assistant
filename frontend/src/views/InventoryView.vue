@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Do inventory (F-INVENTORY INVENTORY-11, 12, 14; docs/api/beans.md,
+// Do inventory (F-INVENTORY INVENTORY-11 to 14; docs/api/beans.md,
 // "Inventory count"): weigh every bean that isn't archived. Like a brew on the
 // timer, the round lives only on this page: Finish saves it in one request,
 // and leaving with entries asks first, then forgets them.
@@ -42,6 +42,9 @@ const rows = computed(() => beans.value.map((bean) => {
   const entry = entries[bean.id]!;
   return { bean, entry, result: countResult(bean, entry, containers.value) };
 }));
+const oneAtATime = ref(false);
+const step = ref(0);
+const visibleRows = computed(() => oneAtATime.value ? rows.value.slice(step.value, step.value + 1) : rows.value);
 const countedCount = computed(() => rows.value.filter((r) => r.result.kind === 'weighed' || r.result.kind === 'matches').length);
 const problemCount = computed(() => rows.value.filter((r) => r.result.kind === 'error').length);
 const touched = computed(() => rows.value.some((r) => isTouched(r.bean, r.entry)));
@@ -108,8 +111,13 @@ onUnmounted(() => window.removeEventListener('beforeunload', warnOnUnload));
     <template v-else>
       <p v-if="containerError" class="form-error" role="alert">Could not load containers. {{ containerError }}</p>
       <p v-if="!rows.length" class="muted">No beans to count.</p>
+      <div v-else class="data-actions" role="group" aria-label="Inventory view">
+        <button class="btn" :class="oneAtATime ? 'btn-secondary' : 'btn-primary'" type="button" :aria-pressed="!oneAtATime" @click="oneAtATime = false">List</button>
+        <button class="btn" :class="oneAtATime ? 'btn-primary' : 'btn-secondary'" type="button" :aria-pressed="oneAtATime" @click="oneAtATime = true">One at a time</button>
+      </div>
+      <p v-if="oneAtATime" class="muted small" aria-live="polite">Bean {{ step + 1 }} of {{ rows.length }}</p>
       <ul class="rows">
-        <li v-for="{ bean, entry } in rows" :key="bean.id" class="card stack" :class="{ skipped: entry.mark === 'skip' }">
+        <li v-for="{ bean, entry } in visibleRows" :key="bean.id" class="card stack" :class="{ skipped: entry.mark === 'skip' }">
           <div class="row-head">
             <strong>{{ title(bean) }}</strong>
             <span v-if="stateLabel(bean)" class="badge">{{ stateLabel(bean) }}</span>
@@ -122,6 +130,10 @@ onUnmounted(() => window.removeEventListener('beforeunload', warnOnUnload));
           </div>
         </li>
       </ul>
+      <div v-if="oneAtATime" class="data-actions">
+        <button class="btn btn-secondary" type="button" :disabled="step === 0" @click="step--">Previous bean</button>
+        <button class="btn btn-secondary" type="button" :disabled="step === rows.length - 1" @click="step++">Next bean</button>
+      </div>
       <p v-if="problemCount" class="form-error" role="alert">Fix {{ problemCount === 1 ? '1 row' : `${problemCount} rows` }} before finishing.</p>
       <p v-if="saveError" class="form-error" role="alert">{{ saveError }}</p>
       <div class="data-actions">

@@ -345,8 +345,9 @@ the latest.
 
 **Inventory count** (F-INVENTORY): sets beans' stock from a scale reading.
 The Do inventory page sends every weighed or Matches row when you press
-Finish; **Weigh** on one bean sends one row. A round has no server state:
-skipped beans are simply left out.
+**Finish**. The **List** and **One at a time** views share the same round and
+retain entries when you switch. **Weigh** on one bean sends one row. The
+round lives on the page until Finish, and the request leaves out skipped beans.
 
 - **Auth Required:** `true` (role `owner` or `barista`)
 - **Body:**

@@ -1,6 +1,6 @@
 # F-INVENTORY: Inventory by weighing the container
 
-Status: Approved
+Status: Verified
 Milestone: none
 
 Backlog: B-090 (split stock is B-092, Bluetooth scale is B-009).
@@ -160,10 +160,10 @@ Settled 2026-12-14:
 
 ## Tasks
 
-- [ ] Schema: `containers`, `beans.containerId`, `beans.lastCountedAt`,
+- [x] Schema: `containers`, `beans.containerId`, `beans.lastCountedAt`,
   workspace default containers; migration; `docs/schema.md`.
-- [ ] Backend: containers CRUD, inventory count route; tests.
-- [ ] Backup + list import + AI classification (rules 8, 9); tests.
-- [ ] Frontend: Containers page, bean form picker + field registry, state
+- [x] Backend: containers CRUD, inventory count route; tests.
+- [x] Backup + list import + AI classification (rules 8, 9); tests.
+- [x] Frontend: Containers page, bean form picker + field registry, state
   dialogs, Defaults settings, Do inventory (list and one-at-a-time), Weigh one bean.
-- [ ] API docs under `docs/api/`, glossary terms (container, inventory round).
+- [x] API docs under `docs/api/`, glossary terms (container, inventory round).
