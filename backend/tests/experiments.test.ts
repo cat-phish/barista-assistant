@@ -7,7 +7,7 @@ import { experiments, users } from "@barista/shared/schema";
 import { eq } from "drizzle-orm";
 import { db } from "../src/db.js";
 import { preferencesQueue } from "../src/queue.js";
-import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace, type TestUser } from "./helpers.js";
+import { addMember, newBrewer, newBean, newBrewLog, newUser, newWorkspace, type TestUser } from "./helpers.js";
 
 const temps = [
   { key: "a", label: "88 °C", tempC: 88 },
@@ -19,7 +19,7 @@ async function setup() {
   const ws = await newWorkspace(owner);
   const base = `/api/workspaces/${ws.id}`;
   const bean = await newBean(owner, ws.id);
-  const v60 = await brewerId(owner, ws.id, "V60");
+  const v60 = await newBrewer(owner, ws.id, "V60");
   const recipe = (await owner.agent.post(`${base}/recipes`).send({ name: "Base", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250 })).body.recipe.id as string;
   const start = (user: TestUser, body: Record<string, unknown>) =>
     user.agent.post(`${base}/experiments`).send({ templateKey: "temperature", beanId: bean, recipeId: recipe, mode: "sideBySide", options: temps, ...body });
@@ -118,7 +118,7 @@ describe("experiments", () => {
     const other = await newWorkspace(owner);
     const foreignBean = await newBean(owner, other.id);
     expect((await start(owner, { beanId: foreignBean })).body.error).toMatch(/beanId/);
-    const foreignV60 = await brewerId(owner, other.id, "V60");
+    const foreignV60 = await newBrewer(owner, other.id, "V60");
     expect((await start(owner, { brewerId: foreignV60 })).body.error).toMatch(/brewerId/);
     const foreignRecipe = (await owner.agent.post(`/api/workspaces/${other.id}/recipes`).send({ name: "R", brewerId: foreignV60, targetDoseGrams: 15, targetWaterGrams: 250 })).body.recipe.id;
     expect((await start(owner, { templateKey: "bloomLength", options: [bloom[0], { key: "b", label: "90 s", recipeId: foreignRecipe }] })).body.error).toMatch(/recipeId/);

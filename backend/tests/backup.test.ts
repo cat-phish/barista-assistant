@@ -6,7 +6,7 @@ import * as schema from "@barista/shared/schema";
 import { freezeYearInCoffee } from "@barista/shared/yearFreeze";
 import { BACKUP_TABLES, BACKUP_VERSION, COLUMN_TYPES, NOT_BACKED_UP, TABLE_INFO } from "../src/backup.js";
 import { db } from "../src/db.js";
-import { addMember, brewerId, menuAdd, menuSection, newBean, newBrewLog, newUser, newWorkspace, styleId, type TestUser } from "./helpers.js";
+import { addMember, brewerId, newBrewer, menuAdd, menuSection, newBean, newBrewLog, newUser, newWorkspace, styleId, type TestUser } from "./helpers.js";
 
 // What was sent to the AI, saved with an analysis and a suggestion.
 const SENT = { redactionVersion: 1 as const, sections: ["core", "end"], system: "You are an expert.", input: { brew: { rating: 4 } } };
@@ -33,7 +33,7 @@ async function populated() {
   const water = (await post("water-profiles", { name: "TWW", tdsPpm: 120 })).waterProfile.id as string;
   const carafe = (await post("vessels", { name: "Carafe", weightGrams: 312.5 })).vessel.id as string;
   const sam = (await post("guests", { name: "Sam", notes: "oat milk" })).guest.id as string;
-  const v60 = await brewerId(owner, ws.id, "V60");
+  const v60 = await newBrewer(owner, ws.id, "V60");
   const stalled = (await post("brew-problems", { name: "Paper taste", methodKinds: ["espresso"], brewerIds: [v60] })).problem.id as string;
   const note = (
     await post("notes", {

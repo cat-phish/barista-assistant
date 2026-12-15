@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brewerId, newBean, newUser, newWorkspace, type TestUser } from "./helpers.js";
+import { newBrewer, newBean, newUser, newWorkspace, type TestUser } from "./helpers.js";
 
 // Ingredients (§5b), drinks (§5c), drink categories (§5d), drinks on brew logs
 // (§6) and the menu sections (§7).
@@ -19,7 +19,7 @@ async function setup(): Promise<Setup> {
   const owner = await newUser("owner");
   const ws = await newWorkspace(owner);
   const base = `/api/workspaces/${ws.id}`;
-  const [v60, espresso] = [await brewerId(owner, ws.id, "V60"), await brewerId(owner, ws.id, "Espresso")];
+  const [v60, espresso] = [await newBrewer(owner, ws.id, "V60"), await newBrewer(owner, ws.id, "Espresso", "espresso")];
   const recipe = async (body: Record<string, unknown>) => (await owner.agent.post(`${base}/recipes`).send(body)).body.recipe.id as string;
   const v60a = await recipe({ name: "V60 A", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250 });
   const v60b = await recipe({ name: "V60 B", brewerId: v60, targetDoseGrams: 20, targetWaterGrams: 320 });
@@ -154,7 +154,7 @@ describe("drinks", () => {
     expect((await owner.agent.post(`${base}/brew-logs`).send({ ...filter, recipeId: v60a })).body.brewLog.brewer).toMatchObject({ name: "V60" });
     expect((await owner.agent.post(`${base}/brew-logs`).send({ ...filter, recipeId: chemexRecipe })).body.brewLog.brewer).toMatchObject({ name: "Chemex" });
     // Any filter brewer, whatever its style: The Atlas on an Aeropress too.
-    const aeropress = await brewerId(owner, ws.id, "Aeropress");
+    const aeropress = await newBrewer(owner, ws.id, "Aeropress");
     const apRecipe = (await owner.agent.post(`${base}/recipes`).send({ name: "Aeropress", brewerId: aeropress, targetDoseGrams: 15, targetWaterGrams: 230 })).body.recipe.id;
     expect((await owner.agent.post(`${base}/brew-logs`).send({ ...filter, recipeId: apRecipe })).body.brewLog.brewer).toMatchObject({ name: "Aeropress", kind: "filter" });
     const espressoLog = { beanId: bean, drinkId: atlas, recipeId: shot, actualDoseGrams: 18, actualYieldGrams: 36, actualTimeSec: 28 };

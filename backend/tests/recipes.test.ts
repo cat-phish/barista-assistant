@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { brewerId, newBean, newBrewLog, newUser, newWorkspace, styleId } from "./helpers.js";
+import { newBrewer, newBean, newBrewLog, newUser, newWorkspace, styleId } from "./helpers.js";
 
 async function setup() {
   const owner = await newUser();
   const ws = await newWorkspace(owner);
   const base = `/api/workspaces/${ws.id}/recipes`;
-  const v60 = await brewerId(owner, ws.id, "V60");
+  const v60 = await newBrewer(owner, ws.id, "V60");
   const recipe = { name: "House V60", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250 };
   const grinder = async (name: string) =>
     (await owner.agent.post(`/api/workspaces/${ws.id}/grinders`).send({ name })).body.grinder.id as string;
@@ -359,7 +359,7 @@ describe("cold styles (docs/api/recipes.md §5)", () => {
     const owner = await newUser();
     const ws = await newWorkspace(owner);
     const base = `/api/workspaces/${ws.id}/recipes`;
-    const brewer = await brewerId(owner, ws.id, "V60");
+    const brewer = await newBrewer(owner, ws.id, "V60");
     const cold = await styleId(owner, ws.id, "filter", "cold_brew");
     const recipe = { name: "Fridge cold brew", brewerId: brewer, targetDoseGrams: 100, targetWaterGrams: 800, styleId: cold };
     const made = await owner.agent.post(base).send({ ...recipe, steepMinHours: 12, steepMaxHours: 18, steepTemp: "fridge", dilutionRatio: 1, dilutionWith: "water" });
@@ -507,7 +507,7 @@ describe("recipe variants (docs/api/recipes.md §5)", () => {
     expect((await patchParent(pours.id, null)).body.recipe.parent).toBeNull();
 
     const other = await newWorkspace(owner);
-    const otherV60 = await brewerId(owner, other.id, "V60");
+    const otherV60 = await newBrewer(owner, other.id, "V60");
     const elsewhere = (await owner.agent.post(`/api/workspaces/${other.id}/recipes`).send({ ...recipe, brewerId: otherV60 })).body.recipe.id as string;
     expect((await owner.agent.post(base).send({ ...recipe, parentRecipeId: elsewhere })).body.error).toMatch(/not a recipe in this workspace/);
     expect((await patchParent(pours.id, elsewhere)).body.error).toMatch(/not a recipe in this workspace/);

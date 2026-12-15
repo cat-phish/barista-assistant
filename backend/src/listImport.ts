@@ -4,6 +4,7 @@
 // it already has by name instead of adding it again.
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { workspaces } from "@barista/shared/schema";
 import { buildBackup, TABLE_INFO, type BackupFile, type BackupOptions, type BackupRow, type TableInfo } from "./backup.js";
 import { db } from "./db.js";
 
@@ -114,7 +115,10 @@ export interface ExportFile extends BackupFile {
 
 // Whole lists, or (with ids) only some of a list's items, with what they need.
 export async function buildExport(workspaceId: string, lists: ListName[], ids?: Partial<Record<ListName, string[]>>, options: BackupOptions = {}): Promise<ExportFile> {
-  const backup = await buildBackup(workspaceId, options);
+  return selectExport(await buildBackup(workspaceId, options), lists, ids);
+}
+
+export function selectExport(backup: BackupFile, lists: ListName[], ids?: Partial<Record<ListName, string[]>>): ExportFile {
   const roots = new Map<string, Set<string>>();
   for (const list of lists) {
     const chosen = ids?.[list];
@@ -251,14 +255,20 @@ const CHUNK = 500;
 
 export async function runImport(workspaceId: string, userId: string, file: BackupFile, lists: ListName[], duplicates: Duplicates): Promise<ImportSummary> {
   return db.transaction(async (tx) => {
-    // Planned inside the transaction, so it sees the workspace as it's written.
-    const { summary, inserts, later } = await plan(tx, workspaceId, userId, file, lists, duplicates);
-    for (const { t, rows } of inserts) {
-      for (let i = 0; i < rows.length; i += CHUNK) await tx.insert(t.table).values(rows.slice(i, i + CHUNK));
-    }
-    for (const { t, id, key, ref } of later) await tx.update(t.table).set({ [key]: ref }).where(eq(t.columns.id!, id));
-    return summary;
+    await tx.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId)).for("update");
+    return writeImport(tx, workspaceId, userId, file, lists, duplicates);
   });
+}
+
+// Plan and write under the same workspace lock so concurrent installs see
+// each other's matches.
+export async function writeImport(tx: Tx, workspaceId: string, userId: string, file: BackupFile, lists: ListName[], duplicates: Duplicates): Promise<ImportSummary> {
+  const { summary, inserts, later } = await plan(tx, workspaceId, userId, file, lists, duplicates);
+  for (const { t, rows } of inserts) {
+    for (let i = 0; i < rows.length; i += CHUNK) await tx.insert(t.table).values(rows.slice(i, i + CHUNK));
+  }
+  for (const { t, id, key, ref } of later) await tx.update(t.table).set({ [key]: ref }).where(eq(t.columns.id!, id));
+  return summary;
 }
 
 // The lists a file offers: those it was exported with, else every list it

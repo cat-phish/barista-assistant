@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMember, brewerId, newUser, newWorkspace, styleId } from "./helpers.js";
+import { addMember, newBrewer, newUser, newWorkspace, styleId } from "./helpers.js";
 
 // docs/api/recipe-styles.md §5e
 type Style = { id: string; kind: string; name: string; position: number; hidden: boolean; builtin: string | null; brewsLike: string };
@@ -54,7 +54,7 @@ describe("recipe styles", () => {
   it("deleting a custom style clears it from recipes, counted first", async () => {
     const { owner, ws, base } = await setup();
     const id = (await owner.agent.post(base).send({ kind: "filter", name: "Inverted", brewsLike: "immersion" })).body.style.id;
-    const v60 = await brewerId(owner, ws.id, "V60");
+    const v60 = await newBrewer(owner, ws.id, "V60");
     const recipes = `/api/workspaces/${ws.id}/recipes`;
     const made = await owner.agent.post(recipes).send({ name: "Inverted V60", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250, styleId: id });
     expect(made.body.recipe.style).toMatchObject({ id, name: "Inverted", brewsLike: "immersion" });

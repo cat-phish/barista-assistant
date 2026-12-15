@@ -5,7 +5,7 @@ import { preferencesJobId } from "@barista/shared/jobs";
 import { parameterSuggestions, users } from "@barista/shared/schema";
 import { db } from "../src/db.js";
 import { connection as queueConnection, preferencesQueue } from "../src/queue.js";
-import { addMember, brewerId, newBean, newUser, newWorkspace } from "./helpers.js";
+import { addMember, newBrewer, newBean, newUser, newWorkspace } from "./helpers.js";
 
 // Learned preferences (docs/api/auth.md §1d).
 const URL = "/api/auth/me/ai-preferences";
@@ -70,7 +70,7 @@ describe("learned preferences", () => {
     const ws = (await newWorkspace(owner)).id;
     await addMember(owner, ws, viewer, "viewer");
     const bean = await newBean(owner, ws);
-    const v60 = await brewerId(owner, ws, "V60");
+    const v60 = await newBrewer(owner, ws, "V60");
     const base = `/api/workspaces/${ws}/parameter-suggestions`;
     const id = (await owner.agent.post(base).send({ beanId: bean, brewerId: v60, source: "bean" })).body.suggestion.id as string;
     await db.update(parameterSuggestions).set({ status: "done", routes: [{ label: "Finer", why: "w", findings: [], grindSetting: 19, grindRpm: null, tempC: null, ratio: null }] }).where(eq(parameterSuggestions.id, id));

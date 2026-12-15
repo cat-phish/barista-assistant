@@ -1,0 +1,81 @@
+{
+  "format": "barista-backup",
+  "version": 6,
+  "exportedAt": "2026-12-14T00:00:00.000Z",
+  "workspace": {
+    "name": "Starter equipment and recipes",
+    "slug": "starter",
+    "settings": {},
+    "menuTitle": null,
+    "menuCurrency": null,
+    "isPublicMenuEnabled": false
+  },
+  "scope": "lists",
+  "lists": [
+    "brewers",
+    "recipes"
+  ],
+  "tables": {
+    "brewer_methods": [
+      {"id": "filter", "name": "Filter", "position": 1, "builtin": "filter", "behaviour": "filter"},
+      {"id": "espresso", "name": "Espresso", "position": 2, "builtin": "espresso", "behaviour": "espresso"},
+      {"id": "stovetop", "name": "Stovetop", "position": 3, "builtin": "stovetop", "behaviour": "stovetop"}
+    ],
+    "recipe_styles": [
+      {"id": "pour_over", "kind": "filter", "name": "Pour over", "position": 1, "builtin": "pour_over", "brewsLike": "pour_over"},
+      {"id": "immersion", "kind": "filter", "name": "Immersion", "position": 2, "builtin": "immersion", "brewsLike": "immersion"},
+      {"id": "hybrid", "kind": "filter", "name": "Hybrid", "position": 3, "builtin": "hybrid", "brewsLike": "hybrid"},
+      {"id": "moka", "kind": "stovetop", "name": "Moka", "position": 1, "builtin": "moka", "brewsLike": "moka"},
+      {"id": "standard", "kind": "espresso", "name": "Standard", "position": 1, "builtin": "standard", "brewsLike": "standard"}
+    ],
+    "brewers": [
+      {"id": "v60", "name": "V60", "kind": "filter", "methodId": "filter"},
+      {"id": "kalita", "name": "Kalita Wave", "kind": "filter", "methodId": "filter"},
+      {"id": "chemex", "name": "Chemex", "kind": "filter", "methodId": "filter"},
+      {"id": "aeropress", "name": "AeroPress", "kind": "filter", "methodId": "filter"},
+      {"id": "french-press", "name": "French press", "kind": "filter", "methodId": "filter"},
+      {"id": "moka", "name": "Moka pot", "kind": "stovetop", "methodId": "stovetop"},
+      {"id": "espresso", "name": "Espresso machine", "kind": "espresso", "methodId": "espresso"}
+    ],
+    "recipes": [
+      {"id": "v60", "name": "V60, 15 g to 250 g", "brewerId": "v60", "styleId": "pour_over", "targetDoseGrams": 15, "targetWaterGrams": 250, "targetTempC": 93, "expectedFinishMinSec": 165, "expectedFinishMaxSec": 180},
+      {"id": "kalita", "name": "Kalita Wave, 16 g to 260 g", "brewerId": "kalita", "styleId": "pour_over", "targetDoseGrams": 16, "targetWaterGrams": 260, "targetTempC": 93, "expectedFinishMinSec": 195, "expectedFinishMaxSec": 210},
+      {"id": "chemex", "name": "Chemex, 30 g to 500 g", "brewerId": "chemex", "styleId": "pour_over", "targetDoseGrams": 30, "targetWaterGrams": 500, "targetTempC": 94, "expectedFinishMinSec": 255, "expectedFinishMaxSec": 270},
+      {"id": "aeropress", "name": "AeroPress standard", "brewerId": "aeropress", "styleId": "hybrid", "targetDoseGrams": 15, "targetWaterGrams": 230, "targetTempC": 90, "expectedFinishMinSec": 150, "expectedFinishMaxSec": 150},
+      {"id": "french-press", "name": "French press, 30 g to 500 g", "brewerId": "french-press", "styleId": "immersion", "targetDoseGrams": 30, "targetWaterGrams": 500, "targetTempC": 95},
+      {"id": "moka", "name": "Moka pot standard", "brewerId": "moka", "styleId": "moka", "targetDoseGrams": 15, "targetWaterGrams": 150},
+      {"id": "espresso", "name": "Espresso 1:2", "brewerId": "espresso", "styleId": "standard", "targetDoseGrams": 18, "targetTempC": 93, "expectedYieldGrams": 36, "expectedFinishMinSec": 25, "expectedFinishMaxSec": 30}
+    ],
+    "recipe_steps": [
+      {"id": "v60-1", "recipeId": "v60", "stepOrder": 1, "stepType": "prep", "label": "Rinse filter", "scalesWithBatch": false},
+      {"id": "v60-2", "recipeId": "v60", "stepOrder": 2, "stepType": "bloom", "durationSec": 40, "targetWaterGrams": 45},
+      {"id": "v60-3", "recipeId": "v60", "stepOrder": 3, "stepType": "pour", "durationSec": 65, "targetWaterGrams": 250},
+      {"id": "v60-4", "recipeId": "v60", "stepOrder": 4, "stepType": "wait", "label": "Let the coffee draw down", "durationSec": 75, "advance": "tap"},
+      {"id": "kalita-1", "recipeId": "kalita", "stepOrder": 1, "stepType": "prep", "label": "Rinse filter", "scalesWithBatch": false},
+      {"id": "kalita-2", "recipeId": "kalita", "stepOrder": 2, "stepType": "bloom", "durationSec": 30, "targetWaterGrams": 48},
+      {"id": "kalita-3", "recipeId": "kalita", "stepOrder": 3, "stepType": "pour", "label": "Pour to 260 g in 3 pulses", "targetWaterGrams": 260, "advance": "tap"},
+      {"id": "kalita-4", "recipeId": "kalita", "stepOrder": 4, "stepType": "wait", "label": "Let the coffee draw down", "advance": "tap"},
+      {"id": "chemex-1", "recipeId": "chemex", "stepOrder": 1, "stepType": "prep", "label": "Rinse the thick filter", "scalesWithBatch": false},
+      {"id": "chemex-2", "recipeId": "chemex", "stepOrder": 2, "stepType": "bloom", "durationSec": 45, "targetWaterGrams": 60},
+      {"id": "chemex-3", "recipeId": "chemex", "stepOrder": 3, "stepType": "pour", "durationSec": 105, "targetWaterGrams": 500},
+      {"id": "chemex-4", "recipeId": "chemex", "stepOrder": 4, "stepType": "wait", "label": "Let the coffee draw down", "durationSec": 120, "advance": "tap"},
+      {"id": "aeropress-1", "recipeId": "aeropress", "stepOrder": 1, "stepType": "prep", "label": "Rinse filter", "scalesWithBatch": false},
+      {"id": "aeropress-2", "recipeId": "aeropress", "stepOrder": 2, "stepType": "pour", "label": "Add water to 230 g", "targetWaterGrams": 230, "advance": "tap"},
+      {"id": "aeropress-3", "recipeId": "aeropress", "stepOrder": 3, "stepType": "stir", "durationSec": 10},
+      {"id": "aeropress-4", "recipeId": "aeropress", "stepOrder": 4, "stepType": "wait", "label": "Steep until the timer reads 2:00", "advance": "tap"},
+      {"id": "aeropress-5", "recipeId": "aeropress", "stepOrder": 5, "stepType": "press", "durationSec": 30},
+      {"id": "french-press-1", "recipeId": "french-press", "stepOrder": 1, "stepType": "pour", "label": "Add water", "targetWaterGrams": 500, "advance": "tap"},
+      {"id": "french-press-2", "recipeId": "french-press", "stepOrder": 2, "stepType": "wait", "label": "Steep", "durationSec": 240},
+      {"id": "french-press-3", "recipeId": "french-press", "stepOrder": 3, "stepType": "other", "label": "Break the crust and skim", "advance": "tap"},
+      {"id": "french-press-4", "recipeId": "french-press", "stepOrder": 4, "stepType": "wait", "durationSec": 300},
+      {"id": "french-press-5", "recipeId": "french-press", "stepOrder": 5, "stepType": "press", "label": "Plunge gently", "advance": "tap"},
+      {"id": "moka-1", "recipeId": "moka", "stepOrder": 1, "stepType": "prep", "label": "Fill the base with hot water just below the valve. The weight targets are for a 3-cup pot.", "scalesWithBatch": false},
+      {"id": "moka-2", "recipeId": "moka", "stepOrder": 2, "stepType": "prep", "label": "Fill and level the basket", "scalesWithBatch": false},
+      {"id": "moka-3", "recipeId": "moka", "stepOrder": 3, "stepType": "other", "label": "Heat on medium until it sputters", "advance": "tap"},
+      {"id": "moka-4", "recipeId": "moka", "stepOrder": 4, "stepType": "other", "label": "Remove from the heat and cool the base", "advance": "tap"},
+      {"id": "espresso-1", "recipeId": "espresso", "stepOrder": 1, "stepType": "prep", "label": "Purge the machine", "scalesWithBatch": false},
+      {"id": "espresso-2", "recipeId": "espresso", "stepOrder": 2, "stepType": "prep", "label": "Dose and tamp level", "scalesWithBatch": false},
+      {"id": "espresso-3", "recipeId": "espresso", "stepOrder": 3, "stepType": "other", "label": "Pull to 36 g in 25–30 s", "durationSec": 30, "advance": "tap"}
+    ]
+  }
+}

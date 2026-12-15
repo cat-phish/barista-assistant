@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMember, brewerId, newUser, newWorkspace } from "./helpers.js";
+import { addMember, newBrewer, newUser, newWorkspace } from "./helpers.js";
 
 // docs/api/brewer-methods.md §3e
 type Method = { id: string; name: string; position: number; hidden: boolean; builtin: string | null; behaviour: string };
@@ -14,13 +14,10 @@ async function setup() {
 }
 
 describe("brewer methods", () => {
-  it("a new workspace starts with the four built-ins, and its default brewers are under them", async () => {
-    const { owner, brewersUrl, list } = await setup();
+  it("SETUP-8: a new workspace starts with the four built-in methods", async () => {
+    const { list } = await setup();
     const methods = await list();
     expect(methods.map((m) => `${m.name}:${m.builtin}:${m.behaviour}`)).toEqual(["Filter:filter:filter", "Espresso:espresso:espresso", "Stovetop:stovetop:stovetop", "Other:other:other"]);
-    const brewers = (await owner.agent.get(brewersUrl)).body.brewers as Array<{ name: string; kind: string; methodId: string }>;
-    const filter = methods[0]!.id;
-    expect(brewers.find((b) => b.name === "V60")).toMatchObject({ kind: "filter", methodId: filter });
   });
 
   it("a custom method behaves like a built-in: its brewers take that kind", async () => {
@@ -47,7 +44,7 @@ describe("brewer methods", () => {
   it("moving a brewer to a method of another behaviour is refused while it has recipes", async () => {
     const { owner, ws, base, brewersUrl, builtin } = await setup();
     const turkish = (await owner.agent.post(base).send({ name: "Turkish", behaviour: "stovetop" })).body.method.id;
-    const v60 = await brewerId(owner, ws.id, "V60");
+    const v60 = await newBrewer(owner, ws.id, "V60");
     await owner.agent.post(`/api/workspaces/${ws.id}/recipes`).send({ name: "R", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250 });
     const moved = await owner.agent.patch(`${brewersUrl}/${v60}`).send({ methodId: turkish });
     expect(moved.status).toBe(409);

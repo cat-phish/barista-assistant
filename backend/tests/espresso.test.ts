@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { brewerId, newBean, newUser, newWorkspace, type TestUser, styleId } from "./helpers.js";
+import { newBrewer, newBean, newUser, newWorkspace, type TestUser, styleId } from "./helpers.js";
 
 // Method kinds and espresso recipes/logs (docs/api/README.md §3, §5, §6).
 
 async function setup(): Promise<{ owner: TestUser; ws: { id: string; slug: string }; v60: string; espresso: string }> {
   const owner = await newUser("owner");
   const ws = await newWorkspace(owner);
-  return { owner, ws, v60: await brewerId(owner, ws.id, "V60"), espresso: await brewerId(owner, ws.id, "Espresso") };
+  return { owner, ws, v60: await newBrewer(owner, ws.id, "V60"), espresso: await newBrewer(owner, ws.id, "Espresso", "espresso") };
 }
 
 const shot = (brewerId: string, extra: Record<string, unknown> = {}) => ({
@@ -18,13 +18,10 @@ const shot = (brewerId: string, extra: Record<string, unknown> = {}) => ({
 });
 
 describe("method kinds", () => {
-  it("new workspaces seed brew methods; new brewers default to filter", async () => {
-    const { owner, ws } = await setup();
+  it("new brewers default to filter and accept each supported kind", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
     const base = `/api/workspaces/${ws.id}/brewers`;
-    const kinds = Object.fromEntries(
-      (await owner.agent.get(base)).body.brewers.map((m: { name: string; kind: string }) => [m.name, m.kind])
-    );
-    expect(kinds).toEqual({ Aeropress: "filter", Espresso: "espresso", V60: "filter" });
     expect((await owner.agent.post(base).send({ name: "Chemex" })).body.brewer.kind).toBe("filter");
     expect((await owner.agent.post(base).send({ name: "OXO", style: "immersion" })).status).toBe(400); // style lives on recipes
     expect((await owner.agent.post(base).send({ name: "Lever", kind: "espresso" })).body.brewer).toMatchObject({ kind: "espresso" });

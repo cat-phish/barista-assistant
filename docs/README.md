@@ -4,7 +4,7 @@
 > writes or updates the human-owned root `README.md`.
 
 ## What It Does
-*(Plain summary of core capabilities.)*
+The workspace setup API lets owners add starter brewers, recipes, and a grinder to their workspace. See [workspace setup](api/workspaces.md#post-apiworkspacesworkspaceidsetup).
 
 ## Architecture at a Glance
 See [architecture.md](architecture.md) and [glossary.md](glossary.md).

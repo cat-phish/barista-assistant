@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { llmAnalyses } from "@barista/shared/schema";
 import { db } from "../src/db.js";
-import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace, styleId } from "./helpers.js";
+import { addMember, newBrewer, newBean, newBrewLog, newUser, newWorkspace, styleId } from "./helpers.js";
 
 // docs/api/brew-logs.md §6, GET list: the Journal's style and status filters.
 describe("brew log list filters", () => {
@@ -12,7 +12,7 @@ describe("brew log list filters", () => {
     const ws = await newWorkspace(owner);
     await addMember(owner, ws.id, barista, "barista");
     const base = `/api/workspaces/${ws.id}`;
-    const v60 = await brewerId(owner, ws.id, "V60");
+    const v60 = await newBrewer(owner, ws.id, "V60");
     const [pourOver, coldBrew] = [await styleId(owner, ws.id, "filter", "pour_over"), await styleId(owner, ws.id, "filter", "cold_brew")];
     const recipe = async (name: string, style: string) =>
       (await owner.agent.post(`${base}/recipes`).send({ name, brewerId: v60, styleId: style, targetDoseGrams: 40, targetWaterGrams: 400 })).body.recipe.id as string;

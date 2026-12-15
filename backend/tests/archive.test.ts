@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
+import { addMember, newBrewer, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
 
 // Archiving recipes (§5), drinks (§5c) and ingredients (§5b), like beans (§4).
 
@@ -7,7 +7,7 @@ async function setup() {
   const owner = await newUser("owner");
   const ws = await newWorkspace(owner);
   const base = `/api/workspaces/${ws.id}`;
-  const v60 = await brewerId(owner, ws.id, "V60");
+  const v60 = await newBrewer(owner, ws.id, "V60");
   const recipe = (await owner.agent.post(`${base}/recipes`).send({ name: "House V60", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250 })).body.recipe.id as string;
   const ingredient = (await owner.agent.post(`${base}/ingredients`).send({ name: "Vanilla syrup", ingredientType: "syrup" })).body.ingredient.id as string;
   const drink = (await owner.agent.post(`${base}/drinks`).send({ name: "The Atlas", kind: "filter", defaultRecipeId: recipe, ingredients: [{ ingredientId: ingredient }] })).body.drink.id as string;

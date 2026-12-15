@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { rateReminderJobId, steepReminderJobId } from "@barista/shared/jobs";
 import { createPinnedLookup } from "@barista/shared/outbound";
 import { reminderQueue } from "../src/queue.js";
-import { anonymous, newBean, newUser, newWorkspace } from "./helpers.js";
+import { anonymous, newBean, newBrewer, newUser, newWorkspace } from "./helpers.js";
 
 // Deterministic DNS for synthetic test domains while preserving real fail-closed behavior for unresolvable names.
 vi.mock("node:dns/promises", async (importOriginal) => {
@@ -228,14 +228,13 @@ describe("cold brew: steeping, finishing and the steep reminder (docs/api/brew-l
     const me = await newUser();
     const ws = await newWorkspace(me);
     const beanId = await newBean(me, ws.id);
-    const brewers = (await me.agent.get(`/api/workspaces/${ws.id}/brewers`)).body.brewers as Array<{ id: string; kind: string }>;
-    const filter = brewers.find((b) => b.kind === "filter")!.id;
+    const filter = await newBrewer(me, ws.id, "Filter brewer");
     const styles = (await me.agent.get(`/api/workspaces/${ws.id}/recipe-styles`)).body.styles as Array<{ id: string; builtin: string | null }>;
     const cold = styles.find((s) => s.builtin === "cold_brew")!.id;
     const recipe = (
       await me.agent.post(`/api/workspaces/${ws.id}/recipes`).send({ name: "Fridge", brewerId: filter, targetDoseGrams: 100, targetWaterGrams: 800, styleId: cold, ...(steepWindow ?? {}) })
     ).body.recipe;
-    return { me, ws, beanId, recipeId: recipe.id as string, url: `/api/workspaces/${ws.id}/brew-logs` };
+    return { me, ws, beanId, brewerId: filter, recipeId: recipe.id as string, url: `/api/workspaces/${ws.id}/brew-logs` };
   }
 
   it("starts steeping, can't be analyzed until finished, then finishes with its time and dilution", async () => {
@@ -307,13 +306,12 @@ describe("cold brew: steeping, finishing and the steep reminder (docs/api/brew-l
   });
 
   it("stores a rapid cold brew's finish window", async () => {
-    const { me, ws, beanId, url } = await coldBrewSetup(null);
-    const brewers = (await me.agent.get(`/api/workspaces/${ws.id}/brewers`)).body.brewers as Array<{ id: string; kind: string }>;
+    const { me, ws, beanId, brewerId, url } = await coldBrewSetup(null);
     const styles = (await me.agent.get(`/api/workspaces/${ws.id}/recipe-styles`)).body.styles as Array<{ id: string; builtin: string | null }>;
     const rapid = (
       await me.agent.post(`/api/workspaces/${ws.id}/recipes`).send({
         name: "OXO",
-        brewerId: brewers.find((b) => b.kind === "filter")!.id,
+        brewerId,
         targetDoseGrams: 50,
         targetWaterGrams: 400,
         styleId: styles.find((s) => s.builtin === "rapid_cold")!.id,
@@ -331,12 +329,11 @@ describe("cold brew: steeping, finishing and the steep reminder (docs/api/brew-l
   });
 
   it("stores the finish window set on setup for any timed brew, and PATCH can't change it", async () => {
-    const { me, ws, beanId, url } = await coldBrewSetup(null);
-    const brewers = (await me.agent.get(`/api/workspaces/${ws.id}/brewers`)).body.brewers as Array<{ id: string; kind: string }>;
+    const { me, ws, beanId, brewerId, url } = await coldBrewSetup(null);
     const pourOver = (
       await me.agent.post(`/api/workspaces/${ws.id}/recipes`).send({
         name: "V60",
-        brewerId: brewers.find((b) => b.kind === "filter")!.id,
+        brewerId,
         targetDoseGrams: 15,
         targetWaterGrams: 250,
         expectedFinishMinSec: 165,

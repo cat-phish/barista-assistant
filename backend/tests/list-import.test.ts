@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TABLE_INFO } from "../src/backup.js";
 import { MATCH_KEYS } from "../src/listImport.js";
-import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace, styleId, type TestUser } from "./helpers.js";
+import { addMember, brewerId, newBrewer, newBean, newBrewLog, newUser, newWorkspace, styleId, type TestUser } from "./helpers.js";
 
 // A workspace with a recipe on two grinders, a drink of it, and a brew.
 async function source() {
@@ -19,7 +19,7 @@ async function source() {
   const recipe = (
     await post("recipes", {
       name: "House V60",
-      brewerId: await brewerId(owner, ws.id, "V60"),
+      brewerId: await newBrewer(owner, ws.id, "V60"),
       styleId: await styleId(owner, ws.id, "filter", "pour_over"),
       targetDoseGrams: 15,
       targetWaterGrams: 250,
@@ -102,6 +102,7 @@ describe("import by list", () => {
     const other = await newUser();
     const target = await newWorkspace(other);
     const tbase = `/api/workspaces/${target.id}`;
+    await newBrewer(other, target.id, "V60");
     const theirC40 = (await other.agent.post(`${tbase}/grinders`).send({ name: "c40" })).body.grinder.id as string;
 
     const preview = await other.agent.post(`${tbase}/import/preview`).send({ file });
@@ -173,9 +174,10 @@ describe("import by list", () => {
     const other = await newUser();
     const target = await newWorkspace(other);
     const tbase = `/api/workspaces/${target.id}`;
+    const theirV60 = await newBrewer(other, target.id, "V60");
     expect((await other.agent.post(`${tbase}/import`).send({ file })).status).toBe(200);
     const imported = (await other.agent.get(`${tbase}/prep-tools`)).body.tools.find((t: { name: string }) => t.name === "Paper sandwich");
-    expect(imported).toMatchObject({ methodKinds: ["espresso"], brewerIds: [await brewerId(other, target.id, "V60")] });
+    expect(imported).toMatchObject({ methodKinds: ["espresso"], brewerIds: [theirV60] });
   });
 
   it("a brew problem brings the brewers it's offered for, matched by name", async () => {
@@ -190,9 +192,10 @@ describe("import by list", () => {
     const other = await newUser();
     const target = await newWorkspace(other);
     const tbase = `/api/workspaces/${target.id}`;
+    const theirV60 = await newBrewer(other, target.id, "V60");
     expect((await other.agent.post(`${tbase}/import`).send({ file })).status).toBe(200);
     const imported = (await other.agent.get(`${tbase}/brew-problems`)).body.problems.find((p: { name: string }) => p.name === "Paper taste");
-    expect(imported).toMatchObject({ methodKinds: ["espresso"], brewerIds: [await brewerId(other, target.id, "V60")] });
+    expect(imported).toMatchObject({ methodKinds: ["espresso"], brewerIds: [theirV60] });
   });
 
   it("notes export picked ones, import matched by title, and copy with the title numbered", async () => {

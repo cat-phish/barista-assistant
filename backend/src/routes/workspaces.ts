@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { underWorkspaceCap } from "../limits.js";
+import { heavyImportLimiter, underWorkspaceCap } from "../limits.js";
 import { eq } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -10,9 +10,7 @@ import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import {
   beanProcesses,
   brewerMethods,
-  brewers,
   recipeStyles,
-  DEFAULT_BREWERS,
   DEFAULT_WORKSPACE_SETTINGS,
   withDefaults,
   type WorkspaceSettings,
@@ -29,6 +27,7 @@ import { defaultProcessRows } from "./beanProcesses.js";
 import { defaultStyleRows } from "./recipeStyles.js";
 import { defaultMethodRows } from "./brewerMethods.js";
 import { removeWorkspacePhotos } from "../photos.js";
+import { installStarter, setupSchema } from "../starter/setup.js";
 
 // A workspace as the API returns it: settings with the defaults filled in.
 export type WorkspaceView = Omit<Workspace, "settings"> & { settings: WorkspaceSettings };
@@ -72,12 +71,7 @@ workspacesRouter.post("/", async (req: Request, res: Response<WorkspaceResponse>
     workspace = await db.transaction(async (tx) => {
       await tx.insert(workspaces).values({ id: workspaceId, name: body.name, slug: body.slug });
       await tx.insert(workspaceMembers).values({ userId, workspaceId, role: "owner" });
-      const methods = defaultMethodRows(workspaceId);
-      await tx.insert(brewerMethods).values(methods);
-      const methodOf = (kind: string) => methods.find((m) => m.builtin === kind)?.id ?? null;
-      await tx.insert(brewers).values(
-        DEFAULT_BREWERS.map(({ name, kind }) => ({ id: randomUUID(), workspaceId, name, kind, methodId: methodOf(kind) }))
-      );
+      await tx.insert(brewerMethods).values(defaultMethodRows(workspaceId));
       await tx.insert(prepTools).values(
         DEFAULT_PREP_TOOLS.map(({ name, methodKinds }, i) => ({ id: randomUUID(), workspaceId, name, methodKinds: [...methodKinds], position: i + 1 }))
       );
@@ -101,6 +95,27 @@ workspacesRouter.post("/", async (req: Request, res: Response<WorkspaceResponse>
     throw new Error(`Workspace ${workspaceId} missing after insert`);
   }
   res.status(201).json({ workspace: toView(workspace) });
+});
+
+// Install ordinary equipment and recipes through list import (docs/api/workspaces.md §2).
+workspacesRouter.post("/:workspaceId/setup", heavyImportLimiter, async (req: Request<{ workspaceId: string }>, res: Response) => {
+  const { workspaceId } = req.params;
+  const userId = authedUserId(req);
+  if (!(await requireMembership(res, userId, workspaceId, ["owner"]))) return;
+  const body = parseBody(setupSchema, req, res);
+  if (!body) return;
+
+  try {
+    const result = await installStarter(workspaceId, userId, body);
+    if (result.error !== undefined) {
+      sendError(res, result.status, result.error);
+      return;
+    }
+    res.json(result.summary);
+  } catch (err) {
+    if (!isDuplicateEntryError(err)) throw err;
+    sendError(res, 409, "The setup repeats a name that must be unique in a workspace");
+  }
 });
 
 workspacesRouter.get("/", async (req: Request, res: Response<WorkspaceListResponse>) => {

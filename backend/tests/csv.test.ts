@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toCsv } from "../src/csv.js";
-import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace, processId, styleId } from "./helpers.js";
+import { addMember, newBrewer, newBean, newBrewLog, newUser, newWorkspace, processId, styleId } from "./helpers.js";
 
 // Rows of a CSV the export wrote (quotes and commas inside quotes handled).
 function parse(csv: string): string[][] {
@@ -42,7 +42,7 @@ describe("CSV export (docs/api/backup.md §2b, CSV)", () => {
     const ws = await newWorkspace(owner);
     const base = `/api/workspaces/${ws.id}`;
     const c40 = (await owner.agent.post(`${base}/grinders`).send({ name: "C40" })).body.grinder.id;
-    const [v60, pourOver] = [await brewerId(owner, ws.id, "V60"), await styleId(owner, ws.id, "filter", "pour_over")];
+    const [v60, pourOver] = [await newBrewer(owner, ws.id, "V60"), await styleId(owner, ws.id, "filter", "pour_over")];
     const recipe = (await owner.agent.post(`${base}/recipes`).send({ name: "House V60", brewerId: v60, styleId: pourOver, targetDoseGrams: 15, targetWaterGrams: 250 })).body.recipe.id;
     const tools = (await owner.agent.get(`${base}/prep-tools`)).body.tools as Array<{ id: string; name: string }>;
     const problems = (await owner.agent.get(`${base}/brew-problems`)).body.problems as Array<{ id: string; name: string }>;

@@ -43,6 +43,12 @@ export async function addMember(owner: TestUser, workspaceId: string, user: Test
   expect((await user.agent.post(`/api/invites/${invite.id}/accept`)).status).toBe(200);
 }
 
+export async function newBrewer(user: TestUser, workspaceId: string, name: string, kind?: string): Promise<string> {
+  const res = await user.agent.post(`/api/workspaces/${workspaceId}/brewers`).send({ name, kind });
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return res.body.brewer.id as string;
+}
+
 export async function brewerId(user: TestUser, workspaceId: string, name: string): Promise<string> {
   const res = await user.agent.get(`/api/workspaces/${workspaceId}/brewers`);
   const method = (res.body.brewers as Array<{ id: string; name: string }>).find((m) => m.name === name);

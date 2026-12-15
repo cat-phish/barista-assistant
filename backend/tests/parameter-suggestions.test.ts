@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace, type TestUser } from "./helpers.js";
+import { addMember, newBrewer, newBean, newBrewLog, newUser, newWorkspace, type TestUser } from "./helpers.js";
 import { eq } from "drizzle-orm";
 import { parameterSuggestions } from "@barista/shared/schema";
 import { db } from "../src/db.js";
@@ -9,7 +9,7 @@ import { connection, parameterSuggestionQueue } from "../src/queue.js";
 async function setup(): Promise<{ owner: TestUser; ws: string; bean: string; recipe: string; v60: string; base: string }> {
   const owner = await newUser("owner");
   const ws = (await newWorkspace(owner)).id;
-  const v60 = await brewerId(owner, ws, "V60");
+  const v60 = await newBrewer(owner, ws, "V60");
   const recipe = (await owner.agent.post(`/api/workspaces/${ws}/recipes`).send({ name: "House", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250 })).body.recipe.id as string;
   return { owner, ws, bean: await newBean(owner, ws), recipe, v60, base: `/api/workspaces/${ws}/parameter-suggestions` };
 }

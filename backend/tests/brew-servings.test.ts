@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace, styleId } from "./helpers.js";
+import { addMember, newBrewer, newBean, newBrewLog, newUser, newWorkspace, styleId } from "./helpers.js";
 
 // docs/api/brew-servings.md §6c
 describe("brew servings", () => {
@@ -14,7 +14,7 @@ describe("brew servings", () => {
     await addMember(owner, ws.id, other, "barista");
     await addMember(owner, ws.id, viewer, "viewer");
     const base = `/api/workspaces/${ws.id}`;
-    const v60 = await brewerId(owner, ws.id, "V60");
+    const v60 = await newBrewer(owner, ws.id, "V60");
     const recipe = async (name: string, style: string) => {
       const id = await styleId(owner, ws.id, "filter", style);
       return (await owner.agent.post(`${base}/recipes`).send({ name, brewerId: v60, styleId: id, targetDoseGrams: 40, targetWaterGrams: 400 })).body.recipe.id as string;

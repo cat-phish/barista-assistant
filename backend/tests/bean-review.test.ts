@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { beanReviewQueue, connection as queueConnection } from "../src/queue.js";
-import { brewerId, newBean, newBrewLog, newUser, newWorkspace, addMember, type TestUser } from "./helpers.js";
+import { newBrewer, newBean, newBrewLog, newUser, newWorkspace, addMember, type TestUser } from "./helpers.js";
 
 async function setup(): Promise<{ owner: TestUser; ws: string; bean: string; recipe: string; v60: string; summary: string }> {
   const owner = await newUser("owner");
   const ws = (await newWorkspace(owner)).id;
-  const v60 = await brewerId(owner, ws, "V60");
+  const v60 = await newBrewer(owner, ws, "V60");
   const recipe = (await owner.agent.post(`/api/workspaces/${ws}/recipes`).send({ name: "House", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250 })).body.recipe.id as string;
   const bean = await newBean(owner, ws);
   return { owner, ws, bean, recipe, v60, summary: `/api/workspaces/${ws}/beans/${bean}/brew-summary` };
@@ -82,7 +82,7 @@ describe("a bean's review draft (docs/api/analysis.md §8e)", () => {
     expect((await owner.agent.post(`/api/workspaces/${ws}/beans/${await newBean(owner, (await newWorkspace(owner)).id)}/review-draft/preview`).send(body)).status).toBe(404);
     expect((await owner.agent.post(url).send({ maxBrews: 31 })).status).toBe(400);
     expect((await owner.agent.post(url).send({ brewerIds: [] })).status).toBe(400);
-    const theirs = await brewerId(owner, (await newWorkspace(owner)).id, "V60");
+    const theirs = await newBrewer(owner, (await newWorkspace(owner)).id, "V60");
     expect((await owner.agent.post(url).send({ brewerIds: [theirs] })).status).toBe(400);
   });
 
@@ -130,7 +130,7 @@ describe("a bean's review draft (docs/api/analysis.md §8e)", () => {
     expect((await owner.agent.post(url).send(body)).status).toBe(409);
     expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(0);
     // 400 foreign brewer
-    const theirs = await brewerId(owner, (await newWorkspace(owner)).id, "V60");
+    const theirs = await newBrewer(owner, (await newWorkspace(owner)).id, "V60");
     expect((await owner.agent.post(url).send({ brewerIds: [theirs] })).status).toBe(400);
     expect(Number(await queueConnection.get(budgetKey) ?? 0)).toBe(0);
     // /preview never charges even when brews match

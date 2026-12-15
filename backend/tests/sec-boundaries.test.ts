@@ -5,7 +5,7 @@ import { strToU8, zipSync } from "fflate";
 import sharp from "sharp";
 import { processPhoto } from "../src/photos.js";
 import { readBackupZip } from "../src/backupZip.js";
-import { brewerId, newBean, newUser, newWorkspace } from "./helpers.js";
+import { newBrewer, newBean, newUser, newWorkspace } from "./helpers.js";
 
 // The real caps (tests/setup.ts raises them for every other file).
 vi.hoisted(() => {
@@ -68,7 +68,7 @@ describe("SEC-82 AI calls have no budget", () => {
   it("answers 429 before the 51st suggest-parameters request in a day", async () => {
     const owner = await newUser();
     const ws = (await newWorkspace(owner)).id;
-    const v60 = await brewerId(owner, ws, "V60");
+    const v60 = await newBrewer(owner, ws, "V60");
     const bean = await newBean(owner, ws);
     const recipe = (await owner.agent.post(`/api/workspaces/${ws}/recipes`).send({ name: "House", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250 })).body.recipe.id as string;
     const statuses: number[] = [];

@@ -1,16 +1,22 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
-import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
+import { addMember, newBrewer, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
 
 describe("workspaces", () => {
-  it("creating one makes the caller owner and seeds the default brew methods", async () => {
+  it("SETUP-7, SETUP-8, SETUP-12: creation seeds defaults without adding brewers or touching other workspaces", async () => {
     const owner = await newUser();
     const ws = await newWorkspace(owner);
     const list = await owner.agent.get("/api/workspaces");
     expect(list.body.workspaces).toMatchObject([{ id: ws.id, role: "owner", isPublicMenuEnabled: false }]);
-    const methods = await owner.agent.get(`/api/workspaces/${ws.id}/brewers`);
-    expect(methods.body.brewers.map((m: { name: string }) => m.name)).toEqual(["Aeropress", "Espresso", "V60"]);
+    const base = `/api/workspaces/${ws.id}`;
+    expect((await owner.agent.get(`${base}/brewers`)).body.brewers).toEqual([]);
+    for (const [path, key] of [["brewer-methods", "methods"], ["bean-processes", "processes"], ["recipe-styles", "styles"], ["prep-tools", "tools"], ["brew-problems", "problems"]]) {
+      expect((await owner.agent.get(`${base}/${path}`)).body[key].length).toBeGreaterThan(0);
+    }
+    await owner.agent.post(`${base}/brewers`).send({ name: "My brewer" }).expect(201);
+    await newWorkspace(owner);
+    expect((await owner.agent.get(`${base}/brewers`)).body.brewers).toMatchObject([{ name: "My brewer" }]);
   });
 
   it("rejects duplicate and malformed slugs", async () => {
@@ -28,6 +34,106 @@ describe("workspaces", () => {
     expect((await barista.agent.patch(`/api/workspaces/${ws.id}`).send({ isPublicMenuEnabled: true })).status).toBe(403);
     const ok = await owner.agent.patch(`/api/workspaces/${ws.id}`).send({ isPublicMenuEnabled: true });
     expect(ok.body.workspace.isPublicMenuEnabled).toBe(true);
+  });
+});
+
+describe("workspace setup (docs/api/workspaces.md §2)", () => {
+  it("SETUP-5, SETUP-6, SETUP-9, SETUP-11: installs selected recipes, custom equipment and grind points", async () => {
+    const owner = await newUser();
+    const { id } = await newWorkspace(owner);
+    const base = `/api/workspaces/${id}`;
+    const { body: { methods } } = await owner.agent.get(`${base}/brewer-methods`).expect(200);
+    const filter = methods.find((method: { builtin: string }) => method.builtin === "filter");
+    const custom = (await owner.agent.post(`${base}/brewer-methods`).send({ name: "Siphon", behaviour: "filter" }).expect(201)).body.method;
+    const payload = {
+      brewers: ["V60", "Espresso machine"],
+      customBrewers: [{ name: "My siphon", methodId: custom.id }],
+      grinder: { name: "C40", startingPoints: [{ methodId: filter.id, setting: 21 }] },
+    };
+    await owner.agent.post(`${base}/setup`).send(payload).expect(200);
+    const { body: { brewers } } = await owner.agent.get(`${base}/brewers`).expect(200);
+    expect(brewers.map((brewer: { name: string }) => brewer.name).sort()).toEqual(["Espresso machine", "My siphon", "V60"]);
+    expect(brewers).toContainEqual(expect.objectContaining({ name: "My siphon", methodId: custom.id, kind: "filter" }));
+    const { body: { grinders: [grinder] } } = await owner.agent.get(`${base}/grinders`).expect(200);
+    expect(grinder).toMatchObject({ name: "C40", startingPoints: [{ method: "filter", style: null, setting: 21 }] });
+    const { body: { recipes } } = await owner.agent.get(`${base}/recipes`).expect(200);
+    expect(recipes).toHaveLength(2);
+    expect(recipes).toContainEqual(expect.objectContaining({
+      name: "V60, 15 g to 250 g", targetDoseGrams: 15, targetWaterGrams: 250, targetTempC: 93,
+      defaultGrinderId: grinder.id, archivedAt: null,
+      grindSettings: [expect.objectContaining({ grinderId: grinder.id, setting: 21 })],
+      steps: expect.arrayContaining([expect.objectContaining({ stepType: "bloom", durationSec: 40, targetWaterGrams: 45 })]),
+    }));
+    expect(recipes).toContainEqual(expect.objectContaining({ name: "Espresso 1:2", expectedYieldGrams: 36, grindSettings: [] }));
+    const rerun = await owner.agent.post(`${base}/setup`).send(payload).expect(200);
+    expect(rerun.body.tables.every((table: { added: string[] }) => table.added.length === 0)).toBe(true);
+  });
+
+  it("SETUP-9: installs the whole starter catalog once across simultaneous requests", async () => {
+    const owner = await newUser();
+    const { id } = await newWorkspace(owner);
+    const base = `/api/workspaces/${id}`;
+    const payload = {
+      brewers: ["V60", "Kalita Wave", "Chemex", "AeroPress", "French press", "Moka pot", "Espresso machine"],
+      customBrewers: [],
+    };
+    await Promise.all([
+      owner.agent.post(`${base}/setup`).send(payload).expect(200),
+      owner.agent.post(`${base}/setup`).send(payload).expect(200),
+    ]);
+    const { body: { recipes } } = await owner.agent.get(`${base}/recipes`).expect(200);
+    expect(recipes).toHaveLength(payload.brewers.length);
+    expect(recipes.map((recipe: { brewer: { name: string }; steps: unknown[]; grindSettings: unknown[] }) => {
+      expect(recipe.steps.length).toBeGreaterThan(0);
+      expect(recipe.grindSettings).toEqual([]);
+      return recipe.brewer.name;
+    }).sort()).toEqual(payload.brewers.sort());
+  });
+
+  it("SETUP-13: a database conflict rolls back the grinder and every selected brewer and recipe", async () => {
+    const owner = await newUser();
+    const { id } = await newWorkspace(owner);
+    const base = `/api/workspaces/${id}`;
+    await newBrewer(owner, id, "Chémex");
+    // The database collation also matches accents, so the insert can still fail after planning.
+    await owner.agent.post(`${base}/setup`).send({
+      brewers: ["V60", "Chemex"], customBrewers: [], grinder: { name: "C40", startingPoints: [] },
+    }).expect(409);
+    expect((await owner.agent.get(`${base}/brewers`)).body.brewers).toMatchObject([{ name: "Chémex" }]);
+    expect((await owner.agent.get(`${base}/recipes`)).body.recipes).toEqual([]);
+    expect((await owner.agent.get(`${base}/grinders`)).body.grinders).toEqual([]);
+  });
+
+  it("SETUP-9: adds a missing recipe to existing equipment without changing it", async () => {
+    const owner = await newUser();
+    const { id } = await newWorkspace(owner);
+    const base = `/api/workspaces/${id}`;
+    const { body: { brewer } } = await owner.agent.post(`${base}/brewers`).send({ name: "v60", notes: "Keep this" }).expect(201);
+    await owner.agent.post(`${base}/setup`).send({ brewers: ["V60"], customBrewers: [] }).expect(200);
+    expect((await owner.agent.get(`${base}/brewers`)).body.brewers).toMatchObject([brewer]);
+    expect((await owner.agent.get(`${base}/recipes`)).body.recipes).toMatchObject([{ name: "V60, 15 g to 250 g", brewer: { id: brewer.id } }]);
+  });
+
+  it("SETUP-9, SETUP-13: refuses non-owners and invalid selections without writing anything", async () => {
+    const owner = await newUser();
+    const member = await newUser();
+    const outsider = await newUser();
+    const { id } = await newWorkspace(owner);
+    const other = await newWorkspace(outsider);
+    const base = `/api/workspaces/${id}`;
+    const { body: { methods: [foreignMethod] } } = await outsider.agent.get(`/api/workspaces/${other.id}/brewer-methods`).expect(200);
+    await addMember(owner, id, member, "barista");
+    const payload = { brewers: ["V60"], customBrewers: [], grinder: { name: "C40", startingPoints: [] } };
+    await member.agent.post(`${base}/setup`).send(payload).expect(403);
+    await outsider.agent.post(`${base}/setup`).send(payload).expect(404);
+    await owner.agent.post(`${base}/setup`).send({ ...payload, brewers: ["V60", "Unknown"] }).expect(400);
+    await owner.agent.post(`${base}/setup`).send({ ...payload, customBrewers: [{ name: "Foreign", methodId: foreignMethod.id }] }).expect(400);
+    await owner.agent.post(`${base}/setup`).send({ ...payload, grinder: { name: "C40", startingPoints: [{ methodId: foreignMethod.id, setting: 21 }] } }).expect(400);
+    for (const list of ["brewers", "recipes", "grinders"]) {
+      expect((await owner.agent.get(`${base}/${list}`)).body[list]).toEqual([]);
+    }
+    await owner.agent.post(`${base}/setup`).send({ brewers: [], customBrewers: [] }).expect(200);
+    expect((await owner.agent.get(`${base}/brewers`)).body.brewers).toEqual([]);
   });
 });
 
@@ -73,7 +179,7 @@ describe("deleting a workspace", () => {
     const owner = await newUser();
     const ws = await newWorkspace(owner, "doomed");
     const bean = await newBean(owner, ws.id);
-    const v60 = await brewerId(owner, ws.id, "V60"); // resolve before starting the next request
+    const v60 = await newBrewer(owner, ws.id, "V60");
     const recipe = await owner.agent.post(`/api/workspaces/${ws.id}/recipes`).send({
       name: "House V60",
       brewerId: v60,

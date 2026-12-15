@@ -7,17 +7,18 @@ import { readFileSync } from "node:fs";
 import { app } from "../src/app.js";
 import { db } from "../src/db.js";
 import { brewAnalysisQueue } from "../src/queue.js";
-import { addMember, brewerId, menuAdd, menuSection, newBean, newBrewLog, newUser, newWorkspace, type TestUser, processId } from "./helpers.js";
+import { addMember, newBrewer, menuAdd, menuSection, newBean, newBrewLog, newUser, newWorkspace, type TestUser, processId } from "./helpers.js";
 
 async function setup(): Promise<{ owner: TestUser; ws: { id: string; slug: string }; v60: string }> {
   const owner = await newUser("owner");
   const ws = await newWorkspace(owner);
-  return { owner, ws, v60: await brewerId(owner, ws.id, "V60") };
+  return { owner, ws, v60: await newBrewer(owner, ws.id, "V60") };
 }
 
 describe("brewers", () => {
   it("rename: case-only allowed, duplicates refused, recipes follow the new name", async () => {
     const { owner, ws, v60 } = await setup();
+    await newBrewer(owner, ws.id, "Espresso", "espresso");
     const base = `/api/workspaces/${ws.id}/brewers`;
     const recipe = await owner.agent.post(`/api/workspaces/${ws.id}/recipes`).send({ name: "R", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250 });
 
@@ -55,7 +56,7 @@ describe("beans and recipes", () => {
     const { owner, ws, v60 } = await setup();
     const other = await newUser();
     const otherWs = await newWorkspace(other);
-    const foreign = await brewerId(other, otherWs.id, "V60");
+    const foreign = await newBrewer(other, otherWs.id, "V60");
     const base = `/api/workspaces/${ws.id}/recipes`;
     const steps = [
       { stepType: "bloom", durationSec: 45, targetWaterGrams: 50 },

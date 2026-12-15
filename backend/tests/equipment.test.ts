@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brewerId, menuAdd, menuSection, newBean, newUser, newWorkspace, type TestUser, addMember } from "./helpers.js";
+import { newBrewer, menuAdd, menuSection, newBean, newUser, newWorkspace, type TestUser, addMember } from "./helpers.js";
 
 // Grinder details (§3b), brewers (§3) and brewers on brew logs (§6).
 
@@ -135,7 +135,7 @@ describe("brewers on brew logs", () => {
     const lm = (await owner.agent.post(`/api/workspaces/${ws.id}/brewers`).send({ name: "Linea Mini", kind: "espresso" })).body.brewer.id as string;
     const recipes = `/api/workspaces/${ws.id}/recipes`;
     // Look the brewers up first: an await inside .send() runs another request mid-request.
-    const v60 = await brewerId(owner, ws.id, "V60");
+    const v60 = await newBrewer(owner, ws.id, "V60");
     const shot = (await owner.agent.post(recipes).send({ name: "S", brewerId: lm, targetDoseGrams: 18, expectedYieldGrams: 36 })).body.recipe.id;
     const filter = (await owner.agent.post(recipes).send({ name: "F", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250 })).body.recipe.id;
     const base = `/api/workspaces/${ws.id}/brew-logs`;

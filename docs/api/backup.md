@@ -183,9 +183,10 @@ above it.
 
 ## Limits on restores and imports (SEC-61)
 
-A restore (`POST /api/workspaces/restore`), a list import (`POST /:workspaceId/import`)
-and a chat import (`POST /:workspaceId/chats/import`) are each limited to 10 an hour
-per signed-in person (`HEAVY_IMPORT_LIMIT_PER_HOUR`): `429`. A restore also needs
+A restore (`POST /api/workspaces/restore`), a list import (`POST /:workspaceId/import`),
+a chat import (`POST /:workspaceId/chats/import`), and a starter install
+(`POST /:workspaceId/setup`) share a limit of 10 an hour per signed-in person
+(`HEAVY_IMPORT_LIMIT_PER_HOUR`). They return `429` at the limit. A restore also needs
 room under the workspace cap (`workspaces.md`: `409 workspace_limit`).
 
 ## `POST /api/workspaces/restore`
@@ -321,6 +322,13 @@ page. Update the "Where it is" and "What comes along" tables here.
 - **Errors:** `400` a bad file (as for restore) or a list the file doesn't
   have; `403` not an owner; `409` the file repeats a name a workspace keeps
   unique. Nothing is written on an error.
+
+### Starter equipment and recipes
+
+Workspace setup (§2) filters the bundled list export to the selected
+brewers and their recipes, adds any custom brewers and optional grinder,
+and validates the result as a list import. It uses `"existing"` matching
+and writes the whole install in one transaction.
 
 ## CSV
 

@@ -4,7 +4,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { photoPath, sweepOrphanPhotos } from "../src/photos.js";
-import { addMember, brewerId, menuAdd, menuOtherItem, menuSection, newBean, newUser, newWorkspace, processId } from "./helpers.js";
+import { addMember, newBrewer, menuAdd, menuOtherItem, menuSection, newBean, newUser, newWorkspace, processId } from "./helpers.js";
 
 interface Item {
   id: string;
@@ -45,7 +45,7 @@ describe("menu builder (docs/api/menu.md §7b)", () => {
     const { owner, ws, base, drink, get } = await setup();
     const section = await menuSection(owner, ws.id, "Espresso");
     const latte = await drink("Latte", { description: "Double shot, steamed milk" });
-    const espresso = await brewerId(owner, ws.id, "Espresso");
+    const espresso = await newBrewer(owner, ws.id, "Espresso", "espresso");
     await menuAdd(owner, ws.id, section, { itemType: "drink", drinkId: latte });
     await menuAdd(owner, ws.id, section, { itemType: "brewer", brewerId: espresso, name: "Espresso shot" });
     await menuAdd(owner, ws.id, section, { itemType: "beans" });
@@ -307,7 +307,7 @@ describe("adding several items at once (docs/api/menu.md §7b)", () => {
     const section = await menuSection(owner, ws.id, "Espresso");
     const [latte, mocha] = [await drink("Latte"), await drink("Mocha")];
     await menuAdd(owner, ws.id, section, { itemType: "drink", drinkId: latte });
-    const espresso = await brewerId(owner, ws.id, "Espresso");
+    const espresso = await newBrewer(owner, ws.id, "Espresso", "espresso");
     const res = await owner.agent.post(`${base}/sections/${section}/items`).send({
       items: [{ itemType: "drink", drinkId: mocha }, { itemType: "brewer", brewerId: espresso, price: null }, { itemType: "beans" }],
     });
@@ -327,7 +327,7 @@ describe("adding several items at once (docs/api/menu.md §7b)", () => {
     expect((await add([{ itemType: "drink", drinkId: mocha }, { itemType: "drink", drinkId: latte }])).status).toBe(409); // already there
     expect((await add([{ itemType: "drink", drinkId: mocha }, { itemType: "drink", drinkId: mocha }])).status).toBe(409); // twice
     expect((await add([{ itemType: "drink", drinkId: mocha }, { itemType: "drink", drinkId: theirs }])).status).toBe(400);
-    expect((await add([{ itemType: "drink", drinkId: mocha }, { itemType: "brewer", brewerId: await brewerId(owner, ws.id, "V60"), price: 4 }])).status).toBe(400); // no currency
+    expect((await add([{ itemType: "drink", drinkId: mocha }, { itemType: "brewer", brewerId: await newBrewer(owner, ws.id, "V60"), price: 4 }])).status).toBe(400); // no currency
     expect((await add([])).status).toBe(400);
     expect((await get()).sections[0]!.items).toHaveLength(1);
   });

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_BREW_PROBLEMS } from "@barista/shared/schema";
-import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
+import { addMember, newBrewer, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
 
 interface Problem {
   id: string;
@@ -52,7 +52,7 @@ describe("brew problems (docs/api/brew-problems.md §6b)", () => {
 
   it("offered for chosen brewers: set, replaced, cleared; only this workspace's; a deleted brewer drops off", async () => {
     const { owner, ws, base, list } = await setup();
-    const [v60, aeropress] = [await brewerId(owner, ws.id, "V60"), await brewerId(owner, ws.id, "Aeropress")];
+    const [v60, aeropress] = [await newBrewer(owner, ws.id, "V60"), await newBrewer(owner, ws.id, "Aeropress")];
     const created = await owner.agent.post(base).send({ name: "Paper taste", methodKinds: ["espresso"], brewerIds: [v60] });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     expect(created.body.problem).toMatchObject({ methodKinds: ["espresso"], brewerIds: [v60] });
@@ -66,7 +66,7 @@ describe("brew problems (docs/api/brew-problems.md §6b)", () => {
     expect((await owner.agent.patch(`${base}/${randomUUID()}`).send({ brewerIds: [aeropress] })).status).toBe(404);
 
     const other = await setup();
-    const theirs = await brewerId(other.owner, other.ws.id, "V60");
+    const theirs = await newBrewer(other.owner, other.ws.id, "V60");
     const foreign = await owner.agent.patch(`${base}/${id}`).send({ brewerIds: [theirs] });
     expect(foreign.status).toBe(400);
     expect(foreign.body.error).toMatch(/brewerIds/);

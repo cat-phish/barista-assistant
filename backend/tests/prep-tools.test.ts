@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PREP_TOOLS } from "@barista/shared/schema";
-import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
+import { addMember, newBrewer, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
 
 interface Tool {
   id: string;
@@ -50,7 +50,7 @@ describe("prep tools (docs/api/prep-tools.md §3d)", () => {
 
   it("offered for chosen brewers: set, replaced, cleared; only this workspace's; a deleted brewer drops off", async () => {
     const { owner, ws, base, list } = await setup();
-    const [v60, chemex] = [await brewerId(owner, ws.id, "V60"), await brewerId(owner, ws.id, "Aeropress")];
+    const [v60, chemex] = [await newBrewer(owner, ws.id, "V60"), await newBrewer(owner, ws.id, "Aeropress")];
     const created = await owner.agent.post(base).send({ name: "Sandwich", methodKinds: ["espresso"], brewerIds: [v60] });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     expect(created.body.tool).toMatchObject({ methodKinds: ["espresso"], brewerIds: [v60] });
@@ -63,7 +63,7 @@ describe("prep tools (docs/api/prep-tools.md §3d)", () => {
     expect((await owner.agent.patch(`${base}/${id}`).send({ brewerIds: [chemex] })).body.tool.brewerIds).toEqual([chemex]);
 
     const other = await setup();
-    const theirs = await brewerId(other.owner, other.ws.id, "V60");
+    const theirs = await newBrewer(other.owner, other.ws.id, "V60");
     const foreign = await owner.agent.patch(`${base}/${id}`).send({ brewerIds: [theirs] });
     expect(foreign.status).toBe(400);
     expect(foreign.body.error).toMatch(/brewerIds/);

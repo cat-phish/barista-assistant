@@ -829,8 +829,7 @@ export type ProfileControl = (typeof PROFILE_CONTROLS)[number];
 
 // 5. Brewers (Per-Workspace Equipment That Makes the Coffee)
 // A V60, French press, AeroPress, OXO Rapid Brewer or an espresso machine.
-// Seeded with DEFAULT_BREWERS when a workspace is created; owners and baristas
-// may add more. Recipes belong to a brewer.
+// Owners and baristas can add brewers. Recipes belong to a brewer.
 // - `kind`, the brew method (METHOD_KINDS), is how brewers are grouped (they
 //   have no category) and decides which recipe fields apply, the steps and
 //   the timer (docs/api/README.md §3, §5), and which drinks the brewer can make
@@ -871,11 +870,6 @@ export const STYLES_BY_KIND: Record<MethodKind, readonly RecipeStyle[]> = {
   stovetop: STOVETOP_STYLES,
   other: OTHER_STYLES,
 };
-export const DEFAULT_BREWERS = [
-  { name: "V60", kind: "filter" },
-  { name: "Espresso", kind: "espresso" },
-  { name: "Aeropress", kind: "filter" },
-] as const satisfies ReadonlyArray<{ name: string; kind: MethodKind }>;
 
 // 5f. Brewer methods (docs/api/brewer-methods.md §3e): how the workspace
 // groups its brewers, seeded with the built-in methods. A method behaves like

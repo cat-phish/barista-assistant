@@ -66,11 +66,11 @@ format and install through the list import (`backend/src/listImport.ts`,
 
 ## Examples
 
-Ticked V60 and AeroPress, grinder "Comandante C40" with V60 = 21 clicks:
+Ticked V60 and AeroPress, grinder "Comandante C40" with Filter = 21 clicks:
 adds brewers V60 and AeroPress, grinder with one starting point, recipes
-"V60, 15 g to 250 g" (grind 21) and "AeroPress standard" (grind blank).
+"V60, 15 g to 250 g" and "AeroPress standard" (both start at grind 21).
 
-Draft starter recipes (**for the user to check**):
+Starter recipes:
 
 | Brewer | Recipe name | Dose / water | Steps |
 | --- | --- | --- | --- |
@@ -79,7 +79,7 @@ Draft starter recipes (**for the user to check**):
 | Chemex | Chemex, 30 g to 500 g | 30 g, 500 g, ~94 °C | Rinse thick filter; bloom 60 g for 45 s; pour to 500 g by 2:30; finish by ~4:30 |
 | AeroPress | AeroPress standard | 15 g, 230 g, ~90 °C | Rinse; add water to 230 g; stir 10 s; steep to 2:00; press 30 s |
 | French press | French press, 30 g to 500 g | 30 g, 500 g, ~95 °C | Add water; steep 4:00; break crust and skim; wait 5 min; plunge gently |
-| Moka pot | Moka pot standard | basket full, hot water to valve | Fill base with hot water below valve; fill basket, level; medium heat; stop when it sputters; cool base |
+| Moka pot | Moka pot standard | 15 g, 150 g for a 3-cup pot | Fill base with hot water below valve; fill basket, level; medium heat; stop when it sputters; cool base |
 | Espresso machine | Espresso 1:2 | 18 g in, 36 g out, ~93 °C | Purge; dose and tamp level; pull 25–30 s to 36 g |
 
 ## Extensibility
@@ -104,8 +104,6 @@ Draft starter recipes (**for the user to check**):
 
 ## Open questions
 
-- **Exact brewer list and each starter recipe's steps/numbers:** the table
-  above is a draft; please check and correct.
 - **Rerun:** a ticked brewer that already exists by name: does its starter
   recipe still get added if that recipe is missing? Proposed: yes, matched
   per item by name.

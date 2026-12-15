@@ -3,7 +3,7 @@ import type { AiRequest } from "@barista/shared/schema";
 import { Worker } from "bullmq";
 import { Redis } from "ioredis";
 import { afterEach, describe, expect, it } from "vitest";
-import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
+import { addMember, newBrewer, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
 
 // Previews (docs/api/analysis.md §8d). The real worker isn't running here:
 // a stand-in answers with the job it got, so these check what the backend
@@ -39,7 +39,7 @@ describe("previews: what would be sent, without sending it", () => {
     startWorker();
     const owner = await newUser();
     const ws = (await newWorkspace(owner)).id;
-    const v60 = await brewerId(owner, ws, "V60");
+    const v60 = await newBrewer(owner, ws, "V60");
     const recipe = (await owner.agent.post(`/api/workspaces/${ws}/recipes`).send({ name: "House", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250 })).body.recipe.id as string;
     const bean = await newBean(owner, ws);
     const base = `/api/workspaces/${ws}/parameter-suggestions`;

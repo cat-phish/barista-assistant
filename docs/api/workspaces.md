@@ -5,8 +5,9 @@
 
 ## `POST /api/workspaces`
 
-Creates a workspace, adds the caller as `owner`, and seeds the default brew
-brewers (`DEFAULT_BREWERS` in `docs/schema.md`) in one transaction.
+Creates a workspace, adds the caller as `owner`, and seeds the default brewer
+methods, recipe styles, bean processes, prep tools and brew problems in one
+transaction. The brewer and recipe lists start empty.
 
 - **Auth Required:** `true`. A person can be in up to 20 workspaces
   (`MAX_OWNED_WORKSPACES`); past that `409` with `code: "workspace_limit"`
@@ -27,6 +28,44 @@ brewers (`DEFAULT_BREWERS` in `docs/schema.md`) in one transaction.
   }
   ```
 - **Errors:** `400` invalid body; `409` slug already taken.
+
+## `POST /api/workspaces/:workspaceId/setup`
+
+Adds selected starter brewers and their recipes, custom brewers, and an
+optional grinder to the workspace using list import (§2b). The starter
+recipes and steps come from `backend/src/starter/starter.json`.
+
+- **Auth Required:** `true` (role `owner`).
+- **Body:**
+  ```json
+  {
+    "brewers": ["V60"],
+    "customBrewers": [{ "name": "My siphon", "methodId": "uuid" }],
+    "grinder": {
+      "name": "Comandante C40",
+      "startingPoints": [{ "methodId": "uuid", "setting": 21 }]
+    }
+  }
+  ```
+  - `brewers` accepts the exact names V60, Kalita Wave, Chemex, AeroPress,
+    French press, Moka pot and Espresso machine.
+  - `customBrewers` accepts up to 100 custom brewers. Each needs a name
+    (trimmed, 1–100 characters) and a method from this workspace. Custom
+    brewers come without recipes. Either brewer array can be empty.
+  - If sent, `grinder` needs a name (trimmed, 1–100 characters).
+    `startingPoints` can be empty. Each point uses a workspace method of
+    a selected brewer and a dial setting as in §3b. Send at most one
+    point per kind (for example, Filter). A new starter recipe of that
+    kind gets the supplied grind setting and grinder. Other starter
+    recipes leave both blank.
+- **Success (`200 OK`):** the list import summary (`lists`, `tables`,
+  and `details`, §2b). An empty selection with no grinder is valid.
+  Setup reuses existing items by name (recipes by name and brewer).
+  It adds a missing recipe for a brewer already in the workspace.
+- **Errors:** `400` invalid input or a method outside the workspace,
+  `403` member who lacks the owner role, `404` workspace unavailable to the
+  caller, `409` name conflict (including a starter name on a brewer of a
+  different kind), `429` import rate limit. Installation is one transaction.
 
 ## `GET /api/workspaces`
 

@@ -4,6 +4,8 @@
 > the author can write the public root `CHANGELOG.md` in their own voice.
 
 ## Unreleased
+
+- (2026-12-14) New workspaces start with an empty brewer list. Owners can install starter equipment and recipes through the workspace setup API.
 - (2026-12-14) Settings → Preferences "Show resting beans in the brew picker" now hides all resting beans from your brew picker when turned off, while still setting the default for new resting beans.
 - (2026-12-12) A recap summary or parameter suggestion deleted before the worker calls the AI gives back its budget units.
 - (2026-12-10) Fixed: an AI request that finished or failed can no longer have its budget units given back if a later run of the same recap or chat summary gets stuck.

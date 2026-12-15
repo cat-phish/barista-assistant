@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as schema from "@barista/shared/schema";
 import { db } from "../src/db.js";
 import { eq } from "drizzle-orm";
-import { addMember, brewerId, newBean, newBrewLog, newUser, newWorkspace, styleId } from "./helpers.js";
+import { addMember, newBrewer, newBean, newBrewLog, newUser, newWorkspace, styleId } from "./helpers.js";
 
 describe("stats (docs/api/stats.md §11)", () => {
   it("sends compact brew rows with ids, the method and style, tools and problems", async () => {
@@ -11,7 +11,7 @@ describe("stats (docs/api/stats.md §11)", () => {
     const ws = await newWorkspace(owner);
     const base = `/api/workspaces/${ws.id}`;
     const c40 = (await owner.agent.post(`${base}/grinders`).send({ name: "C40" })).body.grinder.id as string;
-    const [v60, pourOver] = [await brewerId(owner, ws.id, "V60"), await styleId(owner, ws.id, "filter", "pour_over")];
+    const [v60, pourOver] = [await newBrewer(owner, ws.id, "V60"), await styleId(owner, ws.id, "filter", "pour_over")];
     const recipe = (await owner.agent.post(`${base}/recipes`).send({ name: "House V60", brewerId: v60, styleId: pourOver, targetDoseGrams: 15, targetWaterGrams: 250, expectedFinishMinSec: 165, expectedFinishMaxSec: 195 })).body.recipe.id as string;
     const tools = (await owner.agent.get(`${base}/prep-tools`)).body.tools as Array<{ id: string; name: string }>;
     const problems = (await owner.agent.get(`${base}/brew-problems`)).body.problems as Array<{ id: string; name: string }>;
@@ -66,7 +66,7 @@ describe("stats (docs/api/stats.md §11)", () => {
     const ws = await newWorkspace(owner);
     const base = `/api/workspaces/${ws.id}`;
     const sam = (await owner.agent.post(`${base}/guests`).send({ name: "Sam" })).body.guest.id as string;
-    const v60 = await brewerId(owner, ws.id, "V60");
+    const v60 = await newBrewer(owner, ws.id, "V60");
     const coldStyle = await styleId(owner, ws.id, "filter", "cold_brew");
     const cold = (await owner.agent.post(`${base}/recipes`).send({ name: "Fridge", brewerId: v60, styleId: coldStyle, targetDoseGrams: 40, targetWaterGrams: 400 })).body.recipe.id as string;
     const bean = await newBean(owner, ws.id);
@@ -105,7 +105,7 @@ describe("stats (docs/api/stats.md §11)", () => {
     const owner = await newUser();
     const ws = await newWorkspace(owner);
     const base = `/api/workspaces/${ws.id}`;
-    const [v60, press] = [await brewerId(owner, ws.id, "V60"), await brewerId(owner, ws.id, "Aeropress")];
+    const [v60, press] = [await newBrewer(owner, ws.id, "V60"), await newBrewer(owner, ws.id, "Aeropress")];
     expect((await owner.agent.patch(`${base}/brewers/${v60}`).send({ groundsRetention: 2.2 })).status).toBe(200);
     const pressRecipe = (await owner.agent.post(`${base}/recipes`).send({ name: "Pressed", brewerId: press, targetDoseGrams: 22, targetWaterGrams: 100 })).body.recipe.id as string;
     const bean = await newBean(owner, ws.id);
@@ -130,7 +130,7 @@ describe("stats (docs/api/stats.md §11)", () => {
     const owner = await newUser();
     const ws = await newWorkspace(owner);
     const base = `/api/workspaces/${ws.id}`;
-    const v60 = await brewerId(owner, ws.id, "V60");
+    const v60 = await newBrewer(owner, ws.id, "V60");
     const [cold, pourOver] = [await styleId(owner, ws.id, "filter", "cold_brew"), await styleId(owner, ws.id, "filter", "pour_over")];
     const recipe = (await owner.agent.post(`${base}/recipes`).send({ name: "Fridge", brewerId: v60, styleId: cold, targetDoseGrams: 40, targetWaterGrams: 400 })).body.recipe.id as string;
     await newBrewLog(owner, ws.id, await newBean(owner, ws.id), { recipeId: recipe, actualDoseGrams: 40, actualWaterGrams: 400 });
@@ -145,7 +145,7 @@ describe("stats (docs/api/stats.md §11)", () => {
     const ws = await newWorkspace(owner);
     await addMember(owner, ws.id, barista, "barista");
     const base = `/api/workspaces/${ws.id}`;
-    const v60 = await brewerId(owner, ws.id, "V60");
+    const v60 = await newBrewer(owner, ws.id, "V60");
     const recipe = (await owner.agent.post(`${base}/recipes`).send({ name: "R", brewerId: v60, targetDoseGrams: 15, targetWaterGrams: 250 })).body.recipe.id as string;
     const [a, b] = [await newBean(owner, ws.id), await newBean(owner, ws.id, { beanName: "Other" })];
     // 03:30 UTC on the 21st is still the 20th in PDT.
