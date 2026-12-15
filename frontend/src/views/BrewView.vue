@@ -2129,7 +2129,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         </template>
         <template v-else>
           <button class="btn btn-primary btn-block" type="button" :disabled="!bean || !setupReady" @click="leaveSetup('timing')">
-            {{ espresso ? 'Start shot timer' : timerSteps.length ? 'Start timer' : 'Start stopwatch' }}
+            {{ espresso ? 'Open shot timer' : timerSteps.length ? 'Open timer' : 'Open stopwatch' }}
           </button>
           <button class="btn btn-secondary btn-block" type="button" :disabled="!bean || !setupReady" @click="logWithoutTimer">
             Log a brew without the timer
