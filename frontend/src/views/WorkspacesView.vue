@@ -82,7 +82,7 @@ async function create(): Promise<void> {
   creating.value = true;
   try {
     await workspaces.create(name.value.trim(), slug.value);
-    await router.push({ name: 'home' });
+    await router.push({ name: 'setup' }); // first-time setup (F-SETUP SETUP-1)
   } catch (err) {
     createError.value =
       err instanceof ApiError && err.status === 409 ? 'That web address is taken. Try another.' : errorMessage(err);

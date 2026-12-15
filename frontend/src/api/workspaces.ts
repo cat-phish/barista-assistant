@@ -1,5 +1,7 @@
 import { api } from './client';
 import type { AiCheck, AiFeature, AiOverrides, AiOverridesInput, AiProvider } from './server';
+import type { ImportSummary } from './backup';
+import type { SetupBody } from '../lib/setup';
 import type { ResearchDraft, ResearchPut, Workspace, WorkspaceResearch, WorkspaceSettings, WorkspaceWithRole } from './types';
 
 // docs/api/workspaces.md §2d: who answers the workspace's AI jobs.
@@ -37,6 +39,8 @@ export const workspacesApi = {
   // Owners only; any subset, the response is the whole set (§2 settings).
   setSettings: (id: string, changes: Partial<WorkspaceSettings>) =>
     api.patch<{ settings: WorkspaceSettings }>(`/api/workspaces/${id}/settings`, changes),
+  // Owners only: starter brewers, recipes and a grinder, through the list import (§2 setup).
+  setup: (id: string, body: SetupBody) => api.post<ImportSummary>(`/api/workspaces/${id}/setup`, body),
   // `confirm` is the slug exactly as the owner typed it, never filled in (§2).
   remove: (id: string, confirm: string) => api.delete(`/api/workspaces/${id}?confirm=${encodeURIComponent(confirm)}`),
 };

@@ -1,0 +1,69 @@
+// First-time setup wizard (docs/specs/features/F-SETUP.md, docs/api/workspaces.md
+// "POST /api/workspaces/:workspaceId/setup"). The brewers and recipe names
+// mirror backend/src/starter/starter.json; setup.test.ts checks they match.
+import type { BrewerMethod, MethodKind } from '../api/types';
+import { GRIND_SETTING, parseDecimal } from './format';
+
+export interface StarterBrewer {
+  name: string;
+  kind: MethodKind;
+  recipe: string;
+}
+
+export const STARTER_BREWERS: StarterBrewer[] = [
+  { name: 'V60', kind: 'filter', recipe: 'V60, 15 g to 250 g' },
+  { name: 'Kalita Wave', kind: 'filter', recipe: 'Kalita Wave, 16 g to 260 g' },
+  { name: 'Chemex', kind: 'filter', recipe: 'Chemex, 30 g to 500 g' },
+  { name: 'AeroPress', kind: 'filter', recipe: 'AeroPress standard' },
+  { name: 'French press', kind: 'filter', recipe: 'French press, 30 g to 500 g' },
+  { name: 'Moka pot', kind: 'stovetop', recipe: 'Moka pot standard' },
+  { name: 'Espresso machine', kind: 'espresso', recipe: 'Espresso 1:2' },
+];
+
+export const SETUP_STEPS = ['brewers', 'grinder', 'review'] as const;
+export type SetupStep = (typeof SETUP_STEPS)[number];
+
+export interface SetupState {
+  brewers: string[]; // ticked STARTER_BREWERS names
+  customBrewers: Array<{ name: string; methodId: string }>;
+  grinder: { name: string; settings: Partial<Record<MethodKind, string>> } | null; // null = grinder step skipped
+}
+
+export interface SetupBody {
+  brewers: string[];
+  customBrewers: Array<{ name: string; methodId: string }>;
+  grinder?: { name: string; startingPoints: Array<{ methodId: string; setting: number }> };
+}
+
+// One workspace method per brew kind the selected brewers use: the grinder
+// step asks for one starting setting per kind (the server takes one per kind).
+export function setupMethods(state: Pick<SetupState, 'brewers' | 'customBrewers'>, methods: BrewerMethod[]): BrewerMethod[] {
+  const picked = [
+    ...STARTER_BREWERS.filter((b) => state.brewers.includes(b.name)).map((b) => methods.find((m) => m.builtin === b.kind)),
+    ...state.customBrewers.map((b) => methods.find((m) => m.id === b.methodId)),
+  ];
+  const byKind = new Map<MethodKind, BrewerMethod>();
+  for (const m of picked) if (m && !byKind.has(m.behaviour)) byKind.set(m.behaviour, m);
+  return [...byKind.values()];
+}
+
+// The request body, or the first problem to show. Skipping the whole wizard
+// sends nothing, so an empty selection is never needed here.
+export function setupBody(state: SetupState, methods: BrewerMethod[]): { ok: true; body: SetupBody } | { ok: false; error: string } {
+  const body: SetupBody = { brewers: state.brewers, customBrewers: state.customBrewers };
+  if (!state.grinder) return { ok: true, body };
+  const name = state.grinder.name.trim();
+  if (!name) return { ok: false, error: 'Name your grinder, or skip this step.' };
+  const startingPoints: Array<{ methodId: string; setting: number }> = [];
+  for (const m of setupMethods(state, methods)) {
+    const text = state.grinder.settings[m.behaviour]?.trim();
+    if (!text) continue;
+    const parsed = parseDecimal(text, GRIND_SETTING);
+    if (!parsed.ok) return { ok: false, error: `${m.name}: ${parsed.error}` };
+    startingPoints.push({ methodId: m.id, setting: parsed.value });
+  }
+  return { ok: true, body: { ...body, grinder: { name, startingPoints } } };
+}
+
+// The recipes the review step lists: one per ticked listed brewer (SETUP-4, SETUP-6).
+export const starterRecipes = (brewers: string[]): string[] => STARTER_BREWERS.filter((b) => brewers.includes(b.name)).map((b) => b.recipe);

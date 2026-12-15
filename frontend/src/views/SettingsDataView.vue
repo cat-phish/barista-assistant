@@ -165,6 +165,12 @@ async function downloadCsv(list: 'brew_logs' | 'beans'): Promise<void> {
       <p v-else class="muted small">Only owners can import.</p>
     </section>
 
+    <section v-if="isOwner" class="card stack" aria-labelledby="data-starter">
+      <h2 id="data-starter">Starter equipment</h2>
+      <p class="muted small">Tick your brewers and name your grinder to add them with a starter recipe each. Anything already here by name is kept.</p>
+      <RouterLink class="btn btn-secondary" :to="{ name: 'setup' }">Add starter equipment and recipes</RouterLink>
+    </section>
+
     <section class="card stack" aria-labelledby="data-restore">
       <h2 id="data-restore">Restore</h2>
       <p class="muted small">A backup always becomes a new workspace; {{ workspaces.current?.name }} isn't changed.</p>
