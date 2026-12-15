@@ -302,3 +302,7 @@ to try on the test server.
 - [ ] Assign a container to a bean, including when changing the bean's state, and set the workspace default container. Confirm the bean's container and defaults appear in the expected forms. (fb2949e, 2026-12-14)
 - [ ] On Beans, use Do inventory in List and One at a time modes. Weigh beans in their containers, mark one as matching and skip another, then finish. Confirm stock updates only for weighed beans, last-counted dates appear, and a single-bean Weigh… works. (0ad017d..c116463, 2026-12-14)
 - [ ] In Settings → Preferences, turn off Show resting beans in the brew picker. Confirm resting beans disappear from your picker while the preference for new resting beans still applies. (158485b, 2026-12-14)
+
+## 2026-12-15: `0e1b931..e4dec94`
+
+- [ ] On the Brew page, pick a bean and check the timer button reads Open timer (recipe with steps), Open shot timer (espresso) or Open stopwatch (no steps). Tap it and confirm the timer opens without starting until you press its own start. (e4dec94, 2026-12-15)
