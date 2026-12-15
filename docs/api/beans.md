@@ -373,5 +373,4 @@ round lives on the page until Finish, and the request leaves out skipped beans.
   uses up stock (§6, "Bean stock") and leaves `lastCountedAt` alone.
 - **Success (`200 OK`):** `{ "beans": [ { ...bean } ] }`, the counted beans.
 - **Errors:** `400` invalid body, a bean or container not in this workspace,
-  or net < 0 (`counts.N.grossGrams: lighter than its container (386 g)`,
-  where N is the row's index); `403` viewer.
+  or net < 0 (`<Roaster> <Bean>: lighter than its container (386 g)`); `403` viewer.

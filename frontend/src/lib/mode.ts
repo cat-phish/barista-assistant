@@ -13,6 +13,9 @@ export const modeOf = (path: string): AppMode => (path === '/roast' || path.star
 export const headerMode = (path: string, workspaceId: string | null): AppMode =>
   path.startsWith('/settings') && workspaceId ? lastMode(workspaceId) : modeOf(path);
 
+// Bar setup lives under /setup/*; bare /setup is the first-time setup wizard.
+export const isBarSetupPath = (path: string): boolean => path.startsWith('/setup/');
+
 interface Saved {
   mode: AppMode;
   brew?: string; // the last page in each mode, a same-app path

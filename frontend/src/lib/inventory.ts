@@ -65,3 +65,14 @@ export function changeLabel(change: number): string {
   if (change === 0) return 'no change';
   return `${change > 0 ? '+' : '−'}${Math.abs(change)} g`;
 }
+
+// Names the invalid bean(s) so One at a time mode (and long lists) point right
+// at what needs fixing (F-INVENTORY INVENTORY-12).
+export function problemSummary(problems: ReadonlyArray<{ name: string; error: string }>): string {
+  if (problems.length === 0) return '';
+  if (problems.length === 1) {
+    const { name, error } = problems[0]!;
+    return `Fix ${name} before finishing: ${error.replace(/\.$/, '')}.`;
+  }
+  return `Fix ${problems.length} rows before finishing: ${problems.map((p) => p.name).join(', ')}.`;
+}

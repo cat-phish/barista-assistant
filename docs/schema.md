@@ -637,7 +637,7 @@ export const containers = mysqlTable(
     workspaceNameUnique: unique("containers_workspace_name_unique").on(table.workspaceId, table.name),
   })
 );
-export type RoastingMachine = typeof roastingMachines.$inferSelect;
+export type Container = typeof containers.$inferSelect;
 
 // 10b. Green Coffees (Per-Workspace Green Stock, Home Roasting)
 // Unroasted coffee bought to roast (docs/api/green-coffees.md §4e). The

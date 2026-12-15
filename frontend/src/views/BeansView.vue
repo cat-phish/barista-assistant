@@ -8,11 +8,11 @@ import { beanProcessesApi } from '../api/beanProcesses';
 import { beansApi, type BeanBrewSummary } from '../api/beans';
 import { greenCoffeesApi } from '../api/greenCoffees';
 import { ApiError, errorMessage } from '../api/client';
-import type { Bean, BeanProcess, DefaultContainerState } from '../api/types';
+import type { Bean, BeanProcess } from '../api/types';
 import AppHeader from '../components/AppHeader.vue';
+import BeanStateDialogs, { type BeanStateAction } from '../components/BeanStateDialogs.vue';
 import BeanTabs from '../components/BeanTabs.vue';
-import ContainerPicker from '../components/ContainerPicker.vue';
-import WeighFields from '../components/WeighFields.vue';
+import BeanWeighDialog from '../components/BeanWeighDialog.vue';
 import { useContainers } from '../composables/useContainers';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ListControls from '../components/ListControls.vue';
@@ -35,7 +35,6 @@ import {
   formatPricePerGram,
   isBeanFilter,
   daysBetween,
-  latestThaw,
   periodsLatestFirst,
   pricePerGram,
   roastAgeDays,
@@ -55,7 +54,6 @@ import { useTableColumns, type TableColumn } from '../lib/tableColumns';
 import { isSortKey, recallView, rememberView, sortBy, sortColumnOptions } from '../lib/listSort';
 import { reviewChange } from '../lib/beanReview';
 import { effectiveRoastAge } from '../lib/roastAge';
-import { countResult, startEntry, toCount, type CountEntry } from '../lib/inventory';
 import { formatWeight } from '../lib/stats';
 import { formatStock, greenStockTotal } from '../lib/roasting';
 import { usePreferences } from '../composables/usePreferences';
@@ -386,68 +384,17 @@ function ageLabel(bean: Bean): string | null {
   return daysFrozen > 0 ? `${base} (not counting ${plural(daysFrozen, 'day')} frozen)` : base;
 }
 
-// All state dialogs share the current pick. Until it is changed, a usable
-// state default wins, then the bean's existing container.
 const { containers, containerError, containersLoading } = useContainers();
-const dialogContainer = ref<string | null>();
-const containerPickerDisabled = computed(() => containersLoading.value || !!containerError.value);
-function containerFor(bean: Bean, state: DefaultContainerState): string | null {
-  if (dialogContainer.value !== undefined) return dialogContainer.value;
-  const defaultId = settings.value.defaultContainers[state];
-  return defaultId && containers.value.some((c) => c.id === defaultId && !c.archivedAt) ? defaultId : bean.containerId;
-}
-const containerChange = (bean: Bean, state: DefaultContainerState) => {
-  const selected = containerFor(bean, state);
-  return selected === bean.containerId ? undefined : selected;
-};
-
-// Weigh one bean (F-INVENTORY INVENTORY-15): the same row as Do inventory.
 const weighTarget = ref<Bean | null>(null);
-const weighEntry = ref<CountEntry>({ containerId: null, gross: '', mark: null });
-const weighError = ref('');
-const weighing = ref(false);
-const weighResult = computed(() => (weighTarget.value ? countResult(weighTarget.value, weighEntry.value, containers.value) : null));
-function askWeigh(bean: Bean): void {
-  weighTarget.value = bean;
-  weighEntry.value = startEntry(bean);
-  weighError.value = '';
+const stateAction = ref<BeanStateAction | null>(null);
+const askWeigh = (bean: Bean) => (weighTarget.value = bean);
+const askFreeze = (bean: Bean) => (stateAction.value = { kind: 'freeze', bean });
+const askRest = (bean: Bean) => (stateAction.value = { kind: 'rest', bean });
+const askActivate = (bean: Bean) => (stateAction.value = { kind: 'activate', bean });
+function onStateSaved(updated: Bean, collapseRow?: boolean): void {
+  replace(updated);
+  if (collapseRow) openId.value = null;
 }
-async function saveWeigh(matches: boolean): Promise<void> {
-  const id = workspaces.current?.id;
-  const bean = weighTarget.value;
-  if (!id || !bean) return;
-  const entry: CountEntry = { ...weighEntry.value, mark: matches ? 'matches' : null };
-  const count = toCount(bean, entry, countResult(bean, entry, containers.value));
-  if (!count) return;
-  weighing.value = true;
-  weighError.value = '';
-  try {
-    const { beans: [updated] } = await beansApi.count(id, [count]);
-    if (updated) replace(updated);
-    weighTarget.value = null;
-  } catch (err) {
-    weighError.value = errorMessage(err);
-  } finally {
-    weighing.value = false;
-  }
-}
-
-// Freeze / thaw dialog
-const freezeTarget = ref<Bean | null>(null);
-const freezeDate = ref('');
-const freezeError = ref('');
-const freezing = ref(false);
-const freezeAction = computed(() => (freezeTarget.value && openFreeze(freezeTarget.value) ? 'thaw' : 'freeze'));
-// Same limits as the API: not before the roast / last thaw / freeze start, not in the future.
-const freezeMin = computed(() => {
-  const bean = freezeTarget.value;
-  if (!bean) return '';
-  const open = openFreeze(bean);
-  if (open) return open.frozenOn;
-  const lastThaw = latestThaw(bean.freezePeriods);
-  const roast = toDateInput(bean.roastDate);
-  return lastThaw > roast ? lastThaw : roast;
-});
 
 // Freeze history, oldest first as the API sends it: "Oct 3 – Oct 10 · 7 days".
 function periodLabel(p: Bean['freezePeriods'][number]): string {
@@ -517,94 +464,6 @@ async function saveFreezeEdit(action: 'save' | 'remove'): Promise<void> {
   }
 }
 
-function askFreeze(bean: Bean): void {
-  dialogContainer.value = undefined;
-  freezeTarget.value = bean;
-  freezeDate.value = localDateInput();
-  freezeError.value = '';
-}
-
-async function confirmFreeze(): Promise<void> {
-  const ws = workspaces.current?.id;
-  const bean = freezeTarget.value;
-  if (!ws || !bean || !freezeDate.value) return;
-  freezing.value = true;
-  freezeError.value = '';
-  try {
-    const { bean: updated } =
-      freezeAction.value === 'freeze'
-        ? await beansApi.freeze(ws, bean.id, freezeDate.value, containerChange(bean, 'frozen'))
-        : await beansApi.thaw(ws, bean.id, freezeDate.value, containerChange(bean, 'thawed'));
-    replace(updated);
-    freezeTarget.value = null;
-  } catch (err) {
-    freezeError.value = errorMessage(err);
-  } finally {
-    freezing.value = false;
-  }
-}
-// Resting (docs/api/beans.md §4, "Resting"): an active, unfrozen bean rests
-// until a day; a resting one is made active, or frozen, which makes it active.
-const restTarget = ref<Bean | null>(null);
-const restOn = ref('');
-const restInPicker = ref(true);
-const restError = ref('');
-const restSaving = ref(false);
-const plusDays = (n: number) => {
-  const [y, m, d] = localDateInput().split('-').map(Number);
-  return new Date(Date.UTC(y!, m! - 1, d! + n)).toISOString().slice(0, 10);
-};
-function askRest(bean: Bean): void {
-  dialogContainer.value = undefined;
-  restTarget.value = bean;
-  restOn.value = bean.restingUntil ?? plusDays(7);
-  restInPicker.value = bean.restingUntil ? bean.restInBrewPicker : prefs.value.restingInBrewPickerDefault;
-  restError.value = '';
-}
-async function saveRest(): Promise<void> {
-  const ws = workspaces.current?.id;
-  const bean = restTarget.value;
-  if (!ws || !bean || !restOn.value) return;
-  restSaving.value = true;
-  restError.value = '';
-  try {
-    replace((await beansApi.update(ws, bean.id, { restingUntil: restOn.value, restInBrewPicker: restInPicker.value, containerId: containerChange(bean, 'resting') })).bean);
-    restTarget.value = null;
-    openId.value = null;
-  } catch (err) {
-    restError.value = errorMessage(err);
-  } finally {
-    restSaving.value = false;
-  }
-}
-const activateTarget = ref<Bean | null>(null);
-const activateError = ref('');
-const activating = ref(false);
-function askActivate(bean: Bean): void {
-  dialogContainer.value = undefined;
-  activateTarget.value = bean;
-  activateError.value = '';
-}
-async function activate(freeze: boolean): Promise<void> {
-  const ws = workspaces.current?.id;
-  const bean = activateTarget.value;
-  if (!ws || !bean) return;
-  activating.value = true;
-  activateError.value = '';
-  try {
-    const containerId = containerChange(bean, 'madeActive');
-    const { bean: updated } = freeze
-      ? await beansApi.freeze(ws, bean.id, localDateInput(), containerId)
-      : await beansApi.update(ws, bean.id, { restingUntil: null, containerId });
-    replace(updated);
-    activateTarget.value = null;
-    openId.value = null;
-  } catch (err) {
-    activateError.value = errorMessage(err);
-  } finally {
-    activating.value = false;
-  }
-}
 const restBadge = (bean: Bean) => (restReady(bean) ? 'Ready' : 'Resting');
 
 // Select mode for exporting some items (components/ExportBar.vue).
@@ -869,88 +728,27 @@ const selection = useSelection();
     </template>
   </ConfirmDialog>
 
-  <ConfirmDialog :open="weighTarget !== null" :title="weighTarget ? `Weigh ${beanTitle(weighTarget)}` : 'Weigh'" @cancel="weighTarget = null">
-    <form v-if="weighTarget" id="weigh-form" class="stack" @submit.prevent="saveWeigh(false)">
-      <p class="muted small">Put it on the scale in its container. Stock becomes the weight minus the container.</p>
-      <WeighFields id="weigh" v-model="weighEntry" :bean="weighTarget" :containers="containers" :containers-disabled="containerPickerDisabled" />
-      <p v-if="containerError" class="form-error" role="alert">Could not load containers. {{ containerError }}</p>
-      <p v-if="weighError" class="form-error" role="alert">{{ weighError }}</p>
-    </form>
-    <template #actions>
-      <button class="btn btn-primary" type="submit" form="weigh-form" :disabled="weighing || containersLoading || weighResult?.kind !== 'weighed'">Save</button>
-      <button class="btn btn-secondary" type="button" :disabled="weighing || containersLoading" @click="saveWeigh(true)">Matches</button>
-      <button class="btn btn-secondary" type="button" :disabled="weighing" @click="weighTarget = null">Cancel</button>
-    </template>
-  </ConfirmDialog>
+  <BeanWeighDialog
+    :bean="weighTarget"
+    :workspace-id="workspaces.current?.id ?? null"
+    :containers="containers"
+    :containers-loading="containersLoading"
+    :container-error="containerError"
+    @close="weighTarget = null"
+    @saved="replace"
+  />
 
-  <ConfirmDialog
-    :open="freezeTarget !== null"
-    :title="freezeAction === 'freeze' ? 'Freeze this bean?' : 'Thaw this bean?'"
-    @cancel="freezeTarget = null"
-  >
-    <form id="freeze-form" class="stack" @submit.prevent="confirmFreeze">
-      <p v-if="freezeAction === 'freeze'">
-        Its roast age stops counting while frozen and picks up again when you thaw it.
-      </p>
-      <p v-else>Its roast age starts counting again from where it paused.</p>
-      <div class="field">
-        <label for="freeze-date">{{ freezeAction === 'freeze' ? 'Frozen on' : 'Thawed on' }}<span class="req" aria-hidden="true">*</span></label>
-        <input id="freeze-date" aria-required="true" v-model="freezeDate" type="date" :min="freezeMin || undefined" :max="localDateInput()" required />
-      </div>
-      <ContainerPicker v-if="freezeTarget" id="freeze-container" :model-value="containerFor(freezeTarget, freezeAction === 'freeze' ? 'frozen' : 'thawed')"
-        :containers="containers" :existing-id="freezeTarget.containerId" :disabled="containerPickerDisabled"
-        @update:model-value="dialogContainer = $event" />
-      <p v-if="containerError" class="form-error" role="alert">Could not load containers. {{ containerError }}</p>
-      <p v-if="freezeError" class="form-error" role="alert">{{ freezeError }}</p>
-    </form>
-    <template #actions>
-      <button class="btn btn-primary" type="submit" form="freeze-form" :disabled="freezing || containersLoading || !freezeDate">
-        {{ freezeAction === 'freeze' ? 'Freeze' : 'Thaw' }}
-      </button>
-      <button class="btn btn-secondary" type="button" :disabled="freezing" @click="freezeTarget = null">Cancel</button>
-    </template>
-  </ConfirmDialog>
-
-  <ConfirmDialog :open="restTarget !== null" :title="restTarget?.restingUntil ? 'Change the rest' : 'Rest this bean?'" @cancel="restTarget = null">
-    <form id="rest-form" class="stack" @submit.prevent="saveRest">
-      <p>{{ restTarget && beanTitle(restTarget) }} moves to Resting while it ages. It stays there until you make it active.</p>
-      <div class="field">
-        <label for="rest-on">Ready on<span class="req" aria-hidden="true">*</span></label>
-        <input id="rest-on" v-model="restOn" aria-required="true" type="date" required />
-      </div>
-      <label class="checkbox">
-        <input v-model="restInPicker" type="checkbox" />
-        Show in the brew picker while resting
-      </label>
-      <p class="muted small">You get a reminder the morning it's ready, if rest reminders are on in Settings → Notifications.</p>
-      <ContainerPicker v-if="restTarget" id="rest-container" :model-value="containerFor(restTarget, 'resting')"
-        :containers="containers" :existing-id="restTarget.containerId" :disabled="containerPickerDisabled"
-        @update:model-value="dialogContainer = $event" />
-      <p v-if="containerError" class="form-error" role="alert">Could not load containers. {{ containerError }}</p>
-      <p v-if="restError" class="form-error" role="alert">{{ restError }}</p>
-    </form>
-    <template #actions>
-      <button class="btn btn-primary" type="submit" form="rest-form" :disabled="restSaving || containersLoading || !restOn">{{ restTarget?.restingUntil ? 'Save' : 'Rest' }}</button>
-      <button class="btn btn-secondary" type="button" :disabled="restSaving" @click="restTarget = null">Cancel</button>
-    </template>
-  </ConfirmDialog>
-
-  <ConfirmDialog :open="activateTarget !== null" title="Make this bean active?" @cancel="activateTarget = null">
-    <p>
-      {{ activateTarget && beanTitle(activateTarget) }} moves to Active.
-      Freeze it to stop its roast age here; it stays active while frozen.
-    </p>
-    <ContainerPicker v-if="activateTarget" id="active-container" :model-value="containerFor(activateTarget, 'madeActive')"
-      :containers="containers" :existing-id="activateTarget.containerId" :disabled="containerPickerDisabled"
-      @update:model-value="dialogContainer = $event" />
-    <p v-if="containerError" class="form-error" role="alert">Could not load containers. {{ containerError }}</p>
-    <p v-if="activateError" class="form-error" role="alert">{{ activateError }}</p>
-    <template #actions>
-      <button class="btn btn-primary" type="button" :disabled="activating || containersLoading" @click="activate(false)">Make active</button>
-      <button class="btn btn-secondary" type="button" :disabled="activating || containersLoading" @click="activate(true)">Freeze and make active</button>
-      <button class="btn btn-secondary" type="button" :disabled="activating" @click="activateTarget = null">Cancel</button>
-    </template>
-  </ConfirmDialog>
+  <BeanStateDialogs
+    :action="stateAction"
+    :workspace-id="workspaces.current?.id ?? null"
+    :containers="containers"
+    :containers-loading="containersLoading"
+    :container-error="containerError"
+    :default-containers="settings.defaultContainers"
+    :resting-in-brew-picker-default="prefs.restingInBrewPickerDefault"
+    @close="stateAction = null"
+    @saved="onStateSaved"
+  />
 
   <ConfirmDialog :open="viewing !== null" :title="viewing ? `${viewing.bean.roasterName} ${viewing.bean.beanName}` : ''" @cancel="viewing = null">
     <img v-if="viewing" class="photo-large" :src="photoSrc(viewing.bean, viewing.photoId)" alt="" />

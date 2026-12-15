@@ -1580,6 +1580,27 @@ the history of what was built and why; this file is what's next.
 - B-085 [debt] (2026-12-11, from morning-plan) Comment the two early returns that keep the AI charge record on purpose so the stale sweep refunds it (worker/src/recapSummary.ts:32, worker/src/processor.ts:143)
 - B-087 [debt] (2026-12-13, from brief-plan) Add "deleted during setup" and "two workers race" tests to suggestion tests to match recap test coverage (worker/tests/suggest.test.ts:404)
 
+- B-094 [debt] (2026-12-14, from slop-audit) Batch container queries and skip unchanged containerId writes in POST /inventory (`backend/src/routes/inventory.ts:57`, `backend/src/routes/inventory.ts:72`, `backend/src/routes/inventory.ts:99`).
+  - **Area:** Brewing & logging
+  - **Status:** idea
+  - **Why:** `POST /inventory` queries `activeContainer()` inside a per-row loop before reading container weights a second time, updates beans one row at a time, and sets `containerId` even when omitted (taking parent FK shared locks on `containers` without `lockContainerSettings`).
+  - **Approach:** lock and load referenced containers once with `inArray`, omit `containerId` from `.set()` when `c.containerId === undefined`, and test concurrent container deletion against an omitted-container count.
+  - **Size:** S
+
+- B-095 [debt] (2026-12-14, from slop-audit) Guard unadded custom brewer input on Step 1 of `/setup` (`frontend/src/views/SetupView.vue:41`, `frontend/src/views/SetupView.vue:127`).
+  - **Area:** Settings & configuration
+  - **Status:** idea
+  - **Why:** typing a name in "Another brewer" and pressing Next without clicking Add silently discards the entry, and Add is only disabled on blank name rather than missing `customMethodId`.
+  - **Approach:** auto-add or prompt before leaving Step 1 when `customName.trim()` is non-empty, and disable Add when `!customMethodId`.
+  - **Size:** S
+
+- B-096 [debt] (2026-12-14, from slop-audit) Share leave-confirmation composable between BrewView and InventoryView and list containers in API archiving conventions (`frontend/src/views/InventoryView.vue:79`, `frontend/src/views/BrewView.vue:1236`, `docs/api/README.md:76`).
+  - **Area:** Maintenance
+  - **Status:** idea
+  - **Why:** `InventoryView.vue` repeats `BrewView.vue`'s `onBeforeRouteLeave` + `beforeunload` dialog state, and `docs/api/README.md` §0 ("Archiving and deleting") omits `containers` and its `?confirm=1` in-use delete requirement.
+  - **Approach:** extract a small `useLeaveConfirm` composable used by both views and update `docs/api/README.md` §0.
+  - **Size:** S
+
 ## Questions
 
 - B-003 [question] (2026-11-01, from backlog) Review which settings belong to the workspace and which to the person

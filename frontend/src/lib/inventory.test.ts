@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Container } from '../api/containers';
 import type { Bean } from '../api/types';
-import { changeLabel, countResult, isTouched, netGrams, startEntry, toCount } from './inventory';
+import { changeLabel, countResult, isTouched, netGrams, problemSummary, startEntry, toCount } from './inventory';
 
 const atmos: Container = { id: 'c1', name: 'Atmos', weightGrams: 386, archivedAt: null, createdAt: '2026-01-01T00:00:00Z' };
 const tin: Container = { id: 'c2', name: 'Tin', weightGrams: 100.25, archivedAt: null, createdAt: '2026-01-01T00:00:00Z' };
@@ -48,5 +48,16 @@ describe('inventory rows (F-INVENTORY)', () => {
     expect(changeLabel(-36)).toBe('−36 g');
     expect(changeLabel(12)).toBe('+12 g');
     expect(changeLabel(0)).toBe('no change');
+  });
+
+  it('INVENTORY-12 names the offending bean(s) in the finish error banner', () => {
+    expect(problemSummary([])).toBe('');
+    expect(problemSummary([{ name: 'Roaster Light', error: 'Lighter than its container (386 g)' }])).toBe(
+      'Fix Roaster Light before finishing: Lighter than its container (386 g).',
+    );
+    expect(problemSummary([
+      { name: 'Roaster A', error: 'Lighter than its container (386 g)' },
+      { name: 'Roaster B', error: 'Enter a number' },
+    ])).toBe('Fix 2 rows before finishing: Roaster A, Roaster B.');
   });
 });

@@ -10,14 +10,8 @@ import { photoUploadLimiter } from "../limits.js";
 import { parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { photoPath, PHOTO_MAX_UPLOAD_BYTES, processPhoto, removePhotoFiles, writePhotoFile } from "../photos.js";
-
-// A photo as beans carry it (docs/api/bean-photos.md §4c); the image is at
-// GET …/beans/:beanId/photos/:id.
-export interface PhotoInfo {
-  id: string;
-  width: number;
-  height: number;
-}
+import type { PhotoInfo } from "../beanLoader.js";
+export type { PhotoInfo };
 
 interface PhotoParams {
   workspaceId: string;

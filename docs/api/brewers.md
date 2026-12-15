@@ -23,8 +23,8 @@ the recipe's `style` (§5).
 
   A custom method (Siphon, Turkish…) behaves like one of these (§3e).
 
-New workspaces get V60 (`filter`), Espresso (`espresso`) and Aeropress
-(`filter`). Milk drinks like a latte are drinks (§5c):
+New workspaces start with no brewers; owners add their own in first-time setup
+(§2) or under Bar setup. Milk drinks like a latte are drinks (§5c):
 they need espresso, so any espresso brewer can make them; The Atlas needs
 filter coffee, so any filter brewer (a V60, a French press, an OXO) can.
 

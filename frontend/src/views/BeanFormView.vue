@@ -372,6 +372,7 @@ function fill(bean: Bean): void {
     'bean.notes': bean.notes,
     'bean.photos': bean.photos,
     'bean.resting': bean.restingUntil,
+    'bean.container': editing.value ? bean.containerId : null,
   });
   photos.value = bean.photos;
   resting.value = bean.restingUntil !== null;
@@ -512,6 +513,7 @@ function revealEntered(): void {
     'bean.greenSupplier': greenSupplier.value, 'bean.website': website.value, 'bean.rating': rating.value, 'bean.review': review.value, 'bean.notes': notes.value,
     'bean.photos': draftPhotos.value.length ? draftPhotos.value : null,
     'bean.resting': resting.value || null,
+    'bean.container': containerId.value !== 'default' ? containerId.value : null,
   });
 }
 function keepDraft(): void {

@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useBrewSessionStore } from '../stores/brewSession';
 import { useWorkspaceStore } from '../stores/workspace';
-import { headerMode } from '../lib/mode';
+import { headerMode, isBarSetupPath } from '../lib/mode';
 import LabelReadNotice from './LabelReadNotice.vue';
 import ModeSwitch from './ModeSwitch.vue';
 
@@ -68,7 +68,7 @@ function onBrewClick(): void {
     <RouterLink :to="{ name: 'journal' }" active-class="active">Journal</RouterLink>
     <RouterLink :to="{ name: 'beans' }" active-class="active">Beans</RouterLink>
     <RouterLink :to="{ name: 'recipes' }" :class="{ active: ['/recipes', '/drinks', '/ingredients'].some((p) => route.path.startsWith(p)) }">Recipes</RouterLink>
-    <RouterLink :to="{ name: 'brewers' }" :class="{ active: route.path.startsWith('/setup') }">Bar setup</RouterLink>
+    <RouterLink :to="{ name: 'brewers' }" :class="{ active: isBarSetupPath(route.path) }">Bar setup</RouterLink>
     <RouterLink :to="{ name: 'stats' }" :class="{ active: route.path.startsWith('/insights') }">Insights</RouterLink>
   </nav>
   <LabelReadNotice />

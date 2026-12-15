@@ -14,7 +14,7 @@ import WeighFields from '../components/WeighFields.vue';
 import { useContainers } from '../composables/useContainers';
 import { batchSuffix, beanState } from '../lib/beans';
 import { formatAdded } from '../lib/format';
-import { countResult, isTouched, startEntry, toCount, type CountEntry } from '../lib/inventory';
+import { countResult, isTouched, problemSummary, startEntry, toCount, type CountEntry } from '../lib/inventory';
 import { useWorkspaceStore } from '../stores/workspace';
 
 const workspaces = useWorkspaceStore();
@@ -46,7 +46,8 @@ const oneAtATime = ref(false);
 const step = ref(0);
 const visibleRows = computed(() => oneAtATime.value ? rows.value.slice(step.value, step.value + 1) : rows.value);
 const countedCount = computed(() => rows.value.filter((r) => r.result.kind === 'weighed' || r.result.kind === 'matches').length);
-const problemCount = computed(() => rows.value.filter((r) => r.result.kind === 'error').length);
+const problemRows = computed(() => rows.value.filter((r): r is typeof r & { result: { kind: 'error'; error: string } } => r.result.kind === 'error'));
+const problemMessage = computed(() => problemSummary(problemRows.value.map((r) => ({ name: title(r.bean), error: r.result.error }))));
 const touched = computed(() => rows.value.some((r) => isTouched(r.bean, r.entry)));
 
 const title = (b: Bean) => `${b.roasterName} ${b.beanName}${batchSuffix(b)}`;
@@ -60,7 +61,7 @@ const saveError = ref('');
 let done = false;
 async function finish(): Promise<void> {
   const id = workspaces.current?.id;
-  if (!id || problemCount.value) return;
+  if (!id || problemRows.value.length) return;
   const counts = rows.value.flatMap((r) => toCount(r.bean, r.entry, r.result) ?? []);
   saving.value = true;
   saveError.value = '';
@@ -134,10 +135,10 @@ onUnmounted(() => window.removeEventListener('beforeunload', warnOnUnload));
         <button class="btn btn-secondary" type="button" :disabled="step === 0" @click="step--">Previous bean</button>
         <button class="btn btn-secondary" type="button" :disabled="step === rows.length - 1" @click="step++">Next bean</button>
       </div>
-      <p v-if="problemCount" class="form-error" role="alert">Fix {{ problemCount === 1 ? '1 row' : `${problemCount} rows` }} before finishing.</p>
+      <p v-if="problemMessage" class="form-error" role="alert">{{ problemMessage }}</p>
       <p v-if="saveError" class="form-error" role="alert">{{ saveError }}</p>
       <div class="data-actions">
-        <button class="btn btn-primary" type="button" :disabled="saving || containersLoading || problemCount > 0" @click="finish">
+        <button class="btn btn-primary" type="button" :disabled="saving || containersLoading || problemRows.length > 0" @click="finish">
           Finish{{ countedCount ? ` (${countedCount} counted)` : '' }}
         </button>
         <RouterLink class="btn btn-secondary" :to="{ name: 'beans' }">Cancel</RouterLink>

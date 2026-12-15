@@ -8,7 +8,7 @@ import { parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { beans, containers } from "@barista/shared/schema";
 import { decimalSchema } from "../validation.js";
-import { loadBeans, type BeanWithFreezes } from "./beans.js";
+import { loadBeans, type BeanWithFreezes } from "../beanLoader.js";
 
 // docs/api/beans.md, "Inventory count" (F-INVENTORY INVENTORY-10, 12, 15-18).
 
@@ -57,22 +57,24 @@ inventoryRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<{ 
     if (counts.some((c) => c.containerId != null)) await lockContainerSettings(tx, workspaceId);
     const ids = counts.map((c) => c.beanId);
     const rows = await tx
-      .select({ id: beans.id, containerId: beans.containerId })
+      .select({ id: beans.id, roasterName: beans.roasterName, beanName: beans.beanName, containerId: beans.containerId })
       .from(beans)
       .where(and(eq(beans.workspaceId, workspaceId), inArray(beans.id, ids)))
       .for("update");
-    const current = new Map(rows.map((b) => [b.id, b.containerId]));
+    const current = new Map(rows.map((b) => [b.id, b]));
 
     // Check every row before writing any.
-    const updates: Array<{ id: string; containerId: string | null; net: number | undefined }> = [];
+    const updates: Array<{ id: string; label: string; containerId: string | null; net: number | undefined }> = [];
     for (const [i, c] of counts.entries()) {
-      if (!current.has(c.beanId)) return { status: 400, error: `counts.${i}.beanId: not a bean of this workspace` };
-      const had = current.get(c.beanId) ?? null;
+      const existing = current.get(c.beanId);
+      if (!existing) return { status: 400, error: `counts.${i}.beanId: not a bean of this workspace` };
+      const label = `${existing.roasterName} ${existing.beanName}`;
+      const had = existing.containerId;
       // A bean keeps an archived container it has; a new pick must be active.
       if (c.containerId && c.containerId !== had && !(await activeContainer(tx, workspaceId, c.containerId))) {
-        return { status: 400, error: `counts.${i}.${CONTAINER_ERROR}` };
+        return { status: 400, error: `${label}: ${CONTAINER_ERROR}` };
       }
-      updates.push({ id: c.beanId, containerId: c.containerId === undefined ? had : c.containerId, net: undefined });
+      updates.push({ id: c.beanId, label, containerId: c.containerId === undefined ? had : c.containerId, net: undefined });
     }
     const containerIds = [...new Set(updates.map((u) => u.containerId).filter((id): id is string => id != null))];
     const weights = new Map(
@@ -88,7 +90,7 @@ inventoryRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<{ 
       const update = updates[i]!;
       const tare = update.containerId ? (weights.get(update.containerId) ?? null) : null;
       const net = netGrams(c.grossGrams, tare);
-      if (net < 0) return { status: 400, error: `counts.${i}.grossGrams: lighter than its container (${tare} g)` };
+      if (net < 0) return { status: 400, error: `${update.label}: lighter than its container (${tare} g)` };
       update.net = net;
     }
 

@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory, type RouteLocationRaw } from 'vue-router';
+import { createMemoryHistory, createRouter, createWebHistory, type RouteLocationRaw } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useWorkspaceStore } from '../stores/workspace';
 import { lastMode, lastPage, rememberPage } from '../lib/mode';
@@ -16,7 +16,7 @@ declare module 'vue-router' {
 }
 
 export const router = createRouter({
-  history: createWebHistory(),
+  history: typeof window === 'undefined' ? createMemoryHistory() : createWebHistory(),
   routes: [
     // The landing page: roast mode if this device was last in it (lib/mode.ts),
     // else Brew, or the Journal for a viewer (who can't log brews).
@@ -91,7 +91,6 @@ export const router = createRouter({
     { path: '/roast/setup/new', name: 'roasting-machine-new', component: () => import('../views/RoasterFormView.vue'), meta: { requiresWorkspace: true, requiresRoasting: true, requiresEditor: true } },
     { path: '/roast/setup/:id/edit', name: 'roasting-machine-edit', component: () => import('../views/RoasterFormView.vue'), props: true, meta: { requiresWorkspace: true, requiresRoasting: true, requiresEditor: true } },
     // Bar setup: three tabs (components/SetupTabs.vue).
-    { path: '/setup', redirect: '/setup/brewers' },
     { path: '/setup/brewers', name: 'brewers', component: () => import('../views/BrewersView.vue'), meta: { requiresWorkspace: true } },
     { path: '/setup/brewers/new', name: 'brewer-new', component: () => import('../views/BrewerFormView.vue'), meta: { requiresWorkspace: true, requiresEditor: true } },
     { path: '/setup/brewers/:id/edit', name: 'brewer-edit', component: () => import('../views/BrewerFormView.vue'), props: true, meta: { requiresWorkspace: true, requiresEditor: true } },
@@ -219,9 +218,14 @@ router.beforeEach(async (to): Promise<RouteLocationRaw | true> => {
 
 // The mode's last page, for the Brew | Roast switch and the next app start
 // (lib/mode.ts). Forms aren't remembered (the switch goes back to their
-// list), and neither is Settings, which belongs to both modes.
+// list), and neither are Settings (which belongs to both modes) or the
+// first-time setup wizard.
+export function shouldRememberRoute(to: { meta: { requiresWorkspace?: boolean; requiresEditor?: boolean }; name?: unknown; path: string }): boolean {
+  return Boolean(to.meta.requiresWorkspace && !to.meta.requiresEditor && to.name !== 'home' && to.name !== 'setup' && !to.path.startsWith('/settings'));
+}
+
 router.afterEach((to, _from, failure) => {
-  if (failure || !to.meta.requiresWorkspace || to.meta.requiresEditor || to.name === 'home' || to.path.startsWith('/settings')) return;
+  if (failure || !shouldRememberRoute(to)) return;
   const ws = useWorkspaceStore().current;
   if (ws) rememberPage(ws.id, to.fullPath);
 });

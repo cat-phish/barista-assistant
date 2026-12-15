@@ -34,7 +34,7 @@ describe("inventory count (docs/api/beans.md, Inventory count)", () => {
 
     const refused = await count([{ beanId: bare, grossGrams: 250 }, { beanId: light, grossGrams: 380 }]);
     expect(refused.status).toBe(400);
-    expect(refused.body.error).toMatch(/^counts\.1\.grossGrams: lighter than its container/);
+    expect(refused.body.error).toMatch(/Light: lighter than its container/);
     expect((await beanOf(bare)).inventoryWeightGrams).toBe(100); // all or nothing
     expect((await beanOf(bare)).lastCountedAt).toBeNull();
 
@@ -87,7 +87,9 @@ describe("inventory count (docs/api/beans.md, Inventory count)", () => {
     expect((await owner.agent.patch(`${base}/containers/${jar}`).send({ archived: true })).status).toBe(200);
     expect((await count([{ beanId: bean, grossGrams: 500 }])).status).toBe(200);
     expect((await beanOf(bean)).inventoryWeightGrams).toBe(114); // archived container still counts in weighing
-    expect((await count([{ beanId: other, containerId: jar, grossGrams: 500 }])).status).toBe(400);
+    const badMove = await count([{ beanId: other, containerId: jar, grossGrams: 500 }]);
+    expect(badMove.status).toBe(400);
+    expect(badMove.body.error).toContain("Other:");
   });
 
   it("INVENTORY-17 a brew after a count still subtracts; the count date stays", async () => {
