@@ -184,6 +184,13 @@ export function decimalSchema(opts: {
     .refine((n) => Number(n.toFixed(scale)) === n, `must have at most ${scale} decimal places`);
 }
 
+// docs/api/containers.md §3i. Used by the API and workspace backup imports.
+export const containerFields = {
+  name: z.string().trim().min(1).max(100),
+  weightGrams: decimalSchema({ min: 0, max: 10000, scale: 2, exclusiveMin: true, exclusiveMax: true }),
+};
+export const containerInputSchema = z.object(containerFields);
+
 // A brew's or bean's rating (docs/api/brew-logs.md §6): 0.5-5 in half steps,
 // whatever the workspace's ratingStep (that only changes the input).
 export const ratingSchema = z

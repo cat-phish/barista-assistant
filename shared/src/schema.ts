@@ -1025,6 +1025,26 @@ export const vessels = mysqlTable(
 );
 export type Vessel = typeof vessels.$inferSelect;
 
+// 11a. Containers (Per-Workspace Bean Storage)
+// A jar, tin or bag with a known empty weight (docs/api/containers.md §3i).
+export const containers = mysqlTable(
+  "containers",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    workspaceId: varchar("workspace_id", { length: 36 })
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 100 }).notNull(), // e.g. "Fellow Atmos 1.2 L"
+    weightGrams: decimal("weight_grams", { precision: 6, scale: 2, mode: "number" }).notNull(),
+    archivedAt: timestamp("archived_at"), // null = active
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    workspaceNameUnique: unique("containers_workspace_name_unique").on(table.workspaceId, table.name),
+  })
+);
+export type Container = typeof containers.$inferSelect;
+
 // 10b. Green Coffees (Per-Workspace Green Stock, Home Roasting)
 // Unroasted coffee bought to roast (docs/api/green-coffees.md §4e). The
 // origin columns mirror the bean's, so a roast can copy them onto the bean

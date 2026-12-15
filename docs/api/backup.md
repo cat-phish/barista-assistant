@@ -29,7 +29,7 @@ new workspace).
 | Spreadsheet (CSV) | Settings → Data → Spreadsheet | `GET …/csv/:list` | `backend/src/csv.ts` |
 
 **List pages** (Journal, Beans, Recipes, Drinks, Ingredients, Brewers,
-Grinders, Water profiles, Vessels, Prep, Problems) have one bar, `frontend/src/components/ListDataBar.vue`:
+Grinders, Water profiles, Vessels, Settings → Containers, Prep, Problems) have one bar, `frontend/src/components/ListDataBar.vue`:
 "Select to export…" (the rows get ticks; "Export selected" downloads them
 with what they need) and "Import…" (a dialog with the import below,
 limited to that list; a file without it is refused with what it does have).
@@ -59,7 +59,7 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
   only link rows inside the file. Timestamps are ISO strings, dates
   `YYYY-MM-DD`, decimals numbers.
 - **Tables, in restore order:** `brewer_methods`, `bean_processes`,
-  `recipe_styles`, `grinders`, `water_profiles`, `vessels`, `guests` (§2d), `prep_tools`,
+  `recipe_styles`, `grinders`, `water_profiles`, `vessels`, `containers`, `guests` (§2d), `prep_tools`,
   `brew_problems`, `notes`, `ingredients`, `drink_categories`, `brewers`,
   `roasting_machines`, `green_coffees`, `prep_tool_brewers`,
   `brew_problem_brewers`, `beans`,
@@ -234,7 +234,7 @@ too. Where the app offers them: "Where it is" above. Code:
 `backend/src/listImport.ts`.
 
 - **Lists:** `beans`, `recipes`, `drinks`, `ingredients`, `brewers`,
-  `grinders`, `water_profiles`, `vessels`, `prep_tools`, `brew_problems`, `notes`,
+  `grinders`, `water_profiles`, `vessels`, `containers`, `prep_tools`, `brew_problems`, `notes`,
   `brew_logs` (the journal).
 - **The file** is the backup format above plus `"scope": "lists"` and
   `"lists": [...]`. Besides the chosen rows it holds their child rows
@@ -255,12 +255,12 @@ too. Where the app offers them: "Where it is" above. Code:
   | `brewers` | brewers | brewer method |
   | `prep_tools` | prep items, the brewers each is offered for | those brewers (→ as brewers) |
   | `brew_problems` | brew problems, the brewers each is offered for | those brewers (→ as brewers) |
-  | `grinders`, `water_profiles`, `vessels` | themselves | – |
+  | `grinders`, `water_profiles`, `vessels`, `containers` | themselves | – |
   | `notes` | themselves | – |
   | `brew_logs` | brews, their marks, prep and problem ticks, guests brewed for, servings, AI analyses | bean (→ as beans), recipe (→ as recipes), grinder, water profile, vessel, drink (→ as drinks), brewer, prep items, brew problems, guests |
 - **Matching** (`MATCH_KEYS`): a row is "already here" when the workspace
   has one with the same key, and the import uses that one instead:
-  - by name (case-insensitive) for brewers, grinders, water profiles, vessels, guests, prep
+  - by name (case-insensitive) for brewers, grinders, water profiles, vessels, containers, guests, prep
     items, brew problems, ingredients, drink categories, menu sections,
     roasting machines and green coffees; notes by title;
   - roasts by when they were roasted and their green coffee;

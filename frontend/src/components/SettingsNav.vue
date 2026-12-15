@@ -24,6 +24,7 @@ const auth = useAuthStore();
       <RouterLink :to="{ name: 'settings-workspace' }" active-class="active">Workspace</RouterLink>
       <RouterLink :to="{ name: 'settings-members' }" active-class="active">Members</RouterLink>
       <RouterLink :to="{ name: 'settings-guests' }" active-class="active">Guests</RouterLink>
+      <RouterLink :to="{ name: 'settings-containers' }" active-class="active">Containers</RouterLink>
       <RouterLink :to="{ name: 'settings-defaults' }" active-class="active">Defaults</RouterLink>
       <RouterLink :to="{ name: 'settings-fields' }" active-class="active">Fields</RouterLink>
       <RouterLink :to="{ name: 'settings-ai' }" active-class="active">AI</RouterLink>

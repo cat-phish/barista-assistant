@@ -108,6 +108,7 @@ import {
   users,
   waterProfiles,
   vessels,
+  containers,
   guests,
   workspaceMembers,
   workspaceInvites,
@@ -115,7 +116,7 @@ import {
   workspaces,
 } from "@barista/shared/schema";
 import { db } from "./db.js";
-import { noteBlocksSchema, workspaceSettingsObject } from "./validation.js";
+import { containerInputSchema, noteBlocksSchema, workspaceSettingsObject } from "./validation.js";
 import { checkStoredResearch } from "./research.js";
 import { checkStoredPhoto, removeWorkspacePhotos, writePhotoFile } from "./photos.js";
 
@@ -229,6 +230,7 @@ export const BACKUP_TABLES: ReadonlyArray<{ table: MySqlTable; scope: "workspace
   { table: grinders, scope: "workspace" },
   { table: waterProfiles, scope: "workspace" },
   { table: vessels, scope: "workspace" },
+  { table: containers, scope: "workspace" },
   { table: guests, scope: "workspace" }, // docs/api/guests.md §2d
   { table: prepTools, scope: "workspace" },
   { table: brewProblems, scope: "workspace" },
@@ -733,6 +735,14 @@ export function checkBackup(input: unknown): Checked {
       for (const [key, col] of Object.entries(t.columns)) {
         if (key === "workspaceId" || t.userColumns.includes(key) || key in row) continue;
         if (col.notNull && !col.hasDefault) return { ok: false, error: `${at}.${key}: is required` };
+      }
+      if (t.table === containers) {
+        const parsed = containerInputSchema.safeParse(row);
+        if (!parsed.success) {
+          const issue = parsed.error.issues[0]!;
+          return { ok: false, error: `${at}.${issue.path.join(".")}: ${issue.message}` };
+        }
+        Object.assign(row, parsed.data);
       }
       // SEC-62: a bean's website is a link people click. SEC-63: a brew in the future would always count as "recent".
       if (t.name === "beans" && typeof row.website === "string" && !/^https?:\/\//i.test(row.website)) return { ok: false, error: `${at}.website: must start with http:// or https://` };

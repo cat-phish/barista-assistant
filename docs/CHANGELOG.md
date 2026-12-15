@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-14) Settings → Containers records the empty weights of jars, tins and bags. Owners and baristas can add, edit, archive, restore and delete containers. Workspace backups include the list.
 - (2026-12-14) After you create a workspace, a short setup asks for your brewers and grinder and adds a starter recipe for each listed brewer. Every step can be skipped. Owners can run it again from Settings → Data → Add starter equipment and recipes.
 - (2026-12-14) New workspaces start with an empty brewer list. Owners can install starter equipment and recipes through the workspace setup API.
 - (2026-12-14) Settings → Preferences "Show resting beans in the brew picker" now hides all resting beans from your brew picker when turned off, while still setting the default for new resting beans.

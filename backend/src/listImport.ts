@@ -9,7 +9,7 @@ import { buildBackup, TABLE_INFO, type BackupFile, type BackupOptions, type Back
 import { db } from "./db.js";
 
 // What can be exported or imported on its own (table names, as in the file).
-export const LISTS = ["beans", "recipes", "drinks", "ingredients", "brewers", "grinders", "water_profiles", "vessels", "prep_tools", "brew_problems", "notes", "brew_logs"] as const;
+export const LISTS = ["beans", "recipes", "drinks", "ingredients", "brewers", "grinders", "water_profiles", "vessels", "containers", "prep_tools", "brew_problems", "notes", "brew_logs"] as const;
 export type ListName = (typeof LISTS)[number];
 
 const lower = (v: unknown) => String(v ?? "").trim().toLowerCase();
@@ -28,6 +28,7 @@ export const MATCH_KEYS: Record<string, (row: BackupRow) => string[]> = {
   grinders: (r) => [lower(r.name)],
   water_profiles: (r) => [lower(r.name)],
   vessels: (r) => [lower(r.name)],
+  containers: (r) => [lower(r.name)],
   guests: (r) => [lower(r.name)],
   prep_tools: (r) => [lower(r.name)],
   brew_problems: (r) => [lower(r.name)],
@@ -220,7 +221,11 @@ async function plan(conn: typeof db | Tx, workspaceId: string, userId: string, f
       const col = nameColumn(t.name);
       if (copy && col in t.columns && typeof out[col] === "string") {
         const base = out[col];
-        for (let n = 2; names.has(lower(out[col])); n++) out[col] = `${base} (${n})`;
+        const max = (t.columns[col] as { length?: number }).length ?? Infinity;
+        for (let n = 2; names.has(lower(out[col])); n++) {
+          const suffix = ` (${n})`;
+          out[col] = base.slice(0, max - suffix.length).trimEnd() + suffix;
+        }
         names.add(lower(out[col]));
       }
       // One default water at most: the workspace's stays.
