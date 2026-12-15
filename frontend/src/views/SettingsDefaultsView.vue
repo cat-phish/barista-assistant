@@ -3,8 +3,10 @@
 // workspace assumes. Owners change them; everyone else sees them.
 import { computed, ref, watch } from 'vue';
 import { errorMessage } from '../api/client';
-import { MAX_REST_DAYS, type RoastLevel, type RatingStep, type RoastScale, type RoastType, type WorkspaceSettings } from '../api/types';
+import { MAX_REST_DAYS, type DefaultContainerState, type RoastLevel, type RatingStep, type RoastScale, type RoastType, type WorkspaceSettings } from '../api/types';
 import { workspacesApi } from '../api/workspaces';
+import ContainerPicker from '../components/ContainerPicker.vue';
+import { useContainers } from '../composables/useContainers';
 import SettingsLayout from '../components/SettingsLayout.vue';
 import { usePreferences } from '../composables/usePreferences';
 import { ROAST_TYPES } from '../lib/beans';
@@ -28,7 +30,7 @@ const STEPS: Array<{ value: RatingStep; label: string; hint: string }> = [
   { value: 'half', label: 'Half stars', hint: 'From ½ to 5 stars: tap the left half of a star for the half below it.' },
   { value: 'whole', label: 'Whole stars', hint: '1 to 5 stars. Half ratings already recorded still show.' },
 ];
-type Where = 'roast' | 'scale' | 'rating' | 'roasting' | 'beans' | 'zone' | 'year';
+type Where = 'roast' | 'scale' | 'rating' | 'roasting' | 'beans' | 'zone' | 'year' | 'containers';
 
 // The workspace's time zone (docs/api/workspaces.md §2, timeZone): every
 // zone this browser knows, with the one already saved even if it doesn't.
@@ -75,6 +77,16 @@ async function set(changes: Partial<WorkspaceSettings>, where: Where): Promise<b
 
 // Home roasting (docs/api/workspaces.md §2): the switch saves at once; the
 // roaster name and rest days with their Save button.
+const { containers, containerError, containersLoading } = useContainers();
+const CONTAINER_LABELS: Record<DefaultContainerState, string> = {
+  new: 'New beans',
+  resting: 'Resting beans',
+  homeRoastResting: 'Resting home roasts',
+  frozen: 'When frozen',
+  thawed: 'When thawed',
+  madeActive: 'When made active',
+};
+
 const ROAST_TYPE_KEYS = Object.keys(ROAST_TYPES) as RoastType[];
 const roasterName = ref('');
 const restDays = ref<Record<RoastType, string>>({ filter: '', espresso: '', omni: '' });
@@ -209,6 +221,16 @@ async function saveRoasting(): Promise<void> {
       </form>
       <p v-if="error && savedWhere === 'roasting'" class="form-error" role="alert">{{ error }}</p>
       <p v-if="saved && savedWhere === 'roasting'" class="muted small" aria-live="polite">Saved.</p>
+    </section>
+    <section class="card stack" aria-labelledby="def-containers">
+      <h2 id="def-containers">Default containers</h2>
+      <ContainerPicker v-for="(label, state) in CONTAINER_LABELS" :key="state" :id="`default-container-${state}`"
+        :label="label" :containers="containers" :model-value="settings.defaultContainers[state] ?? null"
+        :existing-id="settings.defaultContainers[state]" :disabled="!isOwner || saving || containersLoading || !!containerError"
+        @update:model-value="set({ defaultContainers: { [state]: $event } }, 'containers')" />
+      <p v-if="containerError" class="form-error" role="alert">Could not load containers. {{ containerError }}</p>
+      <p v-if="error && savedWhere === 'containers'" class="form-error" role="alert">{{ error }}</p>
+      <p v-if="saved && savedWhere === 'containers'" class="muted small" aria-live="polite">Saved.</p>
     </section>
     <section class="card stack" aria-labelledby="def-beans">
       <h2 id="def-beans">Beans</h2>

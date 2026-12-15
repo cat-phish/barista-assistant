@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import type { Bean } from "@barista/shared/schema";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import type { BrewHistory, HistoryBest, HistoryRow } from "@barista/shared/brewHistory";
 import { AI_DETAILS, type AiDetail } from "@barista/shared/aiDetails";
 import type { BrewProfile } from "@barista/shared/brewProfile";
@@ -268,6 +269,12 @@ describe("what the AI sees: every field always sent or switchable (llm-contract.
   it.each(cases.filter(([, , sees]) => sees !== "always"))("%s.%s goes with %s", (place, key, sees) => {
     expect(sent(toLlmInput(full) as Obj, place, key)).toBe(true);
     expect(sent(toLlmInput(full, new Set([sees as AiDetail])) as Obj, place, key)).toBe(false);
+  });
+
+  it("bean containerId is never sent to the AI", () => {
+    const neverSent = ["containerId"] as const satisfies readonly (keyof Bean)[];
+    expectTypeOf<Extract<keyof BrewContext["bean"], (typeof neverSent)[number]>>().toBeNever();
+    for (const key of neverSent) expect(toLlmInput(full).bean).not.toHaveProperty(key);
   });
 
   it("every AI_DETAILS key switches something off", () => {

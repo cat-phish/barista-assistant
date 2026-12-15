@@ -12,6 +12,13 @@ describe('batch add carry-over boxes (docs/api/beans.md §4)', () => {
     for (const c of CARRY_LIST) expect(c.label, c.key).not.toMatch(/^bean\./);
   });
 
+  it('INVENTORY-7 resets the container on Next bag even when resting carries over', () => {
+    const previous = { containerId: 'old-tin', resting: true };
+    const blank = { containerId: 'default', resting: false };
+    expect(nextBatchValues(previous, blank, ['resting'])).toMatchObject({ containerId: 'default', resting: true });
+    expect(CARRY_LIST.flatMap((entry) => entry.values)).not.toContain('containerId');
+  });
+
   it('keeps what is ticked, blanks the rest, and moves the batch number on', () => {
     const blank = { roasterName: '', beanName: '', inventory: '0', price: '', currency: 'USD', roastDate: '', batchNumber: '', suggestions: {}, originArea: '', country: '' };
     const values = { roasterName: 'Home roast', beanName: 'Guji', inventory: '102', price: '12', currency: 'EUR', roastDate: '2026-11-12', batchNumber: '3', suggestions: { notes: {} }, originArea: 'africa', country: 'Ethiopia' };

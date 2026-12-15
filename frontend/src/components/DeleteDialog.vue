@@ -12,7 +12,7 @@ const props = defineProps<{
   kind: DeletableKind;
   name: string;
   load: () => Promise<Usage>;
-  remove: () => Promise<unknown>;
+  remove: (confirmed: boolean) => Promise<unknown>;
   archived?: boolean; // already archived: don't suggest archiving
   alternative?: string; // what to suggest instead of deleting (default: archive it)
 }>();
@@ -44,7 +44,7 @@ async function confirm(): Promise<void> {
   busy.value = true;
   error.value = '';
   try {
-    await props.remove();
+    await props.remove(understood.value);
     emit('deleted');
   } catch (err) {
     error.value = errorMessage(err);

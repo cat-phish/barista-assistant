@@ -75,6 +75,9 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
   with `figures`; each with its writer's `brewedBy`; a restore keeps only
   the restorer's own, as it was, `recaps.md` §11c) (`BACKUP_TABLES`). A table left out of a file counts as
   empty.
+- Bean container assignments and workspace default containers are backed up.
+  Restore rewrites both to the restored container IDs. An export of beans
+  includes their assigned containers and omits workspace container defaults.
 - **Not in a backup:** people, members, notification channels, Web Push
   devices and preferences belong to the server, not the workspace. A brew says who made
   it as `brewedBy` (their email, or `null`) instead of `userId`, and a

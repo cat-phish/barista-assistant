@@ -23,6 +23,20 @@ async function setup() {
 }
 
 describe("roasts", () => {
+  it("INVENTORY-8 uses the home-roast resting container and the new-bean default for active roasts", async () => {
+    const { owner, base, green, roast, beanOf } = await setup();
+    const add = async (name: string) => (await owner.agent.post(`${base}/containers`).send({ name, weightGrams: 100 })).body.container.id as string;
+    const resting = await add("Resting tin");
+    const active = await add("Active tin");
+    expect((await owner.agent.patch(`${base}/settings`).send({ defaultContainers: { new: active, homeRoastResting: resting } })).status).toBe(200);
+    const greenCoffeeId = await green();
+    for (const [restDays, containerId] of [[5, resting], [0, active]] as const) {
+      const saved = await roast({ greenCoffeeId, greenGrams: 120, roastedGrams: 102, restDays });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(201);
+      expect(await beanOf(saved.body.roast.beanId)).toMatchObject({ containerId, inventoryWeightGrams: 102 });
+    }
+  });
+
   it("saving one creates its bean and takes the green weight off the stock", async () => {
     const { base, green, machine, roast, greenOf, beanOf, washed } = await setup();
     const guji = await green();

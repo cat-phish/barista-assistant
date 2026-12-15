@@ -21,6 +21,7 @@ import {
 } from "@barista/shared/schema";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
 import { db } from "../db.js";
+import { activeContainer, lockContainerSettings } from "../beanContainers.js";
 import { parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { alertGreenLow, preferencesOf } from "../reminders.js";
@@ -246,10 +247,11 @@ roastsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Saved
     return;
   }
   const outcome = await db.transaction(async (tx): Promise<Outcome> => {
+    const workspace = await lockContainerSettings(tx, workspaceId);
     const green = await lockGreen(tx, body.greenCoffeeId, workspaceId);
     if (!green) return invalid("greenCoffeeId: not a green coffee of this workspace");
     if (!(await machineInWorkspace(tx, body.machineId, workspaceId))) return invalid("machineId: not a roasting machine of this workspace");
-    const settings = await settingsOf(tx, workspaceId);
+    const settings = withDefaults(DEFAULT_WORKSPACE_SETTINGS, workspace?.settings ?? null);
     const roast = {
       ...body,
       machineId: body.machineId ?? null,
@@ -280,6 +282,7 @@ roastsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Saved
       ...fromGreen(green, roast.greenGrams),
       ...fromRoast(roast),
       inventoryWeightGrams: roast.roastedGrams,
+      containerId: await activeContainer(tx, workspaceId, settings.defaultContainers[restingUntil ? "homeRoastResting" : "new"]),
       ...(restingUntil ? { restingUntil, restingBy: userId, restInBrewPicker: (await preferencesOf(userId))?.restingInBrewPickerDefault ?? true } : {}),
     });
     const id = randomUUID();

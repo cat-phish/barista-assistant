@@ -3,7 +3,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { errorMessage } from '../api/client';
 import { containersApi, type Container } from '../api/containers';
-import ConfirmDialog from '../components/ConfirmDialog.vue';
+import DeleteDialog from '../components/DeleteDialog.vue';
 import ListControls from '../components/ListControls.vue';
 import ListDataBar from '../components/ListDataBar.vue';
 import SettingsLayout from '../components/SettingsLayout.vue';
@@ -112,26 +112,11 @@ async function setArchived(container: Container): Promise<void> {
 }
 
 const deleting = ref<Container | null>(null);
-const deleteError = ref('');
-function cancelDelete(): void {
-  if (busy.value) return;
+const loadUsage = () => containersApi.usage(wsId(), deleting.value!.id);
+const remove = (confirmed: boolean) => containersApi.remove(wsId(), deleting.value!.id, confirmed);
+async function deleted(): Promise<void> {
   deleting.value = null;
-  deleteError.value = '';
-}
-
-async function remove(): Promise<void> {
-  if (!deleting.value) return;
-  busy.value = true;
-  deleteError.value = '';
-  try {
-    await containersApi.remove(wsId(), deleting.value.id);
-    deleting.value = null;
-    await load();
-  } catch (err) {
-    deleteError.value = errorMessage(err);
-  } finally {
-    busy.value = false;
-  }
+  await Promise.all([load(), workspaces.load()]);
 }
 </script>
 
@@ -188,14 +173,10 @@ async function remove(): Promise<void> {
       </div>
     </template>
 
-    <ConfirmDialog :open="deleting !== null" :title="`Delete ${deleting?.name ?? 'container'}?`" @cancel="cancelDelete">
-      <p>This will remove the container from the workspace.</p>
-      <p v-if="deleteError" class="form-error" role="alert">{{ deleteError }}</p>
-      <template #actions>
-        <button class="btn btn-danger" type="button" :disabled="busy" @click="remove">Delete</button>
-        <button class="btn btn-secondary" type="button" :disabled="busy" @click="cancelDelete">Cancel</button>
-      </template>
-    </ConfirmDialog>
+    <DeleteDialog :open="deleting !== null" kind="container" :name="deleting?.name ?? 'container'"
+      :archived="!!deleting?.archivedAt" :load="loadUsage"
+      :remove="remove"
+      @cancel="deleting = null" @deleted="deleted" />
   </SettingsLayout>
 </template>
 

@@ -9,6 +9,7 @@ export interface BeanInput {
   roasterName: string;
   beanName: string;
   processId: string | null;
+  containerId?: string | null;
   roastLevel?: RoastLevel | null;
   roastDate: string | null; // YYYY-MM-DD
   inventoryWeightGrams: number;
@@ -75,10 +76,10 @@ export const beansApi = {
   reviewPreview: (workspaceId: string, id: string, body: BeanReviewRequest) =>
     api.post<{ request: AiRequest | null }>(`${base(workspaceId)}/${id}/review-draft/preview`, body),
   // date: the user's local YYYY-MM-DD (§4).
-  freeze: (workspaceId: string, id: string, date: string) =>
-    api.post<{ bean: Bean }>(`${base(workspaceId)}/${id}/freeze`, { date }),
-  thaw: (workspaceId: string, id: string, date: string) =>
-    api.post<{ bean: Bean }>(`${base(workspaceId)}/${id}/thaw`, { date }),
+  freeze: (workspaceId: string, id: string, date: string, containerId?: string | null) =>
+    api.post<{ bean: Bean }>(`${base(workspaceId)}/${id}/freeze`, { date, containerId }),
+  thaw: (workspaceId: string, id: string, date: string, containerId?: string | null) =>
+    api.post<{ bean: Bean }>(`${base(workspaceId)}/${id}/thaw`, { date, containerId }),
   // Correct the latest freeze period: its dates, or thawedOn null to un-thaw (§4).
   editLatestFreeze: (workspaceId: string, id: string, input: { frozenOn?: string; thawedOn?: string | null }) =>
     api.patch<{ bean: Bean }>(`${base(workspaceId)}/${id}/freezes/latest`, input),

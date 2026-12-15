@@ -73,7 +73,9 @@ and supplier (`greenSupplier`); the roast date (the local date), type, levels,
 weight loss (`roastWeightLossPercent`), batch number; in stock and bag weight
 = `roastedGrams`; and its price = this batch's share of the green coffee's
 price (`priceAmount / weightBoughtGrams × greenGrams`), when both are known.
-The bean is an ordinary bean after that: it can be edited, brewed, archived.
+The bean gets the `homeRoastResting` container default if it starts resting,
+or the `new` default if it starts active (workspaces.md §2). It can then be
+edited, brewed or archived.
 
 ## `GET /api/workspaces/:workspaceId/roasts`
 

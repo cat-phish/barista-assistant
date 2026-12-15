@@ -117,6 +117,14 @@ is no age.
   optional and nullable. `inventoryWeightGrams` is an integer ≥ 0 (default `0`); brews use it up (§6, "Bean stock").
   `showOnPublicMenu` defaults to `true`.
 
+  `containerId` is an optional workspace container UUID (see §3i). Omit it
+  on create to use the workspace's `new` or `resting` default, depending on
+  whether the bean starts resting. Send `null` for no container. An archived
+  container can stay on an existing bean. New assignments require an active
+  container in the same workspace. On PATCH, omission keeps the current value
+  and `null` clears it. Settings → Fields can hide the picker (`bean.container`).
+  **Next bag** uses the same creation defaults. The container has no carry-over box.
+
   Optional details, all nullable except `decaf`:
   - `roastType`: what it was roasted for, one of `ROAST_TYPES` (`filter`,
     `espresso`, `omni`); `null` = unknown.
@@ -214,7 +222,10 @@ is no age.
   > **Frontend (Resting):** an active, unfrozen bean has **Rest…** (the
   > ready day and the brew picker box); a resting one has **Make active…**,
   > which asks **Make active** or **Freeze and make active** (`POST …/freeze`).
-  > The bean form has a **Resting** box with the same two fields.
+  > The bean form has a **Resting** box with the same two fields. The
+  > state dialogs prefill the container from Settings → Defaults when
+  > available. For **Freeze and make active**, the Make active dialog uses
+  > its displayed choice. Saving a state dialog leaves stock unchanged.
 
   > **Frontend (rating prompt):** archiving a bean with no `rating` first asks
   > for one (stars, **Rate and archive** or **Skip rating**) and offers the
@@ -277,12 +288,14 @@ Starts a freeze period. A frozen bean is active, so this ends a rest
 
 - **Auth Required:** `true` (role `owner` or `barista`)
 - **Body:** `{ "date": "2026-10-15" }` (optional; defaults to the server's
-  current date). Clients should send the user's local date.
+  current date). Clients should send the user's local date. Include
+  `containerId` to change the container in the same write. Omit it to
+  keep the current container or send `null` to clear it.
 - **Rules:** the date can't be before the bean's `roastDate`, before the
   previous period's `thawedOn`, or more than one day after the server's
   current date (allowing for time zones).
 - **Success (`200 OK`):** `{ "bean": { ...bean } }`
-- **Errors:** `400` invalid date or rule broken; `403` viewer; `404` bean not
+- **Errors:** `400` invalid date, container, or rule broken; `403` viewer; `404` bean not
   in this workspace; `409` already frozen.
 
 ## `POST /api/workspaces/:workspaceId/beans/:beanId/thaw`
@@ -294,7 +307,7 @@ Ends the open freeze period.
 - **Rules:** the date can't be before that period's `frozenOn`, or more than
   one day after the server's current date.
 - **Success (`200 OK`):** `{ "bean": { ...bean } }`
-- **Errors:** `400` invalid date or rule broken; `403` viewer; `404` bean not
+- **Errors:** `400` invalid date, container, or rule broken; `403` viewer; `404` bean not
   in this workspace; `409` not frozen.
 
 ## `PATCH /api/workspaces/:workspaceId/beans/:beanId/freezes/latest`

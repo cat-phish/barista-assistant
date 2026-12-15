@@ -1,0 +1,2 @@
+ALTER TABLE `beans` ADD `container_id` varchar(36);--> statement-breakpoint
+ALTER TABLE `beans` ADD CONSTRAINT `beans_container_id_containers_id_fk` FOREIGN KEY (`container_id`) REFERENCES `containers`(`id`) ON DELETE set null ON UPDATE no action;

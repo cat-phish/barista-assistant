@@ -122,3 +122,88 @@ describe("containers (docs/api/containers.md §3i)", () => {
     expect(listed.body.containers.map((c: { name: string }) => c.name)).toEqual(expect.arrayContaining([name, `${name.slice(0, 96)} (2)`]));
   });
 });
+
+describe("bean containers (docs/api/beans.md §4)", () => {
+  const coffee = { roasterName: "Roaster", beanName: "Coffee", inventoryWeightGrams: 240 };
+
+  it("INVENTORY-5, INVENTORY-8 scopes assignments and owner defaults and distinguishes null from omission", async () => {
+    const { owner, ws, base } = await setup();
+    const workspace = `/api/workspaces/${ws.id}`;
+    const id = (await owner.agent.post(base).send(atmos)).body.container.id as string;
+    const restingId = (await owner.agent.post(base).send({ ...atmos, name: "Resting tin" })).body.container.id as string;
+    const other = await newWorkspace(owner);
+    const otherId = (await owner.agent.post(`/api/workspaces/${other.id}/containers`).send(atmos)).body.container.id as string;
+    const settings = (defaultContainers: Record<string, string | null>) => owner.agent.patch(`${workspace}/settings`).send({ defaultContainers });
+    const create = (fields: Record<string, unknown> = {}) => owner.agent.post(`${workspace}/beans`).send({ ...coffee, ...fields });
+    expect((await settings({ new: otherId })).status).toBe(400);
+    const barista = await newUser();
+    await addMember(owner, ws.id, barista, "barista");
+    expect((await barista.agent.patch(`${workspace}/settings`).send({ defaultContainers: { new: id } })).status).toBe(403);
+    expect((await settings({ new: id })).status).toBe(200);
+    expect((await settings({ resting: restingId })).body.settings.defaultContainers).toMatchObject({ new: id, resting: restingId });
+    expect((await settings({ resting: null })).body.settings.defaultContainers).toMatchObject({ new: id, resting: null });
+    expect((await settings({ resting: restingId })).status).toBe(200);
+    const bean = await create();
+    expect(bean.status).toBe(201);
+    expect(bean.body.bean.containerId).toBe(id);
+    expect((await create({ restingUntil: "2026-12-25" })).body.bean.containerId).toBe(restingId);
+    expect((await create({ containerId: null })).body.bean.containerId).toBeNull();
+    expect((await create({ containerId: otherId })).status).toBe(400);
+    const beanPath = `${workspace}/beans/${bean.body.bean.id}`;
+    expect((await owner.agent.patch(beanPath).send({ containerId: otherId })).status).toBe(400);
+    expect((await owner.agent.patch(`${base}/${id}`).send({ archived: true })).status).toBe(200);
+    expect((await create()).body.bean.containerId).toBeNull();
+    expect((await create({ containerId: id })).status).toBe(400);
+    expect((await owner.agent.patch(beanPath).send({ containerId: id, notes: "Keep the tin" })).body.bean.containerId).toBe(id);
+  });
+
+  it("INVENTORY-6 saves container choices with state changes without adjusting stock", async () => {
+    const { owner, ws, base } = await setup();
+    const id = (await owner.agent.post(base).send(atmos)).body.container.id as string;
+    const bean = await owner.agent.post(`/api/workspaces/${ws.id}/beans`).send(coffee);
+    const path = `/api/workspaces/${ws.id}/beans/${bean.body.bean.id}`;
+    const other = await newWorkspace(owner);
+    const otherId = (await owner.agent.post(`/api/workspaces/${other.id}/containers`).send(atmos)).body.container.id as string;
+    expect((await owner.agent.post(`${path}/freeze`).send({ containerId: otherId })).status).toBe(400);
+    for (const [response, containerId] of [
+      [await owner.agent.post(`${path}/freeze`).send({ containerId: id }), id],
+      [await owner.agent.post(`${path}/thaw`).send({ containerId: null }), null],
+      [await owner.agent.patch(path).send({ restingUntil: "2026-12-25", containerId: id }), id],
+      [await owner.agent.patch(path).send({ restingUntil: null, containerId: null }), null],
+    ] as const) {
+      expect(response.status).toBe(200);
+      expect(response.body.bean).toMatchObject({ containerId, inventoryWeightGrams: 240 });
+    }
+  });
+
+  it("INVENTORY-4, INVENTORY-9 clears every use and remaps bean and default references on restore", async () => {
+    const { owner, ws, base } = await setup();
+    const path = `/api/workspaces/${ws.id}`;
+    const id = (await owner.agent.post(base).send(atmos)).body.container.id as string;
+    expect((await owner.agent.patch(`${path}/settings`).send({ defaultContainers: { new: id, frozen: id } })).status).toBe(200);
+    expect((await owner.agent.post(`${path}/beans`).send(coffee)).status).toBe(201);
+    expect((await owner.agent.get(`${base}/${id}/usage`)).body).toEqual({ beanCount: 1, defaultCount: 2 });
+    const backup = (await owner.agent.get(`${path}/backup`)).body;
+    const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Restored", slug: `${ws.slug}-restored`, backup });
+    expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+    const restoredPath = `/api/workspaces/${restored.body.workspaceId}`;
+    const restoredId = (await owner.agent.get(`${restoredPath}/containers`)).body.containers[0].id as string;
+    expect(restoredId).not.toBe(id);
+    expect((await owner.agent.get(`${restoredPath}/beans`)).body.beans[0].containerId).toBe(restoredId);
+    const defaultsOf = async (workspaceId: string) => {
+      const { body } = await owner.agent.get("/api/workspaces");
+      return body.workspaces.find((workspace: { id: string }) => workspace.id === workspaceId).settings.defaultContainers;
+    };
+    expect(await defaultsOf(restored.body.workspaceId)).toMatchObject({ new: restoredId, frozen: restoredId });
+    const exported = await owner.agent.post(`${path}/export`).send({ lists: ["beans"] });
+    expect(exported.status).toBe(200);
+    expect(exported.body.tables.containers[0].id).toBe(id);
+    expect(exported.body.workspace.settings.defaultContainers).toBeUndefined();
+    expect((await owner.agent.post(`${restoredPath}/import`).send({ file: exported.body, duplicates: "copy" })).status).toBe(200);
+    expect((await owner.agent.get(`${restoredPath}/beans`)).body.beans.map((bean: { containerId: string }) => bean.containerId)).toEqual([restoredId, restoredId]);
+    expect((await owner.agent.delete(`${base}/${id}`)).status).toBe(409);
+    expect((await owner.agent.delete(`${base}/${id}?confirm=1`)).status).toBe(204);
+    expect((await owner.agent.get(`${path}/beans`)).body.beans[0].containerId).toBeNull();
+    expect(await defaultsOf(ws.id)).toMatchObject({ new: null, frozen: null });
+  });
+});

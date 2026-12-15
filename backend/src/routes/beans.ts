@@ -6,6 +6,7 @@ import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
 import { todayIn } from "@barista/shared/localDate";
 import { workspaceZone } from "../zone.js";
 import { db } from "../db.js";
+import { activeContainer, CONTAINER_ERROR, lockContainerSettings } from "../beanContainers.js";
 import { parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import {
@@ -94,7 +95,10 @@ export const purchaseDateSchema = z.iso
   .nullable()
   .optional();
 
+const containerIdSchema = z.uuid().toLowerCase().nullable().optional();
+
 const beanFields = {
+  containerId: containerIdSchema,
   roasterName: z.string().trim().min(1).max(255),
   beanName: z.string().trim().min(1).max(255),
   processId: z.uuid().nullable().optional(), // one of the workspace's processes (§4b)
@@ -194,7 +198,7 @@ interface BeanParams extends WorkspaceParams {
   beanId: string;
 }
 
-const freezeBodySchema = z.object({ date: z.iso.date().optional() }).strict();
+const freezeBodySchema = z.object({ date: z.iso.date().optional(), containerId: containerIdSchema }).strict();
 
 // YYYY-MM-DD strings compare correctly as plain strings. Only for the
 // "not in the future" checks, whose day of leeway covers any zone.
@@ -285,7 +289,19 @@ beansRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<BeanRe
   // A new resting bean shows in the brew picker per its adder's preference
   // unless the body says (docs/api/auth.md §1 restingInBrewPickerDefault).
   const restInBrewPicker = body.restInBrewPicker ?? (body.restingUntil ? ((await preferencesOf(userId))?.restingInBrewPickerDefault ?? true) : false);
-  await db.insert(beans).values({ id, workspaceId, ...body, restInBrewPicker, restingBy: body.restingUntil ? userId : null, roastLevel: roast.roastLevel ?? null });
+  const outcome = await db.transaction(async (tx) => {
+    const workspace = await lockContainerSettings(tx, workspaceId);
+    if (!workspace) return 404;
+    const defaultId = workspace.settings?.defaultContainers?.[body.restingUntil ? "resting" : "new"];
+    const containerId = await activeContainer(tx, workspaceId, body.containerId === undefined ? defaultId : body.containerId);
+    if (body.containerId && !containerId) return 400;
+    await tx.insert(beans).values({ id, workspaceId, ...body, containerId, restInBrewPicker, restingBy: body.restingUntil ? userId : null, roastLevel: roast.roastLevel ?? null });
+    return 201;
+  });
+  if (outcome !== 201) {
+    sendError(res, outcome, outcome === 404 ? "Workspace not found" : CONTAINER_ERROR);
+    return;
+  }
   const [bean] = await loadBeans(eq(beans.id, id));
   if (!bean) {
     throw new Error(`Bean ${id} missing after insert`);
@@ -331,13 +347,17 @@ beansRouter.patch("/:beanId", async (req: Request<BeanParams>, res: Response<Bea
   // The price and roast rules are checked against the stored row with the
   // change applied, so the row is locked until the update is written.
   const outcome = await db.transaction(async (tx) => {
+    if (body.containerId != null) await lockContainerSettings(tx, req.params.workspaceId);
     // Scoped to the workspace, so a bean ID from another workspace is not found.
     const [existing] = await tx
-      .select({ id: beans.id, priceAmount: beans.priceAmount, priceCurrency: beans.priceCurrency, detailedRoastLevel: beans.detailedRoastLevel, archivedAt: beans.archivedAt, restingUntil: beans.restingUntil })
+      .select({ id: beans.id, containerId: beans.containerId, priceAmount: beans.priceAmount, priceCurrency: beans.priceCurrency, detailedRoastLevel: beans.detailedRoastLevel, archivedAt: beans.archivedAt, restingUntil: beans.restingUntil })
       .from(beans)
       .where(beanInWorkspace(req.params))
       .for("update");
     if (!existing) return { status: "not_found" } as const;
+    if (body.containerId && body.containerId !== existing.containerId && !(await activeContainer(tx, req.params.workspaceId, body.containerId))) {
+      return { status: 400, error: CONTAINER_ERROR } as const;
+    }
     const rest = await resolveResting(tx, existing, body, authedUserId(req));
     if ("error" in rest) return { status: rest.status, error: rest.error } as const;
     const amount = body.priceAmount === undefined ? existing.priceAmount : body.priceAmount;
@@ -431,12 +451,17 @@ async function changeFreezeState(req: Request<BeanParams>, res: Response<BeanRes
   }
 
   const outcome = await db.transaction(async (tx) => {
+    if (body.containerId != null) await lockContainerSettings(tx, req.params.workspaceId);
     const [bean] = await tx
-      .select({ id: beans.id, roastDate: beans.roastDate })
+      .select({ id: beans.id, containerId: beans.containerId, roastDate: beans.roastDate })
       .from(beans)
       .where(beanInWorkspace(req.params))
       .for("update");
     if (!bean) return { status: 404, error: "Bean not found" } as const;
+
+    if (body.containerId && body.containerId !== bean.containerId && !(await activeContainer(tx, req.params.workspaceId, body.containerId))) {
+      return { status: 400, error: CONTAINER_ERROR } as const;
+    }
 
     const [open] = await tx
       .select({ id: beanFreezes.id, frozenOn: beanFreezes.frozenOn })
@@ -459,11 +484,12 @@ async function changeFreezeState(req: Request<BeanParams>, res: Response<BeanRes
       }
       await tx.insert(beanFreezes).values({ id: randomUUID(), beanId: bean.id, frozenOn: date });
       // A frozen bean is active: freezing ends a rest (docs/api/beans.md §4, "Resting").
-      await tx.update(beans).set({ restingUntil: null, restingBy: null, restLastRemindedOn: null }).where(eq(beans.id, bean.id));
+      await tx.update(beans).set({ restingUntil: null, restingBy: null, restLastRemindedOn: null, containerId: body.containerId }).where(eq(beans.id, bean.id));
     } else {
       if (!open) return { status: 409, error: "This bean isn't frozen" } as const;
       if (date < open.frozenOn) return { status: 400, error: `date: can't be before it was frozen (${open.frozenOn})` } as const;
       await tx.update(beanFreezes).set({ thawedOn: date }).where(eq(beanFreezes.id, open.id));
+      if (body.containerId !== undefined) await tx.update(beans).set({ containerId: body.containerId }).where(eq(beans.id, bean.id));
     }
     return { status: 200 } as const;
   });

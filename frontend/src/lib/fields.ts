@@ -60,6 +60,7 @@ export const FIELDS = [
   bean('weightLoss', 'Roast weight loss'),
   bean('batchNumber', 'Batch no.'),
   bean('price', 'Bag price'),
+  bean('container', 'Container'),
   bean('bagWeight', 'Bag weight'),
   bean('purchaseDate', 'Purchase date'),
   bean('greenSupplier', 'Green bean supplier'),

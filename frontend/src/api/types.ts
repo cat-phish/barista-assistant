@@ -102,6 +102,8 @@ export interface SongInfo {
 export type RoastScale = 'names' | 'levels';
 export type RatingStep = 'whole' | 'half';
 export type LabelWebContext = 'low' | 'medium' | 'high'; // how much of each page the web search reads
+export type DefaultContainerState = 'new' | 'resting' | 'homeRoastResting' | 'frozen' | 'thawed' | 'madeActive';
+
 export interface WorkspaceSettings {
   recipeRoastLevel: RoastLevel; // the roast recipes are written for
   roastScale: RoastScale; // beans record roast names (Cinnamon … French) or light to dark only
@@ -131,6 +133,7 @@ export interface WorkspaceSettings {
   // Home roasting (workspaces.md §2): the Brew | Roast switch and roast mode.
   homeRoasting: boolean;
   homeRoasterName: string; // the roaster name on beans roasts create
+  defaultContainers: Partial<Record<DefaultContainerState, string | null>>;
   restDays: Record<RoastType, number>; // days a roast rests, by roast type (0–60)
   roastedLowStockGrams: number | null; // below it, a brew sends a low roasted stock notice; null = off
   batchAddBeans: boolean; // the Add bean page's "Add several batches" (beans.md §4)
@@ -634,6 +637,7 @@ export interface Bean {
   roasterName: string;
   beanName: string;
   processId: string | null; // one of the workspace's processes
+  containerId: string | null;
   roastLevel: RoastLevel | null; // set by the API from detailedRoastLevel when known
   roastDate: string | null; // ISO datetime at midnight UTC
   inventoryWeightGrams: number;

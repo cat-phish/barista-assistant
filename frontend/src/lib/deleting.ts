@@ -2,7 +2,7 @@
 // (docs/api/README.md, "Archiving and deleting"). Unit-tested in deleting.test.ts.
 
 export type Usage = Record<string, number>;
-export type DeletableKind = 'brewer' | 'grinder' | 'water' | 'tool' | 'recipe' | 'drink' | 'ingredient' | 'process' | 'style' | 'method' | 'problem' | 'roaster' | 'green' | 'vessel' | 'guest' | 'note' | 'menuOtherItem' | 'experimentTemplate' | 'experiment';
+export type DeletableKind = 'brewer' | 'grinder' | 'water' | 'tool' | 'recipe' | 'drink' | 'ingredient' | 'process' | 'style' | 'method' | 'problem' | 'roaster' | 'green' | 'vessel' | 'guest' | 'note' | 'menuOtherItem' | 'experimentTemplate' | 'experiment' | 'container';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const be = (n: number) => (n === 1 ? 'is' : 'are');
@@ -27,6 +27,10 @@ const WARNINGS: Record<DeletableKind, Record<string, (n: number) => string>> = {
     brewLogCount: (n) => `${plural(n, 'brew')} will no longer say what they were weighed in. Their yields stay.`,
     recipeCount: (n) => `${plural(n, 'recipe')} will no longer have it as their default vessel.`,
     brewerCount: (n) => `${plural(n, 'brewer')} will no longer have it as their default vessel.`,
+  },
+  container: {
+    beanCount: (n) => `${plural(n, 'bean')} will lose their container.`,
+    defaultCount: (n) => `${plural(n, 'workspace default')} will be cleared.`,
   },
   tool: {
     brewLogCount: (n) => `${plural(n, 'brew')} will no longer list this prep item.`,

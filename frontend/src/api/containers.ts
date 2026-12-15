@@ -19,5 +19,6 @@ export const containersApi = {
   create: (workspaceId: string, input: ContainerInput) => api.post<{ container: Container }>(base(workspaceId), input),
   update: (workspaceId: string, id: string, input: Partial<ContainerInput> & { archived?: boolean }) =>
     api.patch<{ container: Container }>(`${base(workspaceId)}/${id}`, input),
-  remove: (workspaceId: string, id: string) => api.delete(`${base(workspaceId)}/${id}`),
+  usage: (workspaceId: string, id: string) => api.get<{ beanCount: number; defaultCount: number }>(`${base(workspaceId)}/${id}/usage`),
+  remove: (workspaceId: string, id: string, confirmed: boolean) => api.delete(`${base(workspaceId)}/${id}${confirmed ? '?confirm=1' : ''}`),
 };

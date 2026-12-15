@@ -39,6 +39,7 @@ const bean = (over: Partial<Bean>): Bean => ({
   roasterName: 'Onyx',
   beanName: 'Bean',
   processId: null,
+  containerId: null,
   roastLevel: null,
   roastDate: null,
   inventoryWeightGrams: 0,

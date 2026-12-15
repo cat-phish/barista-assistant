@@ -182,6 +182,12 @@ Every workspace in a response carries `settings`, defaults filled in
   roast rests before it's ready, by roast type (`ROAST_TYPES`), each an
   integer 0–60. Sent as the whole map. A roast starts from its type's
   days and can change its own.
+- `defaultContainers` (default `{}`) sets the container for six cases in
+  Settings → **Defaults**. The keys are `new`, `resting`, `homeRoastResting`,
+  `frozen`, `thawed` and `madeActive`. Send any subset of the keys to
+  update them, with an active container UUID from the workspace or `null`
+  to clear that entry. A default that is archived stops applying until it
+  is restored. Deleting a container clears all matching defaults.
 - `roastedLowStockGrams` (integer 1–1,000,000 or `null`, default `null`):
   with home roasting on, a brew that takes the home roasts (every bean a
   roast made, not archived) below it sends whoever logged it a notice

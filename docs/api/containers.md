@@ -18,7 +18,8 @@ All routes require authentication and are relative to
 | `GET /` | Any member | `200 { containers }` with active entries first, followed by archived entries, each ordered by name. |
 | `POST /` | Owner or barista | Send `{ name, weightGrams }`. Returns `201 { container }`. |
 | `PATCH /:containerId` | Owner or barista | Send at least one of `name`, `weightGrams` or `archived`. Returns `200 { container }`. Setting `archived: true` keeps an existing archive timestamp. Setting it to false clears the timestamp. |
-| `DELETE /:containerId` | Owner or barista | Deletes an unused container. Returns `204` with an empty body. |
+| `GET /:containerId/usage` | Any member | Returns `200 { beanCount, defaultCount }` for the beans and workspace defaults using the container. |
+| `DELETE /:containerId` | Owner or barista | Returns `204` with an empty body. If a bean or workspace default uses it, the route requires `?confirm=1` and clears those references in the same transaction. A delete that needs confirmation returns `409` without it. |
 
 Invalid input returns `400`. A duplicate name returns `409`. Updates and
 deletes return `404` for an ID outside the current workspace or an ID that
@@ -26,4 +27,6 @@ does not exist. See the [API conventions](README.md#0-conventions) for
 workspace access errors.
 
 [Workspace backups](backup.md) include active and archived containers.
-Import by list matches existing containers by name, ignoring case.
+Import by list matches existing containers by name, ignoring case. Archiving
+keeps existing bean assignments. Pickers offer archived containers only
+where they are already selected.

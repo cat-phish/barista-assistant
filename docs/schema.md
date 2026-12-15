@@ -173,6 +173,7 @@ export const workspaces = mysqlTable("workspaces", {
   menuLogoIds: jsonValue<string[]>("menu_logo_ids"),
   // Workspace settings (docs/api/workspaces.md §2): JSON, null or missing
   // keys = the defaults (DEFAULT_WORKSPACE_SETTINGS). Owners change them.
+  // defaultContainers stores optional IDs for new, resting, homeRoastResting, frozen, thawed and madeActive.
   settings: jsonValue<Partial<WorkspaceSettings>>("settings"),
   // The workspace's research defaults and shared findings
   // (docs/api/research.md §1f, migration 0128): ResearchSettings, owners'.
@@ -328,6 +329,7 @@ export const beans = mysqlTable("beans", {
   // One of the workspace's processes (§4b); null = not sure. Deleting a
   // custom process clears it. Migrations 0044–0046 replaced the old key column.
   processId: varchar("process_id", { length: 36 }).references((): AnyMySqlColumn => beanProcesses.id, { onDelete: "set null" }),
+  containerId: varchar("container_id", { length: 36 }).references((): AnyMySqlColumn => containers.id, { onDelete: "set null" }),
   // One of ROAST_LEVELS, or null if unknown. Used to estimate beverage yield
   // when scaling a recipe (unknown is treated as light). Derived by the API
   // from detailedRoastLevel when that is set (docs/api/beans.md §4).

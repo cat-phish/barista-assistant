@@ -7,6 +7,8 @@ import { errorMessage } from '../api/client';
 import AppHeader from '../components/AppHeader.vue';
 import BeanPhotos from '../components/BeanPhotos.vue';
 import BeanReviewDialog from '../components/BeanReviewDialog.vue';
+import ContainerPicker from '../components/ContainerPicker.vue';
+import { useContainers } from '../composables/useContainers';
 import CarryToggle from '../components/CarryToggle.vue';
 import BrewAverageHint from '../components/BrewAverageHint.vue';
 import LabelCard from '../components/LabelCard.vue';
@@ -76,6 +78,9 @@ const roastType = ref<RoastType | ''>('');
 const roastDate = ref('');
 const detailedRoastLevel = ref<DetailedRoastLevel | ''>('');
 const inventory = ref('0');
+const { containers, containerError, containersLoading } = useContainers();
+const containerId = ref<string | null>('default');
+const savedContainerId = ref<string | null>(null);
 const price = ref('');
 const currency = ref(editing.value ? '' : lastCurrency());
 const bagWeight = ref('');
@@ -395,6 +400,7 @@ function fill(bean: Bean): void {
   level.value = bean.roastLevel ?? '';
   sourceDetailed.value = bean.detailedRoastLevel;
   inventory.value = String(bean.inventoryWeightGrams);
+  containerId.value = savedContainerId.value = bean.containerId;
   price.value = bean.priceAmount === null ? '' : bean.priceAmount.toFixed(2);
   currency.value = bean.priceCurrency ?? '';
   bagWeight.value = bean.bagWeightGrams === null ? '' : String(bean.bagWeightGrams);
@@ -420,6 +426,8 @@ function fillCopy(bean: Bean): void {
   purchaseDate.value = '';
   rating.value = null;
   review.value = '';
+  containerId.value = 'default';
+  savedContainerId.value = null;
   photos.value = []; // a new bag: its own photos
   // A new bag isn't frozen, archived or resting yet.
   savedFrozen.value = false;
@@ -469,7 +477,7 @@ watch(
 const drafts = useBeanDraftStore();
 const draftRefs: Record<string, Ref<unknown>> = {
   roasterName, beanName, process, originArea, country, region, producer, altitude, varieties, species, flavorProfile, blendType, decaf, roastType,
-  roastDate, detailedRoastLevel, inventory, price, currency, bagWeight, purchaseDate, greenSupplier, batchNumber, weightLoss,
+  roastDate, detailedRoastLevel, inventory, containerId, price, currency, bagWeight, purchaseDate, greenSupplier, batchNumber, weightLoss,
   website, showOnPublicMenu, resting, restingOn, restInPicker, rating, review, notes, level, sourceDetailed, savedDetailed, savedRoastLevel, copyOf, suggestions, labelSummary, webSources,
   batchMode, carry, batchCount, batchResting,
 };
@@ -615,6 +623,7 @@ function buildInput(): BeanInput {
     roastType: roastType.value || null,
     roastDate: roastDate.value || null,
     ...roast,
+    ...(show('bean.container') && containerId.value !== 'default' && (!editing.value || containerId.value !== savedContainerId.value) ? { containerId: containerId.value } : {}),
     inventoryWeightGrams: inventoryParsed.value.ok ? inventoryParsed.value.value : 0,
     priceAmount,
     priceCurrency: priceAmount === null ? null : currencyCode.value,
@@ -980,6 +989,12 @@ const leaveTo = computed(() => ({ name: batchResting.value ? 'beans-resting' : '
           <input id="inventory" aria-required="true" v-model="inventory" inputmode="numeric" :aria-invalid="submitted && !!fieldErrors.inventory" />
           <span v-if="submitted && fieldErrors.inventory" class="field-error">{{ fieldErrors.inventory }}</span>
         </div>
+        <template v-if="show('bean.container')">
+          <ContainerPicker id="bean-container" v-model="containerId" :containers="containers" :existing-id="savedContainerId"
+            :disabled="containersLoading || !!containerError" :use-default="!editing"
+            :default-id="settings.defaultContainers[resting && show('bean.resting') ? 'resting' : 'new']" />
+          <p v-if="containerError" class="form-error" role="alert">Could not load containers. {{ containerError }}</p>
+        </template>
         <div v-if="show('bean.price') || show('bean.bagWeight')" class="price-row">
           <template v-if="show('bean.price')">
             <div class="field">

@@ -161,6 +161,9 @@ export const ROAST_SCALES = ["names", "levels"] as const;
 export type RoastScale = (typeof ROAST_SCALES)[number];
 export const RATING_STEPS = ["whole", "half"] as const;
 export type RatingStep = (typeof RATING_STEPS)[number];
+export const DEFAULT_CONTAINER_STATES = ["new", "resting", "homeRoastResting", "frozen", "thawed", "madeActive"] as const;
+export type DefaultContainers = Partial<Record<(typeof DEFAULT_CONTAINER_STATES)[number], string | null>>;
+
 export interface WorkspaceSettings {
   // The roast recipes are written for: the recipe form's yield estimate, the
   // baseline when a bean's roast adjusts it, and beans with no roast level.
@@ -230,6 +233,7 @@ export interface WorkspaceSettings {
   // Days a roast rests before it's ready, by roast type; each roast starts
   // from these and can change its own.
   restDays: Record<RoastType, number>;
+  defaultContainers: DefaultContainers;
   // Below this many grams of home-roasted coffee in stock (every home roast
   // not archived, frozen ones too), a brew that crosses it sends whoever
   // logged it a notice (docs/api/notifications.md §1b). null = off.
@@ -334,6 +338,7 @@ export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   homeRoasting: false,
   homeRoasterName: "Home roast",
   restDays: { filter: 7, espresso: 14, omni: 10 },
+  defaultContainers: {},
   roastedLowStockGrams: null,
   batchAddBeans: false,
   yearInCoffeeForViewers: true,
@@ -722,6 +727,7 @@ export const beans = mysqlTable("beans", {
   roasterName: varchar("roaster_name", { length: 255 }).notNull(),
   beanName: varchar("bean_name", { length: 255 }).notNull(),
   processId: varchar("process_id", { length: 36 }).references((): AnyMySqlColumn => beanProcesses.id, { onDelete: "set null" }),
+  containerId: varchar("container_id", { length: 36 }).references((): AnyMySqlColumn => containers.id, { onDelete: "set null" }),
   // One of ROAST_LEVELS, or null if unknown. Used to estimate beverage yield
   // when scaling a recipe (unknown is treated as light). Derived by the API
   // from detailedRoastLevel when that is set (docs/api/beans.md §4).

@@ -4,7 +4,7 @@
 // it already has by name instead of adding it again.
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { workspaces } from "@barista/shared/schema";
+import { workspaces, type WorkspaceSettings } from "@barista/shared/schema";
 import { buildBackup, TABLE_INFO, type BackupFile, type BackupOptions, type BackupRow, type TableInfo } from "./backup.js";
 import { db } from "./db.js";
 
@@ -125,7 +125,8 @@ export function selectExport(backup: BackupFile, lists: ListName[], ids?: Partia
     const chosen = ids?.[list];
     roots.set(list, new Set((backup.tables[list] ?? []).map((r) => r.id as string).filter((id) => !chosen || chosen.includes(id))));
   }
-  return { ...backup, scope: "lists", lists, tables: pick(backup.tables, closure(backup.tables, roots)) };
+  const { defaultContainers: _defaults, ...settings } = backup.workspace.settings as Partial<WorkspaceSettings>;
+  return { ...backup, workspace: { ...backup.workspace, settings }, scope: "lists", lists, tables: pick(backup.tables, closure(backup.tables, roots)) };
 }
 
 // ---- Importing ---------------------------------------------------------------

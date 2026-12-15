@@ -29,6 +29,7 @@ import {
   BLEND_TYPES,
   BURR_TYPES,
   COFFEE_SPECIES,
+  DEFAULT_CONTAINER_STATES,
   DETAILED_ROAST_LEVELS,
   DILUTION_WITH,
   FLOW_UNITS,
@@ -114,6 +115,7 @@ import {
   workspaceInvites,
   emailTokens,
   workspaces,
+  type WorkspaceSettings,
 } from "@barista/shared/schema";
 import { db } from "./db.js";
 import { containerInputSchema, noteBlocksSchema, workspaceSettingsObject } from "./validation.js";
@@ -552,9 +554,17 @@ export interface BackupFile {
 // Everything the workspace owns. Brews say who made them by email
 // (brewedBy), since people aren't part of a backup.
 export async function buildBackup(workspaceId: string, options: BackupOptions = {}): Promise<BackupFile> {
-  const [ws] = await db.select().from(workspaces).where(eq(workspaces.id, workspaceId));
-  if (!ws) throw new Error(`Workspace ${workspaceId} not found`);
   const lexicon = await workspaceLexicon(workspaceId);
+  // Read the defaults and their referenced rows in the same snapshot.
+  return db.transaction((tx) => readBackup(tx, workspaceId, options, lexicon), { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
+type BackupTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function readBackup(tx: BackupTx, workspaceId: string, options: BackupOptions, lexicon: Awaited<ReturnType<typeof workspaceLexicon>>): Promise<BackupFile> {
+  const [ws] = await tx.select().from(workspaces).where(eq(workspaces.id, workspaceId));
+  if (!ws) throw new Error(`Workspace ${workspaceId} not found`);
+
   const ids = new Map<string, string[]>();
   const tables: Record<string, BackupRow[]> = {};
   const emails = new Map<string, string | null>();
@@ -563,10 +573,10 @@ export async function buildBackup(workspaceId: string, options: BackupOptions = 
     if (t.table === beanPhotos && !options.photos) {
       // left out: see BackupOptions.photos
     } else if (t.scope === "workspace") {
-      rows = (await db.select().from(t.table).where(eq(t.columns.workspaceId!, workspaceId))) as BackupRow[];
+      rows = (await tx.select().from(t.table).where(eq(t.columns.workspaceId!, workspaceId))) as BackupRow[];
     } else {
       const parentIds = ids.get(t.refs[t.scope]!) ?? [];
-      if (parentIds.length > 0) rows = (await db.select().from(t.table).where(inArray(t.columns[t.scope]!, parentIds))) as BackupRow[];
+      if (parentIds.length > 0) rows = (await tx.select().from(t.table).where(inArray(t.columns[t.scope]!, parentIds))) as BackupRow[];
     }
     // Only a written summary or a frozen year is worth keeping: the others are a notification's mark, or a job's state.
     if (t.table === recaps) rows = rows.filter((r) => r.status === "done" || r.figures != null);
@@ -574,7 +584,7 @@ export async function buildBackup(workspaceId: string, options: BackupOptions = 
     for (const key of t.userColumns) {
       const missing = [...new Set(rows.map((r) => r[key] as string | null).filter((id): id is string => !!id && !emails.has(id)))];
       if (missing.length > 0) {
-        for (const u of await db.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, missing))) emails.set(u.id, u.email);
+        for (const u of await tx.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, missing))) emails.set(u.id, u.email);
       }
     }
     const aiColumn = AI_REQUEST_COLUMNS[t.name];
@@ -769,6 +779,12 @@ export function checkBackup(input: unknown): Checked {
     if (t.hasId) ids.set(t.name, seen);
     tables[t.name] = checked;
   }
+  for (const state of DEFAULT_CONTAINER_STATES) {
+    const id = settings.data.defaultContainers?.[state];
+    if (id != null && !ids.get("containers")?.has(id)) {
+      return { ok: false, error: `backup.workspace.settings.defaultContainers.${state}: not in the file` };
+    }
+  }
   let research: ResearchSettings | null = null;
   if (ws.research != null) {
     research = checkStoredResearch(ws.research);
@@ -835,12 +851,13 @@ async function insertBackup(
 ): Promise<void> {
   // New ids, like every restored photo.
   const logos = (file.workspace.menuLogoIds ?? []).map((old) => ({ old, id: randomUUID() }));
+  const settings = file.workspace.settings as Partial<WorkspaceSettings>;
   await db.transaction(async (tx) => {
     await tx.insert(workspaces).values({
       id: workspaceId,
       name: target.name,
       slug: target.slug,
-      settings: file.workspace.settings as Record<string, never>,
+      settings,
       menuTitle: file.workspace.menuTitle,
       menuCurrency: file.workspace.menuCurrency,
       ...(file.workspace.menuShowMethod != null ? { menuShowMethod: file.workspace.menuShowMethod } : {}),
@@ -891,6 +908,15 @@ async function insertBackup(
       });
       for (let i = 0; i < values.length; i += CHUNK) await tx.insert(t.table).values(values.slice(i, i + CHUNK));
       for (const { id, key, ref } of later) await tx.update(t.table).set({ [key]: ref }).where(eq(t.columns.id!, id));
+    }
+    if (settings.defaultContainers) {
+      const defaults = { ...settings.defaultContainers };
+      const containerIds = newIds.get("containers")!;
+      for (const state of DEFAULT_CONTAINER_STATES) {
+        const old = defaults[state];
+        if (old != null) defaults[state] = containerIds.get(old)!;
+      }
+      await tx.update(workspaces).set({ settings: { ...settings, defaultContainers: defaults } }).where(eq(workspaces.id, workspaceId));
     }
     for (const row of file.tables.bean_photos ?? []) {
       await writePhotoFile(workspaceId, newIds.get("bean_photos")!.get(row.id as string)!, photos.get(row.id as string)!);

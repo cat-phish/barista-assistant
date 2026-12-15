@@ -1,6 +1,6 @@
 import { MAX_PREFERENCE_TEXT, MAX_PREFERENCES } from "@barista/shared/aiPreferences";
 import { z } from "zod";
-import type { RecapSwitches } from "@barista/shared/schema";
+import { DEFAULT_CONTAINER_STATES, type RecapSwitches } from "@barista/shared/schema";
 import { BEAN_CARRY_KEYS } from "@barista/shared/beanCarry";
 import { CHAT_PERIOD_BREWS_MAX, CHAT_PERIOD_BREWS_MIN } from "@barista/shared/chatPeriod";
 import { ALTITUDE_UNITS, AUTO_ANALYZE_DELAYS, LABEL_WEB_CONTEXTS, MAX_AUTO_ANALYZE_DAILY_CAP, MAX_CHAT_ATTACHMENTS, MAX_REST_DAYS, MAX_REVIEW_BREWS, MAX_QUICK_OVERRIDES, MAX_SUGGEST_BREWS, NUDGE_KEYS, QUICK_KEYS, REMEMBER_KEYS, REPEAT_BUTTON_GROUPS, REPEAT_KEEPS, RATING_STEPS, ROAST_LEVELS, ROAST_SCALES, ROAST_TYPES, type RoastType, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, TEMPERATURE_UNITS, THEMES, VOLUME_UNITS } from "@barista/shared/schema";
@@ -64,6 +64,7 @@ export const workspaceSettingsObject = z
     homeRoasting: z.boolean(),
     homeRoasterName: z.string().trim().min(1).max(255),
     restDays: z.object(restDayShape).strict(),
+    defaultContainers: z.partialRecord(z.enum(DEFAULT_CONTAINER_STATES), z.uuid().nullable()),
     roastedLowStockGrams: z.number().int().min(1).max(1_000_000).nullable(),
     batchAddBeans: z.boolean(), // the Add bean page's batch mode
     yearInCoffeeForViewers: z.boolean(), // recaps.md §11c

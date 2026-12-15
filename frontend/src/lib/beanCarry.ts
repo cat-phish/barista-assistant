@@ -64,8 +64,8 @@ const PER_BAG: readonly BeanCarryKey[] = ['roastDate', 'weightLoss', 'inventory'
 export const DEFAULT_BEAN_CARRY: BeanCarryKey[] = CARRY_LIST.map((c) => c.key).filter((k) => !PER_BAG.includes(k));
 export const CARRY: Record<BeanCarryKey, CarryInfo> = Object.fromEntries(CARRY_LIST.map((c) => [c.key, c])) as Record<BeanCarryKey, CarryInfo>;
 
-// The values a label read leaves behind, which belong to the bag just saved.
-const ALWAYS_RESET = ['suggestions', 'labelSummary', 'webSources'];
+// The container and label read belong to the bag just saved.
+const ALWAYS_RESET = ['containerId', 'suggestions', 'labelSummary', 'webSources'];
 
 // The form for the next batch: what's ticked stays, the rest goes back to
 // how the form opened (blank), and the batch number moves on.

@@ -343,6 +343,8 @@ sent as-is; no `$schema` key, which strict mode does not need):
 
 ## What the AI sees
 
+A bean’s storage container ID is never sent to the AI.
+
 A workspace's `aiHidden` setting (`docs/api/workspaces.md` §2, Settings →
 **AI**, owners) lists details the worker leaves out of the input (step 2),
 and the prompt sections about them drop out with them (step 3). The same

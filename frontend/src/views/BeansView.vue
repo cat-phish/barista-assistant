@@ -8,9 +8,11 @@ import { beanProcessesApi } from '../api/beanProcesses';
 import { beansApi, type BeanBrewSummary } from '../api/beans';
 import { greenCoffeesApi } from '../api/greenCoffees';
 import { ApiError, errorMessage } from '../api/client';
-import type { Bean, BeanProcess } from '../api/types';
+import type { Bean, BeanProcess, DefaultContainerState } from '../api/types';
 import AppHeader from '../components/AppHeader.vue';
 import BeanTabs from '../components/BeanTabs.vue';
+import ContainerPicker from '../components/ContainerPicker.vue';
+import { useContainers } from '../composables/useContainers';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ListControls from '../components/ListControls.vue';
 import ListDataBar from '../components/ListDataBar.vue';
@@ -382,6 +384,21 @@ function ageLabel(bean: Bean): string | null {
   return daysFrozen > 0 ? `${base} (not counting ${plural(daysFrozen, 'day')} frozen)` : base;
 }
 
+// All state dialogs share the current pick. Until it is changed, a usable
+// state default wins, then the bean's existing container.
+const { containers, containerError, containersLoading } = useContainers();
+const dialogContainer = ref<string | null>();
+const containerPickerDisabled = computed(() => containersLoading.value || !!containerError.value);
+function containerFor(bean: Bean, state: DefaultContainerState): string | null {
+  if (dialogContainer.value !== undefined) return dialogContainer.value;
+  const defaultId = settings.value.defaultContainers[state];
+  return defaultId && containers.value.some((c) => c.id === defaultId && !c.archivedAt) ? defaultId : bean.containerId;
+}
+const containerChange = (bean: Bean, state: DefaultContainerState) => {
+  const selected = containerFor(bean, state);
+  return selected === bean.containerId ? undefined : selected;
+};
+
 // Freeze / thaw dialog
 const freezeTarget = ref<Bean | null>(null);
 const freezeDate = ref('');
@@ -468,6 +485,7 @@ async function saveFreezeEdit(action: 'save' | 'remove'): Promise<void> {
 }
 
 function askFreeze(bean: Bean): void {
+  dialogContainer.value = undefined;
   freezeTarget.value = bean;
   freezeDate.value = localDateInput();
   freezeError.value = '';
@@ -482,8 +500,8 @@ async function confirmFreeze(): Promise<void> {
   try {
     const { bean: updated } =
       freezeAction.value === 'freeze'
-        ? await beansApi.freeze(ws, bean.id, freezeDate.value)
-        : await beansApi.thaw(ws, bean.id, freezeDate.value);
+        ? await beansApi.freeze(ws, bean.id, freezeDate.value, containerChange(bean, 'frozen'))
+        : await beansApi.thaw(ws, bean.id, freezeDate.value, containerChange(bean, 'thawed'));
     replace(updated);
     freezeTarget.value = null;
   } catch (err) {
@@ -504,6 +522,7 @@ const plusDays = (n: number) => {
   return new Date(Date.UTC(y!, m! - 1, d! + n)).toISOString().slice(0, 10);
 };
 function askRest(bean: Bean): void {
+  dialogContainer.value = undefined;
   restTarget.value = bean;
   restOn.value = bean.restingUntil ?? plusDays(7);
   restInPicker.value = bean.restingUntil ? bean.restInBrewPicker : prefs.value.restingInBrewPickerDefault;
@@ -516,7 +535,7 @@ async function saveRest(): Promise<void> {
   restSaving.value = true;
   restError.value = '';
   try {
-    replace((await beansApi.update(ws, bean.id, { restingUntil: restOn.value, restInBrewPicker: restInPicker.value })).bean);
+    replace((await beansApi.update(ws, bean.id, { restingUntil: restOn.value, restInBrewPicker: restInPicker.value, containerId: containerChange(bean, 'resting') })).bean);
     restTarget.value = null;
     openId.value = null;
   } catch (err) {
@@ -529,6 +548,7 @@ const activateTarget = ref<Bean | null>(null);
 const activateError = ref('');
 const activating = ref(false);
 function askActivate(bean: Bean): void {
+  dialogContainer.value = undefined;
   activateTarget.value = bean;
   activateError.value = '';
 }
@@ -539,8 +559,10 @@ async function activate(freeze: boolean): Promise<void> {
   activating.value = true;
   activateError.value = '';
   try {
-    // Freezing ends the rest by itself (a frozen bean is active).
-    const { bean: updated } = freeze ? await beansApi.freeze(ws, bean.id, localDateInput()) : await beansApi.update(ws, bean.id, { restingUntil: null });
+    const containerId = containerChange(bean, 'madeActive');
+    const { bean: updated } = freeze
+      ? await beansApi.freeze(ws, bean.id, localDateInput(), containerId)
+      : await beansApi.update(ws, bean.id, { restingUntil: null, containerId });
     replace(updated);
     activateTarget.value = null;
     openId.value = null;
@@ -822,10 +844,14 @@ const selection = useSelection();
         <label for="freeze-date">{{ freezeAction === 'freeze' ? 'Frozen on' : 'Thawed on' }}<span class="req" aria-hidden="true">*</span></label>
         <input id="freeze-date" aria-required="true" v-model="freezeDate" type="date" :min="freezeMin || undefined" :max="localDateInput()" required />
       </div>
+      <ContainerPicker v-if="freezeTarget" id="freeze-container" :model-value="containerFor(freezeTarget, freezeAction === 'freeze' ? 'frozen' : 'thawed')"
+        :containers="containers" :existing-id="freezeTarget.containerId" :disabled="containerPickerDisabled"
+        @update:model-value="dialogContainer = $event" />
+      <p v-if="containerError" class="form-error" role="alert">Could not load containers. {{ containerError }}</p>
       <p v-if="freezeError" class="form-error" role="alert">{{ freezeError }}</p>
     </form>
     <template #actions>
-      <button class="btn btn-primary" type="submit" form="freeze-form" :disabled="freezing || !freezeDate">
+      <button class="btn btn-primary" type="submit" form="freeze-form" :disabled="freezing || containersLoading || !freezeDate">
         {{ freezeAction === 'freeze' ? 'Freeze' : 'Thaw' }}
       </button>
       <button class="btn btn-secondary" type="button" :disabled="freezing" @click="freezeTarget = null">Cancel</button>
@@ -844,10 +870,14 @@ const selection = useSelection();
         Show in the brew picker while resting
       </label>
       <p class="muted small">You get a reminder the morning it's ready, if rest reminders are on in Settings → Notifications.</p>
+      <ContainerPicker v-if="restTarget" id="rest-container" :model-value="containerFor(restTarget, 'resting')"
+        :containers="containers" :existing-id="restTarget.containerId" :disabled="containerPickerDisabled"
+        @update:model-value="dialogContainer = $event" />
+      <p v-if="containerError" class="form-error" role="alert">Could not load containers. {{ containerError }}</p>
       <p v-if="restError" class="form-error" role="alert">{{ restError }}</p>
     </form>
     <template #actions>
-      <button class="btn btn-primary" type="submit" form="rest-form" :disabled="restSaving || !restOn">{{ restTarget?.restingUntil ? 'Save' : 'Rest' }}</button>
+      <button class="btn btn-primary" type="submit" form="rest-form" :disabled="restSaving || containersLoading || !restOn">{{ restTarget?.restingUntil ? 'Save' : 'Rest' }}</button>
       <button class="btn btn-secondary" type="button" :disabled="restSaving" @click="restTarget = null">Cancel</button>
     </template>
   </ConfirmDialog>
@@ -857,10 +887,14 @@ const selection = useSelection();
       {{ activateTarget && beanTitle(activateTarget) }} moves to Active.
       Freeze it to stop its roast age here; it stays active while frozen.
     </p>
+    <ContainerPicker v-if="activateTarget" id="active-container" :model-value="containerFor(activateTarget, 'madeActive')"
+      :containers="containers" :existing-id="activateTarget.containerId" :disabled="containerPickerDisabled"
+      @update:model-value="dialogContainer = $event" />
+    <p v-if="containerError" class="form-error" role="alert">Could not load containers. {{ containerError }}</p>
     <p v-if="activateError" class="form-error" role="alert">{{ activateError }}</p>
     <template #actions>
-      <button class="btn btn-primary" type="button" :disabled="activating" @click="activate(false)">Make active</button>
-      <button class="btn btn-secondary" type="button" :disabled="activating" @click="activate(true)">Freeze and make active</button>
+      <button class="btn btn-primary" type="button" :disabled="activating || containersLoading" @click="activate(false)">Make active</button>
+      <button class="btn btn-secondary" type="button" :disabled="activating || containersLoading" @click="activate(true)">Freeze and make active</button>
       <button class="btn btn-secondary" type="button" :disabled="activating" @click="activateTarget = null">Cancel</button>
     </template>
   </ConfirmDialog>

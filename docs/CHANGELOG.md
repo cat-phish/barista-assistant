@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-14) Beans can have a storage container. Owners can set defaults in Settings → Defaults, and members who edit beans can choose a container when they freeze, thaw, rest or make a bean active. Deleting a used container asks for confirmation and clears its assignments.
 - (2026-12-14) Settings → Containers records the empty weights of jars, tins and bags. Owners and baristas can add, edit, archive, restore and delete containers. Workspace backups include the list.
 - (2026-12-14) After you create a workspace, a short setup asks for your brewers and grinder and adds a starter recipe for each listed brewer. Every step can be skipped. Owners can run it again from Settings → Data → Add starter equipment and recipes.
 - (2026-12-14) New workspaces start with an empty brewer list. Owners can install starter equipment and recipes through the workspace setup API.

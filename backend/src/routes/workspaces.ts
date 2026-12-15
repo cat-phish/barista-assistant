@@ -5,6 +5,7 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { isRole, requireMembership, type Role } from "../auth/membership.js";
 import { db } from "../db.js";
+import { activeContainer, lockContainerSettings } from "../beanContainers.js";
 import { isDuplicateEntryError, parseBody, parseQuery, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import {
@@ -181,12 +182,27 @@ workspacesRouter.patch(
     if (!body) return;
 
     const settings = await db.transaction(async (tx) => {
-      const [row] = await tx.select({ settings: workspaces.settings }).from(workspaces).where(eq(workspaces.id, workspaceId)).for("update");
+      const row = await lockContainerSettings(tx, workspaceId);
       if (!row) return null;
-      const merged = { ...(row.settings ?? {}), ...body };
+      const { defaultContainers, ...changes } = body;
+      const merged = { ...(row.settings ?? {}), ...changes };
+      if (defaultContainers) {
+        const defaults = { ...merged.defaultContainers };
+        for (const [key, id] of Object.entries(defaultContainers)) {
+          const state = key as keyof typeof defaults;
+          const activeId = await activeContainer(tx, workspaceId, id);
+          if (id && !activeId) return "invalid" as const;
+          defaults[state] = activeId;
+        }
+        merged.defaultContainers = defaults;
+      }
       await tx.update(workspaces).set({ settings: merged }).where(eq(workspaces.id, workspaceId));
       return merged;
     });
+    if (settings === "invalid") {
+      sendError(res, 400, "defaultContainers: choose active containers from this workspace");
+      return;
+    }
     if (!settings) {
       sendError(res, 404, "Workspace not found");
       return;
