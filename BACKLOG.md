@@ -1429,6 +1429,13 @@ the history of what was built and why; this file is what's next.
     - Does the temperature push come from the analysis, Suggest parameters,
       or both?
 
+- B-097 [bug] (2026-12-15, from morning-plan) `/setup` wizard route has no
+  owner/editor guard
+  - Non-owners can fill in the wizard and get a 403 on save. Check whether
+    the Settings → Data button is hidden for them
+    (`frontend/src/router/index.ts:41`,
+    `frontend/src/views/SettingsDataView.vue:171`).
+
 ## Tech debt
 
 - B-056 [debt] (2026-11-15, from backlog) Harden the remaining limits and edges
