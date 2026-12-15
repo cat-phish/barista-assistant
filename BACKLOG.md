@@ -107,7 +107,9 @@ the history of what was built and why; this file is what's next.
 
 - B-004 [idea] (2026-11-09, from backlog) Starter data for a new workspace
   - **Area:** Settings & configuration
-  - **Status:** idea
+  - **Status:** planned: grilled 2026-12-14 as a first-time setup
+    wizard (your brewers, grinder, a starter recipe each); spec drafted:
+    `docs/specs/features/F-SETUP.md`. Extras are B-093.
   - **Why:** a new workspace starts nearly empty: the default brewers, prep
     tools and brew problems, and nothing else. Before the first brew you set
     up recipes, equipment, water and notes from scratch, and an empty app
@@ -1314,7 +1316,9 @@ the history of what was built and why; this file is what's next.
 
 - B-090 [idea] (2026-12-13, from user) Inventory by weighing the container
   - **Area:** Brewing & logging
-  - **Status:** idea
+  - **Status:** planned: grilled 2026-12-14 (containers list, default
+    containers per state, shared inventory rounds); spec drafted:
+    `docs/specs/features/F-INVENTORY.md`. Split stock is B-092.
   - **Why:** the quickest stock check is putting the bag or jar on a scale.
     Today you subtract the container's weight in your head.
   - **Approach:** save containers (jars, canisters, bag types) with their
@@ -1330,6 +1334,32 @@ the history of what was built and why; this file is what's next.
       every active bean, or both?
     - Does a weigh-in get recorded (history of stock checks), or only
       update the remaining weight?
+
+- B-092 [idea] (2026-12-14, from grill) One bean in several containers
+  - **Area:** Brewing & logging
+  - **Status:** idea
+  - **Why:** a bag is often split, part in the freezer and part in a jar
+    on the counter. Weighing by container (B-090) handles one container per
+    bean.
+  - **Approach:** let a bean sit in several containers, each weighed on its
+    own, with stock as the sum. Could tie into freezing part of a bag.
+  - **Size:** M
+  - **Depends on:** B-090.
+  - **Open questions:** does freezing part of a bag split the bean's stock
+    today, or is it typed by hand?
+
+- B-093 [idea] (2026-12-14, from grill) Starter data extras: named recipes, water, drinks
+  - **Area:** Settings & configuration
+  - **Status:** idea
+  - **Why:** first-time setup (B-004) adds your brewers, grinder and one
+    generic recipe per brewer. Left out of it to keep it small.
+  - **Approach:** add to the same bundled starter file and wizard:
+    - Well-known recipes such as the 4:6 method, credited to their authors.
+    - An extras step: water profiles, drink categories, notes (example
+      calculators), menu entries.
+  - **Size:** M (mostly writing and checking content).
+  - **Depends on:** B-004.
+  - **Open questions:** which named recipes, and how they're credited.
 
 ## Issues
 
