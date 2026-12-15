@@ -638,6 +638,7 @@ export interface Bean {
   beanName: string;
   processId: string | null; // one of the workspace's processes
   containerId: string | null;
+  lastCountedAt: string | null; // last weighed or marked Matches (docs/api/beans.md, "Inventory count")
   roastLevel: RoastLevel | null; // set by the API from detailedRoastLevel when known
   roastDate: string | null; // ISO datetime at midnight UTC
   inventoryWeightGrams: number;

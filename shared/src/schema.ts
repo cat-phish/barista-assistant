@@ -734,6 +734,9 @@ export const beans = mysqlTable("beans", {
   roastLevel: varchar("roast_level", { length: 20 }),
   roastDate: timestamp("roast_date"),
   inventoryWeightGrams: int("inventory_weight_grams").default(0).notNull(),
+  // When stock was last set by weighing or Matches (docs/api/beans.md,
+  // "Inventory count"); a hand edit of stock leaves it. null = never.
+  lastCountedAt: timestamp("last_counted_at"),
   showOnPublicMenu: boolean("show_on_public_menu").default(true).notNull(),
   // Optional details (docs/api/beans.md §4). null = unknown.
   roastType: varchar("roast_type", { length: 20 }).$type<RoastType>(), // ROAST_TYPES

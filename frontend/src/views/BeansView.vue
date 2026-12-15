@@ -12,6 +12,7 @@ import type { Bean, BeanProcess, DefaultContainerState } from '../api/types';
 import AppHeader from '../components/AppHeader.vue';
 import BeanTabs from '../components/BeanTabs.vue';
 import ContainerPicker from '../components/ContainerPicker.vue';
+import WeighFields from '../components/WeighFields.vue';
 import { useContainers } from '../composables/useContainers';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ListControls from '../components/ListControls.vue';
@@ -54,6 +55,7 @@ import { useTableColumns, type TableColumn } from '../lib/tableColumns';
 import { isSortKey, recallView, rememberView, sortBy, sortColumnOptions } from '../lib/listSort';
 import { reviewChange } from '../lib/beanReview';
 import { effectiveRoastAge } from '../lib/roastAge';
+import { countResult, startEntry, toCount, type CountEntry } from '../lib/inventory';
 import { formatWeight } from '../lib/stats';
 import { formatStock, greenStockTotal } from '../lib/roasting';
 import { usePreferences } from '../composables/usePreferences';
@@ -399,6 +401,37 @@ const containerChange = (bean: Bean, state: DefaultContainerState) => {
   return selected === bean.containerId ? undefined : selected;
 };
 
+// Weigh one bean (F-INVENTORY INVENTORY-15): the same row as Do inventory.
+const weighTarget = ref<Bean | null>(null);
+const weighEntry = ref<CountEntry>({ containerId: null, gross: '', mark: null });
+const weighError = ref('');
+const weighing = ref(false);
+const weighResult = computed(() => (weighTarget.value ? countResult(weighTarget.value, weighEntry.value, containers.value) : null));
+function askWeigh(bean: Bean): void {
+  weighTarget.value = bean;
+  weighEntry.value = startEntry(bean);
+  weighError.value = '';
+}
+async function saveWeigh(matches: boolean): Promise<void> {
+  const id = workspaces.current?.id;
+  const bean = weighTarget.value;
+  if (!id || !bean) return;
+  const entry: CountEntry = { ...weighEntry.value, mark: matches ? 'matches' : null };
+  const count = toCount(bean, entry, countResult(bean, entry, containers.value));
+  if (!count) return;
+  weighing.value = true;
+  weighError.value = '';
+  try {
+    const { beans: [updated] } = await beansApi.count(id, [count]);
+    if (updated) replace(updated);
+    weighTarget.value = null;
+  } catch (err) {
+    weighError.value = errorMessage(err);
+  } finally {
+    weighing.value = false;
+  }
+}
+
 // Freeze / thaw dialog
 const freezeTarget = ref<Bean | null>(null);
 const freezeDate = ref('');
@@ -583,7 +616,10 @@ const selection = useSelection();
   <main class="page wide">
     <div class="page-header">
       <h1>Beans</h1>
-      <RouterLink v-if="workspaces.canEdit" class="btn btn-primary" :to="{ name: 'bean-new' }">Add bean</RouterLink>
+      <div v-if="workspaces.canEdit" class="data-actions">
+        <RouterLink class="btn btn-secondary" :to="{ name: 'beans-inventory' }">Do inventory</RouterLink>
+        <RouterLink class="btn btn-primary" :to="{ name: 'bean-new' }">Add bean</RouterLink>
+      </div>
     </div>
     <BeanTabs />
 
@@ -699,6 +735,7 @@ const selection = useSelection();
                 <span v-if="bean.purchaseDate">Purchased {{ formatDay(bean.purchaseDate) }}</span>
                 <span v-if="bean.greenSupplier">Green from {{ bean.greenSupplier }}</span>
                 <span v-if="bean.archivedAt">Archived {{ formatAdded(bean.archivedAt) }}</span>
+                <span>{{ bean.lastCountedAt ? `Last counted ${formatAdded(bean.lastCountedAt)}` : 'Not counted yet' }}</span>
               </p>
               <p v-if="bean.review" class="notes">{{ bean.review }}</p>
               <p v-if="bean.notes" class="notes muted">{{ bean.notes }}</p>
@@ -708,11 +745,13 @@ const selection = useSelection();
                   <button class="btn-link" type="button" :disabled="busyId === bean.id" @click="setArchived(bean, false)">Unarchive</button>
                 </template>
                 <template v-else-if="restingUntil(bean)">
+                  <button class="btn-link" type="button" @click="askWeigh(bean)">Weigh…</button>
                   <button class="btn-link" type="button" @click="askActivate(bean)">Make active…</button>
                   <button class="btn-link" type="button" @click="askRest(bean)">Change rest…</button>
                   <button class="btn-link" type="button" :disabled="busyId === bean.id" @click="askArchive(bean)">Archive</button>
                 </template>
                 <template v-else>
+                  <button class="btn-link" type="button" @click="askWeigh(bean)">Weigh…</button>
                   <button class="btn-link" type="button" @click="askFreeze(bean)">{{ openFreeze(bean) ? 'Thaw' : 'Freeze' }}</button>
                   <button v-if="!openFreeze(bean)" class="btn-link" type="button" @click="askRest(bean)">Rest…</button>
                   <button class="btn-link" type="button" :disabled="busyId === bean.id" @click="askArchive(bean)">Archive</button>
@@ -827,6 +866,20 @@ const selection = useSelection();
         <button class="btn btn-danger" type="button" :disabled="busy || !understood" @click="deleteEverything">Delete bean and history</button>
       </template>
       <button class="btn btn-secondary" type="button" :disabled="busy" @click="closeDialog">Cancel</button>
+    </template>
+  </ConfirmDialog>
+
+  <ConfirmDialog :open="weighTarget !== null" :title="weighTarget ? `Weigh ${beanTitle(weighTarget)}` : 'Weigh'" @cancel="weighTarget = null">
+    <form v-if="weighTarget" id="weigh-form" class="stack" @submit.prevent="saveWeigh(false)">
+      <p class="muted small">Put it on the scale in its container. Stock becomes the weight minus the container.</p>
+      <WeighFields id="weigh" v-model="weighEntry" :bean="weighTarget" :containers="containers" :containers-disabled="containerPickerDisabled" />
+      <p v-if="containerError" class="form-error" role="alert">Could not load containers. {{ containerError }}</p>
+      <p v-if="weighError" class="form-error" role="alert">{{ weighError }}</p>
+    </form>
+    <template #actions>
+      <button class="btn btn-primary" type="submit" form="weigh-form" :disabled="weighing || containersLoading || weighResult?.kind !== 'weighed'">Save</button>
+      <button class="btn btn-secondary" type="button" :disabled="weighing || containersLoading" @click="saveWeigh(true)">Matches</button>
+      <button class="btn btn-secondary" type="button" :disabled="weighing" @click="weighTarget = null">Cancel</button>
     </template>
   </ConfirmDialog>
 

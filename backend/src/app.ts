@@ -30,6 +30,7 @@ import { roastingMachinesRouter } from "./routes/roastingMachines.js";
 import { greenCoffeesRouter } from "./routes/greenCoffees.js";
 import { roastsRouter } from "./routes/roasts.js";
 import { containersRouter } from "./routes/containers.js";
+import { inventoryRouter } from "./routes/inventory.js";
 import { vesselsRouter } from "./routes/vessels.js";
 import { experimentsRouter, experimentTemplatesRouter } from "./routes/experiments.js";
 import { guestsRouter } from "./routes/guests.js";
@@ -119,6 +120,7 @@ app.use("/api/workspaces/:workspaceId/roasts", roastsRouter); // docs/api/roasts
 app.use("/api/workspaces/:workspaceId/water-profiles", waterProfilesRouter);
 app.use("/api/workspaces/:workspaceId/vessels", vesselsRouter); // docs/api/vessels.md §3g
 app.use("/api/workspaces/:workspaceId/containers", containersRouter); // docs/api/containers.md §3i
+app.use("/api/workspaces/:workspaceId/inventory", inventoryRouter); // docs/api/beans.md, "Inventory count"
 app.use("/api/workspaces/:workspaceId/experiment-templates", experimentTemplatesRouter); // docs/api/experiments.md §6d
 app.use("/api/workspaces/:workspaceId/experiments", experimentsRouter); // docs/api/experiments.md §6d
 app.use("/api/workspaces/:workspaceId/guests", guestsRouter); // docs/api/guests.md §2d

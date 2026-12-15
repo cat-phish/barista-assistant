@@ -206,7 +206,7 @@ function serverToday(offsetDays = 0): string {
   return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
 }
 
-async function loadBeans(where: SQL | undefined): Promise<BeanWithFreezes[]> {
+export async function loadBeans(where: SQL | undefined): Promise<BeanWithFreezes[]> {
   const rows = await db.select().from(beans).where(where).orderBy(asc(beans.roasterName), asc(beans.beanName));
   if (rows.length === 0) return [];
   const ids = rows.map((b) => b.id);

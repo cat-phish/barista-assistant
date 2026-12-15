@@ -1,0 +1,1 @@
+ALTER TABLE `beans` ADD `last_counted_at` timestamp;

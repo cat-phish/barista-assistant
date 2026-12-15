@@ -123,6 +123,10 @@ is no age.
   container can stay on an existing bean. New assignments require an active
   container in the same workspace. On PATCH, omission keeps the current value
   and `null` clears it. Settings → Fields can hide the picker (`bean.container`).
+
+  `lastCountedAt` (ISO datetime or `null`) is read-only: when the bean was
+  last weighed or marked Matches (see **Inventory count** below). Editing
+  `inventoryWeightGrams` by hand doesn't change it.
   **Next bag** uses the same creation defaults. The container has no carry-over box.
 
   Optional details, all nullable except `decaf`:
@@ -336,3 +340,37 @@ the latest.
 - **Auth Required:** `true` (role `owner` or `barista`)
 - **Success (`200 OK`):** `{ "bean": { ...bean } }`
 - **Errors:** `403` viewer; `404` bean not in this workspace, or no periods.
+
+## `POST /api/workspaces/:workspaceId/inventory`
+
+**Inventory count** (F-INVENTORY): sets beans' stock from a scale reading.
+The Do inventory page sends every weighed or Matches row when you press
+Finish; **Weigh** on one bean sends one row. A round has no server state:
+skipped beans are simply left out.
+
+- **Auth Required:** `true` (role `owner` or `barista`)
+- **Body:**
+  ```json
+  { "counts": [
+    { "beanId": "uuid", "grossGrams": 1000.5 },
+    { "beanId": "uuid", "containerId": "uuid", "grossGrams": 640 },
+    { "beanId": "uuid", "matches": true }
+  ] }
+  ```
+  1–1000 rows, each bean at most once. Each row has exactly one of
+  `grossGrams` (the scale reading: ≥ 0, < 100000, at most 2 decimals) or
+  `matches: true` (stock is right). `containerId` is optional: omitted keeps
+  the bean's container, `null` clears it, a UUID moves the bean into that
+  container (same rules as the bean's `containerId`: a new pick must be an
+  active container of this workspace).
+- **Rules:** net = round(`grossGrams` − container `weightGrams`) to whole
+  grams; with no container, net = round(`grossGrams`). A weighed row sets
+  `inventoryWeightGrams` to net; a Matches row leaves it. Both set
+  `lastCountedAt` to now and save the row's container. Net < 0 refuses the
+  request. All or nothing: if any row fails, no bean changes. Two members
+  counting the same bean: the last request wins. A brew logged later still
+  uses up stock (§6, "Bean stock") and leaves `lastCountedAt` alone.
+- **Success (`200 OK`):** `{ "beans": [ { ...bean } ] }`, the counted beans.
+- **Errors:** `400` invalid body, a bean or container not in this workspace,
+  or net < 0 (`counts.N.grossGrams: lighter than its container (386 g)`,
+  where N is the row's index); `403` viewer.

@@ -18,8 +18,8 @@ weight minus the container. An **inventory round** on the Beans page walks
 through every bean so stock matches the scale.
 
 Terms: **gross** = weight on the scale. **Net** = gross minus container
-weight = the bean's remaining grams. **Round** = one open stock-taking pass
-shared by the workspace.
+weight = the bean's remaining grams. **Round** = one stock-taking pass on the
+Do inventory page, saved at Finish.
 
 ## Behavior
 
@@ -62,31 +62,39 @@ Default containers
 
 Weighing and rounds
 - INVENTORY-10: Net = round(gross − container weight) to whole grams (stock
-  is an integer). Net < 0 is an error ("lighter than its container"), the
-  bean is not saved. Net 0 is valid and counts.
-- INVENTORY-11: **Do inventory** on the Beans page opens the inventory list:
-  every bean not archived (active, resting, frozen). Each row shows: container
-  (changeable there; this also saves it on the bean), gross input, net result,
-  change from current stock, and a **Matches** button.
-- INVENTORY-12: Saving a row with a gross weight sets the bean's
-  `inventoryWeightGrams` to net and marks it counted. **Matches** marks it
-  counted and leaves stock unchanged. A blank row changes nothing.
+  is an integer). With no container, net = round(gross) and the row says
+  "no container: gross used as net". Net < 0 is an error ("lighter than its
+  container"), and nothing is saved. Net 0 is valid and counts.
+- INVENTORY-11: **Do inventory** on the Beans page opens the inventory list
+  any time (no Start step): every bean not archived (active, resting,
+  frozen). Each row shows: container (changeable there), gross input, net
+  result, change from current stock, the bean's last counted date, a
+  **Matches** button and a **Skip** button. A blank row is skipped.
+- INVENTORY-12: **Finish** saves the whole round in one request. A row with
+  a gross weight sets the bean's `inventoryWeightGrams` to net; a Matches
+  row leaves stock unchanged; both set `lastCountedAt` to now and save the
+  row's container on the bean. Skipped rows change nothing, so their
+  `lastCountedAt` stays as it was. If any row is invalid (for example net
+  < 0), nothing is saved and the error names the bean.
 - INVENTORY-13: A **one at a time** mode steps through the same beans, with
   the same fields and result as the list.
-- INVENTORY-14: One round can be open per workspace, shared by members, kept
-  across days and devices. **Start round** opens it; **Finish round** closes
-  it. A bean saved or marked Matches in the open round shows **Counted** with
-  the time.
-- INVENTORY-15: Finish is refused while any non-archived bean is uncounted in
-  the round (count it or mark it Matches first). The error lists how many are
-  left.
-- INVENTORY-16: A bean created while a round is open (home roasts too) starts
-  as counted. A bean archived during a round leaves it and doesn't block
-  Finish. A bean counted at 0 g counts.
+- INVENTORY-14: A round lives only on the page, like a brew in progress on
+  the timer. Nothing is saved before Finish. Leaving the page, reloading,
+  or opening Beans again with an entry made asks first; confirming abandons
+  the round and forgets every entry. No round is stored on the server, so
+  there is nothing to resume on another device.
+- INVENTORY-15: **Weigh** on a bean counts that one bean any time, with the
+  same fields and result as a list row (container, gross, net, change,
+  Matches), saved when you press Save.
+- INVENTORY-16: Each bean shows its **last counted** date (`lastCountedAt`),
+  or "never". Weighing sets it; Matches sets it; editing stock by hand on the
+  bean form does not.
 - INVENTORY-17: A brew logged after a bean was counted still subtracts from
-  stock as usual; the bean stays counted.
-- INVENTORY-18: Owners and baristas start, count and finish a round. Viewers
-  see the Counted markers and can't count.
+  stock as usual; `lastCountedAt` is unchanged.
+- INVENTORY-18: Owners and baristas count (Do inventory, Weigh). Viewers
+  don't see Do inventory or Weigh, and the API refuses their counts; they
+  see the last counted date like everyone else. Two members counting the
+  same bean: last write wins.
 - INVENTORY-19: A count only sets remaining grams. No weigh-in history is
   kept.
 
@@ -101,13 +109,11 @@ Proposed; to be written into `docs/api/` (new `containers.md`, and
   `beans.lastCountedAt` (nullable timestamp).
 - Workspace settings: `defaultContainers` object with the six keys of
   INVENTORY-8, each a container id or null.
-- Round: `workspaces.inventoryRoundStartedAt`, `inventoryRoundStartedBy`
-  (nullable; both null = no open round).
-- Routes (shape to confirm in the API doc): CRUD `/containers`;
-  `POST /inventory/round` (start), `POST /inventory/round/finish`,
-  `POST /beans/:id/count` body `{ containerId?, grossGrams? , matches? }`.
-- Bean is counted in the open round when `lastCountedAt >=
-  inventoryRoundStartedAt`.
+- No round table or columns: a round is page state (INVENTORY-14).
+- Routes: CRUD `/containers`; `POST /inventory` body
+  `{ counts: [{ beanId, containerId?, grossGrams? | matches: true }] }`,
+  all or nothing in one transaction. Finish sends every counted row; Weigh
+  sends one.
 - Backups and import: `containers` in `BACKUP_TABLES` (before `beans`) and a
   name `MATCH_KEYS` entry (rule 8). AI: classify `containerId` as never sent
   in `worker/tests/aiDetails.test.ts` (rule 9). Field registry entry
@@ -118,7 +124,8 @@ Proposed; to be written into `docs/api/` (new `containers.md`, and
 - Atmos jar (386 g) holds a bean; scale reads 1,000 g → net 614 g; stock
   was 650 g → row shows "−36 g".
 - Scale reads 380 g with a 386 g container → error, not saved.
-- Round open, you add a home-roast bean at 250 g → it shows Counted.
+- Round with three beans: one weighed, one Matches, one skipped → Finish
+  saves two; the skipped bean keeps its stock and last counted date.
 
 ## Extensibility
 
@@ -132,8 +139,7 @@ Proposed; to be written into `docs/api/` (new `containers.md`, and
   container and bean ids are scoped to the workspace so another workspace's
   container can't be attached.
 - Containers weights validated server-side (positive, max 9999.99).
-- Concurrent counters: last write wins per bean; Finish re-checks
-  uncounted beans on the server.
+- Concurrent counters: last write wins per bean.
 
 ## Non-goals
 
@@ -143,22 +149,21 @@ Proposed; to be written into `docs/api/` (new `containers.md`, and
 
 ## Open questions
 
-- **Bean with no container at weigh-in:** gross taken as net, or the row asks
-  for a container first? Proposed: gross taken as net, with a note on the row.
-- **Backups:** do the round's start/starter and each bean's `lastCountedAt`
-  go into backups? Proposed: yes for `lastCountedAt` (a bean column), no for
-  the open round (restore starts with none).
-- **Starting a round when one is open:** proposed: Start is hidden while one
-  is open (you continue it), so no confirm is needed. OK?
-- **Viewers and the round:** confirmed they only see Counted markers; do they
-  see the Do inventory button at all?
+Settled 2026-12-14:
+- Bean with no container at weigh-in: gross taken as net, with a note on
+  the row.
+- Backups: `lastCountedAt` is a bean column and is backed up. There is no
+  stored round.
+- Rounds: page state like the brew timer, saved at Finish, abandoned with a
+  warning, beans can be skipped (replaces the shared server round).
+- Viewers: Do inventory and Weigh hidden.
 
 ## Tasks
 
 - [ ] Schema: `containers`, `beans.containerId`, `beans.lastCountedAt`,
-  workspace default containers and round columns; migration; `docs/schema.md`.
-- [ ] Backend: containers CRUD, round start/finish, count route; tests.
+  workspace default containers; migration; `docs/schema.md`.
+- [ ] Backend: containers CRUD, inventory count route; tests.
 - [ ] Backup + list import + AI classification (rules 8, 9); tests.
 - [ ] Frontend: Containers page, bean form picker + field registry, state
-  dialogs, Defaults settings, Do inventory (list and one-at-a-time).
+  dialogs, Defaults settings, Do inventory (list and one-at-a-time), Weigh one bean.
 - [ ] API docs under `docs/api/`, glossary terms (container, inventory round).

@@ -63,9 +63,15 @@ export interface BeanReviewDraft {
   brewCount: number;
 }
 
+// One bean's count (docs/api/beans.md, "Inventory count"): weighed, or
+// Matches. containerId left out keeps the bean's container.
+export type InventoryCount = { beanId: string; containerId?: string | null } & ({ grossGrams: number } | { matches: true });
+
 const base = (workspaceId: string) => `/api/workspaces/${workspaceId}/beans`;
 
 export const beansApi = {
+  // All or nothing: Finish sends every counted row, Weigh sends one.
+  count: (workspaceId: string, counts: InventoryCount[]) => api.post<{ beans: Bean[] }>(`/api/workspaces/${workspaceId}/inventory`, { counts }),
   list: (workspaceId: string) => api.get<{ beans: Bean[] }>(base(workspaceId)),
   create: (workspaceId: string, input: BeanInput) => api.post<{ bean: Bean }>(base(workspaceId), input),
   // archived: true archives (keeping the first date), false restores (§4).

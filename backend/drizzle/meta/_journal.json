@@ -1058,6 +1058,13 @@
       "when": 1797305667847,
       "tag": "0150_bean_container",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "5",
+      "when": 1797307306639,
+      "tag": "0151_bean_last_counted",
+      "breakpoints": true
     }
   ]
 }
