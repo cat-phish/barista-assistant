@@ -1,6 +1,6 @@
 # F-SETUP: First-time setup: your equipment and starter recipes
 
-Status: Draft
+Status: Approved
 Milestone: none
 
 Backlog: B-004 (extras are B-093).

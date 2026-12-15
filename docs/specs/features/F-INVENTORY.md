@@ -1,6 +1,6 @@
 # F-INVENTORY: Inventory by weighing the container
 
-Status: Draft
+Status: Approved
 Milestone: none
 
 Backlog: B-090 (split stock is B-092, Bluetooth scale is B-009).
