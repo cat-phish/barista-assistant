@@ -294,3 +294,11 @@ to try on the test server.
 - [ ] Update the stack on Unraid (pull and `up`). It starts even if Docker
       fails Redis's first healthchecks with "OCI runtime exec failed", and
       Redis shows healthy within 2 minutes. (ba8de57, 2026-12-09)
+
+## 2026-12-14: `a62f484..c116463`
+
+- [ ] Create a workspace and use its setup wizard to add brewers and a grinder. Confirm it offers a starter recipe for each brewer, allows each step to be skipped, and can be run again from Settings → Data. (e704593..60777ce, 2026-12-14)
+- [ ] In Settings → Containers, add a container with an empty weight, then edit, archive, restore and delete it. Confirm deleting a container assigned to a bean asks for confirmation and clears the assignment. (f5fdde7, 2026-12-14)
+- [ ] Assign a container to a bean, including when changing the bean's state, and set the workspace default container. Confirm the bean's container and defaults appear in the expected forms. (fb2949e, 2026-12-14)
+- [ ] On Beans, use Do inventory in List and One at a time modes. Weigh beans in their containers, mark one as matching and skip another, then finish. Confirm stock updates only for weighed beans, last-counted dates appear, and a single-bean Weigh… works. (0ad017d..c116463, 2026-12-14)
+- [ ] In Settings → Preferences, turn off Show resting beans in the brew picker. Confirm resting beans disappear from your picker while the preference for new resting beans still applies. (158485b, 2026-12-14)
