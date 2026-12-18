@@ -29,8 +29,8 @@
      `docs/timer_architecture.md`.
    - Planned features and ideas: read `BACKLOG.md` when asked to review
      or pick upcoming work, and update it when plans change. Entries are
-     `- B-<NNN> [idea|bug|debt|question] (YYYY-MM-DD, from <source>) Title.`
-     with detail indented beneath, under Ideas, Issues, Tech debt, Questions
+     `- B-<NNN> [idea|bug|debt|question] [high|medium|low] (YYYY-MM-DD, from <source>) Summary.`
+     (priority optional, `medium` when missing) with detail indented beneath, under Ideas, Issues, Tech debt, Questions
      or Done (rules at the top of the file). Never renumber or reuse an ID.
      Run `python3 scripts/spec.py lint` after editing it.
 2. **Small Diffs:** Implement one feature or route at a time. Plan your steps

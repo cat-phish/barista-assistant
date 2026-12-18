@@ -9,7 +9,7 @@ Commands:
     spec.py show <SPEC-ID> [--section NAME]
     spec.py behavior <BEHAVIOR-ID>
     spec.py tests [<SPEC-ID>]
-    spec.py backlog [--tag T] [--section S]
+    spec.py backlog [--tag T] [--section S] [--priority P]
     spec.py lint
 """
 
@@ -36,21 +36,34 @@ DEFAULT_SECTIONS = (
     "Open questions",
     "Tasks",
 )
-DEFAULT_TEST_DIRS = ("backend/tests", "worker/tests", "shared/tests", "frontend/src", "frontend/e2e", "test", "tests")
+DEFAULT_TEST_DIRS = (
+    "backend/tests",
+    "worker/tests",
+    "shared/tests",
+    "frontend/src",
+    "frontend/e2e",
+    "test",
+    "tests",
+)
 DEFAULT_STATUSES = ("Draft", "Approved", "Implemented", "Verified")
 BACKLOG_TAGS = ("idea", "bug", "debt", "question")
 BACKLOG_SECTIONS = ("Ideas", "Issues", "Tech debt", "Questions", "Done")
+# The priority tag is optional; an entry without one counts as medium.
+BACKLOG_PRIORITIES = ("high", "medium", "low")
 
 BACKLOG_RE = re.compile(
-    r"^- (?P<id>B-\d{3,})\s+\[(?P<tag>[a-z]+)\]\s+"
+    r"^- (?P<id>B-\d{3,})\s+\[(?P<tag>[a-z]+)\]\s+(?:\[(?P<priority>[a-z]+)\]\s+)?"
     r"\((?P<date>\d{4}-\d{2}-\d{2}), from (?P<source>[^)]+)\)\s+(?P<summary>\S.*)$"
 )
 TITLE_RE = re.compile(r"^# (?P<id>[A-Z0-9][A-Z0-9-]*): (?P<title>.+)$")
 FIELD_RE = re.compile(r"^(?P<key>Status|Milestone): *(?P<value>.*)$")
 SECTION_RE = re.compile(r"^## (?P<name>.+?)\s*$")
-BEHAVIOR_RE = re.compile(r"^\s*(?:[-*]|\d+\.)?\s*\**(?P<id>[A-Z][A-Z0-9-]*-\d+)\**:")
+# "ID-1:", "ID-1a:" and "ID-1 (added ...):"
+BEHAVIOR_RE = re.compile(
+    r"^\s*(?:[-*]|\d+\.)?\s*\**(?P<id>[A-Z][A-Z0-9-]*-\d+[a-z]?)\**(?P<note>\s+\([^)]*\))?\**:"
+)
 OVERVIEW_ROW_RE = re.compile(
-    r"^\|\s*(?:\[(?P<lid>[A-Z0-9-]+)\]\((?P<link>[^)]+)\)|(?P<pid>[A-Z0-9-]+))\s*\|"
+    r"^\|\s*(?:\[(?P<lid>[A-Z0-9-]+)\]\((?P<link>[^)]+)\)|(?P<pid>[A-Z][A-Z0-9]*-[A-Z0-9-]+))\s*\|"
     r"\s*(?P<title>[^|]+)\|\s*[^|]*\|\s*(?P<milestone>[^|]*)\|\s*(?P<status>[^|]+)\|"
 )
 
@@ -63,8 +76,10 @@ class Config:
     categories: dict[str, str]
     sections: tuple[str, ...]
     statuses: tuple[str, ...]
+    milestones: tuple[str, ...]
     overview_file: str = "000-overview.md"
     check_overview: bool = True
+    strict: bool = False
 
 
 def load_config() -> Config:
@@ -75,11 +90,12 @@ def load_config() -> Config:
             raw = tomllib.load(f)
     spec_cfg = raw.get("specs", {})
     specs_rel = spec_cfg.get("dir", "docs/specs")
-    backlog_rel = spec_cfg.get("backlog", "docs/backlog.md")
+    backlog_rel = spec_cfg.get("backlog", "BACKLOG.md")
     test_rels = spec_cfg.get("test_dirs", list(DEFAULT_TEST_DIRS))
     categories = spec_cfg.get("categories", DEFAULT_CATEGORIES)
     sections = tuple(spec_cfg.get("sections", DEFAULT_SECTIONS))
     statuses = tuple(spec_cfg.get("statuses", DEFAULT_STATUSES))
+    milestones = tuple(spec_cfg.get("milestones", ()))
     check_overview = bool(spec_cfg.get("check_overview", True))
     return Config(
         specs_dir=ROOT / specs_rel,
@@ -88,7 +104,9 @@ def load_config() -> Config:
         categories=dict(categories),
         sections=sections,
         statuses=statuses,
+        milestones=milestones,
         check_overview=check_overview,
+        strict=bool(spec_cfg.get("strict", False)),
     )
 
 
@@ -103,6 +121,8 @@ class Spec:
     section_order: list[str] = field(default_factory=list)
     behaviors: dict[str, str] = field(default_factory=dict)
     behavior_lines: list[tuple[int, str]] = field(default_factory=list)
+    # Annotated lines about another spec's behavior, e.g. "API-13 (amend): ..."
+    amendments: dict[str, str] = field(default_factory=dict)
 
     @property
     def rel(self) -> str:
@@ -131,8 +151,11 @@ def parse_spec(path: Path) -> Spec:
         if current is not None:
             spec.sections[current].append(line)
             if current == "Behavior" and (m := BEHAVIOR_RE.match(line)):
-                spec.behavior_lines.append((lineno, m["id"]))
-                spec.behaviors.setdefault(m["id"], line.strip())
+                if m["note"] and not m["id"].startswith(spec.behavior_prefix + "-"):
+                    spec.amendments.setdefault(m["id"], line.strip())
+                else:
+                    spec.behavior_lines.append((lineno, m["id"]))
+                    spec.behaviors.setdefault(m["id"], line.strip())
     return spec
 
 
@@ -176,10 +199,13 @@ def cmd_show(cfg: Config, args: argparse.Namespace) -> int:
 
 def cmd_behavior(cfg: Config, args: argparse.Namespace) -> int:
     want = args.id.upper().replace("_", "-")
-    for s in load_all(cfg):
-        if want in s.behaviors:
-            print(f"{s.rel}: {s.behaviors[want]}")
-            return 0
+    specs = load_all(cfg)
+    # The owning spec's definition wins over another spec's amendment of it.
+    for s, lines in [(s, s.behaviors) for s in specs] + [(s, s.amendments) for s in specs]:
+        for bid, text in lines.items():
+            if bid.upper() == want:
+                print(f"{s.rel}: {text}")
+                return 0
     sys.exit(f"behavior not found: {args.id}")
 
 
@@ -200,7 +226,7 @@ def cmd_tests(cfg: Config, args: argparse.Namespace) -> int:
     corpus = test_text(cfg)
     missing = 0
     for s in specs:
-        for bid in s.behaviors:
+        for bid in {**s.amendments, **s.behaviors}:
             token = bid.replace("-", "_")
             ok = re.search(rf"\b\w*{re.escape(token)}(?!\d)", corpus) is not None
             if not ok:
@@ -218,6 +244,7 @@ class BacklogEntry:
     date: str
     source: str
     summary: str
+    priority: str
 
 
 def parse_backlog(cfg: Config, errors: list[str] | None = None) -> list[BacklogEntry]:
@@ -238,7 +265,10 @@ def parse_backlog(cfg: Config, errors: list[str] | None = None) -> list[BacklogE
                 errors.append(f"{rel}:{lineno}: malformed entry: {line[:60]!r}")
             continue
         entries.append(
-            BacklogEntry(lineno, section, m["id"], m["tag"], m["date"], m["source"], m["summary"])
+            BacklogEntry(
+                lineno, section, m["id"], m["tag"], m["date"], m["source"], m["summary"],
+                m["priority"] or "medium",
+            )
         )
     return entries
 
@@ -250,6 +280,8 @@ def lint_backlog(cfg: Config, errors: list[str]) -> int:
     for e in entries:
         if e.tag not in BACKLOG_TAGS:
             errors.append(f"{rel}:{e.lineno}: {e.id} tag [{e.tag}] not in {BACKLOG_TAGS}")
+        if e.priority not in BACKLOG_PRIORITIES:
+            errors.append(f"{rel}:{e.lineno}: {e.id} priority [{e.priority}] not in {BACKLOG_PRIORITIES}")
         if e.id in seen:
             errors.append(f"{rel}:{e.lineno}: duplicate {e.id} (first at line {seen[e.id]})")
         seen[e.id] = e.lineno
@@ -262,7 +294,9 @@ def cmd_backlog(cfg: Config, args: argparse.Namespace) -> int:
             continue
         if args.section and e.section.lower() != args.section.lower():
             continue
-        print(f"{e.id}  {e.tag:<8} {e.section:<10} {e.summary}")
+        if args.priority and e.priority != args.priority:
+            continue
+        print(f"{e.id}  {e.tag:<8} {e.priority:<6} {e.section:<10} {e.summary}")
     return 0
 
 
@@ -275,6 +309,8 @@ def lint_spec(cfg: Config, s: Spec, errors: list[str]) -> None:
         return
     if s.status not in cfg.statuses:
         err(f"Status {s.status!r} not in {cfg.statuses}")
+    if cfg.milestones and s.milestone not in cfg.milestones:
+        err(f"Milestone {s.milestone!r} not in {cfg.milestones}")
     if s.path.name == cfg.overview_file:
         return
 
@@ -291,6 +327,12 @@ def lint_spec(cfg: Config, s: Spec, errors: list[str]) -> None:
     missing = [sec for sec in cfg.sections if sec not in s.sections]
     if missing:
         err(f"missing required sections: {missing}")
+    known = [sec for sec in s.section_order if sec in cfg.sections]
+    if cfg.strict and known != [sec for sec in cfg.sections if sec in known]:
+        err(f"sections out of order: {known}")
+    unknown = [sec for sec in s.section_order if sec not in cfg.sections]
+    if cfg.strict and unknown:
+        err(f"unknown sections: {unknown} (allowed: {list(cfg.sections)})")
 
     seen_behaviors: set[str] = set()
     prefix = s.behavior_prefix + "-"
@@ -301,6 +343,13 @@ def lint_spec(cfg: Config, s: Spec, errors: list[str]) -> None:
         if not bid.startswith(prefix):
             err(f"line {lineno}: behavior ID {bid} should start with {prefix}")
 
+    if cfg.strict and s.status in ("Approved", "Implemented", "Verified") and not s.behavior_lines:
+        err(f"Status {s.status} requires at least one behavior")
+    if cfg.strict and s.status in ("Implemented", "Verified"):
+        open_tasks = [ln for ln in s.sections.get("Tasks", []) if ln.lstrip().startswith("- [ ]")]
+        if open_tasks:
+            err(f"Status {s.status} but {len(open_tasks)} unticked task(s)")
+
 
 def lint_overview(cfg: Config, specs: list[Spec], errors: list[str]) -> None:
     overview_path = cfg.specs_dir / cfg.overview_file
@@ -308,7 +357,7 @@ def lint_overview(cfg: Config, specs: list[Spec], errors: list[str]) -> None:
         return
     rel = str(overview_path.relative_to(ROOT))
     real_specs = {s.id: s for s in specs if s.path.name != cfg.overview_file and s.id}
-    indexed: dict[str, tuple[int, str, str | None]] = {}
+    indexed: dict[str, tuple[int, str, str, str | None]] = {}
 
     for lineno, line in enumerate(overview_path.read_text(encoding="utf-8").splitlines(), 1):
         m = OVERVIEW_ROW_RE.match(line.strip())
@@ -316,37 +365,67 @@ def lint_overview(cfg: Config, specs: list[Spec], errors: list[str]) -> None:
             continue
         sid = (m["lid"] or m["pid"]).strip()
         status = m["status"].strip()
+        milestone = m["milestone"].strip()
         link = m["link"]
         if sid in indexed:
-            errors.append(f"{rel}:{lineno}: duplicate overview row for {sid} (first at line {indexed[sid][0]})")
+            errors.append(
+                f"{rel}:{lineno}: duplicate overview row for {sid} "
+                f"(first at line {indexed[sid][0]})"
+            )
             continue
-        indexed[sid] = (lineno, status, link)
+        indexed[sid] = (lineno, status, milestone, link)
         if link:
-            target = (overview_path.parent / link).resolve()
-            if not target.is_file():
-                errors.append(f"{rel}:{lineno}: broken link for {sid} -> {link}")
+            spec = real_specs.get(sid)
+            if spec is None:
+                errors.append(f"{rel}:{lineno}: no spec file for {sid} (linked to {link})")
+            elif (overview_path.parent / link).resolve() != spec.path.resolve():
+                errors.append(
+                    f"{rel}:{lineno}: wrong link for {sid} -> {link} (expected {spec.rel})"
+                )
+        elif sid not in real_specs and status != "Planned":
+            errors.append(f"{rel}:{lineno}: no spec file for {sid}")
 
     for sid, s in sorted(real_specs.items()):
         if sid not in indexed:
             errors.append(f"{rel}: missing row for spec {sid} ({s.rel})")
             continue
-        lineno, row_status, link = indexed[sid]
+        lineno, row_status, row_milestone, link = indexed[sid]
         if not link:
-            errors.append(f"{rel}:{lineno}: spec {sid} exists ({s.rel}) but overview row has no link")
+            errors.append(
+                f"{rel}:{lineno}: spec {sid} exists ({s.rel}) but overview row has no link"
+            )
         if row_status != s.status:
-            errors.append(f"{rel}:{lineno}: status mismatch for {sid} (overview={row_status!r}, spec={s.status!r})")
+            errors.append(
+                f"{rel}:{lineno}: status mismatch for {sid} "
+                f"(overview={row_status!r}, spec={s.status!r})"
+            )
+        if s.milestone and row_milestone != s.milestone:
+            errors.append(
+                f"{rel}:{lineno}: milestone mismatch for {sid} "
+                f"(overview={row_milestone!r}, spec={s.milestone!r})"
+            )
 
 
 def cmd_lint(cfg: Config, _args: argparse.Namespace) -> int:
     errors: list[str] = []
     specs = load_all(cfg)
     seen_ids: dict[str, str] = {}
+    seen_prefixes: dict[str, str] = {}
+    seen_behaviors: dict[str, str] = {}
     for s in specs:
         lint_spec(cfg, s, errors)
         if s.id:
             if s.id in seen_ids:
                 errors.append(f"{s.rel}: duplicate spec ID {s.id} (also in {seen_ids[s.id]})")
             seen_ids[s.id] = s.rel
+        if s.id and s.path.name != cfg.overview_file:
+            other = seen_prefixes.setdefault(s.behavior_prefix, s.rel)
+            if other != s.rel:
+                errors.append(f"{s.rel}: behavior prefix {s.behavior_prefix} collides with {other}")
+        for bid in s.behaviors:
+            other = seen_behaviors.setdefault(bid, s.rel)
+            if other != s.rel:
+                errors.append(f"{s.rel}: behavior {bid} also defined in {other}")
     if cfg.check_overview and specs:
         lint_overview(cfg, specs, errors)
     backlog_count = lint_backlog(cfg, errors)
@@ -384,6 +463,7 @@ def main() -> int:
     p_bl = sub.add_parser("backlog", help="List backlog entries")
     p_bl.add_argument("--tag")
     p_bl.add_argument("--section")
+    p_bl.add_argument("--priority", choices=BACKLOG_PRIORITIES)
     p_bl.set_defaults(func=cmd_backlog)
 
     p_lint = sub.add_parser("lint", help="Lint specs, overview index, and backlog")

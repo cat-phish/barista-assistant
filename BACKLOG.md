@@ -4,8 +4,11 @@ Everything we've decided is worth doing but haven't built. `docs/roadmap.md` is
 the history of what was built and why; this file is what's next.
 
 ## Rules
-- Format: `- B-<NNN> [idea|bug|debt|question] (YYYY-MM-DD, from <source>) Title.`
+- Format: `- B-<NNN> [idea|bug|debt|question] [high|medium|low] (YYYY-MM-DD, from <source>) Summary.`
   Detail goes on indented lines beneath the entry.
+- The priority tag is optional; an entry without one counts as `medium`. Give
+  every new entry a priority, `[medium]` unless there is a reason to pick
+  `[high]` (blocks daily use or other work) or `[low]` (polish, unlikely edge cases).
 - Put the entry under **Ideas**, **Issues** (`bug`), **Tech debt** (`debt`) or
   **Questions**. The dev dashboard counts the entries in those four sections.
 - Never reuse an ID; take the next number after the highest in the file. Never
@@ -19,7 +22,7 @@ the history of what was built and why; this file is what's next.
 - When an item is done, move it to **Done** and record the decisions in
   `docs/roadmap.md`. An item that's built and only needs trying in practice
   moves to `docs/testing-checklist.md` ("Built: try in practice").
-- Filter or lint: `python3 scripts/spec.py backlog [--tag debt]` /
+- Filter or lint: `python3 scripts/spec.py backlog [--tag debt] [--priority high]` /
   `python3 scripts/spec.py lint`.
 
 ## Areas
