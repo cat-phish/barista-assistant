@@ -9,6 +9,9 @@ the history of what was built and why; this file is what's next.
 - The priority tag is optional; an entry without one counts as `medium`. Give
   every new entry a priority, `[medium]` unless there is a reason to pick
   `[high]` (blocks daily use or other work) or `[low]` (polish, unlikely edge cases).
+- Start the summary with `Quick fix:` when the item fits the `quick-fix` lane
+  (under an hour, 1–3 files). `next` lists open `Quick fix:` entries so parked
+  fixes are not forgotten.
 - Put the entry under **Ideas**, **Issues** (`bug`), **Tech debt** (`debt`) or
   **Questions**. The dev dashboard counts the entries in those four sections.
 - Never reuse an ID; take the next number after the highest in the file. Never
