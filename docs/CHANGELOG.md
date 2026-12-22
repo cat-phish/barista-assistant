@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-21) Workspace setup offers named recipes under their brewers (for example the 4:6 method and James Hoffmann's V60, French press and AeroPress recipes). Ticking one also ticks its brewer. A new **Extras** step offers the Third Wave Water and SCA target water profiles and the Espresso drinks, Filter and Iced drink categories. Nothing is ticked by default, and the review lists everything you picked. Running setup again from Settings → Data shows them every time.
 - (2026-12-15) The brew page's timer button now reads **Open timer**, **Open shot timer** or **Open stopwatch**, since it opens the timer screen and the timer has its own start.
 - (2026-12-14) **Do inventory** on the Beans page shows every bean that isn't archived. Switch between **List** and **One at a time** during the same round. Weigh each one in its container (stock becomes the weight minus the container), mark it **Matches**, or skip it, then press **Finish** to save them all at once. Leaving first asks before throwing the entries away. **Weigh…** on a bean counts just that one. Each bean shows when it was last counted. Viewers don't see either.
 - (2026-12-14) Beans can have a storage container. Owners can set defaults in Settings → Defaults, and members who edit beans can choose a container when they freeze, thaw, rest or make a bean active. Deleting a used container asks for confirmation and clears its assignments.

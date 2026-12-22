@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// First-time setup (docs/specs/features/F-SETUP.md): brewers, grinder, review.
+// First-time setup (docs/specs/features/F-SETUP.md, F-STARTER-EXTRAS.md):
+// brewers, grinder, extras, review.
 // Shown after Create workspace and from Settings → Data; owners only.
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -8,7 +9,10 @@ import { brewerMethodsApi } from '../api/brewerMethods';
 import type { BrewerMethod } from '../api/types';
 import { workspacesApi } from '../api/workspaces';
 import AppHeader from '../components/AppHeader.vue';
-import { SETUP_STEPS, STARTER_BREWERS, setupBody, setupMethods, starterRecipes, type SetupState, type SetupStep } from '../lib/setup';
+import {
+  SETUP_STEPS, STARTER_BREWERS, STARTER_DRINK_CATEGORIES, STARTER_NAMED_RECIPES, STARTER_WATER_PROFILES,
+  setupBody, setupMethods, starterRecipes, tickBrewer, tickNamedRecipe, type SetupState, type SetupStep,
+} from '../lib/setup';
 import { useWorkspaceStore } from '../stores/workspace';
 
 const workspaces = useWorkspaceStore();
@@ -29,7 +33,9 @@ onMounted(async () => {
 
 const step = ref<SetupStep>('brewers');
 const stepNumber = computed(() => SETUP_STEPS.indexOf(step.value) + 1);
-const state = ref<SetupState>({ brewers: [], customBrewers: [], grinder: { name: '', settings: {} } });
+const state = ref<SetupState>({
+  brewers: [], customBrewers: [], namedRecipes: [], waterProfiles: [], drinkCategories: [], grinder: { name: '', settings: {} },
+});
 const grinderSkipped = ref(false);
 const stepError = ref('');
 
@@ -47,7 +53,11 @@ function addCustom(): void {
 
 const grinderMethods = computed(() => setupMethods(state.value, methods.value));
 const body = computed(() => setupBody({ ...state.value, grinder: grinderSkipped.value ? null : state.value.grinder }, methods.value));
-const recipes = computed(() => starterRecipes(state.value.brewers));
+const recipes = computed(() => starterRecipes(state.value.brewers, state.value.namedRecipes));
+const namedFor = (brewer: string): typeof STARTER_NAMED_RECIPES => STARTER_NAMED_RECIPES.filter((r) => r.brewer === brewer);
+const checked = (e: Event): boolean => (e.target as HTMLInputElement).checked;
+const nothingToAdd = computed(() => !recipes.value.length && !state.value.customBrewers.length && grinderSkipped.value
+  && !state.value.waterProfiles.length && !state.value.drinkCategories.length);
 
 function goTo(next: SetupStep): void {
   stepError.value = '';
@@ -59,10 +69,16 @@ function grinderNext(): void {
     stepError.value = body.value.error;
     return;
   }
-  goTo('review');
+  goTo('extras');
 }
 function skipGrinder(): void {
   grinderSkipped.value = true;
+  goTo('extras');
+}
+// Skip on the extras step adds none of them (STARTER-EXTRAS-8, SETUP-7).
+function skipExtras(): void {
+  state.value.waterProfiles = [];
+  state.value.drinkCategories = [];
   goTo('review');
 }
 
@@ -102,10 +118,16 @@ async function install(): Promise<void> {
         <h2 id="setup-brewers">Your brewers</h2>
         <p class="muted small">Each one you tick gets a starter recipe.</p>
         <div class="choices">
-          <label v-for="b in STARTER_BREWERS" :key="b.name" class="checkbox">
-            <input v-model="state.brewers" type="checkbox" :value="b.name" />
-            {{ b.name }}
-          </label>
+          <div v-for="b in STARTER_BREWERS" :key="b.name" class="brewer">
+            <label class="checkbox">
+              <input type="checkbox" :checked="state.brewers.includes(b.name)" @change="tickBrewer(state, b.name, checked($event))" />
+              {{ b.name }} <span class="muted small">{{ b.recipe }}</span>
+            </label>
+            <label v-for="r in namedFor(b.name)" :key="r.name" class="checkbox named">
+              <input type="checkbox" :checked="state.namedRecipes.includes(r.name)" @change="tickNamedRecipe(state, r.name, checked($event))" />
+              <span>{{ r.name }} <span class="muted small">{{ r.summary }}</span></span>
+            </label>
+          </div>
         </div>
         <ul v-if="state.customBrewers.length" class="list">
           <li v-for="(b, i) in state.customBrewers" :key="i" class="custom">
@@ -153,9 +175,32 @@ async function install(): Promise<void> {
         </div>
       </section>
 
+      <section v-else-if="step === 'extras'" class="card stack" aria-labelledby="setup-extras">
+        <h2 id="setup-extras">Extras</h2>
+        <fieldset class="stack">
+          <legend>Water profiles</legend>
+          <label v-for="w in STARTER_WATER_PROFILES" :key="w.name" class="checkbox">
+            <input v-model="state.waterProfiles" type="checkbox" :value="w.name" />
+            <span>{{ w.name }} <span class="muted small">{{ w.summary }}</span></span>
+          </label>
+        </fieldset>
+        <fieldset class="stack">
+          <legend>Drink categories</legend>
+          <label v-for="c in STARTER_DRINK_CATEGORIES" :key="c" class="checkbox">
+            <input v-model="state.drinkCategories" type="checkbox" :value="c" />
+            {{ c }}
+          </label>
+        </fieldset>
+        <div class="buttons">
+          <button class="btn btn-secondary" type="button" @click="goTo('grinder')">Back</button>
+          <button class="btn btn-secondary" type="button" @click="skipExtras">Skip this step</button>
+          <button class="btn btn-primary" type="button" @click="goTo('review')">Next</button>
+        </div>
+      </section>
+
       <section v-else class="card stack" aria-labelledby="setup-review">
         <h2 id="setup-review">Review</h2>
-        <p v-if="!state.brewers.length && !state.customBrewers.length && grinderSkipped" class="muted">Nothing to add.</p>
+        <p v-if="nothingToAdd" class="muted">Nothing to add.</p>
         <template v-if="state.brewers.length || state.customBrewers.length">
           <h3>Brewers</h3>
           <ul class="list">
@@ -173,10 +218,22 @@ async function install(): Promise<void> {
             <li v-for="r in recipes" :key="r">{{ r }}</li>
           </ul>
         </template>
+        <template v-if="state.waterProfiles.length">
+          <h3>Water profiles</h3>
+          <ul class="list">
+            <li v-for="w in state.waterProfiles" :key="w">{{ w }}</li>
+          </ul>
+        </template>
+        <template v-if="state.drinkCategories.length">
+          <h3>Drink categories</h3>
+          <ul class="list">
+            <li v-for="c in state.drinkCategories" :key="c">{{ c }}</li>
+          </ul>
+        </template>
         <p class="muted small">Anything already in this workspace with the same name is kept, not added twice.</p>
         <p v-if="installError" class="form-error" role="alert">{{ installError }}</p>
         <div class="buttons">
-          <button class="btn btn-secondary" type="button" :disabled="installing" @click="goTo('grinder')">Back</button>
+          <button class="btn btn-secondary" type="button" :disabled="installing" @click="goTo('extras')">Back</button>
           <button class="btn btn-secondary" type="button" :disabled="installing" @click="skip">Skip setup</button>
           <button class="btn btn-primary" type="button" :disabled="installing" @click="install">
             {{ installing ? 'Adding…' : installError ? 'Try again' : 'Add and start brewing' }}
@@ -209,10 +266,27 @@ h2 {
 h3 {
   font-size: 1rem;
 }
+.choices,
+.brewer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
 .choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-2);
+}
+.named {
+  margin-left: var(--space-4);
+}
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-1);
+}
+legend {
+  font-weight: 600;
+  margin-bottom: var(--space-1);
 }
 .custom,
 .add {
