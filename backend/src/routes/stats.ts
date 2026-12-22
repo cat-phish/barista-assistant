@@ -6,7 +6,8 @@ import { requireMembership } from "../auth/membership.js";
 import { db } from "../db.js";
 import { parseBody, parseQuery } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
-import { INSIGHT_TABS, MAX_INSIGHT_CHARTS, MAX_LAYOUT_IDS, workspaceMembers, type InsightChart, type InsightLayout } from "@barista/shared/schema";
+import { workspaceMembers, type InsightChart, type InsightLayout } from "@barista/shared/schema";
+import { insightChartsSchema, insightLayoutSchema } from "../insightCharts.js";
 
 // docs/api/stats.md §11: compact rows for the Stats page; the client adds them up.
 interface WorkspaceParams {
@@ -41,33 +42,8 @@ statsRouter.get("/", async (req: Request<WorkspaceParams>, res: Response<StatsRe
   res.json(await loadStatsRows(db, workspaceId, callerId, { ...query, mine: query.mine === "1" }));
 });
 
-// docs/api/stats.md §11b: the caller's own added charts in this workspace.
-// Field keys aren't checked against the Explore list (the client owns it and
-// skips ones it doesn't know); they only have to look like keys.
-const fieldKey = z.string().regex(/^[A-Za-z]{1,40}$/);
-const chartSchema = z.discriminatedUnion("kind", [
-  z.object({ id: z.uuid(), kind: z.literal("explore"), tab: z.enum(INSIGHT_TABS), x: fieldKey, y: fieldKey, color: fieldKey.optional(), grinder: z.uuid().optional() }).strict(),
-  z.object({ id: z.uuid(), kind: z.literal("chart"), tab: z.literal("overview"), chart: z.string().regex(/^[a-z]{1,20}\.[A-Za-z]{1,40}$/) }).strict(),
-]);
-// Also checks a backup's members block (backup.ts, docs/api/backup.md §2b).
-export const insightChartsSchema = z
-  .array(chartSchema)
-  .max(MAX_INSIGHT_CHARTS)
-  .refine((cs) => new Set(cs.map((c) => c.id)).size === cs.length, "each id once")
-  .refine((cs) => { const built = cs.filter((c) => c.kind === "chart").map((c) => c.chart); return new Set(built).size === built.length; }, "each chart once");
+// docs/api/stats.md §11b: the caller's own added charts and layout in this workspace.
 const chartsBodySchema = z.object({ charts: insightChartsSchema }).strict();
-
-// A tab's order and hidden charts: built-in ids, or "pin:<id>" for an added
-// chart (in the order only; an added chart is removed, not hidden).
-const builtInId = z.string().regex(/^[a-z]{1,20}\.[A-Za-z]{1,40}$/);
-const layoutId = z.union([builtInId, z.string().regex(/^pin:[0-9a-f-]{36}$/)]);
-const idList = <T extends z.ZodType<string>>(id: T) =>
-  z
-    .array(id)
-    .max(MAX_LAYOUT_IDS)
-    .refine((ids) => new Set(ids).size === ids.length, "each id once");
-const tabLayout = z.object({ order: idList(layoutId).optional(), hidden: idList(builtInId).optional(), tilesBelow: z.boolean().optional() }).strict();
-export const insightLayoutSchema = z.partialRecord(z.enum(INSIGHT_TABS), tabLayout);
 const layoutBodySchema = z.object({ layout: insightLayoutSchema }).strict();
 
 const memberRow = (userId: string, workspaceId: string) => and(eq(workspaceMembers.userId, userId), eq(workspaceMembers.workspaceId, workspaceId));

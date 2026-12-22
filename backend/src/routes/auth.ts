@@ -28,7 +28,7 @@ import { removeChatAvatarFile } from "./chatAvatar.js";
 import { fresh } from "./invites.js";
 import { sendMail } from "../mail.js";
 import { sendVerification } from "./emailVerification.js";
-import { summarize, type ChannelSummary } from "./notifications.js";
+import { summarize, type ChannelSummary } from "../notificationChannels.js";
 import { applyAccountFile, buildAccountFile, checkAccountFile, importBodySchema, type AccountFile } from "../accountSettings.js";
 import { heavyImportLimiter } from "../limits.js";
 import { localBrewDate } from "@barista/shared/localDate";

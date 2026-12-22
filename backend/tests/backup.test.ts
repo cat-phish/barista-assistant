@@ -476,6 +476,21 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect(await researchOf(owner)).toBeNull(); // the barista's research stays in the file
   });
 
+  it("test_SETTINGS_BACKUP_2_points_an_explore_chart_at_the_restored_copy_of_its_grinder", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const grinder = async (name: string) => (await owner.agent.post(`/api/workspaces/${ws.id}/grinders`).send({ name })).body.grinder.id as string;
+    await grinder("C40");
+    const ode = await grinder("Ode");
+    const gone = randomUUID(); // a grinder since deleted keeps its id
+    await setMine(owner, ws.id, [{ ...CHART(), grinder: ode }, { ...CHART(), grinder: gone }, CHART()], {});
+
+    const restored = await restoreAs(owner, (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body, `grind-${ws.slug}`);
+    const grinders = (await owner.agent.get(`/api/workspaces/${restored.workspaceId}/grinders`)).body.grinders as Array<{ id: string; name: string }>;
+    const charts = (await mine(owner, restored.workspaceId)).charts as Array<{ grinder?: string }>;
+    expect(charts.map((c) => c.grinder)).toEqual([grinders.find((g) => g.name === "Ode")!.id, gone, undefined]);
+  });
+
   it("test_SETTINGS_BACKUP_2a_writes_research_only_when_the_restorer_has_none_and_says_when_it_kept_theirs", async () => {
     const owner = await newUser();
     const ws = await newWorkspace(owner);

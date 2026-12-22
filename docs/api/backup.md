@@ -86,7 +86,9 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
   entry is written, as recaps carry every writer's rows. A restore applies
   only the entry whose email matches the restorer:
   - charts and layout go to the restorer's own membership of the new
-    workspace; with no matching entry they start empty (`null`);
+    workspace; with no matching entry they start empty (`null`). An
+    Explore chart's `grinder` moves to the restored grinder's new id (one
+    not in the file keeps its old id and shows as removed);
   - research is written only when the restorer has none yet
     (`users.research` is `null`): it is account-wide, so a restore never
     replaces research they already set. When the entry has research but
@@ -126,7 +128,7 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
   Every `users` column and preference key is in `ACCOUNT_BACKED_UP` or
   `ACCOUNT_NOT_BACKED_UP` (`backend/src/accountSettings.ts`), and every
   `workspace_members` column in `MEMBER_COLUMNS_BACKED_UP` or
-  `MEMBER_COLUMNS_NOT_BACKED_UP` (`backend/src/backup.ts`):
+  `MEMBER_COLUMNS_NOT_BACKED_UP` (`backend/src/backupMembers.ts`):
   `settings-backup-guard.test.ts` fails until a new one is placed. The
   workspace's research defaults and shared findings are the `workspace`
   block's `research` (`null` or left out, as in older files, = none; a block

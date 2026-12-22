@@ -1127,37 +1127,6 @@ the history of what was built and why; this file is what's next.
       TestFlight? Then a free Apple ID re-signs every 7 days, or the paid
       account lasts a year. Android is B-088.
 
-- B-052 [idea] (2026-10-30, from backlog) Back up every setting
-  - **Area:** Backups
-  - **Status:** specced (2026-12-21): `docs/specs/features/F-SETTINGS-BACKUP.md` (Approved).
-  - **Why:** a workspace backup (`docs/api/backup.md` §2b) leaves out what
-    belongs to a person, so restoring on a new server quietly resets it.
-    Notification defaults were noticed missing, and there's more. Workspace
-    settings are already in it.
-  - **Approach:** first audit every setting against the backup, then close the
-    gaps. Known to be left out today:
-    - **Preferences** (`users.preferences`): units, theme, reminder settings
-      (rate-later, steep, rest, low green stock), repeat and remember choices,
-      start delays.
-    - **Notification channels** (`notification_channels`).
-    - **Their own AI prompt** (`users.ai_prompt`).
-    - **Added Insights charts and tab layouts** (`insight_charts` and the
-      layout beside it on the member).
-    - **Server settings** (`server_settings`, such as the backup schedule):
-      server-wide, so maybe only in a database dump.
-    - A way to save them could be a personal settings section in the backup,
-      applied to whoever restores it, or a separate account export.
-  - **Size:** M
-  - **Depends on:** nothing.
-  - **Open questions:**
-    - Whose settings go in a shared workspace's backup: only the person
-      backing up, or every member's?
-    - Do restored settings overwrite the restorer's own, or does the app ask?
-    - Channels hold bot tokens and webhook URLs: include them, encrypt them, or
-      leave them out and restore everything else?
-    - Should a test fail when a new setting isn't classified, like the table
-      check (`NOT_BACKED_UP`, CLAUDE.md rule 8)?
-
 - B-053 [idea] (2026-11-10, from backlog) A visual refresh, and themes to choose from
   - **Area:** Look & feel
   - **Status:** idea
@@ -1255,21 +1224,6 @@ the history of what was built and why; this file is what's next.
     - Capacitor shell (shared with iOS) or a Trusted Web Activity?
     - What does it do that the installed PWA can't?
 
-- B-089 [idea] (2026-12-13, from user) "What's new" pop-up after an update
-  - **Area:** Deployment & the app
-  - **Status:** specced (2026-12-21): `docs/specs/features/F-WHATS-NEW.md` (Approved).
-  - **Why:** people don't see new features unless they're told.
-  - **Approach:** after the app updates to a new version, show a short
-    list of user-visible changes once, with a way to read it again later.
-  - **Size:** M
-  - **Depends on:** nothing.
-  - **Open questions:**
-    - Triggered by a merge to `main`, or by a push of `testing` (today the
-      test server is the one people use)?
-    - Where do the notes come from: written by hand per release, or drafted
-      from `docs/testing-checklist.md` items?
-    - Per person (seen once each) or per device?
-
 - B-092 [idea] (2026-12-14, from grill) One bean in several containers
   - **Area:** Brewing & logging
   - **Status:** idea
@@ -1282,19 +1236,6 @@ the history of what was built and why; this file is what's next.
   - **Depends on:** B-090.
   - **Open questions:** does freezing part of a bag split the bean's stock
     today, or is it typed by hand?
-
-- B-093 [idea] (2026-12-14, from grill) Starter data extras: named recipes, water, drinks
-  - **Area:** Settings & configuration
-  - **Status:** specced (2026-12-21): `docs/specs/features/F-STARTER-EXTRAS.md` (Approved).
-  - **Why:** first-time setup (B-004) adds your brewers, grinder and one
-    generic recipe per brewer. Left out of it to keep it small.
-  - **Approach:** add to the same bundled starter file and wizard:
-    - Well-known recipes such as the 4:6 method, credited to their authors.
-    - An extras step: water profiles, drink categories, notes (example
-      calculators), menu entries.
-  - **Size:** M (mostly writing and checking content).
-  - **Depends on:** B-004.
-  - **Open questions:** which named recipes, and how they're credited.
 
 - B-098 [idea] [low] (2026-12-21, from grill) Tag `main` Docker images with the release version
   - **Area:** Deployment & the app
@@ -1612,6 +1553,27 @@ the history of what was built and why; this file is what's next.
   - **Approach:** extract a small `useLeaveConfirm` composable used by both views and update `docs/api/README.md` §0.
   - **Size:** S
 
+- B-099 [debt] [low] (2026-12-22, from slop-audit) Drive `/setup` wizard offers from `starter.json` instead of duplicating starter lists in `frontend/src/lib/setup.ts:13-45` (`backend/src/starter/starter.json:44`).
+  - **Area:** Settings & configuration
+  - **Status:** idea
+  - **Why:** `F-STARTER-EXTRAS.md` Extensibility specifies that adding a named recipe or extra should be a content change in `starter.json`, not a code change, whereas `frontend/src/lib/setup.ts` maintains a second copy of the brewers, named recipes, water profiles, and drink categories.
+  - **Approach:** expose the offered names and summaries from `starter.json` (either shared as source like `whatsNew.ts` or via a small setup-offers read endpoint) and remove the duplicated arrays in `frontend/src/lib/setup.ts`.
+  - **Size:** S
+
+- B-100 [debt] [low] (2026-12-22, from slop-audit) Quick fix: Gate channel re-entry notice on imported channels, disable What's new dismiss while saving, and add component tests (`frontend/src/components/AccountSettingsBackup.vue:118`, `frontend/src/components/WhatsNewCard.vue:40`).
+  - **Area:** Settings & configuration
+  - **Status:** idea
+  - **Why:** importing account settings without `Notification channels` ticked still prints the disabled-channels warning, `WhatsNewCard.vue` leaves `×` enabled during `setPreferences`, and neither component has a mounted Vue component test.
+  - **Approach:** show the channel sentence in `AccountSettingsBackup.vue` only when `notificationChannels` was imported and non-empty, add a `saving` guard on `WhatsNewCard.vue` dismiss, and add component tests for both.
+  - **Size:** S
+
+- B-101 [debt] [low] (2026-12-22, from slop-audit) Quick fix: Decouple `settings-backup-guard.test.ts` from DB-backed modules so classification guards run without `DATABASE_URL` (`backend/tests/settings-backup-guard.test.ts:4`, `backend/vitest.config.ts:26`).
+  - **Area:** Maintenance
+  - **Status:** idea
+  - **Why:** `settings-backup-guard.test.ts` only checks static column and preference lists, but importing `accountSettings.ts` and `backup.ts` evaluates `db.ts` (`requireEnv("DATABASE_URL")`) and runs under `setup-shared.ts`.
+  - **Approach:** `MEMBER_COLUMNS_BACKED_UP` and `MEMBER_COLUMNS_NOT_BACKED_UP` already moved to `backend/src/backupMembers.ts` (no `db.ts` import, 2026-12-22 Cooldown). Move `ACCOUNT_BACKED_UP` and `ACCOUNT_NOT_BACKED_UP` out of `accountSettings.ts` the same way, then run the guard outside the DB-backed Vitest project.
+  - **Size:** S
+
 ## Questions
 
 - B-003 [question] (2026-11-01, from backlog) Review which settings belong to the workspace and which to the person
@@ -1677,6 +1639,28 @@ the history of what was built and why; this file is what's next.
 - B-086 [question] (2026-12-13, from brief-plan) Decide whether refundDeletedAiCharge / markAiChargeStarted should log and continue instead of throwing, especially inside failSuggestion / failRecapSummary (worker/src/producer.ts:41-47)
 
 ## Done
+
+- B-052 [idea] (2026-10-30, from backlog) Back up every setting
+  - **Area:** Backups
+  - **Status:** done (2026-12-22): workspace backups (version 7) carry each
+    member's Insights charts, layout and research in a `members` block;
+    Settings → Account exports and imports a person's own settings with
+    secrets blanked. See
+    [F-SETTINGS-BACKUP](docs/specs/features/F-SETTINGS-BACKUP.md).
+
+- B-089 [idea] (2026-12-13, from user) "What's new" pop-up after an update
+  - **Area:** Deployment & the app
+  - **Status:** done (2026-12-22): releases are semver tags, the What's new
+    card shows unseen entries once per person, and Settings → What's new
+    lists them all. Versioned image tags are B-098. See
+    [F-WHATS-NEW](docs/specs/features/F-WHATS-NEW.md).
+
+- B-093 [idea] (2026-12-14, from grill) Starter data extras: named recipes, water, drinks
+  - **Area:** Settings & configuration
+  - **Status:** done (2026-12-22): first-time setup offers six named recipes
+    under their brewers, two starter water profiles and three drink
+    categories. See
+    [F-STARTER-EXTRAS](docs/specs/features/F-STARTER-EXTRAS.md).
 
 - B-030 [idea] (2026-10-23, from backlog) Drink categories: what else they could do
   - **Area:** Bar & menu

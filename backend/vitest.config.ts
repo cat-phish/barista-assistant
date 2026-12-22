@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
 // Files that use vi.mock() or vi.hoisted() env overrides (e.g. custom rate
 // limits or DNS/push mocks) run in their own isolated module graph.
 const ISOLATED_FILES = [
+  "tests/account-settings.test.ts",
   "tests/notifications.test.ts",
   "tests/sec-boundaries.test.ts",
   "tests/sec-invite-rate.test.ts",

@@ -41,8 +41,12 @@ const imported = ref(false);
 const wouldDelete = ref<{ chats: number; pinned: number } | null>(null);
 const previewError = ref('');
 const understood = ref(false);
+const fileInput = ref<HTMLInputElement | null>(null);
+let picks = 0; // a later pick wins over a slower earlier one
 
 function openImport(): void {
+  // The dialog stays mounted, so picking the same file again must still fire change.
+  if (fileInput.value) fileInput.value.value = '';
   file.value = null;
   sections.value = ticked.value = [];
   fileError.value = error.value = previewError.value = '';
@@ -54,12 +58,14 @@ function openImport(): void {
 
 async function pick(event: Event): Promise<void> {
   const chosen = (event.target as HTMLInputElement).files?.[0];
+  const run = ++picks;
   file.value = null;
   fileError.value = error.value = previewError.value = '';
   wouldDelete.value = null;
   understood.value = false;
   if (!chosen) return;
   const read = readAccountFile(await chosen.text());
+  if (run !== picks) return;
   if (!read.ok) {
     fileError.value = read.error;
     return;
@@ -69,9 +75,10 @@ async function pick(event: Event): Promise<void> {
   ticked.value = [...read.sections];
   if (!read.sections.includes('chatLimits')) return;
   try {
-    wouldDelete.value = await chatSettingsApi.preview(fileChatLimits(read.file));
+    const preview = await chatSettingsApi.preview(fileChatLimits(read.file));
+    if (run === picks) wouldDelete.value = preview;
   } catch (err) {
-    previewError.value = errorMessage(err);
+    if (run === picks) previewError.value = errorMessage(err);
   }
 }
 
@@ -82,7 +89,9 @@ const deletingText = computed(() => {
   const chats = d.chats === 1 ? '1 of your chats' : `${d.chats} of your chats`;
   return `These chat limits delete ${chats} for good at the next hourly cleanup${d.pinned ? ` (${d.pinned} pinned, over the size limit)` : ''}, in all your workspaces. To keep a copy, export them first, or untick Chat limits.`;
 });
-const ready = computed(() => !!file.value && ticked.value.length > 0 && !busy.value && (!deletesChats.value || understood.value));
+// Ticked chat limits wait for the preview: until it's back (or if it failed) we can't tell whether they delete chats.
+const previewMissing = computed(() => ticked.value.includes('chatLimits') && !wouldDelete.value);
+const ready = computed(() => !!file.value && ticked.value.length > 0 && !busy.value && !previewMissing.value && (!deletesChats.value || understood.value));
 
 async function importSettings(): Promise<void> {
   if (!file.value || !ready.value) return;
@@ -121,7 +130,7 @@ async function importSettings(): Promise<void> {
     <form v-else id="import-account" class="stack" novalidate @submit.prevent="importSettings">
       <div class="field">
         <label for="account-file">Account settings file</label>
-        <input id="account-file" type="file" accept="application/json,.json" @change="pick" />
+        <input id="account-file" ref="fileInput" type="file" accept="application/json,.json" @change="pick" />
         <span v-if="fileError" class="field-error" role="alert">{{ fileError }}</span>
       </div>
       <fieldset v-if="file" class="stack">
@@ -131,7 +140,7 @@ async function importSettings(): Promise<void> {
           {{ SECTION_LABELS[s] }}
         </label>
       </fieldset>
-      <p v-if="file && ticked.includes('chatLimits') && previewError" class="form-error" role="alert">{{ previewError }}</p>
+      <p v-if="file && ticked.includes('chatLimits') && previewError" class="form-error" role="alert">{{ previewError }} Untick Chat limits to import the rest.</p>
       <template v-if="deletesChats">
         <p class="warning" role="alert">{{ deletingText }}</p>
         <label class="checkbox">

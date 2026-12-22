@@ -12,7 +12,7 @@ import { startingPointsSchema, unavailableMethodsSchema } from "./grinderStart.j
 import { scalesByDefault } from "@barista/shared/brew";
 import type { RecipeCopy } from "@barista/shared/recipeCopy";
 import { FLAVORS, parseLexicon, type FlavorLexicon } from "@barista/shared/flavors";
-import type { ResearchSettings, UserResearch } from "@barista/shared/researchSettings";
+import type { ResearchSettings } from "@barista/shared/researchSettings";
 import { BUILT_IN_TEMPLATES, EXPERIMENT_MODES, EXPERIMENT_STATUSES, EXPERIMENT_VARIABLES, OPTION_KEYS } from "@barista/shared/experiments";
 import { workspaceLexicon } from "./flavorLexicon.js";
 import {
@@ -115,14 +115,12 @@ import {
   workspaceInvites,
   emailTokens,
   workspaces,
-  type InsightChart,
-  type InsightLayout,
   type WorkspaceSettings,
 } from "@barista/shared/schema";
 import { db } from "./db.js";
 import { containerInputSchema, noteBlocksSchema, workspaceSettingsObject } from "./validation.js";
-import { checkStoredResearch, storedPersonResearchSchema } from "./research.js";
-import { insightChartsSchema, insightLayoutSchema } from "./routes/stats.js";
+import { checkMembers, restoredMember, type BackupMember } from "./backupMembers.js";
+import { checkStoredResearch } from "./research.js";
 import { checkStoredPhoto, removeWorkspacePhotos, writePhotoFile } from "./photos.js";
 
 export const BACKUP_FORMAT = "barista-backup";
@@ -289,15 +287,6 @@ export const BACKUP_TABLES: ReadonlyArray<{ table: MySqlTable; scope: "workspace
 // one failed), meaningless without the queue. AI chats are private to the
 // person (docs/api/chat.md §12), and whoever has a backup could read them.
 export const NOT_BACKED_UP: readonly MySqlTable[] = [users, notificationChannels, pushSubscriptions, workspaces, workspaceMembers, workspaceInvites, emailTokens, serverSettings, analysisRequests, flavorLexicons, workspaceAiConfigs, aiChats, aiChatMessages, aiChatPhotos];
-
-// workspace_members columns (SETTINGS-BACKUP-17): settings-backup-guard.test.ts
-// fails until each is in one list. Backed up: the member's own items go in
-// the backup's `members` block, keyed by email (userId); workspaceId is the
-// backup itself. Left out: membership is about people (docs/api/backup.md
-// §2b); a restore as a new workspace makes the restorer its owner.
-type MemberColumn = keyof typeof workspaceMembers.$inferSelect;
-export const MEMBER_COLUMNS_BACKED_UP = ["userId", "workspaceId", "insightCharts", "insightLayout"] as const satisfies readonly MemberColumn[];
-export const MEMBER_COLUMNS_NOT_BACKED_UP = ["role", "chatEnabled"] as const satisfies readonly MemberColumn[];
 
 // Columns that only hold one of a list (varchar in the database).
 const ENUMS: Record<string, readonly string[]> = {
@@ -489,14 +478,6 @@ const JSON_SCHEMAS: Record<string, z.ZodType> = {
     .array(z.object({ kind: z.enum(SUGGEST_ALTERNATIVES), id: z.string(), name: z.string(), why: z.string() }).strict())
     .nullable(),
 };
-// A members entry's own items, checked as their routes check them
-// (docs/api/stats.md §11b, research.md §1f).
-const MEMBER_JSON = {
-  insightCharts: insightChartsSchema.nullable(),
-  insightLayout: insightLayoutSchema.nullable(),
-  research: storedPersonResearchSchema.nullable(),
-};
-const MEMBER_FIELDS = ["email", ...Object.keys(MEMBER_JSON)];
 // Large, and only for looking back at: in a file only when asked for
 // (docs/api/backup.md §2b, "What was sent to the AI").
 export const AI_REQUEST_COLUMNS: Record<string, string> = { llm_analyses: "request", parameter_suggestions: "request" };
@@ -576,14 +557,6 @@ export interface BackupFile {
   members?: BackupMember[];
   tables: Record<string, BackupRow[]>;
 }
-// null = none (charts, research) or every tab as built (layout).
-export interface BackupMember {
-  email: string;
-  insightCharts: InsightChart[] | null;
-  insightLayout: InsightLayout | null;
-  research: UserResearch | null;
-}
-
 // Everything the workspace owns. Brews say who made them by email
 // (brewedBy), since people aren't part of a backup.
 export async function buildBackup(workspaceId: string, options: BackupOptions = {}): Promise<BackupFile> {
@@ -829,24 +802,9 @@ export function checkBackup(input: unknown): Checked {
     research = checkStoredResearch(ws.research);
     if (!research) return { ok: false, error: "backup.workspace.research: not valid" };
   }
-  const fileMembers: unknown = file.members ?? [];
-  if (!Array.isArray(fileMembers)) return { ok: false, error: "backup.members: must be a list" };
-  const members: BackupMember[] = [];
-  for (const [i, raw] of fileMembers.entries()) {
-    const at = `backup.members[${i}]`;
-    if (!isObject(raw)) return { ok: false, error: `${at}: must be an object` };
-    const unknownKey = Object.keys(raw).find((k) => !MEMBER_FIELDS.includes(k));
-    if (unknownKey) return { ok: false, error: `${at}.${unknownKey}: not a field a backup has` };
-    if (typeof raw.email !== "string" || raw.email.length > 255) return { ok: false, error: `${at}.email: not valid` };
-    const entry: Record<string, unknown> = { email: raw.email };
-    for (const [key, schema] of Object.entries(MEMBER_JSON)) {
-      const parsed = schema.safeParse(raw[key] ?? null);
-      if (!parsed.success) return { ok: false, error: `${at}.${key}: not valid` };
-      entry[key] = parsed.data;
-    }
-    members.push(entry as unknown as BackupMember);
-  }
-  return { ok: true, file: { ...file, workspace: { ...ws, settings: settings.data, flavorLexicon, research }, members, tables } };
+  const members = checkMembers(file.members ?? []);
+  if (!members.ok) return members;
+  return { ok: true, file: { ...file, workspace: { ...ws, settings: settings.data, flavorLexicon, research }, members: members.members, tables } };
 }
 
 // ---- Restoring -------------------------------------------------------------
@@ -930,7 +888,6 @@ async function insertBackup(
     const [owner] = await tx.select({ email: users.email }).from(users).where(eq(users.id, target.ownerId));
     const ownEmail = owner?.email.toLowerCase();
     const mine = file.members?.find((m) => m.email.toLowerCase() === ownEmail);
-    await tx.insert(workspaceMembers).values({ userId: target.ownerId, workspaceId, role: "owner", insightCharts: mine?.insightCharts ?? null, insightLayout: mine?.insightLayout ?? null });
     // Research is account-wide: only filled in when they have none (SETTINGS-BACKUP-2a).
     let researchSkipped = false;
     if (mine?.research) {
@@ -972,6 +929,8 @@ async function insertBackup(
       for (let i = 0; i < values.length; i += CHUNK) await tx.insert(t.table).values(values.slice(i, i + CHUNK));
       for (const { id, key, ref } of later) await tx.update(t.table).set({ [key]: ref }).where(eq(t.columns.id!, id));
     }
+    // After the tables, so an Explore chart can point at its grinder's new id.
+    await tx.insert(workspaceMembers).values({ userId: target.ownerId, workspaceId, role: "owner", ...restoredMember(mine, newIds.get("grinders")!) });
     if (settings.defaultContainers) {
       const defaults = { ...settings.defaultContainers };
       const containerIds = newIds.get("containers")!;

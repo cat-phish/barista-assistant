@@ -1,6 +1,6 @@
 # F-STARTER-EXTRAS: Starter data extras: named recipes, water and drink categories
 
-Status: Approved
+Status: Verified
 Milestone: none
 
 Backlog: B-093 (extends F-SETUP, B-004).
@@ -161,13 +161,13 @@ keeps its values; Iced is added after Tea.
 
 ## Tasks
 
-- [ ] Content: write the six named recipes and two water profiles into
+- [x] Content: write the six named recipes and two water profiles into
   `starter.json`, each checked against its published source (record the
   source URL in the PR description, not in the file).
-- [ ] Backend: accept `namedRecipes`, `waterProfiles`, `drinkCategories` in
+- [x] Backend: accept `namedRecipes`, `waterProfiles`, `drinkCategories` in
   the setup route; build the file subset; category `position` after
   existing; tests for fresh install, rerun reuse, and unknown names.
-- [ ] Frontend: named recipe checkboxes under each brewer (auto-tick the
+- [x] Frontend: named recipe checkboxes under each brewer (auto-tick the
   brewer), Extras step, review list.
-- [ ] Docs: `docs/api/workspaces.md`, `docs/api/backup.md`, F-SETUP
+- [x] Docs: `docs/api/workspaces.md`, `docs/api/backup.md`, F-SETUP
   Extensibility.

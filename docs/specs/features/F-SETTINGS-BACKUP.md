@@ -1,6 +1,6 @@
 # F-SETTINGS-BACKUP: Back up every setting
 
-Status: Approved
+Status: Verified
 Milestone: none
 
 Backlog: B-052.
@@ -239,16 +239,16 @@ AI prompt there stays as it was.
 
 ## Tasks
 
-- [ ] Backend: `members` block in backup write and restore, version 7 and
+- [x] Backend: `members` block in backup write and restore, version 7 and
   its upgrade step; tests for match, no match, old file, invalid entry,
   research filled only when empty, skipped research reported.
-- [ ] Backend: account export/import routes with secret blanking, section
+- [x] Backend: account export/import routes with secret blanking, section
   choice, version and unknown-key refusal; tests.
-- [ ] Guard tests for preference keys, `users` columns and
+- [x] Guard tests for preference keys, `users` columns and
   `workspace_members` columns.
-- [ ] Frontend: export button and import dialog with section checkboxes in
+- [x] Frontend: export button and import dialog with section checkboxes in
   `SettingsAccountView.vue`; disabled-channel note in Settings →
   Notifications.
-- [ ] Docs: `docs/api/backup.md` §2b, `docs/api/auth.md` §1,
+- [x] Docs: `docs/api/backup.md` §2b, `docs/api/auth.md` §1,
   `docs/api/research.md` §1f,
   `docs/api/notifications.md`.

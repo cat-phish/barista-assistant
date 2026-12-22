@@ -217,9 +217,10 @@ built-in chart on the Overview, and lays out each tab: the charts' order, and
 which built-in ones are hidden. Both are each person's own, per workspace,
 stored on their membership (`workspace_members.insight_charts`,
 `insight_layout`). It goes when
-they leave the workspace and isn't in backups (people and members aren't,
-§2b). It names this workspace's grinder ids too, so it wouldn't carry over
-anyway.
+they leave the workspace. A workspace backup carries each member's charts
+and layout in its `members` block, and a restore applies only the
+restorer's, pointing an Explore chart at the restored copy of its grinder
+(`docs/api/backup.md` §2b).
 
 ### `GET /api/workspaces/:workspaceId/stats/charts`
 
