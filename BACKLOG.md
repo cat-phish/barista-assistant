@@ -1129,7 +1129,7 @@ the history of what was built and why; this file is what's next.
 
 - B-052 [idea] (2026-10-30, from backlog) Back up every setting
   - **Area:** Backups
-  - **Status:** idea
+  - **Status:** specced (2026-12-21): `docs/specs/features/F-SETTINGS-BACKUP.md` (Approved).
   - **Why:** a workspace backup (`docs/api/backup.md` §2b) leaves out what
     belongs to a person, so restoring on a new server quietly resets it.
     Notification defaults were noticed missing, and there's more. Workspace
@@ -1257,7 +1257,7 @@ the history of what was built and why; this file is what's next.
 
 - B-089 [idea] (2026-12-13, from user) "What's new" pop-up after an update
   - **Area:** Deployment & the app
-  - **Status:** idea
+  - **Status:** specced (2026-12-21): `docs/specs/features/F-WHATS-NEW.md` (Approved).
   - **Why:** people don't see new features unless they're told.
   - **Approach:** after the app updates to a new version, show a short
     list of user-visible changes once, with a way to read it again later.
@@ -1285,7 +1285,7 @@ the history of what was built and why; this file is what's next.
 
 - B-093 [idea] (2026-12-14, from grill) Starter data extras: named recipes, water, drinks
   - **Area:** Settings & configuration
-  - **Status:** idea
+  - **Status:** specced (2026-12-21): `docs/specs/features/F-STARTER-EXTRAS.md` (Approved).
   - **Why:** first-time setup (B-004) adds your brewers, grinder and one
     generic recipe per brewer. Left out of it to keep it small.
   - **Approach:** add to the same bundled starter file and wizard:
