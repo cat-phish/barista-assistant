@@ -1567,12 +1567,19 @@ the history of what was built and why; this file is what's next.
   - **Approach:** show the channel sentence in `AccountSettingsBackup.vue` only when `notificationChannels` was imported and non-empty, add a `saving` guard on `WhatsNewCard.vue` dismiss, and add component tests for both.
   - **Size:** S
 
-- B-101 [debt] [low] (2026-12-22, from slop-audit) Quick fix: Decouple `settings-backup-guard.test.ts` from DB-backed modules so classification guards run without `DATABASE_URL` (`backend/tests/settings-backup-guard.test.ts:4`, `backend/vitest.config.ts:26`).
+- B-101 [debt] [low] (2026-12-22, from slop-audit) Quick fix: Decouple `settings-backup-guard.test.ts` from DB-backed modules so classification guards run without `DATABASE_URL` (`backend/tests/settings-backup-guard.test.ts:4`, `backend/vitest.config.ts:32`).
   - **Area:** Maintenance
   - **Status:** idea
   - **Why:** `settings-backup-guard.test.ts` only checks static column and preference lists, but importing `accountSettings.ts` and `backup.ts` evaluates `db.ts` (`requireEnv("DATABASE_URL")`) and runs under `setup-shared.ts`.
   - **Approach:** `MEMBER_COLUMNS_BACKED_UP` and `MEMBER_COLUMNS_NOT_BACKED_UP` already moved to `backend/src/backupMembers.ts` (no `db.ts` import, 2026-12-22 Cooldown). Move `ACCOUNT_BACKED_UP` and `ACCOUNT_NOT_BACKED_UP` out of `accountSettings.ts` the same way, then run the guard outside the DB-backed Vitest project.
   - **Size:** S
+
+- B-102 [debt] [low] (2026-12-22, from retro) Move shared helpers out of route modules, then make route-to-route imports fail lint (`backend/src/routes/`, `biome.json`).
+  - **Area:** Maintenance
+  - **Status:** idea
+  - **Why:** two Cooldown audits running (2026-12-14, 2026-12-22) found new imports of one route module from another, or from a service module into a route. The fix each time was moving the shared piece to a non-route module by hand. About 15 such imports are left today, e.g. `routes/server.ts` -> `./auth.js` (`loginLimiter`), `routes/analyze.ts` -> `./aiPrompt.js` and `./aiPreferences.js`, `csv.ts` -> `./routes/brewLogs.js`, `photos.ts` -> `./routes/yearSong.js`.
+  - **Approach:** move each shared export into a non-route module under `backend/src/` (as `insightCharts.ts` and `notificationChannels.ts` did), then add a Biome `noRestrictedImports` override (`patterns`) so files in `backend/src/routes/` can't import sibling routes and other `backend/src/` files except `app.ts` and `index.ts` can't import `routes/`.
+  - **Size:** M
 
 ## Questions
 
