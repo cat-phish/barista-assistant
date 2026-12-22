@@ -43,18 +43,24 @@ export const STARTER_WATER_PROFILES: StarterOffer[] = [
 
 export const STARTER_DRINK_CATEGORIES = ['Espresso drinks', 'Filter', 'Iced'];
 
-export const SETUP_STEPS = ['brewers', 'grinder', 'review'] as const;
+export const SETUP_STEPS = ['brewers', 'grinder', 'extras', 'review'] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 export interface SetupState {
   brewers: string[]; // ticked STARTER_BREWERS names
   customBrewers: Array<{ name: string; methodId: string }>;
+  namedRecipes: string[]; // ticked STARTER_NAMED_RECIPES names
+  waterProfiles: string[];
+  drinkCategories: string[];
   grinder: { name: string; settings: Partial<Record<MethodKind, string>> } | null; // null = grinder step skipped
 }
 
 export interface SetupBody {
   brewers: string[];
   customBrewers: Array<{ name: string; methodId: string }>;
+  namedRecipes: string[];
+  waterProfiles: string[];
+  drinkCategories: string[];
   grinder?: { name: string; startingPoints: Array<{ methodId: string; setting: number }> };
 }
 
@@ -73,7 +79,8 @@ export function setupMethods(state: Pick<SetupState, 'brewers' | 'customBrewers'
 // The request body, or the first problem to show. Skipping the whole wizard
 // sends nothing, so an empty selection is never needed here.
 export function setupBody(state: SetupState, methods: BrewerMethod[]): { ok: true; body: SetupBody } | { ok: false; error: string } {
-  const body: SetupBody = { brewers: state.brewers, customBrewers: state.customBrewers };
+  const { brewers, customBrewers, namedRecipes, waterProfiles, drinkCategories } = state;
+  const body: SetupBody = { brewers, customBrewers, namedRecipes, waterProfiles, drinkCategories };
   if (!state.grinder) return { ok: true, body };
   const name = state.grinder.name.trim();
   if (!name) return { ok: false, error: 'Name your grinder, or skip this step.' };
@@ -88,5 +95,29 @@ export function setupBody(state: SetupState, methods: BrewerMethod[]): { ok: tru
   return { ok: true, body: { ...body, grinder: { name, startingPoints } } };
 }
 
-// The recipes the review step lists: one per ticked listed brewer (SETUP-4, SETUP-6).
-export const starterRecipes = (brewers: string[]): string[] => STARTER_BREWERS.filter((b) => brewers.includes(b.name)).map((b) => b.recipe);
+// The recipes the review step lists: one per ticked listed brewer (SETUP-4,
+// SETUP-6), then the ticked named recipes (STARTER-EXTRAS-12).
+export const starterRecipes = (brewers: string[], namedRecipes: string[] = []): string[] => [
+  ...STARTER_BREWERS.filter((b) => brewers.includes(b.name)).map((b) => b.recipe),
+  ...namedRecipes,
+];
+
+type Ticks = Pick<SetupState, 'brewers' | 'namedRecipes'>;
+const brewerOf = (recipe: string): string | undefined => STARTER_NAMED_RECIPES.find((r) => r.name === recipe)?.brewer;
+
+// Ticking a named recipe ticks its brewer (STARTER-EXTRAS-6).
+export function tickNamedRecipe(state: Ticks, name: string, on: boolean): void {
+  state.namedRecipes = on ? [...new Set([...state.namedRecipes, name])] : state.namedRecipes.filter((n) => n !== name);
+  const brewer = brewerOf(name);
+  if (on && brewer && !state.brewers.includes(brewer)) state.brewers = [...state.brewers, brewer];
+}
+
+// Unticking a brewer unticks its named recipes (STARTER-EXTRAS-6).
+export function tickBrewer(state: Ticks, name: string, on: boolean): void {
+  if (on) {
+    if (!state.brewers.includes(name)) state.brewers = [...state.brewers, name];
+    return;
+  }
+  state.brewers = state.brewers.filter((b) => b !== name);
+  state.namedRecipes = state.namedRecipes.filter((r) => brewerOf(r) !== name);
+}
