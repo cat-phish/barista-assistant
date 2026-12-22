@@ -284,6 +284,15 @@ export const BACKUP_TABLES: ReadonlyArray<{ table: MySqlTable; scope: "workspace
 // person (docs/api/chat.md §12), and whoever has a backup could read them.
 export const NOT_BACKED_UP: readonly MySqlTable[] = [users, notificationChannels, pushSubscriptions, workspaces, workspaceMembers, workspaceInvites, emailTokens, serverSettings, analysisRequests, flavorLexicons, workspaceAiConfigs, aiChats, aiChatMessages, aiChatPhotos];
 
+// workspace_members columns (SETTINGS-BACKUP-17): settings-backup-guard.test.ts
+// fails until each is in one list. Backed up: the member's own items go in
+// the backup's `members` block, keyed by email (userId); workspaceId is the
+// backup itself. Left out: membership is about people (docs/api/backup.md
+// §2b); a restore as a new workspace makes the restorer its owner.
+type MemberColumn = keyof typeof workspaceMembers.$inferSelect;
+export const MEMBER_COLUMNS_BACKED_UP = ["userId", "workspaceId", "insightCharts", "insightLayout"] as const satisfies readonly MemberColumn[];
+export const MEMBER_COLUMNS_NOT_BACKED_UP = ["role", "chatEnabled"] as const satisfies readonly MemberColumn[];
+
 // Columns that only hold one of a list (varchar in the database).
 const ENUMS: Record<string, readonly string[]> = {
   "bean_processes.builtin": BEAN_PROCESSES,

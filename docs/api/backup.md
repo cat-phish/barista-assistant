@@ -78,15 +78,32 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
 - Bean container assignments and workspace default containers are backed up.
   Restore rewrites both to the restored container IDs. An export of beans
   includes their assigned containers and omits workspace container defaults.
-- **Not in a backup:** people, members, notification channels, Web Push
-  devices and preferences belong to the server, not the workspace. A brew says who made
+- **Not in a backup:** people, members and their roles (`role`,
+  `chatEnabled`) belong to the server, not the workspace. A brew says who made
   it as `brewedBy` (their email, or `null`) instead of `userId`, and a
   parameter suggestion who asked the same way (`brewedBy` for
   `requestedBy`). A suggestion's `alternatives` keep the ids they named,
   which aren't rewritten: once restored, the brew page shows them by name
-  only. People's own AI prompts (`docs/api/auth.md` §1c), their research
-  settings and own findings (`docs/api/research.md` §1f) and
-  added Insights charts (`docs/api/stats.md` §11b) aren't in it. The
+  only. Where each person's own items live instead
+  (`docs/specs/features/F-SETTINGS-BACKUP.md`):
+  - In the backup's `members` block: each member's added Insights charts
+    and tab layout (`docs/api/stats.md` §11b), and their research settings
+    and own findings (`docs/api/research.md` §1f).
+  - In the account file (Settings → Account, `docs/api/auth.md` §1):
+    preferences, their own AI prompt (§1c), learned preferences (§1d),
+    research settings and own findings, own chat limits and notification
+    channels (with their secrets blank).
+  - In neither: Web Push subscriptions (tied to one device), the server's
+    own settings (`server_settings`, server-wide: a database dump has
+    them), and who the person is and how they sign in (email, name,
+    password, admin, email verification), their year song and chat avatar
+    (files, re-uploaded by hand).
+
+  Every `users` column and preference key is in `ACCOUNT_BACKED_UP` or
+  `ACCOUNT_NOT_BACKED_UP` (`backend/src/accountSettings.ts`), and every
+  `workspace_members` column in `MEMBER_COLUMNS_BACKED_UP` or
+  `MEMBER_COLUMNS_NOT_BACKED_UP` (`backend/src/backup.ts`):
+  `settings-backup-guard.test.ts` fails until a new one is placed. The
   workspace's research defaults and shared findings are the `workspace`
   block's `research` (`null` or left out, as in older files, = none; a block
   that doesn't check out is `backup.workspace.research: not valid`).
