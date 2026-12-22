@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-22) New account settings API: `GET /api/auth/me/settings/export` downloads your own preferences, AI prompt, learned preferences, research, chat limits and notification channels as one file, with every channel token and webhook URL blank. `POST /api/auth/me/settings/import` puts back the sections you pick; imported channels come back turned off until you re-enter the token or URL. A file from a newer app version, or with a setting this server doesn't know, changes nothing. The Settings → Account buttons come next.
 - (2026-12-22) Workspace backups now keep each member's added Insights charts, tab layout and research settings (own findings included). Restoring a backup gives you back your own charts and layout. Your research comes back only if you have none yet; if you already have some, the restore keeps yours and says so. Other members' items stay in the file. Exports "By list" don't include them.
 - (2026-12-22) After an update, the home page shows a **What's new** card with the release notes you haven't seen yet (up to 3 releases, with **See all** for more). Dismissing it hides it on every device. It doesn't show during a brew. People who already use the app don't see older notes.
 - (2026-12-22) New **Settings → What's new** page shows the app's version and its release notes, newest first. There are no notes yet, so it says "No release notes yet." The app version is now `0.1.0`.

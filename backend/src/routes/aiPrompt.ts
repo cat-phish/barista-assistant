@@ -31,7 +31,7 @@ export interface AiPromptResponse {
   limits: { instructions: number; section: number; note: number };
 }
 
-const promptSchema = z
+export const promptSchema = z
   .object({
     instructions: z.string().trim().max(AI_INSTRUCTIONS_MAX).nullable(),
     labelInstructions: z.string().trim().max(AI_INSTRUCTIONS_MAX).nullable().optional(),

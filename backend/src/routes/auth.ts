@@ -10,6 +10,8 @@ import { isDuplicateEntryError, parseBody, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import {
   migratePreferences,
+  NOTIFICATION_KINDS,
+  notificationChannels,
   userPreferences,
   users,
   workspaceInvites,
@@ -26,6 +28,10 @@ import { removeChatAvatarFile } from "./chatAvatar.js";
 import { fresh } from "./invites.js";
 import { sendMail } from "../mail.js";
 import { sendVerification } from "./emailVerification.js";
+import { summarize, type ChannelSummary } from "./notifications.js";
+import { applyAccountFile, buildAccountFile, checkAccountFile, importBodySchema, type AccountFile } from "../accountSettings.js";
+import { heavyImportLimiter } from "../limits.js";
+import { localBrewDate } from "@barista/shared/localDate";
 
 export interface PublicUser {
   id: string;
@@ -272,6 +278,44 @@ authRouter.patch("/me/preferences", requireAuth, async (req: Request, res: Respo
     return;
   }
   res.json({ preferences: userPreferences(preferences) });
+});
+
+// Account settings export and import (docs/api/auth.md §1 "Account
+// settings", F-SETTINGS-BACKUP): only the caller's own, channel secrets blank.
+export const ACCOUNT_IMPORT_PATH = /^\/api\/auth\/me\/settings\/import$/;
+
+authRouter.get("/me/settings/export", requireAuth, async (req: Request, res: Response<AccountFile>) => {
+  const file = await buildAccountFile(authedUserId(req));
+  if (!file) {
+    sendError(res, 401, "Not authenticated");
+    return;
+  }
+  const day = localBrewDate(new Date(file.exportedAt), null, file.preferences.timeZone ?? null);
+  res.setHeader("Content-Disposition", `attachment; filename="barista-account-${day}.json"`);
+  res.json(file);
+});
+
+export interface AccountImportResponse {
+  preferences: UserPreferences;
+  channels: ChannelSummary[];
+}
+
+// Ticked sections replace the caller's; nothing is written unless the whole
+// file passes (SETTINGS-BACKUP-11 to -15). Size and rate limits as restores (SEC-61).
+authRouter.post("/me/settings/import", requireAuth, heavyImportLimiter, async (req: Request, res: Response<AccountImportResponse>) => {
+  const body = parseBody(importBodySchema, req, res);
+  if (!body) return;
+  const userId = authedUserId(req);
+  const checked = await checkAccountFile(body.file, body.sections);
+  if (!checked.ok) {
+    sendError(res, 400, checked.error);
+    return;
+  }
+  await applyAccountFile(userId, checked);
+  const [row] = await db.select({ preferences: users.preferences }).from(users).where(eq(users.id, userId));
+  const channels = await db.select().from(notificationChannels).where(eq(notificationChannels.userId, userId));
+  channels.sort((a, b) => NOTIFICATION_KINDS.indexOf(a.kind) - NOTIFICATION_KINDS.indexOf(b.kind));
+  res.json({ preferences: userPreferences(row?.preferences ?? null), channels: channels.map(summarize) });
 });
 
 // Changing the password bumps session_version, which revokes every other

@@ -99,7 +99,7 @@ const recapSwitches = z.object({ weekly: z.boolean(), monthly: z.boolean(), year
 const quickList = z.array(z.enum(QUICK_KEYS)).refine((keys) => new Set(keys).size === keys.length, "each once");
 const quickOverrides = z.record(z.uuid(), quickList).refine((m) => Object.keys(m).length <= MAX_QUICK_OVERRIDES, `at most ${MAX_QUICK_OVERRIDES}`);
 
-export const preferencesSchema = z
+export const preferencesObject = z
   .object({
     volumeUnit: z.enum(VOLUME_UNITS),
     showBothVolumes: z.boolean(),
@@ -164,8 +164,9 @@ export const preferencesSchema = z
     whatsNewSeen: z.string().max(50), // F-WHATS-NEW: a release-notes version, or ''
   })
   .partial()
-  .strict()
-  .refine((body) => Object.keys(body).length > 0, "Provide at least one preference");
+  .strict();
+// A PATCH sends at least one; an account file's section may hold none.
+export const preferencesSchema = preferencesObject.refine((body) => Object.keys(body).length > 0, "Provide at least one preference");
 
 export const emailSchema =z.string().trim().toLowerCase().pipe(z.email().max(255));
 
