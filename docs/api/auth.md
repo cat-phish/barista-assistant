@@ -387,6 +387,78 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
 - **Success (`200 OK`):** `{ "preferences": { ...all of them } }`
 - **Errors:** `400` invalid, empty or unknown keys.
 
+## Account settings
+
+A file of the signed-in person's own settings, to move them to another
+server or back them up (F-SETTINGS-BACKUP, `docs/specs/features/F-SETTINGS-BACKUP.md`).
+It's what a workspace backup leaves out because it belongs to the person
+(`docs/api/backup.md` §2b, "Not in a backup"). Settings → Account has
+**Export account settings** and **Import account settings**.
+
+**Account file:** six sections, each the stored value as it is (`null` =
+not set, the defaults):
+
+```json
+{
+  "format": "barista-account",
+  "version": 1,
+  "exportedAt": "2026-12-21T08:00:00.000Z",
+  "preferences": { "volumeUnit": "ml" },
+  "aiPrompt": null,
+  "aiPreferences": null,
+  "research": null,
+  "chatLimits": null,
+  "notificationChannels": [
+    { "kind": "telegram", "enabled": true, "config": { "chatId": "123", "botToken": "" } }
+  ]
+}
+```
+
+- `preferences`: only the keys that were set (see Preferences above).
+- `aiPrompt`: your AI prompt (§1c). `aiPreferences`: learned preferences
+  (§1d). `research`: your research settings and own findings
+  (`docs/api/research.md` §1f). `chatLimits`: your own chat limits
+  (`docs/api/chat.md` §12).
+- `notificationChannels`: each channel's `kind`, `enabled` and `config`
+  (`docs/api/notifications.md`), with every secret field (`SECRET_FIELDS`)
+  blank (`""`). The file never holds a working token or webhook URL.
+
+Which sections are backed up where is listed in
+`backend/src/accountSettings.ts` (`ACCOUNT_BACKED_UP`,
+`ACCOUNT_NOT_BACKED_UP`); a test fails when a new setting isn't in one.
+
+### `GET /api/auth/me/settings/export`
+
+- **Auth Required:** `true`
+- **Success (`200 OK`):** the account file, as a download named
+  `barista-account-<YYYY-MM-DD>.json` (the day in your own time zone, else UTC).
+
+### `POST /api/auth/me/settings/import`
+
+- **Auth Required:** `true`
+- **Body (up to 1 MB):** `{ "file": { ...account file }, "sections": ["preferences", "notificationChannels"] }`.
+  `sections` names at least one of `preferences`, `aiPrompt`,
+  `aiPreferences`, `research`, `chatLimits`, `notificationChannels`, each
+  once, and each must be in the file.
+- Each ticked section replaces yours whole (nothing is merged key by key);
+  unticked ones stay as they are. Notification channels are the exception:
+  each kind in the file replaces yours of that kind, comes back **disabled**
+  with its secrets blank, and kinds not in the file are kept
+  (`docs/api/notifications.md`, "Imported channels").
+- Old recap preference keys are upgraded first, as for stored preferences,
+  so they're not unknown. Chat limits above the server's are refused.
+- Everything is checked before anything is written, in one transaction: a
+  file that fails a check changes nothing.
+- **Success (`200 OK`):** `{ "preferences": { ...all of them }, "channels": [ ...channel ] }`
+  (the channel list as `GET /api/auth/me/notifications` gives it).
+- **Errors:** `400` with the first problem in the backup's style, e.g.
+  `account.version: made by a newer version of the app; update this server first`,
+  `account.preferences: Unrecognized key: "espressoMode"`,
+  `account.notificationChannels[0].config.url: must be blank`,
+  `account.format: not an account settings file`,
+  `account.chatLimits: not in the file`; `413` over 1 MB; `429` over the
+  restore and import rate limit (`HEAVY_IMPORT_LIMIT_PER_HOUR`, SEC-61).
+
 ## Chat avatar
 
 The picture on the AI chat's replies, one per account, chosen under

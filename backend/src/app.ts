@@ -7,7 +7,7 @@ import { db } from "./db.js";
 import { pingRedis } from "./queue.js";
 import { sendError } from "./http.js";
 import { analyzeRouter } from "./routes/analyze.js";
-import { authRouter } from "./routes/auth.js";
+import { ACCOUNT_IMPORT_PATH, authRouter } from "./routes/auth.js";
 import { yearSongRouter } from "./routes/yearSong.js";
 import { chatAvatarRouter } from "./routes/chatAvatar.js";
 import { aiPromptRouter } from "./routes/aiPrompt.js";
@@ -78,9 +78,9 @@ app.use(cors({ origin: config.corsOrigin, credentials: true }));
 const jsonBody = express.json();
 const restoreBody = express.json({ limit: "50mb" });
 const labelBody = express.json({ limit: "25mb" }); // up to 6 photos, base64
-const noteBody = express.json({ limit: "1mb" }); // a note's blocks (docs/api/notes.md §3h)
+const noteBody = express.json({ limit: "1mb" }); // a note's blocks (docs/api/notes.md §3h), an account file (auth.md §1)
 const bodyParser = (path: string) =>
-  LARGE_BODY_PATH.test(path) ? restoreBody : LABEL_BODY_PATH.test(path) ? labelBody : NOTE_BODY_PATH.test(path) ? noteBody : jsonBody;
+  LARGE_BODY_PATH.test(path) ? restoreBody : LABEL_BODY_PATH.test(path) ? labelBody : NOTE_BODY_PATH.test(path) || ACCOUNT_IMPORT_PATH.test(path) ? noteBody : jsonBody;
 app.use((req, res, next) => bodyParser(req.path)(req, res, next));
 app.use(cookieParser());
 

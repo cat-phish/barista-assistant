@@ -51,7 +51,15 @@ address. Whoever runs the server should know that any member can make it
 Discord, Slack and webhook `url`) come back as `"••••"` plus their last 4
 characters (just `"••••"` for 8 characters or fewer). Sending a masked value
 back unchanged keeps the stored one, so a form can be saved without
-retyping it.
+retyping it. A blank secret comes back blank (`""`), not masked.
+
+**Imported channels:** an account settings import (`docs/api/auth.md` §1,
+"Account settings") brings channels back **disabled**, with every secret
+field blank, so they can't send until the person re-enters the token or URL
+and turns them on (a `PUT` with a blank secret is `400`). An imported kind
+replaces the one already set up; kinds not in the file are kept. Settings →
+Notifications shows "Re-enter the token or URL, then turn it on." on a
+disabled channel with a blank secret.
 
 **Channel object:**
 
