@@ -23,11 +23,17 @@ goes to `main` (CLAUDE.md rule 11).
   point falls inside a ticked item's range, move it back to just before
   that item's first commit too, so no feature goes half merged. Branch
   there (`git branch release <sha>`), push it and open the PR to `main`
-  from it. After the merge, tag the merge commit on `main` with the date
-  (`git tag -a 2026.12.01 <merge sha> -m "..."`, a `.2` suffix for a
-  second one that day) and push the tag. Then delete the items it carried,
-  and any section left empty (git history keeps them). Never pick features out of the
-  middle with cherry-pick.
+  from it. After the merge, tag the merge commit on `main` with its semver
+  version (`git tag -a v0.1.0 <merge sha> -m "..."`; bump the minor
+  version for a release with features, the patch version for fixes only)
+  and push the tag. The root `package.json` `version` is bumped to match.
+  Before deleting the items, draft the release's What's new entry
+  (`shared/src/whatsNew.ts`, one plain sentence per user-visible change,
+  newest entry first) from them; the user edits and approves it, then it's
+  committed on `dev` and the next `testing` push carries it. Then delete
+  the items it carried, and any section left empty (git history keeps
+  them). The old date tag (`2026.12.01`) stays as history. Never pick
+  features out of the middle with cherry-pick.
 
 <!-- Sections go below, oldest first. -->
 

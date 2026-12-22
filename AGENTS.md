@@ -117,7 +117,13 @@
     section; `.githooks/pre-push` checks this. Don't merge into `main` a
     commit an unticked item needs: merge `testing` only up to just before
     the oldest unticked item, as the checklist explains; after the merge,
-    tag it with the date and delete the items it carried.
+    tag it with its semver version (`v0.1.0`, the root `package.json`
+    `version`) and delete the items it carried. Each release gets one
+    What's new entry in `shared/src/whatsNew.ts`, committed on `dev` after
+    the tag: draft it from the checklist items the merge carried, before
+    deleting them, and commit it only once the user has edited and
+    approved it. Never write release notes unasked; a `testing` push gets
+    none (`docs/specs/features/F-WHATS-NEW.md`).
 12. **Every table column sorts:** a column added to a list table (a view's
     `TABLE`) gets a sort column in the same change, in its header and the
     Sort by dropdown. `useTableColumns` (`frontend/src/lib/tableColumns.ts`)
