@@ -24,6 +24,13 @@ export interface ImportSummary {
   details: Record<string, number>; // rows that come along: steps, freezes, marks…
 }
 
+// researchSkipped: the backup had the restorer's research, but theirs was
+// kept (docs/api/backup.md §2b, "Members' own items").
+export interface RestoreResult {
+  workspaceId: string;
+  researchSkipped: boolean;
+}
+
 export const backupApi = {
   // Owners only.
   // aiRequests: also what was sent to the AI (§2b).
@@ -33,10 +40,10 @@ export const backupApi = {
   // Into a new workspace the caller owns; 409 when the slug is taken, 400
   // with the first problem when the file doesn't check out.
   restore: (name: string, slug: string, backup: BackupFile) =>
-    api.post<{ workspaceId: string }>('/api/workspaces/restore', { name, slug, backup }),
+    api.post<RestoreResult>('/api/workspaces/restore', { name, slug, backup }),
   // A .zip backup is sent as it is.
   restoreZip: (name: string, slug: string, zip: Blob) =>
-    api.post<{ workspaceId: string }>(
+    api.post<RestoreResult>(
       `/api/workspaces/restore?${new URLSearchParams({ name, slug })}`,
       new Blob([zip], { type: 'application/zip' }),
     ),

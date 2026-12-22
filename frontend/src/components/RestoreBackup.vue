@@ -22,6 +22,8 @@ const name = ref('');
 const slug = ref('');
 const restoring = ref(false);
 const error = ref('');
+// Restored, with a note to read before opening it (SETTINGS-BACKUP-2a).
+const restoredWithNote = ref(false);
 
 async function pick(event: Event): Promise<void> {
   const chosen = (event.target as HTMLInputElement).files?.[0];
@@ -29,6 +31,7 @@ async function pick(event: Event): Promise<void> {
   zip.value = null;
   fileError.value = '';
   error.value = '';
+  restoredWithNote.value = false;
   if (!chosen) return;
   const zipped = isZip(chosen.name);
   const read = zipped ? readBackupZip(new Uint8Array(await chosen.arrayBuffer())) : readBackup(await chosen.text());
@@ -52,12 +55,13 @@ async function restore(): Promise<void> {
   restoring.value = true;
   error.value = '';
   try {
-    const { workspaceId } = zip.value
+    const { workspaceId, researchSkipped } = zip.value
       ? await backupApi.restoreZip(name.value.trim(), slug.value, zip.value)
       : await backupApi.restore(name.value.trim(), slug.value, file.value);
     await workspaces.load();
     workspaces.select(workspaceId);
-    await router.push({ name: 'home' });
+    if (researchSkipped) restoredWithNote.value = true;
+    else await router.push({ name: 'home' });
   } catch (err) {
     error.value =
       err instanceof ApiError && err.status === 409 && err.message === 'Slug already taken'
@@ -76,7 +80,14 @@ async function restore(): Promise<void> {
       <input id="restore-file" type="file" accept="application/json,.json,application/zip,.zip" @change="pick" />
       <span v-if="fileError" class="field-error" role="alert">{{ fileError }}</span>
     </div>
-    <template v-if="file">
+    <div v-if="restoredWithNote" class="stack" role="status">
+      <p>
+        Restored. Your research settings were kept. The backup's research was not restored; use Import account settings to
+        replace them.
+      </p>
+      <button class="btn btn-primary" type="button" @click="router.push({ name: 'home' })">Open the workspace</button>
+    </div>
+    <template v-else-if="file">
       <p class="summary">
         <strong>{{ file.workspace.name }}</strong>, backed up {{ formatWhen(file.exportedAt) }}<br />
         <span class="muted small">{{ backupSummary(file) || 'No beans, recipes or brews yet' }}</span>

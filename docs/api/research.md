@@ -11,8 +11,11 @@ split is person versus workspace:
 - **A person's** (`users.research`, `UserResearch`): their choice per
   built-in finding with a note of their own, their own findings, and the
   research version they last dismissed the update notice for. The same in
-  every workspace; **not in workspace backups** (like §1c). Their own
-  findings are private: a saved request (analysis.md §8c) shows the §1c
+  every workspace. In each workspace backup's `members` block (backup.md
+  §2b), restored only into the restorer's account when they have none yet;
+  since owners download backups, owners see members' own findings there
+  (an owner may see everything members do in their workspace). Their own
+  findings are otherwise private: a saved request (analysis.md §8c) shows the §1c
   placeholder in their place (SEC-22), keyed `own.private` in its text and
   `research.own.private` in its `sections` (once, however many were sent), so
   other members can't tell which were used (SEC-04).

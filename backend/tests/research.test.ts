@@ -138,7 +138,9 @@ describe("research settings: the workspace's", () => {
     await owner.agent.put(URL).send({ settings: {}, own: [{ ...finding, title: "Mine only" }] });
     const backup = (await owner.agent.get(`/api/workspaces/${ws}/backup`)).body;
     expect(backup.workspace.research).toEqual(saved);
-    expect(JSON.stringify(backup)).not.toContain("Mine only"); // the person's stay with them
+    // The person's go in the members block, not the workspace's (SETTINGS-BACKUP-1).
+    expect(JSON.stringify(backup.workspace)).not.toContain("Mine only");
+    expect(backup.members[0].research.own[0].title).toBe("Mine only");
 
     const restore = (workspace: Record<string, unknown>, slug: string) => owner.agent.post("/api/workspaces/restore").send({ name: slug, slug, backup: { ...backup, workspace } });
     let res = await restore(backup.workspace, `${ws}-again`);

@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-22) Workspace backups now keep each member's added Insights charts, tab layout and research settings (own findings included). Restoring a backup gives you back your own charts and layout. Your research comes back only if you have none yet; if you already have some, the restore keeps yours and says so. Other members' items stay in the file. Exports "By list" don't include them.
 - (2026-12-22) After an update, the home page shows a **What's new** card with the release notes you haven't seen yet (up to 3 releases, with **See all** for more). Dismissing it hides it on every device. It doesn't show during a brew. People who already use the app don't see older notes.
 - (2026-12-22) New **Settings → What's new** page shows the app's version and its release notes, newest first. There are no notes yet, so it says "No release notes yet." The app version is now `0.1.0`.
 - (2026-12-21) Workspace setup offers named recipes under their brewers (for example the 4:6 method and James Hoffmann's V60, French press and AeroPress recipes). Ticking one also ticks its brewer. A new **Extras** step offers the Third Wave Water and SCA target water profiles and the Espresso drinks, Filter and Iced drink categories. Nothing is ticked by default, and the review lists everything you picked. Running setup again from Settings → Data shows them every time.

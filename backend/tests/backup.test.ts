@@ -437,6 +437,118 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect((await restore({ ...backup, tables: { ...backup.tables, brew_logs: bad } })).status).toBe(400);
   });
 
+  // F-SETTINGS-BACKUP: each member's own charts, layout and research.
+  const CHART = (tab = "brews") => ({ id: randomUUID(), kind: "explore", tab, x: "dose", y: "rating" });
+  const RESEARCH = (note: string) => ({ settings: { leverOrder: { mode: "off", note } }, own: [] });
+  const setMine = async (user: TestUser, wsId: string, charts: unknown[], layout: Record<string, unknown>) => {
+    expect((await user.agent.put(`/api/workspaces/${wsId}/stats/charts`).send({ charts })).status).toBe(200);
+    expect((await user.agent.put(`/api/workspaces/${wsId}/stats/layout`).send({ layout })).status).toBe(200);
+  };
+  const mine = async (user: TestUser, wsId: string) => (await user.agent.get(`/api/workspaces/${wsId}/stats/charts`)).body as { charts: unknown[]; layout: unknown };
+  const researchOf = async (user: TestUser) => (await db.select({ r: schema.users.research }).from(schema.users).where(eq(schema.users.id, user.id)))[0]!.r;
+  const restoreAs = async (user: TestUser, backup: unknown, slug: string) => {
+    const res = await user.agent.post("/api/workspaces/restore").send({ name: "Copy", slug, backup });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body as { workspaceId: string; researchSkipped: boolean };
+  };
+
+  it("test_SETTINGS_BACKUP_1_2_writes_every_member_and_restores_only_the_restorers_charts_and_layout", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const barista = await newUser();
+    await addMember(owner, ws.id, barista, "barista");
+    const ownerCharts = [CHART()];
+    const baristaCharts = [CHART("beans"), CHART()];
+    await setMine(owner, ws.id, ownerCharts, { overview: { hidden: ["overview.streak"] } });
+    await setMine(barista, ws.id, baristaCharts, { beans: { tilesBelow: true } });
+    expect((await barista.agent.put("/api/auth/me/research").send(RESEARCH("not for me"))).status).toBe(200);
+
+    const backup = (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body;
+    expect(backup.version).toBe(7);
+    const byEmail = Object.fromEntries((backup.members as Array<{ email: string }>).map((m) => [m.email, m]));
+    expect(Object.keys(byEmail).sort()).toEqual([owner.email, barista.email].sort());
+    expect(byEmail[owner.email]).toEqual({ email: owner.email, insightCharts: ownerCharts, insightLayout: { overview: { hidden: ["overview.streak"] } }, research: null });
+    expect(byEmail[barista.email]).toMatchObject({ insightCharts: baristaCharts, insightLayout: { beans: { tilesBelow: true } }, research: { settings: { leverOrder: { mode: "off" } } } });
+
+    const restored = await restoreAs(owner, backup, `own-${ws.slug}`);
+    expect(restored.researchSkipped).toBe(false);
+    expect(await mine(owner, restored.workspaceId)).toEqual({ charts: ownerCharts, layout: { overview: { hidden: ["overview.streak"] } } });
+    expect(await researchOf(owner)).toBeNull(); // the barista's research stays in the file
+  });
+
+  it("test_SETTINGS_BACKUP_2a_writes_research_only_when_the_restorer_has_none_and_says_when_it_kept_theirs", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    expect((await owner.agent.put("/api/auth/me/research").send(RESEARCH("from the backup"))).status).toBe(200);
+    const backup = (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body;
+    const saved = await researchOf(owner);
+
+    await db.update(schema.users).set({ research: null }).where(eq(schema.users.id, owner.id));
+    expect((await restoreAs(owner, backup, `fill-${ws.slug}`)).researchSkipped).toBe(false);
+    expect(await researchOf(owner)).toEqual(saved);
+
+    expect((await owner.agent.put("/api/auth/me/research").send(RESEARCH("set since"))).status).toBe(200);
+    const since = await researchOf(owner);
+    expect((await restoreAs(owner, backup, `keep-${ws.slug}`)).researchSkipped).toBe(true);
+    expect(await researchOf(owner)).toEqual(since);
+  });
+
+  it("test_SETTINGS_BACKUP_3_4_no_matching_entry_or_a_version_6_file_starts_charts_and_layout_empty", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    await setMine(owner, ws.id, [CHART()], { brews: { tilesBelow: true } });
+    expect((await owner.agent.put("/api/auth/me/research").send(RESEARCH("owner's"))).status).toBe(200);
+    const backup = (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body;
+
+    const other = await newUser();
+    const restored = await restoreAs(other, backup, `other-${ws.slug}`);
+    expect(restored.researchSkipped).toBe(false);
+    expect(await mine(other, restored.workspaceId)).toEqual({ charts: [], layout: {} });
+    expect(await researchOf(other)).toBeNull();
+
+    const { members: _members, ...v6 } = { ...backup, version: 6 };
+    const old = await restoreAs(owner, v6, `v6-${ws.slug}`);
+    expect(old.researchSkipped).toBe(false);
+    expect(await mine(owner, old.workspaceId)).toEqual({ charts: [], layout: {} });
+  });
+
+  it("test_SETTINGS_BACKUP_5_refuses_a_members_entry_that_does_not_check_out", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const backup = (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body;
+    const entry = backup.members[0];
+    const withSecond = (change: Record<string, unknown>) => ({ ...backup, members: [entry, { ...entry, email: "second@example.com", ...change }] });
+    const cases: Array<[unknown, string]> = [
+      [{ ...backup, members: "everyone" }, "backup.members: must be a list"],
+      [withSecond({ insightCharts: [{ kind: "pie" }] }), "backup.members[1].insightCharts: not valid"],
+      [withSecond({ insightLayout: { kitchen: {} } }), "backup.members[1].insightLayout: not valid"],
+      [withSecond({ research: { settings: {}, own: "lots" } }), "backup.members[1].research: not valid"],
+      [withSecond({ email: 42 }), "backup.members[1].email: not valid"],
+      [withSecond({ colour: "red" }), "backup.members[1].colour: not a field a backup has"],
+    ];
+    for (const [file, error] of cases) {
+      const res = await owner.agent.post("/api/workspaces/restore").send({ name: "Copy", slug: `bad-${ws.slug}`, backup: file });
+      expect(res.status, JSON.stringify(res.body)).toBe(400);
+      expect(res.body.error).toBe(error);
+    }
+  });
+
+  it("test_SETTINGS_BACKUP_6_by_list_exports_leave_out_members_and_imports_ignore_them", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    await setMine(owner, ws.id, [CHART()], {});
+    expect((await owner.agent.post(`/api/workspaces/${ws.id}/grinders`).send({ name: "C40" })).status).toBe(201);
+    const exported = await owner.agent.post(`/api/workspaces/${ws.id}/export`).send({ lists: ["grinders"] });
+    expect(exported.status, JSON.stringify(exported.body)).toBe(200);
+    expect(exported.body).not.toHaveProperty("members");
+
+    const backup = (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body;
+    const target = await newWorkspace(owner);
+    const imported = await owner.agent.post(`/api/workspaces/${target.id}/import`).send({ file: backup, lists: ["grinders"] });
+    expect(imported.status, JSON.stringify(imported.body)).toBe(200);
+    expect(await mine(owner, target.id)).toEqual({ charts: [], layout: {} });
+  });
+
   it("refuses a bad file or a taken slug, and creates nothing", async () => {
     const { owner, ws, base } = await populated();
     const backup = (await owner.agent.get(`${base}/backup`)).body;
