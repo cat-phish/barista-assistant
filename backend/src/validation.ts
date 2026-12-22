@@ -161,6 +161,7 @@ export const preferencesSchema = z
       .transform((s) => s.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().replace(/\s+/g, " ") || null)
       .pipe(z.string().max(MAX_CHAT_NAME).nullable())
       .nullable(),
+    whatsNewSeen: z.string().max(50), // F-WHATS-NEW: a release-notes version, or ''
   })
   .partial()
   .strict()

@@ -19,6 +19,7 @@ const auth = useAuthStore();
     <RouterLink :to="{ name: 'settings-chats' }" active-class="active">AI chats</RouterLink>
     <RouterLink :to="{ name: 'settings-recaps' }" active-class="active">Recaps</RouterLink>
     <RouterLink :to="{ name: 'settings-notifications' }" active-class="active">Notifications</RouterLink>
+    <RouterLink :to="{ name: 'settings-whats-new' }" active-class="active">What's new</RouterLink>
     <template v-if="workspaces.current">
       <h2 :title="workspaces.current.name">{{ workspaces.current.name }}</h2>
       <RouterLink :to="{ name: 'settings-workspace' }" active-class="active">Workspace</RouterLink>

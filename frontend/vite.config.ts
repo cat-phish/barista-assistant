@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -22,8 +23,12 @@ const refuseWebSockets: Plugin = {
   },
 };
 
+// The release version, shown on Settings → What's new (F-WHATS-NEW-18).
+const appVersion = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
 // PWA settings follow docs/timer_architecture.md §2.
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(appVersion) },
   server: {
     // The app calls /api on its own origin; the dev server forwards it, so it
     // works from any address (localhost, the LAN IP from a phone) without CORS.

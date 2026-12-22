@@ -6,6 +6,9 @@ interface ImportMetaEnv {
   readonly VITE_API_URL?: string;
 }
 
+// The root package.json version (vite.config.ts define).
+declare const __APP_VERSION__: string;
+
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }

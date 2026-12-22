@@ -120,6 +120,9 @@ export interface UserPreferences {
   learnAboutMe: boolean;
   // What the AI chat calls itself, in the chat and its prompt (docs/api/auth.md §1); null = "AI".
   chatName: string | null;
+  // What's new (docs/specs/features/F-WHATS-NEW.md): the version of the newest
+  // release-notes entry seen, '' for none; missing until the app first saves it.
+  whatsNewSeen?: string;
 }
 export const MAX_CHAT_NAME = 40;
 export const DEFAULT_PREFERENCES: UserPreferences = {

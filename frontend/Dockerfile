@@ -14,6 +14,8 @@ COPY worker/package.json worker/
 COPY frontend/package.json frontend/
 RUN npm ci -w frontend
 COPY frontend/ frontend/
+# The release notes, bundled as source (src/lib/whatsNew.ts).
+COPY shared/src/whatsNew.ts shared/src/
 WORKDIR /app/frontend
 RUN npm run build
 
