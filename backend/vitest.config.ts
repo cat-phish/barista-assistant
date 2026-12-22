@@ -1,18 +1,19 @@
 import { defineConfig } from "vitest/config";
+import { mockingTests } from "../testing/mockingTests.js";
 
-// Files that use vi.mock() or vi.hoisted() env overrides (e.g. custom rate
-// limits or DNS/push mocks) run in their own isolated module graph.
-const ISOLATED_FILES = [
+// Files that use vi.hoisted() env overrides (e.g. custom rate limits) run in
+// their own isolated module graph, and so does every file that calls
+// vi.mock() (found by mockingTests, so it needs no entry here).
+const ENV_OVERRIDE_FILES = [
   "tests/account-settings.test.ts",
-  "tests/notifications.test.ts",
   "tests/sec-boundaries.test.ts",
   "tests/sec-invite-rate.test.ts",
   "tests/sec-lows.test.ts",
   "tests/sec-register-rate.test.ts",
   "tests/sec-session4b.test.ts",
   "tests/sec-workspace-cap.test.ts",
-  "tests/web-push.test.ts",
 ];
+const ISOLATED_FILES = [...new Set([...ENV_OVERRIDE_FILES, ...mockingTests(new URL("tests/", import.meta.url))])];
 
 // Needs the db and redis containers running (docker compose up -d db redis)
 // and the test database created once (npm run test:db:create).

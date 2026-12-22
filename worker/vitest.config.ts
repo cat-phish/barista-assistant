@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { mockingTests } from "../testing/mockingTests.js";
 
 // Pure in-memory unit tests that never touch MariaDB or Redis.
 const PURE_UNIT = [
@@ -15,22 +16,11 @@ const PURE_UNIT = [
 ];
 // Pure unit tests that use vi.mock() and need module isolation.
 const PURE_UNIT_ISOLATED = ["tests/aiCheck.test.ts"];
-// Integration tests that use vi.mock() and need their own isolated module graph.
-const INTEGRATION_ISOLATED = [
-  "tests/beanReview.test.ts",
-  "tests/chat.test.ts",
-  "tests/chatProposals.test.ts",
-  "tests/chatSummary.test.ts",
-  "tests/experiments.test.ts",
-  "tests/labelRead.test.ts",
-  "tests/preferences.test.ts",
-  "tests/processor.test.ts",
-  "tests/recapSummary.test.ts",
-  "tests/recaps.test.ts",
-  "tests/researchDraft.test.ts",
-  "tests/suggest.test.ts",
-  "tests/yearFreeze.test.ts",
-];
+// Integration tests that use vi.mock() and need their own isolated module
+// graph: found by mockingTests, so a new one needs no entry here.
+const INTEGRATION_ISOLATED = mockingTests(new URL("tests/", import.meta.url)).filter(
+  (f) => !PURE_UNIT.includes(f) && !PURE_UNIT_ISOLATED.includes(f),
+);
 
 // Integration tests need the db and redis containers running
 // (docker compose up -d db redis) and the test database created once
