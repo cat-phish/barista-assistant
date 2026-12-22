@@ -65,6 +65,20 @@ describe("name (auth.md §1, \"Name\")", () => {
   });
 });
 
+describe("whatsNewSeen (auth.md §1, F-WHATS-NEW)", () => {
+  it("WHATS-NEW-8: is absent until saved, keeps '' and a version, refuses over 50 characters", async () => {
+    const me = await newUser();
+    expect((await me.agent.get("/api/auth/me")).body.user.preferences).not.toHaveProperty("whatsNewSeen");
+    expect((await me.agent.patch("/api/auth/me/preferences").send({ whatsNewSeen: "" })).status).toBe(200);
+    expect((await me.agent.get("/api/auth/me")).body.user.preferences.whatsNewSeen).toBe("");
+    await me.agent.patch("/api/auth/me/preferences").send({ whatsNewSeen: "0.1.0" });
+    expect((await me.agent.get("/api/auth/me")).body.user.preferences.whatsNewSeen).toBe("0.1.0");
+    expect((await me.agent.patch("/api/auth/me/preferences").send({ whatsNewSeen: "x".repeat(51) })).status).toBe(400);
+    expect((await me.agent.patch("/api/auth/me/preferences").send({ whatsNewSeen: 1 })).status).toBe(400);
+    expect((await me.agent.get("/api/auth/me")).body.user.preferences.whatsNewSeen).toBe("0.1.0");
+  });
+});
+
 describe("change password", () => {
   it("revokes other sessions but keeps this one", async () => {
     const user = await newUser();

@@ -124,6 +124,10 @@
     "./yearFreeze": {
       "types": "./dist/yearFreeze.d.ts",
       "default": "./dist/yearFreeze.js"
+    },
+    "./whatsNew": {
+      "types": "./dist/whatsNew.d.ts",
+      "default": "./dist/whatsNew.js"
     }
   },
   "scripts": {

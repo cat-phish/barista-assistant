@@ -342,6 +342,15 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
   spaces made one, up to 40 characters (`MAX_CHAT_NAME`); blank is `null`,
   shown as "AI". Set under Settings → AI chats, with the picture below
   ("Chat avatar").
+- `whatsNewSeen` (no default: missing until the app saves it): the
+  version of the newest release-notes entry the person has seen
+  (`@barista/shared/whatsNew`, `docs/specs/features/F-WHATS-NEW.md`), or
+  `""` for none, which shows every entry as new. Up to 50 characters.
+  Which entries are newer is decided by their position in the notes
+  file, never by comparing versions. When the app loads with it missing,
+  or set to a version the file doesn't have, it saves the newest entry's
+  version (`""` with no entries) and shows nothing. Opening Settings →
+  What's new doesn't change it.
 - `repeatButtonsBy` (default `"made"`): what the brew page's quick repeat
   buttons (Settings → Brew setup, "Repeat buttons") count as different
   brews, one button each for the last 3, over every brew

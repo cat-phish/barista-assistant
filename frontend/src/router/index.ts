@@ -132,6 +132,7 @@ export const router = createRouter({
     { path: '/settings/ai-prompt', name: 'settings-ai-prompt', component: () => import('../views/SettingsPromptView.vue'), meta: { requiresAuth: true } },
     { path: '/settings/chats', name: 'settings-chats', component: () => import('../views/SettingsChatsView.vue'), meta: { requiresAuth: true } },
     { path: '/settings/recaps', name: 'settings-recaps', component: () => import('../views/SettingsRecapsView.vue'), meta: { requiresAuth: true } },
+    { path: '/settings/whats-new', name: 'settings-whats-new', component: () => import('../views/SettingsWhatsNewView.vue'), meta: { requiresAuth: true } },
     { path: '/settings/notifications', name: 'settings-notifications', component: () => import('../views/SettingsNotificationsView.vue'), meta: { requiresAuth: true } },
     { path: '/settings/lists', name: 'settings-lists', component: () => import('../views/SettingsListsView.vue'), meta: { requiresWorkspace: true } },
     { path: '/settings/containers', name: 'settings-containers', component: () => import('../views/ContainersView.vue'), meta: { requiresWorkspace: true } },
