@@ -44,7 +44,13 @@
       {"id": "aeropress", "name": "AeroPress standard", "brewerId": "aeropress", "styleId": "hybrid", "targetDoseGrams": 15, "targetWaterGrams": 230, "targetTempC": 90, "expectedFinishMinSec": 150, "expectedFinishMaxSec": 150},
       {"id": "french-press", "name": "French press, 30 g to 500 g", "brewerId": "french-press", "styleId": "immersion", "targetDoseGrams": 30, "targetWaterGrams": 500, "targetTempC": 95},
       {"id": "moka", "name": "Moka pot standard", "brewerId": "moka", "styleId": "moka", "targetDoseGrams": 15, "targetWaterGrams": 150},
-      {"id": "espresso", "name": "Espresso 1:2", "brewerId": "espresso", "styleId": "standard", "targetDoseGrams": 18, "targetTempC": 93, "expectedYieldGrams": 36, "expectedFinishMinSec": 25, "expectedFinishMaxSec": 30}
+      {"id": "espresso", "name": "Espresso 1:2", "brewerId": "espresso", "styleId": "standard", "targetDoseGrams": 18, "targetTempC": 93, "expectedYieldGrams": 36, "expectedFinishMinSec": 25, "expectedFinishMaxSec": 30},
+      {"id": "v60-kasuya", "name": "4:6 method (Tetsu Kasuya), 20 g to 300 g", "brewerId": "v60", "styleId": "pour_over", "targetDoseGrams": 20, "targetWaterGrams": 300, "targetTempC": 92, "expectedFinishMinSec": 210, "expectedFinishMaxSec": 210},
+      {"id": "v60-hoffmann", "name": "Ultimate V60 (James Hoffmann), 30 g to 500 g", "brewerId": "v60", "styleId": "pour_over", "targetDoseGrams": 30, "targetWaterGrams": 500, "targetTempC": 100, "expectedFinishMinSec": 210, "expectedFinishMaxSec": 210},
+      {"id": "french-press-hoffmann", "name": "French press (James Hoffmann), 30 g to 500 g", "brewerId": "french-press", "styleId": "immersion", "targetDoseGrams": 30, "targetWaterGrams": 500, "targetTempC": 100},
+      {"id": "aeropress-hoffmann", "name": "AeroPress (James Hoffmann), 11 g to 200 g", "brewerId": "aeropress", "styleId": "hybrid", "targetDoseGrams": 11, "targetWaterGrams": 200, "targetTempC": 100},
+      {"id": "aeropress-wendelboe", "name": "AeroPress (Tim Wendelboe), 14 g to 200 g", "brewerId": "aeropress", "styleId": "hybrid", "targetDoseGrams": 14, "targetWaterGrams": 200, "targetTempC": 95},
+      {"id": "v60-rao", "name": "V60 (Scott Rao), 20 g to 330 g", "brewerId": "v60", "styleId": "pour_over", "targetDoseGrams": 20, "targetWaterGrams": 330, "targetTempC": 97, "expectedFinishMinSec": 240, "expectedFinishMaxSec": 270}
     ],
     "recipe_steps": [
       {"id": "v60-1", "recipeId": "v60", "stepOrder": 1, "stepType": "prep", "label": "Rinse filter", "scalesWithBatch": false},
@@ -75,7 +81,56 @@
       {"id": "moka-4", "recipeId": "moka", "stepOrder": 4, "stepType": "other", "label": "Remove from the heat and cool the base", "advance": "tap"},
       {"id": "espresso-1", "recipeId": "espresso", "stepOrder": 1, "stepType": "prep", "label": "Purge the machine", "scalesWithBatch": false},
       {"id": "espresso-2", "recipeId": "espresso", "stepOrder": 2, "stepType": "prep", "label": "Dose and tamp level", "scalesWithBatch": false},
-      {"id": "espresso-3", "recipeId": "espresso", "stepOrder": 3, "stepType": "other", "label": "Pull to 36 g in 25–30 s", "durationSec": 30, "advance": "tap"}
+      {"id": "espresso-3", "recipeId": "espresso", "stepOrder": 3, "stepType": "other", "label": "Pull to 36 g in 25–30 s", "durationSec": 30, "advance": "tap"},
+      {"id": "v60-kasuya-1", "recipeId": "v60-kasuya", "stepOrder": 1, "stepType": "prep", "label": "Rinse filter", "scalesWithBatch": false},
+      {"id": "v60-kasuya-2", "recipeId": "v60-kasuya", "stepOrder": 2, "stepType": "bloom", "label": "First part of the 40%: a bigger pour here gives a brighter cup", "durationSec": 45, "targetWaterGrams": 60},
+      {"id": "v60-kasuya-3", "recipeId": "v60-kasuya", "stepOrder": 3, "stepType": "pour", "label": "Second part of the 40%", "durationSec": 45, "targetWaterGrams": 120},
+      {"id": "v60-kasuya-4", "recipeId": "v60-kasuya", "stepOrder": 4, "stepType": "pour", "label": "First pour of the 60%", "durationSec": 40, "targetWaterGrams": 180},
+      {"id": "v60-kasuya-5", "recipeId": "v60-kasuya", "stepOrder": 5, "stepType": "pour", "label": "Second pour of the 60%", "durationSec": 30, "targetWaterGrams": 240},
+      {"id": "v60-kasuya-6", "recipeId": "v60-kasuya", "stepOrder": 6, "stepType": "pour", "label": "Last pour", "durationSec": 50, "targetWaterGrams": 300},
+      {"id": "v60-kasuya-7", "recipeId": "v60-kasuya", "stepOrder": 7, "stepType": "other", "label": "Take the dripper off", "advance": "tap"},
+      {"id": "v60-hoffmann-1", "recipeId": "v60-hoffmann", "stepOrder": 1, "stepType": "prep", "label": "Rinse filter", "scalesWithBatch": false},
+      {"id": "v60-hoffmann-2", "recipeId": "v60-hoffmann", "stepOrder": 2, "stepType": "bloom", "label": "Bloom with twice the dose, swirl to wet it all", "durationSec": 45, "targetWaterGrams": 60},
+      {"id": "v60-hoffmann-3", "recipeId": "v60-hoffmann", "stepOrder": 3, "stepType": "pour", "label": "Pour to 300 g by 1:15", "durationSec": 30, "targetWaterGrams": 300},
+      {"id": "v60-hoffmann-4", "recipeId": "v60-hoffmann", "stepOrder": 4, "stepType": "pour", "label": "Pour to 500 g by 1:45", "durationSec": 30, "targetWaterGrams": 500},
+      {"id": "v60-hoffmann-5", "recipeId": "v60-hoffmann", "stepOrder": 5, "stepType": "swirl", "label": "Stir once gently, then swirl", "durationSec": 10},
+      {"id": "v60-hoffmann-6", "recipeId": "v60-hoffmann", "stepOrder": 6, "stepType": "wait", "label": "Let it draw down, aim for 3:30", "durationSec": 95, "advance": "tap"},
+      {"id": "french-press-hoffmann-1", "recipeId": "french-press-hoffmann", "stepOrder": 1, "stepType": "pour", "label": "Add all the water", "targetWaterGrams": 500, "advance": "tap"},
+      {"id": "french-press-hoffmann-2", "recipeId": "french-press-hoffmann", "stepOrder": 2, "stepType": "wait", "label": "Steep", "durationSec": 240},
+      {"id": "french-press-hoffmann-3", "recipeId": "french-press-hoffmann", "stepOrder": 3, "stepType": "other", "label": "Break the crust and skim the foam off", "advance": "tap"},
+      {"id": "french-press-hoffmann-4", "recipeId": "french-press-hoffmann", "stepOrder": 4, "stepType": "wait", "label": "Wait, longer is fine", "durationSec": 300},
+      {"id": "french-press-hoffmann-5", "recipeId": "french-press-hoffmann", "stepOrder": 5, "stepType": "press", "label": "Lower the plunger only to the surface and pour slowly", "advance": "tap"},
+      {"id": "aeropress-hoffmann-1", "recipeId": "aeropress-hoffmann", "stepOrder": 1, "stepType": "pour", "label": "Add all the water", "targetWaterGrams": 200, "advance": "tap"},
+      {"id": "aeropress-hoffmann-2", "recipeId": "aeropress-hoffmann", "stepOrder": 2, "stepType": "other", "label": "Set the plunger in to stop the drip", "advance": "tap"},
+      {"id": "aeropress-hoffmann-3", "recipeId": "aeropress-hoffmann", "stepOrder": 3, "stepType": "wait", "label": "Steep", "durationSec": 120},
+      {"id": "aeropress-hoffmann-4", "recipeId": "aeropress-hoffmann", "stepOrder": 4, "stepType": "swirl", "label": "Swirl gently", "durationSec": 10},
+      {"id": "aeropress-hoffmann-5", "recipeId": "aeropress-hoffmann", "stepOrder": 5, "stepType": "wait", "label": "Let it settle", "durationSec": 30},
+      {"id": "aeropress-hoffmann-6", "recipeId": "aeropress-hoffmann", "stepOrder": 6, "stepType": "press", "label": "Press gently", "durationSec": 30},
+      {"id": "aeropress-wendelboe-1", "recipeId": "aeropress-wendelboe", "stepOrder": 1, "stepType": "prep", "label": "Rinse filter", "scalesWithBatch": false},
+      {"id": "aeropress-wendelboe-2", "recipeId": "aeropress-wendelboe", "stepOrder": 2, "stepType": "pour", "label": "Add all the water", "targetWaterGrams": 200, "advance": "tap"},
+      {"id": "aeropress-wendelboe-3", "recipeId": "aeropress-wendelboe", "stepOrder": 3, "stepType": "stir", "label": "Stir 3 times", "durationSec": 5},
+      {"id": "aeropress-wendelboe-4", "recipeId": "aeropress-wendelboe", "stepOrder": 4, "stepType": "wait", "label": "Set the plunger on and steep", "durationSec": 60},
+      {"id": "aeropress-wendelboe-5", "recipeId": "aeropress-wendelboe", "stepOrder": 5, "stepType": "stir", "label": "Plunger off, stir 3 times back to front", "durationSec": 5},
+      {"id": "aeropress-wendelboe-6", "recipeId": "aeropress-wendelboe", "stepOrder": 6, "stepType": "press", "label": "Press", "durationSec": 30},
+      {"id": "v60-rao-1", "recipeId": "v60-rao", "stepOrder": 1, "stepType": "prep", "label": "Rinse filter", "scalesWithBatch": false},
+      {"id": "v60-rao-2", "recipeId": "v60-rao", "stepOrder": 2, "stepType": "bloom", "label": "Bloom with three times the dose", "durationSec": 10, "targetWaterGrams": 60},
+      {"id": "v60-rao-3", "recipeId": "v60-rao", "stepOrder": 3, "stepType": "swirl", "label": "Spin firmly so all the coffee is wet", "durationSec": 5},
+      {"id": "v60-rao-4", "recipeId": "v60-rao", "stepOrder": 4, "stepType": "wait", "label": "Let it bloom", "durationSec": 30},
+      {"id": "v60-rao-5", "recipeId": "v60-rao", "stepOrder": 5, "stepType": "pour", "label": "Pour to 200 g", "durationSec": 30, "targetWaterGrams": 200},
+      {"id": "v60-rao-6", "recipeId": "v60-rao", "stepOrder": 6, "stepType": "swirl", "label": "Very short, gentle spin", "durationSec": 2},
+      {"id": "v60-rao-7", "recipeId": "v60-rao", "stepOrder": 7, "stepType": "wait", "label": "Wait until about 70% has drained", "durationSec": 30, "advance": "tap"},
+      {"id": "v60-rao-8", "recipeId": "v60-rao", "stepOrder": 8, "stepType": "pour", "label": "Pour to 330 g", "durationSec": 30, "targetWaterGrams": 330},
+      {"id": "v60-rao-9", "recipeId": "v60-rao", "stepOrder": 9, "stepType": "swirl", "label": "Very short, gentle spin", "durationSec": 2},
+      {"id": "v60-rao-10", "recipeId": "v60-rao", "stepOrder": 10, "stepType": "wait", "label": "Let it draw down", "advance": "tap"}
+    ],
+    "water_profiles": [
+      {"id": "third-wave-water", "name": "Third Wave Water", "notes": "Classic profile in distilled water. Only TDS and alkalinity are published.", "isDefault": false, "tdsPpm": 150, "alkalinityPpm": 40},
+      {"id": "sca-target", "name": "SCA target water", "notes": "These are the target values of the SCA range (TDS 75–250, pH 6.5–7.5). Calcium is the 68 mg/L calcium hardness target (as CaCO3), stated as calcium.", "isDefault": false, "tdsPpm": 150, "calciumPpm": 27.2, "alkalinityPpm": 40, "sodiumPpm": 10, "ph": 7.0}
+    ],
+    "drink_categories": [
+      {"id": "espresso-drinks", "name": "Espresso drinks", "position": 1},
+      {"id": "filter", "name": "Filter", "position": 2},
+      {"id": "iced", "name": "Iced", "position": 3}
     ]
   }
 }

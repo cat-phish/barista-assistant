@@ -31,9 +31,11 @@ transaction. The brewer and recipe lists start empty.
 
 ## `POST /api/workspaces/:workspaceId/setup`
 
-Adds selected starter brewers and their recipes, custom brewers, and an
-optional grinder to the workspace using list import (§2b). The starter
-recipes and steps come from `backend/src/starter/starter.json`.
+Adds selected starter brewers and their recipes, named recipes, water
+profiles, drink categories, custom brewers, and an optional grinder to the
+workspace using list import (§2b). The starter recipes, steps, water
+profiles and categories come from `backend/src/starter/starter.json`
+(F-STARTER-EXTRAS).
 
 - **Auth Required:** `true` (role `owner`).
 - **Body:**
@@ -44,7 +46,10 @@ recipes and steps come from `backend/src/starter/starter.json`.
     "grinder": {
       "name": "Comandante C40",
       "startingPoints": [{ "methodId": "uuid", "setting": 21 }]
-    }
+    },
+    "namedRecipes": ["4:6 method (Tetsu Kasuya), 20 g to 300 g"],
+    "waterProfiles": ["Third Wave Water"],
+    "drinkCategories": ["Filter", "Iced"]
   }
   ```
   - `brewers` accepts the exact names V60, Kalita Wave, Chemex, AeroPress,
@@ -57,10 +62,20 @@ recipes and steps come from `backend/src/starter/starter.json`.
     a selected brewer and a dial setting as in §3b. Send at most one
     point per kind (for example, Filter). A new starter recipe of that
     kind gets the supplied grind setting and grinder. Other starter
-    recipes leave both blank.
+    recipes leave both blank. Named recipes follow the same rule.
+  - `namedRecipes`, `waterProfiles` and `drinkCategories` are optional
+    (missing = empty) and accept only exact names from the bundled file:
+    the named recipes (a brewer's recipes other than its generic one, e.g.
+    "AeroPress (Tim Wendelboe), 14 g to 200 g"), Third Wave Water and SCA
+    target water, and Espresso drinks, Filter and Iced. Any other name is
+    `400`. A named recipe adds its brewer when that brewer isn't in
+    `brewers` (without the brewer's generic recipe).
+  - A starter water profile is never made the default. New drink
+    categories go after the workspace's last one (`position`).
 - **Success (`200 OK`):** the list import summary (`lists`, `tables`,
   and `details`, §2b). An empty selection with no grinder is valid.
-  Setup reuses existing items by name (recipes by name and brewer).
+  Setup reuses existing items by name (recipes by name and brewer, water
+  profiles and drink categories by name); a reused item keeps its values.
   It adds a missing recipe for a brewer already in the workspace.
 - **Errors:** `400` invalid input or a method outside the workspace,
   `403` member who lacks the owner role, `404` workspace unavailable to the

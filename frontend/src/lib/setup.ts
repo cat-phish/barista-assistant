@@ -20,6 +20,29 @@ export const STARTER_BREWERS: StarterBrewer[] = [
   { name: 'Espresso machine', kind: 'espresso', recipe: 'Espresso 1:2' },
 ];
 
+// Named recipes and extras offered on every run (F-STARTER-EXTRAS); names
+// mirror starter.json, setup.test.ts checks they match.
+export interface StarterOffer {
+  name: string;
+  summary: string;
+}
+
+export const STARTER_NAMED_RECIPES: Array<StarterOffer & { brewer: string }> = [
+  { brewer: 'V60', name: '4:6 method (Tetsu Kasuya), 20 g to 300 g', summary: '5 pours of 60 g, 92 °C, coarse' },
+  { brewer: 'V60', name: 'Ultimate V60 (James Hoffmann), 30 g to 500 g', summary: 'Bloom, 2 pours and a swirl, boiling water' },
+  { brewer: 'French press', name: 'French press (James Hoffmann), 30 g to 500 g', summary: 'Steep 4 min, skim, wait, pour' },
+  { brewer: 'AeroPress', name: 'AeroPress (James Hoffmann), 11 g to 200 g', summary: 'Steep 2 min, swirl, press gently' },
+  { brewer: 'AeroPress', name: 'AeroPress (Tim Wendelboe), 14 g to 200 g', summary: 'Stir, steep 1 min, stir, press, 95 °C' },
+  { brewer: 'V60', name: 'V60 (Scott Rao), 20 g to 330 g', summary: 'Bloom and spin, 2 pours, 97 °C' },
+];
+
+export const STARTER_WATER_PROFILES: StarterOffer[] = [
+  { name: 'Third Wave Water', summary: 'Classic profile, about 150 TDS' },
+  { name: 'SCA target water', summary: 'Target values of the SCA standard' },
+];
+
+export const STARTER_DRINK_CATEGORIES = ['Espresso drinks', 'Filter', 'Iced'];
+
 export const SETUP_STEPS = ['brewers', 'grinder', 'review'] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 

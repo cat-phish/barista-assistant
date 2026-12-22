@@ -329,8 +329,12 @@ page. Update the "Where it is" and "What comes along" tables here.
 ### Starter equipment and recipes
 
 Workspace setup (§2) filters the bundled list export to the selected
-brewers and their recipes, adds any custom brewers and optional grinder,
-and validates the result as a list import. It uses `"existing"` matching
+brewers and their recipes, the ticked named recipes (with their brewers)
+and water profiles, adds the ticked drink categories after the
+workspace's last one, any custom brewers and optional grinder, and
+validates the result as a list import. Drink categories aren't a list, so
+setup passes `drink_categories` to the import as an extra table to bring
+in whole. It uses `"existing"` matching
 and writes the whole install in one transaction.
 
 ## CSV
