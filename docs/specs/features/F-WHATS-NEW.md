@@ -1,6 +1,6 @@
 # F-WHATS-NEW: What's new after a release
 
-Status: Approved
+Status: Verified
 Milestone: none
 
 Backlog: B-089 (versioned Docker image tags are B-098).
@@ -174,13 +174,13 @@ Five unseen entries: the card shows the newest 3 and **See all**.
 
 ## Tasks
 
-- [ ] Shared: `whatsNew.ts` (empty) and `unseenEntries` with tests
+- [x] Shared: `whatsNew.ts` (empty) and `unseenEntries` with tests
   (WHATS-NEW-9 to -12, uniqueness check).
-- [ ] Shared/backend: `whatsNewSeen` preference and validation; test.
-- [ ] Frontend: card on the home page (hidden during a brew), Settings →
+- [x] Shared/backend: `whatsNewSeen` preference and validation; test.
+- [x] Frontend: card on the home page (hidden during a brew), Settings →
   What's new page, app version from `package.json`.
-- [ ] Docs: CLAUDE.md rule 11, `docs/testing-checklist.md` merge steps,
+- [x] Docs: CLAUDE.md rule 11, `docs/testing-checklist.md` merge steps,
   `docs/glossary.md` "Release", `docs/api/auth.md` §1 preference.
-- [ ] Root `package.json` version `1.0.0` to `0.1.0`.
-- [ ] Not here: dev-workflow spec (versioning setting, release-notes file,
+- [x] Root `package.json` version `1.0.0` to `0.1.0`.
+- [x] Not here: dev-workflow spec (versioning setting, release-notes file,
   `release-promote` drafting step), in its own chat in that repo.

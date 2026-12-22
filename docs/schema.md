@@ -84,7 +84,8 @@ export const users = mysqlTable("users", {
   // null = none and the defaults. Not in workspace backups, like aiPrompt.
   aiPreferences: jsonValue<AiPreferences>("ai_preferences"),
   // Research settings and own findings (docs/api/research.md §1f, migration
-  // 0128): UserResearch. null = the defaults. Not in workspace backups.
+  // 0128): UserResearch. null = the defaults. In workspace backups' members
+  // block and the account settings file (F-SETTINGS-BACKUP).
   research: jsonValue<UserResearch>("research"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

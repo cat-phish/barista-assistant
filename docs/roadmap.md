@@ -3223,3 +3223,39 @@ Backlog item 60 (branch `green-received-date`, 2026-12-02).
   the round, and leaving with entries asks before discarding them.
 - **Weigh** counts a single bean. A count saves its current stock, container,
   and last counted date. See [F-INVENTORY](specs/features/F-INVENTORY.md).
+
+## Starter data extras (B-093)
+
+- First-time setup lists six well-known named recipes under their brewers,
+  each credited to its author in the recipe name. Only the numbers come from
+  the author; the step labels are our own wording.
+- An extras step adds two starter water profiles and three drink
+  categories. A rerun reuses items by name, and a starter water profile is
+  never made the default.
+- Everything ships in `backend/src/starter/starter.json` and installs
+  through the list import. See
+  [F-STARTER-EXTRAS](specs/features/F-STARTER-EXTRAS.md).
+
+## What's new after a release (B-089)
+
+- A release is a merge of `testing` into `main`, tagged with its semver
+  version (`v0.1.0`). A `testing` push is not a release and gets no notes.
+- Each release gets one hand-approved entry in `shared/src/whatsNew.ts`.
+  People see unseen entries once in a dismissible card, and Settings →
+  What's new lists them all.
+- Whether someone has seen an entry is stored per person
+  (`preferences.whatsNewSeen`), so it syncs across devices. See
+  [F-WHATS-NEW](specs/features/F-WHATS-NEW.md).
+
+## Back up every setting (B-052)
+
+- Workspace backups (version 7) carry each member's own Insights charts,
+  layout and research in a `members` block. A restore applies only the
+  restorer's, and research only when they have none.
+- Settings → Account exports and imports a person's own settings:
+  preferences, AI prompt, learned preferences, research, chat limits and
+  notification channels. Secrets are blanked, so imported channels come
+  back turned off until their token or URL is re-entered.
+- Guard tests fail until a new preference key, `users` column or
+  `workspace_members` column is classified as backed up or not. See
+  [F-SETTINGS-BACKUP](specs/features/F-SETTINGS-BACKUP.md).
