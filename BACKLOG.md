@@ -1296,6 +1296,19 @@ the history of what was built and why; this file is what's next.
   - **Depends on:** B-004.
   - **Open questions:** which named recipes, and how they're credited.
 
+- B-098 [idea] [low] (2026-12-21, from grill) Tag `main` Docker images with the release version
+  - **Area:** Deployment & the app
+  - **Status:** idea
+  - **Why:** releases move to semver tags (`v0.1.0`, B-089). Images built
+    from `main` are tagged only `latest` and `sha-<short>` today, so a
+    server can't pin a release by its version.
+  - **Approach:** in `.github/workflows/docker-publish.yml`, also run on
+    `v*` tag pushes and add `type=semver,pattern={{version}}` to the
+    metadata tags.
+  - **Size:** S
+  - **Depends on:** B-089 (semver tags); only useful once a server runs
+    `main`.
+
 ## Issues
 
 - B-015 [bug] (2026-11-11, from backlog) What isn't working well in the analysis and suggestions
