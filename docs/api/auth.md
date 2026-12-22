@@ -423,6 +423,17 @@ not set, the defaults):
   (`docs/api/notifications.md`), with every secret field (`SECRET_FIELDS`)
   blank (`""`). The file never holds a working token or webhook URL.
 
+**In the app:** **Export account settings** saves the file as
+`barista-account-<YYYY-MM-DD>.json`. **Import account settings** opens a
+dialog: pick a file, and the browser checks it's an account file
+(`frontend/src/lib/accountSettings.ts`), then shows one checkbox per section
+in it, all ticked (SETTINGS-BACKUP-10). With **Chat limits** ticked, it asks
+`POST /api/auth/me/chat-settings/preview` (`docs/api/chat.md` §12) with the
+file's `maxBytes` and `maxDays`; if the hourly cleanup would then delete any
+chats, it says how many (and how many pinned) and the red **Import and
+delete** needs **I understand** (CLAUDE.md rule 7). With nothing to delete,
+neither. The server checks the rest on import.
+
 Which sections are backed up where is listed in
 `backend/src/accountSettings.ts` (`ACCOUNT_BACKED_UP`,
 `ACCOUNT_NOT_BACKED_UP`); a test fails when a new setting isn't in one.

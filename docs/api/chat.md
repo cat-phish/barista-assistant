@@ -390,7 +390,9 @@ limit)…" with a red **Save and delete**; only your own, so no "I
 understand". Under Settings → Server → AI chats: "Saving deletes 37 chats
 from 5 people for good…" with **I understand** before the red **Save and
 delete** (CLAUDE.md rule 7); when only pinned chats in their week would go, a
-plain confirm says when.
+plain confirm says when. Importing account settings with chat limits
+(`docs/api/auth.md` §1, "Account settings") previews the file's limits the
+same way and asks for **I understand** when any chat would go.
 
 Leaving a workspace, or being removed from it, deletes your chats there.
 

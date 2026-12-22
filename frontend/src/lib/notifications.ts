@@ -81,6 +81,12 @@ export function canRemind(prefs: Pick<UserPreferences, 'rateReminders'>, channel
   return prefs.rateReminders && channels.some((c) => c.enabled);
 }
 
+// An imported channel (docs/api/notifications.md, "Imported channels"): off,
+// with a secret blanked to "" (a secret never set is null), so it can't send yet.
+export function needsReentry(service: Service, saved: NotificationChannel | undefined): boolean {
+  return !!saved && !saved.enabled && service.fields.some((f) => f.secret && saved.config[f.key] === '');
+}
+
 // The form's starting values: the saved config, or blanks (ntfy's server
 // defaults to ntfy.sh).
 export function formValues(service: Service, saved: NotificationChannel | undefined): Record<string, string> {

@@ -76,7 +76,8 @@
    workspace's web address, deleting or leaving a workspace, removing a
    member, demoting yourself from owner, replacing the flavor wheel or
    going back to the built-in one, saving server chat limits that delete
-   people's chats, and deleting your account.
+   people's chats, importing account settings with chat limits that delete
+   your chats, and deleting your account.
    Deliberately without it: deleting a brew log with no servings, deleting
    a serving, Batch finished (Reopen undoes it), deleting a menu section,
    abandoning a brew, and deleting things nothing uses. When building or

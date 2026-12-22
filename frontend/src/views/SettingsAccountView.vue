@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // Settings → Account (docs/api/auth.md §1): change your password (other
-// devices are logged out) and delete your account. Deleting is refused while
+// devices are logged out), export or import your settings, and delete your account. Deleting is refused while
 // you're the only owner of a workspace; the API lists those (409).
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { authApi } from '../api/auth';
 import { ApiError, errorMessage } from '../api/client';
+import AccountSettingsBackup from '../components/AccountSettingsBackup.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import SettingsLayout from '../components/SettingsLayout.vue';
 import { useAuthStore } from '../stores/auth';
@@ -176,6 +177,8 @@ async function openMembers(id: string): Promise<void> {
         </div>
       </form>
     </section>
+
+    <AccountSettingsBackup />
 
     <section class="card danger-zone">
       <div>
