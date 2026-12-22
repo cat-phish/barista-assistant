@@ -141,7 +141,7 @@ Left out on purpose
     "tables": { "...": "…" }
   }
   ```
-  `UPGRADES` in `backend/src/backup.ts` gains a 6 to 7 step that adds
+  `UPGRADES` in `backend/src/backupUpgrades.ts` gains a 6 to 7 step that adds
   `members: []`. The restore response gains `researchSkipped: boolean`
   (SETTINGS-BACKUP-2a), shown as a note by `RestoreBackup.vue`.
 - Account file:

@@ -145,7 +145,7 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
 - **`version`** goes up only when an older file can't be restored as is;
   the server upgrades older versions on restore and refuses newer ones.
   New optional columns don't change it (an older file just lacks them).
-  Versions so far (`UPGRADES` in `backend/src/backup.ts`):
+  Versions so far (`UPGRADES` in `backend/src/backupUpgrades.ts`):
   - **2:** a prep item's one `methodKind` (`null` = every method) became
     `methodKinds` (`[]` = every brew), plus the brewers it's offered for
     (`prep_tool_brewers`). A version 1 file restores with `[methodKind]`

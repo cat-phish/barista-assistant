@@ -9,7 +9,6 @@ import { getTableConfig, type MySqlTable } from "drizzle-orm/mysql-core";
 import { z } from "zod";
 import { savedAiRequestSchema } from "./aiRequest.js";
 import { startingPointsSchema, unavailableMethodsSchema } from "./grinderStart.js";
-import { scalesByDefault } from "@barista/shared/brew";
 import type { RecipeCopy } from "@barista/shared/recipeCopy";
 import { FLAVORS, parseLexicon, type FlavorLexicon } from "@barista/shared/flavors";
 import type { ResearchSettings } from "@barista/shared/researchSettings";
@@ -120,6 +119,7 @@ import {
 import { db } from "./db.js";
 import { containerInputSchema, noteBlocksSchema, workspaceSettingsObject } from "./validation.js";
 import { checkMembers, restoredMember, type BackupMember } from "./backupMembers.js";
+import { UPGRADES } from "./backupUpgrades.js";
 import { checkStoredResearch } from "./research.js";
 import { checkStoredPhoto, removeWorkspacePhotos, writePhotoFile } from "./photos.js";
 
@@ -127,105 +127,6 @@ export const BACKUP_FORMAT = "barista-backup";
 // Bumped when a backup made before the change can't be restored as is;
 // UPGRADES then turns an older file into the current shape.
 export const BACKUP_VERSION = 7;
-const UPGRADES: Record<number, (file: BackupFile) => BackupFile> = {
-  // 2: a prep tool's one methodKind (null = every method) became a list,
-  // methodKinds ([] = every method), plus brewers (prep_tool_brewers).
-  1: (file) => ({
-    ...file,
-    version: 2,
-    tables: {
-      ...file.tables,
-      ...(Array.isArray(file.tables?.prep_tools)
-        ? {
-            // Not-an-object rows are left for checkBackup to report.
-            prep_tools: file.tables.prep_tools.map((r) => {
-              if (!isObject(r)) return r;
-              const { methodKind, ...row } = r;
-              return { ...row, methodKinds: methodKind == null ? [] : [methodKind] };
-            }),
-          }
-        : {}),
-    },
-  }),
-  // 3: Suggest parameters' bean sources became bag sources (migration 0074),
-  // bean* meaning every bag of the coffee now; a workspace on the default
-  // keeps comparing with the bag.
-  2: (file) => {
-    const settings = isObject(file.workspace?.settings) ? file.workspace.settings : {};
-    return {
-      ...file,
-      version: 3,
-      ...(isObject(file.workspace)
-        ? { workspace: { ...file.workspace, settings: { ...settings, suggestSource: bagSource(settings.suggestSource ?? "beanRecipe") } } }
-        : {}),
-      tables: {
-        ...file.tables,
-        ...(Array.isArray(file.tables?.parameter_suggestions)
-          ? { parameter_suggestions: file.tables.parameter_suggestions.map((r) => (isObject(r) ? { ...r, source: bagSource(r.source) } : r)) }
-          : {}),
-      },
-    };
-  },
-  // 4: which steps follow the batch became each step's scalesWithBatch
-  // (migration 0089); a file from before it gets the defaults for its types.
-  3: (file) => ({
-    ...file,
-    version: 4,
-    tables: {
-      ...file.tables,
-      ...(Array.isArray(file.tables?.recipe_steps)
-        ? {
-            recipe_steps: file.tables.recipe_steps.map((r) =>
-              isObject(r) ? { ...r, scalesWithBatch: typeof r.stepType === "string" && scalesByDefault(r.stepType) } : r,
-            ),
-          }
-        : {}),
-    },
-  }),
-  // 5: a brew problem's one methodKind (null = every method) became a list,
-  // methodKinds ([] = every method), plus brewers (brew_problem_brewers), as
-  // prep tools did in 2.
-  4: (file) => ({
-    ...file,
-    version: 5,
-    tables: {
-      ...file.tables,
-      ...(Array.isArray(file.tables?.brew_problems)
-        ? {
-            brew_problems: file.tables.brew_problems.map((r) => {
-              if (!isObject(r)) return r;
-              const { methodKind, ...row } = r;
-              return { ...row, methodKinds: methodKind == null ? [] : [methodKind] };
-            }),
-          }
-        : {}),
-    },
-  }),
-  // 6: resting moved from roasts to beans (migration 0121): a roast's
-  // restDays is gone; the beans a file has rest or not as they were saved.
-  5: (file) => ({
-    ...file,
-    version: 6,
-    tables: {
-      ...file.tables,
-      ...(Array.isArray(file.tables?.roasts)
-        ? {
-            roasts: file.tables.roasts.map((r) => {
-              if (!isObject(r)) return r;
-              const { restDays: _restDays, ...row } = r;
-              return row;
-            }),
-          }
-        : {}),
-    },
-  }),
-  // 7: each member's own charts, layout and research (F-SETTINGS-BACKUP); an
-  // older file has none, so the restorer's start empty.
-  6: (file) => ({ ...file, version: 7, members: [] }),
-};
-const OLD_BEAN_SOURCES: Record<string, string> = { bean: "bag", beanRecipe: "bagRecipe", beanBrewer: "bagBrewer" };
-const bagSource = (source: unknown): unknown => (typeof source === "string" ? (OLD_BEAN_SOURCES[source] ?? source) : source);
-
 // In insert order: a table only points at tables above it (or at itself,
 // filled in afterwards, like a drink's parent). "workspace" rows are found by
 // workspaceId; the others by a column pointing at a table above.
