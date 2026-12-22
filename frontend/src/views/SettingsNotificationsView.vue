@@ -9,7 +9,7 @@ import { notificationsApi } from '../api/notifications';
 import type { NotificationChannel, NotificationKind, PushDevice, UserPreferences } from '../api/types';
 import SettingsLayout from '../components/SettingsLayout.vue';
 import { usePreferences } from '../composables/usePreferences';
-import { configFromForm, formatDelay, formValues, SERVICES, type Service } from '../lib/notifications';
+import { configFromForm, formatDelay, formValues, needsReentry, SERVICES, type Service } from '../lib/notifications';
 import { currentPushEnv, currentSubscription, deviceLabel, madeWithKey, pushSupport, sha256Hex, subscribeThisDevice, SUPPORT_TEXT } from '../lib/webPush';
 import { useAuthStore } from '../stores/auth';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -301,6 +301,7 @@ async function setPref(changes: Partial<Pick<UserPreferences, 'rateReminders' | 
         <h2 :id="`svc-${s.kind}`">{{ s.name }}</h2>
         <span class="badge" :class="{ on: saved(s.kind)?.enabled }">{{ !saved(s.kind) ? 'Not set up' : saved(s.kind)!.enabled ? 'On' : 'Off' }}</span>
       </button>
+      <p v-if="needsReentry(s, saved(s.kind))" class="reentry small">Re-enter the token or URL, then turn it on.</p>
       <form v-if="open === s.kind && forms[s.kind]" class="stack" novalidate @submit.prevent="save(s)">
         <p class="muted small">{{ s.hint }}</p>
         <div v-for="f in s.fields" :key="f.key" class="field">
@@ -361,6 +362,9 @@ p {
   text-align: left;
   cursor: pointer;
   min-height: var(--tap);
+}
+.reentry {
+  color: var(--warning);
 }
 .badge {
   font-size: 0.8rem;

@@ -1,5 +1,6 @@
 import { api, API_URL } from './client';
-import type { AiPreferences, AiPreferencesSettings, AiPrompt, AiPromptSettings, MyResearch, ResearchPut, SongInfo, User, UserPreferences } from './types';
+import type { AccountFile, AccountSection } from '../lib/accountSettings';
+import type { AiPreferences, AiPreferencesSettings, AiPrompt, AiPromptSettings, MyResearch, NotificationChannel, ResearchPut, SongInfo, User, UserPreferences } from './types';
 
 export const authApi = {
   me: () => api.get<{ user: User }>('/api/auth/me'),
@@ -37,5 +38,9 @@ export const authApi = {
   research: () => api.get<MyResearch>('/api/auth/me/research'),
   setResearch: (body: ResearchPut) => api.put<MyResearch>('/api/auth/me/research', body),
   researchSeen: () => api.post<MyResearch>('/api/auth/me/research/seen'),
+  // Account settings file (§1 "Account settings"): your own, channel secrets blank.
+  exportSettings: () => api.get<AccountFile>('/api/auth/me/settings/export'),
+  importSettings: (file: AccountFile, sections: AccountSection[]) =>
+    api.post<{ preferences: UserPreferences; channels: NotificationChannel[] }>('/api/auth/me/settings/import', { file, sections }),
   learnNow: (workspaceId: string) => api.post<{ queued: true }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/ai-preferences/update`),
 };
