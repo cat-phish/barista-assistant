@@ -4,7 +4,7 @@
 // comes from the schema's foreign keys, so the list below only says which
 // tables are backed up, in insert order, and how their rows are found.
 import { randomUUID } from "node:crypto";
-import { eq, getTableColumns, inArray, type Column } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, isNull, type Column } from "drizzle-orm";
 import { getTableConfig, type MySqlTable } from "drizzle-orm/mysql-core";
 import { z } from "zod";
 import { savedAiRequestSchema } from "./aiRequest.js";
@@ -12,7 +12,7 @@ import { startingPointsSchema, unavailableMethodsSchema } from "./grinderStart.j
 import { scalesByDefault } from "@barista/shared/brew";
 import type { RecipeCopy } from "@barista/shared/recipeCopy";
 import { FLAVORS, parseLexicon, type FlavorLexicon } from "@barista/shared/flavors";
-import type { ResearchSettings } from "@barista/shared/researchSettings";
+import type { ResearchSettings, UserResearch } from "@barista/shared/researchSettings";
 import { BUILT_IN_TEMPLATES, EXPERIMENT_MODES, EXPERIMENT_STATUSES, EXPERIMENT_VARIABLES, OPTION_KEYS } from "@barista/shared/experiments";
 import { workspaceLexicon } from "./flavorLexicon.js";
 import {
@@ -115,17 +115,20 @@ import {
   workspaceInvites,
   emailTokens,
   workspaces,
+  type InsightChart,
+  type InsightLayout,
   type WorkspaceSettings,
 } from "@barista/shared/schema";
 import { db } from "./db.js";
 import { containerInputSchema, noteBlocksSchema, workspaceSettingsObject } from "./validation.js";
-import { checkStoredResearch } from "./research.js";
+import { checkStoredResearch, storedPersonResearchSchema } from "./research.js";
+import { insightChartsSchema, insightLayoutSchema } from "./routes/stats.js";
 import { checkStoredPhoto, removeWorkspacePhotos, writePhotoFile } from "./photos.js";
 
 export const BACKUP_FORMAT = "barista-backup";
 // Bumped when a backup made before the change can't be restored as is;
 // UPGRADES then turns an older file into the current shape.
-export const BACKUP_VERSION = 6;
+export const BACKUP_VERSION = 7;
 const UPGRADES: Record<number, (file: BackupFile) => BackupFile> = {
   // 2: a prep tool's one methodKind (null = every method) became a list,
   // methodKinds ([] = every method), plus brewers (prep_tool_brewers).
@@ -218,6 +221,9 @@ const UPGRADES: Record<number, (file: BackupFile) => BackupFile> = {
         : {}),
     },
   }),
+  // 7: each member's own charts, layout and research (F-SETTINGS-BACKUP); an
+  // older file has none, so the restorer's start empty.
+  6: (file) => ({ ...file, version: 7, members: [] }),
 };
 const OLD_BEAN_SOURCES: Record<string, string> = { bean: "bag", beanRecipe: "bagRecipe", beanBrewer: "bagBrewer" };
 const bagSource = (source: unknown): unknown => (typeof source === "string" ? (OLD_BEAN_SOURCES[source] ?? source) : source);
@@ -483,6 +489,14 @@ const JSON_SCHEMAS: Record<string, z.ZodType> = {
     .array(z.object({ kind: z.enum(SUGGEST_ALTERNATIVES), id: z.string(), name: z.string(), why: z.string() }).strict())
     .nullable(),
 };
+// A members entry's own items, checked as their routes check them
+// (docs/api/stats.md §11b, research.md §1f).
+const MEMBER_JSON = {
+  insightCharts: insightChartsSchema.nullable(),
+  insightLayout: insightLayoutSchema.nullable(),
+  research: storedPersonResearchSchema.nullable(),
+};
+const MEMBER_FIELDS = ["email", ...Object.keys(MEMBER_JSON)];
 // Large, and only for looking back at: in a file only when asked for
 // (docs/api/backup.md §2b, "What was sent to the AI").
 export const AI_REQUEST_COLUMNS: Record<string, string> = { llm_analyses: "request", parameter_suggestions: "request" };
@@ -557,7 +571,17 @@ export interface BackupFile {
     // null or left out (older files) = none. People's own stay with them.
     research?: ResearchSettings | null;
   };
+  // Each member's own items (F-SETTINGS-BACKUP); a restore applies only the
+  // restorer's. Left out (By list files) = none.
+  members?: BackupMember[];
   tables: Record<string, BackupRow[]>;
+}
+// null = none (charts, research) or every tab as built (layout).
+export interface BackupMember {
+  email: string;
+  insightCharts: InsightChart[] | null;
+  insightLayout: InsightLayout | null;
+  research: UserResearch | null;
 }
 
 // Everything the workspace owns. Brews say who made them by email
@@ -610,6 +634,11 @@ async function readBackup(tx: BackupTx, workspaceId: string, options: BackupOpti
       return row;
     });
   }
+  const members: BackupMember[] = await tx
+    .select({ email: users.email, insightCharts: workspaceMembers.insightCharts, insightLayout: workspaceMembers.insightLayout, research: users.research })
+    .from(workspaceMembers)
+    .innerJoin(users, eq(users.id, workspaceMembers.userId))
+    .where(eq(workspaceMembers.workspaceId, workspaceId));
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
@@ -629,6 +658,7 @@ async function readBackup(tx: BackupTx, workspaceId: string, options: BackupOpti
       flavorLexicon: lexicon.custom ? lexicon.lexicon : null,
       research: ws.research,
     },
+    members,
     tables,
   };
 }
@@ -799,7 +829,24 @@ export function checkBackup(input: unknown): Checked {
     research = checkStoredResearch(ws.research);
     if (!research) return { ok: false, error: "backup.workspace.research: not valid" };
   }
-  return { ok: true, file: { ...file, workspace: { ...ws, settings: settings.data, flavorLexicon, research }, tables } };
+  const fileMembers: unknown = file.members ?? [];
+  if (!Array.isArray(fileMembers)) return { ok: false, error: "backup.members: must be a list" };
+  const members: BackupMember[] = [];
+  for (const [i, raw] of fileMembers.entries()) {
+    const at = `backup.members[${i}]`;
+    if (!isObject(raw)) return { ok: false, error: `${at}: must be an object` };
+    const unknownKey = Object.keys(raw).find((k) => !MEMBER_FIELDS.includes(k));
+    if (unknownKey) return { ok: false, error: `${at}.${unknownKey}: not a field a backup has` };
+    if (typeof raw.email !== "string" || raw.email.length > 255) return { ok: false, error: `${at}.email: not valid` };
+    const entry: Record<string, unknown> = { email: raw.email };
+    for (const [key, schema] of Object.entries(MEMBER_JSON)) {
+      const parsed = schema.safeParse(raw[key] ?? null);
+      if (!parsed.success) return { ok: false, error: `${at}.${key}: not valid` };
+      entry[key] = parsed.data;
+    }
+    members.push(entry as unknown as BackupMember);
+  }
+  return { ok: true, file: { ...file, workspace: { ...ws, settings: settings.data, flavorLexicon, research }, members, tables } };
 }
 
 // ---- Restoring -------------------------------------------------------------
@@ -811,12 +858,13 @@ const CHUNK = 500;
 // photos: a zip's files by their id in the file (backupZip.ts). A
 // bean_photos row without a valid file is left out, so a JSON file restores
 // with no photos; the files are written before the commit, and removed if
-// the restore fails.
+// the restore fails. researchSkipped: the restorer's entry had research but
+// theirs was kept (SETTINGS-BACKUP-2a).
 export async function restoreBackup(
   input: BackupFile,
   target: { name: string; slug: string; ownerId: string },
   photos: ReadonlyMap<string, Buffer> = new Map(),
-): Promise<string> {
+): Promise<{ workspaceId: string; researchSkipped: boolean }> {
   const workspaceId = randomUUID();
   const photoRows: BackupRow[] = [];
   const clean = new Map<string, Buffer>(); // what is stored: the checked bytes, not the entry as given
@@ -844,12 +892,11 @@ export async function restoreBackup(
     tables: { ...input.tables, bean_photos: photoRows },
   };
   try {
-    await insertBackup(file, target, workspaceId, clean);
+    return { workspaceId, researchSkipped: await insertBackup(file, target, workspaceId, clean) };
   } catch (err) {
     await removeWorkspacePhotos(workspaceId);
     throw err;
   }
-  return workspaceId;
 }
 
 async function insertBackup(
@@ -857,11 +904,11 @@ async function insertBackup(
   target: { name: string; slug: string; ownerId: string },
   workspaceId: string,
   photos: ReadonlyMap<string, Buffer>,
-): Promise<void> {
+): Promise<boolean> {
   // New ids, like every restored photo.
   const logos = (file.workspace.menuLogoIds ?? []).map((old) => ({ old, id: randomUUID() }));
   const settings = file.workspace.settings as Partial<WorkspaceSettings>;
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     await tx.insert(workspaces).values({
       id: workspaceId,
       name: target.name,
@@ -877,14 +924,21 @@ async function insertBackup(
       isPublicMenuEnabled: false,
       research: file.workspace.research ?? null,
     });
-    await tx.insert(workspaceMembers).values({ userId: target.ownerId, workspaceId, role: "owner" });
-    const lexicon = file.workspace.flavorLexicon;
-    if (lexicon) await tx.insert(flavorLexicons).values({ workspaceId, name: lexicon.name, flavors: lexicon.flavors });
-
-    // A recap summary is the restorer's own (docs/api/recaps.md §11c):
-    // other people's are left out, as everything restored becomes the owner's.
+    // A recap summary and a members entry are the restorer's own
+    // (docs/api/recaps.md §11c, backup.md §2b): other people's are left out,
+    // as everything restored becomes the owner's.
     const [owner] = await tx.select({ email: users.email }).from(users).where(eq(users.id, target.ownerId));
     const ownEmail = owner?.email.toLowerCase();
+    const mine = file.members?.find((m) => m.email.toLowerCase() === ownEmail);
+    await tx.insert(workspaceMembers).values({ userId: target.ownerId, workspaceId, role: "owner", insightCharts: mine?.insightCharts ?? null, insightLayout: mine?.insightLayout ?? null });
+    // Research is account-wide: only filled in when they have none (SETTINGS-BACKUP-2a).
+    let researchSkipped = false;
+    if (mine?.research) {
+      const [result] = await tx.update(users).set({ research: mine.research }).where(and(eq(users.id, target.ownerId), isNull(users.research)));
+      researchSkipped = result.affectedRows === 0;
+    }
+    const lexicon = file.workspace.flavorLexicon;
+    if (lexicon) await tx.insert(flavorLexicons).values({ workspaceId, name: lexicon.name, flavors: lexicon.flavors });
 
     const newIds = new Map<string, Map<string, string>>();
     for (const t of TABLE_INFO) {
@@ -931,5 +985,6 @@ async function insertBackup(
       await writePhotoFile(workspaceId, newIds.get("bean_photos")!.get(row.id as string)!, photos.get(row.id as string)!);
     }
     for (const l of logos) await writePhotoFile(workspaceId, l.id, photos.get(l.old)!);
+    return researchSkipped;
   });
 }

@@ -44,9 +44,12 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
 ```json
 {
   "format": "barista-backup",
-  "version": 6,
+  "version": 7,
   "exportedAt": "2026-10-23T08:00:00.000Z",
   "workspace": { "name": "Home bar", "slug": "home-bar", "settings": { "roastScale": "levels" }, "menuTitle": null, "menuCurrency": "USD", "menuShowMethod": true, "menuShowIngredients": false, "menuAccentColor": "#8a4b2a", "menuTagline": null, "menuLogoIds": [], "isPublicMenuEnabled": true, "flavorLexicon": null, "research": null },
+  "members": [
+    { "email": "barista@example.com", "insightCharts": [], "insightLayout": null, "research": null }
+  ],
   "tables": {
     "brewer_methods": [ { "id": "uuid", "name": "Filter", "builtin": "filter", "...": "…" } ],
     "brew_logs": [ { "id": "uuid", "beanId": "uuid", "brewedBy": "barista@example.com", "...": "…" } ]
@@ -75,6 +78,27 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
   with `figures`; each with its writer's `brewedBy`; a restore keeps only
   the restorer's own, as it was, `recaps.md` §11c) (`BACKUP_TABLES`). A table left out of a file counts as
   empty.
+- **`members`** (members' own items, `docs/specs/features/F-SETTINGS-BACKUP.md`):
+  one entry per member, keyed by `email`, with their `insightCharts` and
+  `insightLayout` (`workspace_members`, `stats.md` §11b) and their
+  `research` (`users.research`, own findings included, `research.md` §1f),
+  each as stored (`null` = none, or every tab as built). Every member's
+  entry is written, as recaps carry every writer's rows. A restore applies
+  only the entry whose email matches the restorer:
+  - charts and layout go to the restorer's own membership of the new
+    workspace; with no matching entry they start empty (`null`);
+  - research is written only when the restorer has none yet
+    (`users.research` is `null`): it is account-wide, so a restore never
+    replaces research they already set. When the entry has research but
+    theirs is kept, the response says `"researchSkipped": true` and the
+    restore form says "Your research settings were kept. The backup's
+    research was not restored; use Import account settings to replace
+    them."
+
+  Other entries stay in the file only. Each entry is checked like the
+  routes that save them; one that doesn't check out fails the restore,
+  e.g. `backup.members[1].insightCharts: not valid`. Left out (as in a By
+  list file) = no entries.
 - Bean container assignments and workspace default containers are backed up.
   Restore rewrites both to the restored container IDs. An export of beans
   includes their assigned containers and omits workspace container defaults.
@@ -139,6 +163,9 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
   - **6:** resting moved from roasts to beans (`beans.md` §4, "Resting"):
     a roast's `restDays` is gone. A version 5 file's `roasts` lose it; its
     beans restore active.
+  - **7:** the `members` block (members' own charts, layout and research).
+    A version 6 file restores with `members: []`: the restorer's charts
+    and layout start empty and their research is left as it is.
 
 **Bean photos** (`bean-photos.md` §4c): `bean_photos` rows go only with
 their files, so a JSON file has none (`BackupOptions.photos` in
@@ -235,8 +262,10 @@ room under the workspace cap (`workspaces.md`: `409 workspace_limit`).
   - every row inserted with a new ID and its references rewritten; archive
     dates, positions and "date added" (`createdAt`) are kept;
   - every brew, and every suggestion's `requestedBy`, belongs to the caller
-    (`brewedBy` is only kept in the file).
-- **Success (`201 Created`):** `{ "workspaceId": "uuid" }`
+    (`brewedBy` is only kept in the file);
+  - the caller's own `members` entry, if any, is applied (above).
+- **Success (`201 Created`):** `{ "workspaceId": "uuid", "researchSkipped": false }`
+  (`researchSkipped`: the caller's entry had research, but theirs was kept)
 - **Errors:** `400` the first problem found (for a zip, also "Not a zip
   file that can be read" or "The zip has no backup.json"), e.g.
   `"tables.recipes[3].brewerId: not in the file"` or
@@ -256,8 +285,9 @@ too. Where the app offers them: "Where it is" above. Code:
 - **Lists:** `beans`, `recipes`, `drinks`, `ingredients`, `brewers`,
   `grinders`, `water_profiles`, `vessels`, `containers`, `prep_tools`, `brew_problems`, `notes`,
   `brew_logs` (the journal).
-- **The file** is the backup format above plus `"scope": "lists"` and
-  `"lists": [...]`. Besides the chosen rows it holds their child rows
+- **The file** is the backup format above, without `members`, plus
+  `"scope": "lists"` and `"lists": [...]`. An import never reads a file's
+  `members`. Besides the chosen rows it holds their child rows
   (steps, grind starting points, freezes, a drink's ingredients, a brew's
   marks, prep and problem ticks, AI analyses) and, repeatedly, every row
   they point at: a recipe's brewer, style and grinders, the brewer's method,

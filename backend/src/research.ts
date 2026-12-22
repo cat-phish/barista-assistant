@@ -126,6 +126,12 @@ export const storedResearchSchema = z
       .refine((l) => new Set(l.map((o) => o.id)).size === l.length, "duplicate finding ids"),
   })
   .strict();
+// A person's stored block (users.research) as it is in a backup's members
+// block: their switches for a workspace's findings ("own.<id>") are kept too.
+export const storedPersonResearchSchema = storedResearchSchema.extend({
+  settings: z.record(z.string(), settingSchema).transform((s) => Object.fromEntries(Object.entries(s).filter(([k]) => BUILT_IN_KEYS.has(k) || OWN_SETTING_KEY.test(k)))),
+  seenVersion: z.string().max(20).nullable().optional().transform((v) => v ?? null),
+});
 export const checkStoredResearch = (value: unknown): ResearchSettings | null => {
   const r = storedResearchSchema.safeParse(value);
   return r.success ? r.data : null;

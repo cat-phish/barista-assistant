@@ -126,7 +126,9 @@ export function selectExport(backup: BackupFile, lists: ListName[], ids?: Partia
     roots.set(list, new Set((backup.tables[list] ?? []).map((r) => r.id as string).filter((id) => !chosen || chosen.includes(id))));
   }
   const { defaultContainers: _defaults, ...settings } = backup.workspace.settings as Partial<WorkspaceSettings>;
-  return { ...backup, workspace: { ...backup.workspace, settings }, scope: "lists", lists, tables: pick(backup.tables, closure(backup.tables, roots)) };
+  // People's own items stay in whole backups (SETTINGS-BACKUP-6).
+  const { members: _members, ...file } = backup;
+  return { ...file, workspace: { ...file.workspace, settings }, scope: "lists", lists, tables: pick(file.tables, closure(file.tables, roots)) };
 }
 
 // ---- Importing ---------------------------------------------------------------

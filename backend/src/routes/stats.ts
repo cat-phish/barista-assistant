@@ -49,15 +49,13 @@ const chartSchema = z.discriminatedUnion("kind", [
   z.object({ id: z.uuid(), kind: z.literal("explore"), tab: z.enum(INSIGHT_TABS), x: fieldKey, y: fieldKey, color: fieldKey.optional(), grinder: z.uuid().optional() }).strict(),
   z.object({ id: z.uuid(), kind: z.literal("chart"), tab: z.literal("overview"), chart: z.string().regex(/^[a-z]{1,20}\.[A-Za-z]{1,40}$/) }).strict(),
 ]);
-const chartsBodySchema = z
-  .object({
-    charts: z
-      .array(chartSchema)
-      .max(MAX_INSIGHT_CHARTS)
-      .refine((cs) => new Set(cs.map((c) => c.id)).size === cs.length, "each id once")
-      .refine((cs) => { const built = cs.filter((c) => c.kind === "chart").map((c) => c.chart); return new Set(built).size === built.length; }, "each chart once"),
-  })
-  .strict();
+// Also checks a backup's members block (backup.ts, docs/api/backup.md §2b).
+export const insightChartsSchema = z
+  .array(chartSchema)
+  .max(MAX_INSIGHT_CHARTS)
+  .refine((cs) => new Set(cs.map((c) => c.id)).size === cs.length, "each id once")
+  .refine((cs) => { const built = cs.filter((c) => c.kind === "chart").map((c) => c.chart); return new Set(built).size === built.length; }, "each chart once");
+const chartsBodySchema = z.object({ charts: insightChartsSchema }).strict();
 
 // A tab's order and hidden charts: built-in ids, or "pin:<id>" for an added
 // chart (in the order only; an added chart is removed, not hidden).
@@ -69,9 +67,8 @@ const idList = <T extends z.ZodType<string>>(id: T) =>
     .max(MAX_LAYOUT_IDS)
     .refine((ids) => new Set(ids).size === ids.length, "each id once");
 const tabLayout = z.object({ order: idList(layoutId).optional(), hidden: idList(builtInId).optional(), tilesBelow: z.boolean().optional() }).strict();
-const layoutBodySchema = z
-  .object({ layout: z.partialRecord(z.enum(INSIGHT_TABS), tabLayout) })
-  .strict();
+export const insightLayoutSchema = z.partialRecord(z.enum(INSIGHT_TABS), tabLayout);
+const layoutBodySchema = z.object({ layout: insightLayoutSchema }).strict();
 
 const memberRow = (userId: string, workspaceId: string) => and(eq(workspaceMembers.userId, userId), eq(workspaceMembers.workspaceId, workspaceId));
 

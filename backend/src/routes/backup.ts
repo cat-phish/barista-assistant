@@ -62,7 +62,7 @@ const restoreQuery = restoreSchema.omit({ backup: true });
 
 // A backup into a new workspace, owned by the caller (any signed-in person).
 // Nothing is written unless the whole file checks out.
-backupRouter.post("/restore", heavyImportLimiter, zipBody, async (req: Request, res: Response<{ workspaceId: string }>) => {
+backupRouter.post("/restore", heavyImportLimiter, zipBody, async (req: Request, res: Response<{ workspaceId: string; researchSkipped: boolean }>) => {
   if (!(await underWorkspaceCap(res, authedUserId(req)))) return;
   let body: z.infer<typeof restoreSchema>;
   let photos = new Map<string, Buffer>();
@@ -92,8 +92,7 @@ backupRouter.post("/restore", heavyImportLimiter, zipBody, async (req: Request, 
     return;
   }
   try {
-    const workspaceId = await restoreBackup(checked.file, { name: body.name, slug: body.slug, ownerId: authedUserId(req) }, photos);
-    res.status(201).json({ workspaceId });
+    res.status(201).json(await restoreBackup(checked.file, { name: body.name, slug: body.slug, ownerId: authedUserId(req) }, photos));
   } catch (err) {
     if (!isDuplicateEntryError(err)) throw err;
     // The slug was free a moment ago, so this is (almost always) the file
