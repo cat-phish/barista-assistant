@@ -19,6 +19,7 @@ import AiRequestDialog from '../components/AiRequestDialog.vue';
 import RepeatBrewPicker from '../components/RepeatBrewPicker.vue';
 import FridgeCard from '../components/FridgeCard.vue';
 import RecapBanner from '../components/RecapBanner.vue';
+import WhatsNewCard from '../components/WhatsNewCard.vue';
 import { type Amounts, brewTargets, repeatAmounts, repeatLabel, repeatMissing, repeatPlan } from '../lib/repeatBrew';
 import { rememberedSize, rememberedTools, rememberKeyFor, stillActive, storedSize, storedTools, type Remembered } from '../lib/rememberSetup';
 import { grindersApi } from '../api/grinders';
@@ -1649,6 +1650,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
 <template>
   <AppHeader />
   <main class="page">
+    <WhatsNewCard />
     <p v-if="loading" class="muted" aria-live="polite">Loading…</p>
     <p v-else-if="loadError" class="form-error" role="alert">{{ loadError }}</p>
 
