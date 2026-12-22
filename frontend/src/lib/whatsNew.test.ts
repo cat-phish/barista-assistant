@@ -49,3 +49,13 @@ describe('WHATS_NEW notes file', () => {
     }
   });
 });
+
+describe('shared/src/whatsNew.ts', () => {
+  // The frontend image copies in only this file (frontend/Dockerfile), so an
+  // import would break the image build while every local test still passes.
+  it('imports nothing', () => {
+    const source = Object.values(import.meta.glob('../../../shared/src/whatsNew.ts', { query: '?raw', import: 'default', eager: true }))[0] as string;
+    expect(source).toBeTruthy();
+    expect(source).not.toMatch(/^\s*(import|export\s.*\sfrom)\s/m);
+  });
+});
