@@ -125,16 +125,24 @@ export async function buildAccountFile(userId: string): Promise<AccountFile | nu
   };
 }
 
-// The stored shape of learned preferences (shared/src/aiPreferences.ts).
-const isoTime = z.string().max(40);
+// The stored shape of learned preferences (shared/src/aiPreferences.ts), with
+// the learning job's own limits (worker/src/llm.ts): the worker reads
+// `through` with new Date(), so a bad time there would stop learning.
+const isoTime = z.iso.datetime();
+const basis = z.number().int().min(0).max(999);
+const uniqueIds = (l: ReadonlyArray<{ id: string }>) => new Set(l.map((x) => x.id)).size === l.length;
 const aiPreferencesSchema = z
   .object({
     learn: z.enum(PREFERENCE_LEARN),
     apply: z.enum(PREFERENCE_APPLY),
-    items: z.array(z.object({ id: z.string().min(1).max(36), text: z.string().trim().min(1).max(MAX_PREFERENCE_TEXT), basis: z.number().int().min(0), source: z.enum(["ai", "person"]), updatedAt: isoTime }).strict()).max(MAX_PREFERENCES),
+    items: z
+      .array(z.object({ id: z.string().min(1).max(36), text: z.string().trim().min(1).max(MAX_PREFERENCE_TEXT), basis, source: z.enum(["ai", "person"]), updatedAt: isoTime }).strict())
+      .max(MAX_PREFERENCES)
+      .refine(uniqueIds, "duplicate ids"),
     proposals: z
-      .array(z.object({ id: z.string().min(1).max(36), change: z.enum(PREFERENCE_CHANGES), targetId: z.string().max(36).nullable(), text: z.string().max(MAX_PREFERENCE_TEXT).nullable(), basis: z.number().int().min(0), why: z.string().max(1000), createdAt: isoTime }).strict())
-      .max(MAX_PROPOSALS),
+      .array(z.object({ id: z.string().min(1).max(36), change: z.enum(PREFERENCE_CHANGES), targetId: z.string().max(36).nullable(), text: z.string().max(MAX_PREFERENCE_TEXT).nullable(), basis, why: z.string().max(200), createdAt: isoTime }).strict())
+      .max(MAX_PROPOSALS)
+      .refine(uniqueIds, "duplicate ids"),
     through: z.record(z.string().max(36), isoTime).refine((t) => Object.keys(t).length <= 500, "too many workspaces"),
     usage: z.object({ runs: z.number().int().min(0), promptTokens: z.number().int().min(0), completionTokens: z.number().int().min(0) }).strict(),
   })

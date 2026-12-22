@@ -174,6 +174,23 @@ describe("account settings import (SETTINGS-BACKUP-11 to -15)", () => {
     expect((await stored(me)).preferences).toEqual({ volumeUnit: "fl_oz" });
   });
 
+  it("SETTINGS-BACKUP-13: learned preferences the worker couldn't read are refused", async () => {
+    const me = await newUser();
+    const item = { id: "p1", text: "Likes fruity", basis: 3, source: "ai", updatedAt: "2026-12-01T08:00:00.000Z" };
+    const prefs = { learn: "auto", apply: "propose", items: [item], proposals: [], through: {}, usage: { runs: 0, promptTokens: 0, completionTokens: 0 } };
+    const bad: Array<[Record<string, unknown>, string]> = [
+      [{ through: { "ws-1": "last tuesday" } }, "account.aiPreferences.through.ws-1"],
+      [{ items: [item, item] }, "account.aiPreferences.items: duplicate ids"],
+      [{ items: [{ ...item, basis: 1000 }] }, "account.aiPreferences.items[0].basis"],
+      [{ proposals: [{ id: "q1", change: "add", targetId: null, text: "x", basis: 1, why: "w".repeat(201), createdAt: item.updatedAt }] }, "account.aiPreferences.proposals[0].why"],
+    ];
+    for (const [change, error] of bad) {
+      const res = await me.agent.post(IMPORT).send({ file: accountFile({ aiPreferences: { ...prefs, ...change } }), sections: ["aiPreferences"] });
+      expect([res.status, res.body.error], error).toEqual([400, expect.stringContaining(error)]);
+    }
+    expect((await stored(me)).aiPreferences).toBeNull();
+  });
+
   it("SETTINGS-BACKUP-14: old recap keys are upgraded before checking", async () => {
     const me = await newUser();
     const res = await me.agent.post(IMPORT).send({ file: accountFile({ preferences: { recaps: true, recapPeriods: "weekly", theme: "dark" } }), sections: ["preferences"] });
