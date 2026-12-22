@@ -770,21 +770,6 @@ the history of what was built and why; this file is what's next.
     - A finished cold brew batch as stock, each glass taken from it and
       rated, is being built under 17; ingredient stock could reuse its idea.
 
-- B-030 [idea] (2026-10-23, from backlog) Drink categories: what else they could do
-  - **Area:** Bar & menu
-  - **Status:** idea
-  - **Why:** categories now live on the Drinks page and only group drinks when
-    brewing (roadmap: drink categories move to the Drinks page). Two ideas
-    from that item weren't built.
-  - **Approach:** decide the open questions first; each is small.
-  - **Size:** S
-  - **Depends on:** nothing.
-  - **Open questions:**
-    - Should the menu builder offer "add a whole category" as a shortcut,
-      adding every drink in it to a menu section?
-    - Should a category also order the drinks inside it on the brew page
-      (today they're sorted by name)?
-
 - B-031 [idea] (2026-11-06, from backlog) The guest menu as its own app
   - **Area:** Bar & menu
   - **Status:** idea
@@ -1679,6 +1664,26 @@ the history of what was built and why; this file is what's next.
 - B-086 [question] (2026-12-13, from brief-plan) Decide whether refundDeletedAiCharge / markAiChargeStarted should log and continue instead of throwing, especially inside failSuggestion / failRecapSummary (worker/src/producer.ts:41-47)
 
 ## Done
+
+- B-030 [idea] (2026-10-23, from backlog) Drink categories: what else they could do
+  - **Area:** Bar & menu
+  - **Status:** closed with no change (2026-12-21, grill). The menu
+    builder's add dialog already has a per-category Select all. A
+    linked section that picks up new drinks in a category by itself
+    was rejected: most people want a hand-picked menu, and it adds
+    sync rules. Drinks stay sorted by name inside a category on the
+    brew page.
+  - **Why:** categories now live on the Drinks page and only group drinks when
+    brewing (roadmap: drink categories move to the Drinks page). Two ideas
+    from that item weren't built.
+  - **Approach:** decide the open questions first; each is small.
+  - **Size:** S
+  - **Depends on:** nothing.
+  - **Open questions:**
+    - Should the menu builder offer "add a whole category" as a shortcut,
+      adding every drink in it to a menu section?
+    - Should a category also order the drinks inside it on the brew page
+      (today they're sorted by name)?
 
 - B-004 [idea] (2026-11-09, from backlog) Starter data for a new workspace
   - **Area:** Settings & configuration
