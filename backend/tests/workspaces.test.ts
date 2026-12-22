@@ -1,6 +1,7 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
+import starterJson from "../src/starter/starter.json" with { type: "json" };
 import { addMember, newBrewer, newBean, newBrewLog, newUser, newWorkspace } from "./helpers.js";
 
 describe("workspaces", () => {
@@ -134,6 +135,104 @@ describe("workspace setup (docs/api/workspaces.md §2)", () => {
     }
     await owner.agent.post(`${base}/setup`).send({ brewers: [], customBrewers: [] }).expect(200);
     expect((await owner.agent.get(`${base}/brewers`)).body.brewers).toEqual([]);
+  });
+});
+
+describe("starter extras (docs/specs/features/F-STARTER-EXTRAS.md)", () => {
+  const KASUYA = "4:6 method (Tetsu Kasuya), 20 g to 300 g";
+  const WENDELBOE = "AeroPress (Tim Wendelboe), 14 g to 200 g";
+  type Row = Record<string, unknown>;
+  const tables = starterJson.tables as unknown as Record<string, Row[]>;
+  const named = tables.recipes.filter((recipe) => recipe.id !== recipe.brewerId);
+
+  it("STARTER-EXTRAS-1, -2: six named recipes under their brewers, credited in the name", () => {
+    const brewerName = (id: unknown) => tables.brewers.find((brewer) => brewer.id === id)?.name;
+    expect(named.map((recipe) => [brewerName(recipe.brewerId), recipe.name])).toEqual([
+      ["V60", KASUYA],
+      ["V60", "Ultimate V60 (James Hoffmann), 30 g to 500 g"],
+      ["French press", "French press (James Hoffmann), 30 g to 500 g"],
+      ["AeroPress", "AeroPress (James Hoffmann), 11 g to 200 g"],
+      ["AeroPress", WENDELBOE],
+      ["V60", "V60 (Scott Rao), 20 g to 330 g"],
+    ]);
+    for (const recipe of named) {
+      expect(recipe.name).toBe(String(recipe.name).replace(/, .*$/, `, ${recipe.targetDoseGrams} g to ${recipe.targetWaterGrams} g`));
+    }
+  });
+
+  it("STARTER-EXTRAS-3, -4, -9: own wording only: no links, no official or endorsed claims", () => {
+    const text = JSON.stringify(tables);
+    expect(text).not.toMatch(/https?:|www\.|official|endorse/i);
+    expect(tables.water_profiles.map((water) => water.name)).toEqual(["Third Wave Water", "SCA target water"]);
+    expect(tables.water_profiles.find((water) => water.name === "SCA target water")!.notes).toMatch(/target values of the SCA/);
+    expect(tables.drink_categories.map((category) => category.name)).toEqual(["Espresso drinks", "Filter", "Iced"]);
+  });
+
+  it("STARTER-EXTRAS-7, -10, -11: fresh install adds the ticked named recipe, water and category", async () => {
+    const owner = await newUser();
+    const { id } = await newWorkspace(owner);
+    const base = `/api/workspaces/${id}`;
+    const { body: { methods } } = await owner.agent.get(`${base}/brewer-methods`).expect(200);
+    const filter = methods.find((method: { builtin: string }) => method.builtin === "filter");
+    await owner.agent.post(`${base}/setup`).send({
+      brewers: ["AeroPress"], customBrewers: [],
+      grinder: { name: "C40", startingPoints: [{ methodId: filter.id, setting: 18 }] },
+      namedRecipes: [WENDELBOE], waterProfiles: ["Third Wave Water"], drinkCategories: ["Filter"],
+    }).expect(200);
+    const { body: { recipes } } = await owner.agent.get(`${base}/recipes`).expect(200);
+    expect(recipes.map((recipe: { name: string }) => recipe.name).sort()).toEqual([WENDELBOE, "AeroPress standard"]);
+    expect(recipes.find((recipe: { name: string }) => recipe.name === WENDELBOE)).toMatchObject({
+      targetDoseGrams: 14, targetWaterGrams: 200, grindSettings: [expect.objectContaining({ setting: 18 })],
+    });
+    const { body: { waterProfiles } } = await owner.agent.get(`${base}/water-profiles`).expect(200);
+    expect(waterProfiles).toMatchObject([{ name: "Third Wave Water", isDefault: false }]);
+    const { body: { categories } } = await owner.agent.get(`${base}/drink-categories`).expect(200);
+    expect(categories.map((category: { name: string }) => category.name)).toEqual(["Filter"]);
+  });
+
+  it("STARTER-EXTRAS-14, -15, -11: rerun reuses by name and adds categories after the last", async () => {
+    const owner = await newUser();
+    const { id } = await newWorkspace(owner);
+    const base = `/api/workspaces/${id}`;
+    const { body: { brewer } } = await owner.agent.post(`${base}/brewers`).send({ name: "V60" }).expect(201);
+    const { body: { waterProfile } } = await owner.agent.post(`${base}/water-profiles`).send({ name: "Third Wave Water", tdsPpm: 80, isDefault: true }).expect(201);
+    for (const name of ["Coffee", "Tea"]) await owner.agent.post(`${base}/drink-categories`).send({ name }).expect(201);
+    await owner.agent.post(`${base}/setup`).send({
+      brewers: [], customBrewers: [], namedRecipes: [KASUYA], waterProfiles: ["Third Wave Water"], drinkCategories: ["Iced", "Filter"],
+    }).expect(200);
+    expect((await owner.agent.get(`${base}/recipes`)).body.recipes).toMatchObject([{ name: KASUYA, brewer: { id: brewer.id } }]);
+    expect((await owner.agent.get(`${base}/water-profiles`)).body.waterProfiles).toMatchObject([{ id: waterProfile.id, tdsPpm: 80, isDefault: true }]);
+    const { body: { categories } } = await owner.agent.get(`${base}/drink-categories`).expect(200);
+    expect(categories.map((category: { name: string }) => category.name)).toEqual(["Coffee", "Tea", "Filter", "Iced"]);
+    expect(new Set(categories.map((category: { position: number }) => category.position)).size).toBe(4);
+    const rerun = await owner.agent.post(`${base}/setup`).send({
+      brewers: [], customBrewers: [], namedRecipes: [KASUYA], waterProfiles: ["Third Wave Water"], drinkCategories: ["Iced"],
+    }).expect(200);
+    expect(rerun.body.tables.every((table: { added: string[] }) => table.added.length === 0)).toBe(true);
+  });
+
+  it("STARTER-EXTRAS-15: a named recipe adds its missing brewer, not that brewer's generic recipe", async () => {
+    const owner = await newUser();
+    const { id } = await newWorkspace(owner);
+    const base = `/api/workspaces/${id}`;
+    await owner.agent.post(`${base}/setup`).send({ brewers: [], customBrewers: [], namedRecipes: [WENDELBOE] }).expect(200);
+    expect((await owner.agent.get(`${base}/brewers`)).body.brewers).toMatchObject([{ name: "AeroPress" }]);
+    expect((await owner.agent.get(`${base}/recipes`)).body.recipes).toMatchObject([{ name: WENDELBOE }]);
+  });
+
+  it("STARTER-EXTRAS-16: unknown names and failed installs write nothing", async () => {
+    const owner = await newUser();
+    const { id } = await newWorkspace(owner);
+    const base = `/api/workspaces/${id}`;
+    const payload = { brewers: [], customBrewers: [], namedRecipes: [WENDELBOE], waterProfiles: ["Third Wave Water"], drinkCategories: ["Iced"] };
+    for (const bad of [{ namedRecipes: ["V60, 15 g to 250 g"] }, { waterProfiles: ["Tap"] }, { drinkCategories: ["Tea"] }]) {
+      await owner.agent.post(`${base}/setup`).send({ ...payload, ...bad }).expect(400);
+    }
+    await newBrewer(owner, id, "Aéropress");
+    await owner.agent.post(`${base}/setup`).send(payload).expect(409);
+    expect((await owner.agent.get(`${base}/recipes`)).body.recipes).toEqual([]);
+    expect((await owner.agent.get(`${base}/water-profiles`)).body.waterProfiles).toEqual([]);
+    expect((await owner.agent.get(`${base}/drink-categories`)).body.categories).toEqual([]);
   });
 });
 

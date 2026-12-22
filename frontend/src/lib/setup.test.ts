@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { BrewerMethod } from '../api/types';
-import { SETUP_STEPS, STARTER_BREWERS, setupBody, setupMethods, starterRecipes } from './setup';
+import { SETUP_STEPS, STARTER_BREWERS, STARTER_DRINK_CATEGORIES, STARTER_NAMED_RECIPES, STARTER_WATER_PROFILES, setupBody, setupMethods, starterRecipes } from './setup';
 
 // The bundled starter file, read as text: the frontend build doesn't include backend/.
 const starterText = Object.values(import.meta.glob('../../../backend/src/starter/starter.json', { query: '?raw', import: 'default', eager: true }))[0] as string;
 const starter = JSON.parse(starterText) as {
-  tables: { brewers: Array<{ id: string; name: string; kind: string }>; recipes: Array<{ name: string; brewerId: string }> };
+  tables: { brewers: Array<{ id: string; name: string; kind: string }>; recipes: Array<{ id: string; name: string; brewerId: string }>;
+    water_profiles: Array<{ name: string }>; drink_categories: Array<{ name: string }> };
 };
 
 const method = (id: string, behaviour: BrewerMethod['behaviour'], builtin: BrewerMethod['builtin'] = behaviour): BrewerMethod =>
@@ -19,6 +20,14 @@ describe('setup wizard', () => {
       kind: b.kind,
       recipe: starter.tables.recipes.find((r) => r.brewerId === b.id)?.name,
     })));
+  });
+
+  it('STARTER-EXTRAS-1/9/11: offers the named recipes and extras of the bundled starter file', () => {
+    expect(STARTER_NAMED_RECIPES.map(({ brewer, name }) => ({ brewer, name }))).toEqual(starter.tables.recipes
+      .filter((r) => r.id !== r.brewerId)
+      .map((r) => ({ brewer: starter.tables.brewers.find((b) => b.id === r.brewerId)?.name, name: r.name })));
+    expect(STARTER_WATER_PROFILES.map((w) => w.name)).toEqual(starter.tables.water_profiles.map((w) => w.name));
+    expect(STARTER_DRINK_CATEGORIES).toEqual(starter.tables.drink_categories.map((c) => c.name));
   });
 
   it('SETUP-2/3/4: brewers, grinder, then review', () => {

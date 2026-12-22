@@ -84,8 +84,9 @@ Starter recipes:
 
 ## Extensibility
 
-- B-093 adds named recipes and an extras step to the same bundled file and
-  wizard. Keep the wizard steps data-driven from the bundled file.
+- F-STARTER-EXTRAS (B-093) adds named recipes, water profiles and drink
+  categories to the same bundled file, route and wizard. Keep the wizard
+  steps data-driven from the bundled file.
 
 ## Security & safety
 

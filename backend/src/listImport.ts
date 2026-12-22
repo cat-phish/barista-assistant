@@ -148,7 +148,8 @@ interface Planned {
 // Works out the whole import without writing anything: the preview shows
 // it, the import then writes it.
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-async function plan(conn: typeof db | Tx, workspaceId: string, userId: string, file: BackupFile, lists: ListName[], duplicates: Duplicates): Promise<Planned> {
+// `lists` may also name a top-level table that isn't a list (setup's drink categories).
+async function plan(conn: typeof db | Tx, workspaceId: string, userId: string, file: BackupFile, lists: readonly string[], duplicates: Duplicates): Promise<Planned> {
   const roots = new Map<string, Set<string>>();
   for (const list of lists) roots.set(list, new Set((file.tables[list] ?? []).map((r) => r.id as string)));
   const needed = pick(file.tables, closure(file.tables, roots));
@@ -268,7 +269,7 @@ export async function runImport(workspaceId: string, userId: string, file: Backu
 
 // Plan and write under the same workspace lock so concurrent installs see
 // each other's matches.
-export async function writeImport(tx: Tx, workspaceId: string, userId: string, file: BackupFile, lists: ListName[], duplicates: Duplicates): Promise<ImportSummary> {
+export async function writeImport(tx: Tx, workspaceId: string, userId: string, file: BackupFile, lists: readonly string[], duplicates: Duplicates): Promise<ImportSummary> {
   const { summary, inserts, later } = await plan(tx, workspaceId, userId, file, lists, duplicates);
   for (const { t, rows } of inserts) {
     for (let i = 0; i < rows.length; i += CHUNK) await tx.insert(t.table).values(rows.slice(i, i + CHUNK));
