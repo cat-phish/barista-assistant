@@ -55,7 +55,7 @@ retyping it. A blank secret comes back blank (`""`), not masked.
 
 **Imported channels:** an account settings import (`docs/api/auth.md` §1,
 "Account settings") brings channels back **disabled**, with every secret
-field blank, so they can't send until the person re-enters the token or URL
+field that was set blank (`""`; an ntfy topic with no token keeps `null`), so they can't send until the person re-enters the token or URL
 and turns them on (a `PUT` with a blank secret is `400`). An imported kind
 replaces the one already set up; kinds not in the file are kept. Settings →
 Notifications shows "Re-enter the token or URL, then turn it on." on a

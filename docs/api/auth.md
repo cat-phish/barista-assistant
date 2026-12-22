@@ -421,7 +421,8 @@ not set, the defaults):
   (`docs/api/chat.md` §12).
 - `notificationChannels`: each channel's `kind`, `enabled` and `config`
   (`docs/api/notifications.md`), with every secret field (`SECRET_FIELDS`)
-  blank (`""`). The file never holds a working token or webhook URL.
+  that was set blank (`""`). One never set (an ntfy `token` of `null`)
+  stays `null`. The file never holds a working token or webhook URL.
 
 **In the app:** **Export account settings** saves the file as
 `barista-account-<YYYY-MM-DD>.json`. **Import account settings** opens a

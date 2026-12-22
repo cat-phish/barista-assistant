@@ -82,6 +82,17 @@ describe("account settings export (SETTINGS-BACKUP-7 to -9)", () => {
     ]);
     for (const secret of [NTFY_TOKEN, DISCORD_URL, TELEGRAM_TOKEN]) expect(res.text).not.toContain(secret);
   });
+
+  it("SETTINGS-BACKUP-9/-12: an ntfy channel without a token round-trips as null, not as a blanked secret", async () => {
+    const me = await newUser();
+    await me.agent.put(`${CHANNELS}/ntfy`).send({ config: { topic: "open-topic" } });
+    const file = (await me.agent.get(EXPORT)).body;
+    expect(file.notificationChannels).toEqual([{ kind: "ntfy", enabled: true, config: { server: "https://ntfy.sh", topic: "open-topic", token: null } }]);
+
+    const other = await newUser();
+    expect((await other.agent.post(IMPORT).send({ file, sections: ["notificationChannels"] })).status).toBe(200);
+    expect((await channels(other))[0]!.config).toEqual({ server: "https://ntfy.sh", topic: "open-topic", token: null });
+  });
 });
 
 describe("account settings import (SETTINGS-BACKUP-11 to -15)", () => {
@@ -129,7 +140,7 @@ describe("account settings import (SETTINGS-BACKUP-11 to -15)", () => {
     const list = await channels(me);
     expect(res.body.channels).toEqual(list);
     expect(list.map((c) => [c.kind, c.enabled])).toEqual([["ntfy", false], ["discord", true], ["telegram", false]]);
-    expect(list[0]!.config).toEqual({ server: "https://ntfy.sh", topic: "new-topic", token: null });
+    expect(list[0]!.config).toEqual({ server: "https://ntfy.sh", topic: "new-topic", token: "" }); // blank, so the page asks for it
     expect(list[1]!.config.url).toBe("••••9999"); // kept as it was
     expect(list[2]!.config).toEqual({ botToken: "", chatId: "42" }); // blank, so the page asks for it
 

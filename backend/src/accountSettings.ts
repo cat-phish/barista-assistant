@@ -8,8 +8,8 @@ import { migratePreferences, NOTIFICATION_KINDS, notificationChannels, SECRET_FI
 import { ownChatLimitsSchema } from "./chatData.js";
 import { db } from "./db.js";
 import { storedPersonResearchSchema } from "./research.js";
-import { promptSchema } from "./routes/aiPrompt.js";
-import { checkImportedChannels, type ImportedChannel } from "./routes/notifications.js";
+import { promptSchema } from "./aiPromptSchema.js";
+import { checkImportedChannels, type ImportedChannel } from "./notificationChannels.js";
 import { getChatLimits } from "./serverSettings.js";
 import { preferencesObject } from "./validation.js";
 
@@ -119,7 +119,7 @@ export async function buildAccountFile(userId: string): Promise<AccountFile | nu
     chatLimits: row.chatLimits,
     notificationChannels: channels.map((c) => {
       const config = { ...(c.config as Record<string, string | null>) };
-      for (const key of SECRET_FIELDS[c.kind] as readonly string[]) if (key in config) config[key] = "";
+      for (const key of SECRET_FIELDS[c.kind] as readonly string[]) if (config[key]) config[key] = ""; // an unset optional one (ntfy token) stays null
       return { kind: c.kind, enabled: c.enabled, config };
     }),
   };
