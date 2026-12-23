@@ -312,3 +312,10 @@ to try on the test server.
 ## 2026-12-15: `0e1b931..e4dec94`
 
 - [ ] On the Brew page, pick a bean and check the timer button reads Open timer (recipe with steps), Open shot timer (espresso) or Open stopwatch (no steps). Tap it and confirm the timer opens without starting until you press its own start. (e4dec94, 2026-12-15)
+
+## 2026-12-22: `370b125..6a0c7e9`
+
+- [ ] Create a workspace and go through its setup wizard. Under a brewer such as the V60, a "Recipes for <brewer>" line lists its named recipes, all unticked. Tick one and confirm its brewer gets ticked too. On the Extras step, tick a water profile and a drink category, then finish. The review lists them, and they appear under Setup → Water and in the drink categories. (3240630..638146b, 2026-12-21)
+- [ ] Open Settings → What's new. It shows version 0.1.0 and "No release notes yet." The home page shows no What's new card while there are no notes. (56d2385..d75d012, 2026-12-22)
+- [ ] With two workspace members who each added an Insights chart and changed the tab layout, download a workspace backup in Settings → Data and restore it into a test workspace. Each member gets back their own charts and layout. A member who already has research settings keeps theirs and the restore says so. (630c560..8cf101a, 2026-12-22)
+- [ ] In Settings → Account, choose Export account settings. The file is named barista-account-<your name>-<date>.json, or uses your email before the @ if you have no name. Change a preference, then import the file and confirm the preference comes back. With Chat limits ticked and a file that would delete chats, the red Import and delete needs I understand. Imported notification channels come back turned off and ask for the token or URL again. (0b86a50..6a0c7e9, 2026-12-22)
