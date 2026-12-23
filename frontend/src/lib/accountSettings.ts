@@ -3,6 +3,8 @@
 // can offer one checkbox per section in it (SETTINGS-BACKUP-10). The server
 // checks the rest and refuses a bad file with nothing changed.
 import type { ChatLimits } from '../api/chats';
+import type { User } from '../api/types';
+import { slugify } from './slug';
 
 export const ACCOUNT_SECTIONS = ['preferences', 'aiPrompt', 'aiPreferences', 'research', 'chatLimits', 'notificationChannels'] as const;
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number];
@@ -44,3 +46,10 @@ export function readAccountFile(text: string): ReadAccount {
 
 // The file's own chat limits, for the cleanup preview; null = not set (the server's apply).
 export const fileChatLimits = (file: AccountFile): ChatLimits => ({ maxBytes: file.chatLimits?.maxBytes ?? null, maxDays: file.chatLimits?.maxDays ?? null });
+
+// "barista-account-jordan-2026-12-22.json": whose settings, from the name or
+// else the email before the @, so files from two accounts don't look alike.
+export function accountFileName(user: Pick<User, 'name' | 'email'>, date: string): string {
+  const who = slugify(user.name || user.email.split('@')[0]);
+  return `barista-account-${who ? `${who}-` : ''}${date}.json`;
+}

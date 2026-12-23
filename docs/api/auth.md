@@ -425,7 +425,8 @@ not set, the defaults):
   stays `null`. The file never holds a working token or webhook URL.
 
 **In the app:** **Export account settings** saves the file as
-`barista-account-<YYYY-MM-DD>.json`. **Import account settings** opens a
+`barista-account-<name>-<YYYY-MM-DD>.json`, where `<name>` is your name, else
+your email before the @, made filename-safe (`accountFileName`). **Import account settings** opens a
 dialog: pick a file, and the browser checks it's an account file
 (`frontend/src/lib/accountSettings.ts`), then shows one checkbox per section
 in it, all ticked (SETTINGS-BACKUP-10). With **Chat limits** ticked, it asks

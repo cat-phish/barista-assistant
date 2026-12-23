@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fileChatLimits, readAccountFile } from './accountSettings';
+import { accountFileName, fileChatLimits, readAccountFile } from './accountSettings';
 
 const exported = {
   format: 'barista-account',
@@ -31,5 +31,13 @@ describe('account settings file', () => {
     const read = readAccountFile(JSON.stringify(exported));
     expect(read.ok && fileChatLimits(read.file)).toEqual({ maxBytes: 1000, maxDays: 30 });
     expect(fileChatLimits({ format: 'barista-account', version: 1, chatLimits: null })).toEqual({ maxBytes: null, maxDays: null });
+  });
+});
+
+describe('account settings file name', () => {
+  it('names the file after the account, else the email before the @', () => {
+    expect(accountFileName({ name: "Jordan's Café", email: 'j@example.com' }, '2026-12-22')).toBe('barista-account-jordans-cafe-2026-12-22.json');
+    expect(accountFileName({ name: null, email: 'Sam.Lee@example.com' }, '2026-12-22')).toBe('barista-account-sam-lee-2026-12-22.json');
+    expect(accountFileName({ name: '☕', email: 'x@example.com' }, '2026-12-22')).toBe('barista-account-2026-12-22.json');
   });
 });
