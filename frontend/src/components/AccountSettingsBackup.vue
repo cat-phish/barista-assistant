@@ -7,7 +7,7 @@ import { computed, ref } from 'vue';
 import { authApi } from '../api/auth';
 import { chatSettingsApi } from '../api/chats';
 import { errorMessage } from '../api/client';
-import { fileChatLimits, readAccountFile, SECTION_LABELS, type AccountFile, type AccountSection } from '../lib/accountSettings';
+import { accountFileName, fileChatLimits, readAccountFile, SECTION_LABELS, type AccountFile, type AccountSection } from '../lib/accountSettings';
 import { saveJson } from '../lib/backup';
 import { localDateInput } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
@@ -21,7 +21,8 @@ async function exportSettings(): Promise<void> {
   exporting.value = true;
   exportError.value = '';
   try {
-    saveJson(`barista-account-${localDateInput()}.json`, await authApi.exportSettings());
+    const file = await authApi.exportSettings();
+    saveJson(accountFileName(auth.user ?? { name: null, email: '' }, localDateInput()), file);
   } catch (err) {
     exportError.value = errorMessage(err);
   } finally {

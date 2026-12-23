@@ -123,6 +123,7 @@ async function install(): Promise<void> {
               <input type="checkbox" :checked="state.brewers.includes(b.name)" @change="tickBrewer(state, b.name, checked($event))" />
               {{ b.name }} <span class="muted small">{{ b.recipe }}</span>
             </label>
+            <p v-if="namedFor(b.name).length" class="named muted small">Named recipes for {{ b.name }}:</p>
             <label v-for="r in namedFor(b.name)" :key="r.name" class="checkbox named">
               <input type="checkbox" :checked="state.namedRecipes.includes(r.name)" @change="tickNamedRecipe(state, r.name, checked($event))" />
               <span>{{ r.name }} <span class="muted small">{{ r.summary }}</span></span>
