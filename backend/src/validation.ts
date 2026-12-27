@@ -6,7 +6,7 @@ import { CHAT_PERIOD_BREWS_MAX, CHAT_PERIOD_BREWS_MIN } from "@barista/shared/ch
 import { ALTITUDE_UNITS, AUTO_ANALYZE_DELAYS, LABEL_WEB_CONTEXTS, MAX_AUTO_ANALYZE_DAILY_CAP, MAX_CHAT_ATTACHMENTS, MAX_REST_DAYS, MAX_REVIEW_BREWS, MAX_QUICK_OVERRIDES, MAX_SUGGEST_BREWS, NUDGE_KEYS, QUICK_KEYS, REMEMBER_KEYS, REPEAT_BUTTON_GROUPS, REPEAT_KEEPS, RATING_STEPS, ROAST_LEVELS, ROAST_SCALES, ROAST_TYPES, type RoastType, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, TEMPERATURE_UNITS, THEMES, VOLUME_UNITS } from "@barista/shared/schema";
 import { AI_DETAILS } from "@barista/shared/aiDetails";
 import { MAX_CHAT_NAME } from "@barista/shared/schema";
-import { ROLES } from "./auth/membership.js";
+import { ROLES } from "./auth/roles.js";
 
 export const roleSchema = z.enum(ROLES);
 

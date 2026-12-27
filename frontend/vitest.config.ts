@@ -1,3 +1,4 @@
+import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
 
 const ISOLATED_FILES = [
@@ -6,7 +7,9 @@ const ISOLATED_FILES = [
   'src/stores/labelRead.test.ts',
 ];
 
-// Unit tests for pure helpers (no DOM needed).
+const COMPONENT_FILES = 'src/components/**/*.test.ts';
+
+// Unit tests for pure helpers need no DOM; mounted component tests get jsdom.
 export default defineConfig({
   test: {
     projects: [
@@ -14,7 +17,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['src/**/*.test.ts'],
-          exclude: ISOLATED_FILES,
+          exclude: [...ISOLATED_FILES, COMPONENT_FILES],
           isolate: false,
         },
       },
@@ -23,6 +26,14 @@ export default defineConfig({
           name: 'isolated',
           include: ISOLATED_FILES,
           isolate: true,
+        },
+      },
+      {
+        plugins: [vue()],
+        test: {
+          name: 'components',
+          include: [COMPONENT_FILES],
+          environment: 'jsdom',
         },
       },
     ],

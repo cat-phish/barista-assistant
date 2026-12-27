@@ -1,11 +1,12 @@
 import { getTableColumns } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PREFERENCES, users, workspaceMembers } from "@barista/shared/schema";
-import { ACCOUNT_BACKED_UP, ACCOUNT_NOT_BACKED_UP, type AccountSettingKey } from "../src/accountSettings.js";
+import { ACCOUNT_BACKED_UP, ACCOUNT_NOT_BACKED_UP, type AccountSettingKey } from "../src/accountBackup.js";
 import { MEMBER_COLUMNS_BACKED_UP, MEMBER_COLUMNS_NOT_BACKED_UP } from "../src/backupMembers.js";
 import { preferencesSchema } from "../src/validation.js";
 
 // F-SETTINGS-BACKUP guard tests (docs/api/backup.md §2b "Not in a backup").
+// Run without the database (the "guard" project in vitest.config.ts).
 // The type checks below fail `npm run typecheck:tests` naming the missing key.
 type Classified = keyof typeof ACCOUNT_BACKED_UP | (typeof ACCOUNT_NOT_BACKED_UP)[number];
 const accountComplete: [Exclude<AccountSettingKey, Classified>] extends [never] ? true : Exclude<AccountSettingKey, Classified> = true;

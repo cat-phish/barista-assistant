@@ -126,7 +126,7 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
     (files, re-uploaded by hand).
 
   Every `users` column and preference key is in `ACCOUNT_BACKED_UP` or
-  `ACCOUNT_NOT_BACKED_UP` (`backend/src/accountSettings.ts`), and every
+  `ACCOUNT_NOT_BACKED_UP` (`backend/src/accountBackup.ts`), and every
   `workspace_members` column in `MEMBER_COLUMNS_BACKED_UP` or
   `MEMBER_COLUMNS_NOT_BACKED_UP` (`backend/src/backupMembers.ts`):
   `settings-backup-guard.test.ts` fails until a new one is placed. The

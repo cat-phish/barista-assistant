@@ -13,13 +13,17 @@ const auth = useAuthStore();
 const brewSession = useBrewSessionStore();
 const unseen = computed(() => (auth.user ? unseenEntries(auth.user.preferences.whatsNewSeen) : null));
 const error = ref('');
+const saving = ref(false);
 
 async function save(marker: string): Promise<void> {
   error.value = '';
+  saving.value = true;
   try {
     await auth.setPreferences({ whatsNewSeen: marker });
   } catch (err) {
     error.value = errorMessage(err); // the card stays; retried on the next dismiss or load
+  } finally {
+    saving.value = false;
   }
 }
 
@@ -37,7 +41,7 @@ watch(
   <aside v-if="unseen?.entries.length && !brewSession.inProgress" class="card stack whats-new" aria-labelledby="whats-new-title">
     <div class="head">
       <h2 id="whats-new-title">What's new</h2>
-      <button type="button" class="close" aria-label="Dismiss what's new" @click="save(WHATS_NEW[0]!.version)">×</button>
+      <button type="button" class="close" aria-label="Dismiss what's new" :disabled="saving" @click="save(WHATS_NEW[0]!.version)">×</button>
     </div>
     <section v-for="entry in unseen.entries.slice(0, SHOWN)" :key="entry.version">
       <h3>Version {{ entry.version }}</h3>

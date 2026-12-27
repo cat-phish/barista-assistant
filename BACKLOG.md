@@ -1623,20 +1623,6 @@ the history of what was built and why; this file is what's next.
   - **Approach:** expose the offered names and summaries from `starter.json` (either shared as source like `whatsNew.ts` or via a small setup-offers read endpoint) and remove the duplicated arrays in `frontend/src/lib/setup.ts`.
   - **Size:** S
 
-- B-100 [debt] [low] (2026-12-22, from slop-audit) Quick fix: Gate channel re-entry notice on imported channels, disable What's new dismiss while saving, and add component tests (`frontend/src/components/AccountSettingsBackup.vue:118`, `frontend/src/components/WhatsNewCard.vue:40`).
-  - **Area:** Settings & configuration
-  - **Status:** idea
-  - **Why:** importing account settings without `Notification channels` ticked still prints the disabled-channels warning, `WhatsNewCard.vue` leaves `×` enabled during `setPreferences`, and neither component has a mounted Vue component test.
-  - **Approach:** show the channel sentence in `AccountSettingsBackup.vue` only when `notificationChannels` was imported and non-empty, add a `saving` guard on `WhatsNewCard.vue` dismiss, and add component tests for both.
-  - **Size:** S
-
-- B-101 [debt] [low] (2026-12-22, from slop-audit) Quick fix: Decouple `settings-backup-guard.test.ts` from DB-backed modules so classification guards run without `DATABASE_URL` (`backend/tests/settings-backup-guard.test.ts:4`, `backend/vitest.config.ts:32`).
-  - **Area:** Maintenance
-  - **Status:** idea
-  - **Why:** `settings-backup-guard.test.ts` only checks static column and preference lists, but importing `accountSettings.ts` and `backup.ts` evaluates `db.ts` (`requireEnv("DATABASE_URL")`) and runs under `setup-shared.ts`.
-  - **Approach:** `MEMBER_COLUMNS_BACKED_UP` and `MEMBER_COLUMNS_NOT_BACKED_UP` already moved to `backend/src/backupMembers.ts` (no `db.ts` import, 2026-12-22 Cooldown). Move `ACCOUNT_BACKED_UP` and `ACCOUNT_NOT_BACKED_UP` out of `accountSettings.ts` the same way, then run the guard outside the DB-backed Vitest project.
-  - **Size:** S
-
 - B-102 [debt] [low] (2026-12-22, from retro) Move shared helpers out of route modules, then make route-to-route imports fail lint (`backend/src/routes/`, `biome.json`).
   - **Area:** Maintenance
   - **Status:** idea
@@ -2051,3 +2037,17 @@ the history of what was built and why; this file is what's next.
   - **Status:** done (branch `roasted-low`; roadmap: "Brews use up bean
     stock, and low roasted stock"). Left open: a threshold per green coffee,
     and the notice suggesting a roast plan once 38 exists.
+
+- B-100 [debt] [low] (2026-12-22, from slop-audit) Quick fix: Gate channel re-entry notice on imported channels, disable What's new dismiss while saving, and add component tests (`frontend/src/components/AccountSettingsBackup.vue:118`, `frontend/src/components/WhatsNewCard.vue:40`). -> fixed 2026-12-27
+  - **Area:** Settings & configuration
+  - **Status:** done (2026-12-27): `frontend/src/components/` now has mounted component tests (the `components` project in `frontend/vitest.config.ts`).
+  - **Why:** importing account settings without `Notification channels` ticked still prints the disabled-channels warning, `WhatsNewCard.vue` leaves `×` enabled during `setPreferences`, and neither component has a mounted Vue component test.
+  - **Approach:** show the channel sentence in `AccountSettingsBackup.vue` only when `notificationChannels` was imported and non-empty, add a `saving` guard on `WhatsNewCard.vue` dismiss, and add component tests for both.
+  - **Size:** S
+
+- B-101 [debt] [low] (2026-12-22, from slop-audit) Quick fix: Decouple `settings-backup-guard.test.ts` from DB-backed modules so classification guards run without `DATABASE_URL` (`backend/tests/settings-backup-guard.test.ts:4`, `backend/vitest.config.ts:32`). -> fixed 2026-12-27
+  - **Area:** Maintenance
+  - **Status:** done (2026-12-27): the lists are in `backend/src/accountBackup.ts`, the roles in `backend/src/auth/roles.ts`, and the guard runs with `npx vitest run --project guard`.
+  - **Why:** `settings-backup-guard.test.ts` only checks static column and preference lists, but importing `accountSettings.ts` and `backup.ts` evaluates `db.ts` (`requireEnv("DATABASE_URL")`) and runs under `setup-shared.ts`.
+  - **Approach:** `MEMBER_COLUMNS_BACKED_UP` and `MEMBER_COLUMNS_NOT_BACKED_UP` already moved to `backend/src/backupMembers.ts` (no `db.ts` import, 2026-12-22 Cooldown). Move `ACCOUNT_BACKED_UP` and `ACCOUNT_NOT_BACKED_UP` out of `accountSettings.ts` the same way, then run the guard outside the DB-backed Vitest project.
+  - **Size:** S

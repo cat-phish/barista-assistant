@@ -3,15 +3,9 @@ import type { Response } from "express";
 import { db } from "../db.js";
 import { sendError } from "../http.js";
 import { beans, brewLogs, workspaceMembers } from "@barista/shared/schema";
+import { isRole, ROLES, type Role } from "./roles.js";
 
-export const ROLES = ["owner", "barista", "viewer"] as const;
-export type Role = (typeof ROLES)[number];
-
-export const WRITE_ROLES: readonly Role[] = ["owner", "barista"];
-
-export function isRole(value: string): value is Role {
-  return (ROLES as readonly string[]).includes(value);
-}
+export { isRole, ROLES, type Role, WRITE_ROLES } from "./roles.js";
 
 // Returns the caller's role in the workspace, or sends 404 (not a member) /
 // 403 (role not allowed) and returns null. 404 hides whether the workspace exists.
