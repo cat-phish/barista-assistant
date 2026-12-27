@@ -1645,6 +1645,23 @@ the history of what was built and why; this file is what's next.
 
 - B-086 [question] (2026-12-13, from brief-plan) Decide whether refundDeletedAiCharge / markAiChargeStarted should log and continue instead of throwing, especially inside failSuggestion / failRecapSummary (worker/src/producer.ts:41-47)
 
+- B-103 [question] [medium] (2026-12-26, from release-promote) Decide when `testing` is released to `main`
+  - **Area:** Deployment & the app
+  - **Status:** idea
+  - **Why:** `main` is what end users get and `testing` is where changes are
+    tried first. Nothing says when `testing` should go to `main`, so releases
+    happen at random. The first What's new entry (0.1.0) went to `testing`
+    on 2026-12-26 ahead of any `main` release, so its items cover everything
+    since `2026.12.01`.
+  - **Open questions:**
+    - A fixed schedule (for example every two weeks), or a release once the
+      checklist items for a cycle are ticked?
+    - How long a change stays on `testing` before it can go to `main`.
+    - Which version number each release gets (0.1.0, 0.2.0, ...) and who
+      edits the What's new entry for changes that land on `testing` before
+      the release (WHATS-NEW-20, -21).
+  - **Size:** S to decide; the steps then go in `docs/testing-checklist.md`.
+
 ## Done
 
 - B-052 [idea] (2026-10-30, from backlog) Back up every setting

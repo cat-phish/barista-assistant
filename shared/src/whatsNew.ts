@@ -9,7 +9,26 @@ export interface WhatsNewEntry {
 
 // Newest first. Entries are never removed or renamed once shipped
 // (WHATS-NEW-6); each is approved by hand before it's committed (WHATS-NEW-21).
-export const WHATS_NEW: readonly WhatsNewEntry[] = [];
+export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  {
+    version: "0.1.0",
+    items: [
+      "After you create a workspace, a short setup adds your brewers, your grinder and a starter recipe for each brewer, with optional named recipes, water profiles and drink categories.",
+      "Settings → Containers stores the empty weight of your jars, tins and bags, and Do inventory on the Beans page lets you weigh each bean in its container to update its stock.",
+      "Brews now use up bean stock, and home roasters can set when roasted coffee counts as running low.",
+      "Quick entry lets you choose and order the fields you fill in, for each brewer or recipe, and shows the extraction yield on its TDS and Brix steps.",
+      "A recipe can be marked as a variant of another, and Repeat a brew's picker filters by brewer, recipe and bean.",
+      "Insights → Beans has a Flavors by bean chart with each coffee's most logged flavors.",
+      "You can give the AI chat a name, and photos you send in a chat are saved with their messages.",
+      "Suggest parameters picks a better starting grind, and Use these values now fills in the grind too.",
+      "Settings → Account can export your own settings to a file and import them again, and workspace backups now keep each member's charts, layout and research settings.",
+      "Green coffee has a received date.",
+      "The brew page's timer button now says what it opens: Open timer, Open shot timer or Open stopwatch.",
+      "This card and a new Settings → What's new page show what changed after each update.",
+      "Fixes: stuck AI requests now fail and give back their budget, the screen stays awake when you return to a brew, and dates follow your device's time zone.",
+    ],
+  },
+];
 
 // What a person hasn't seen, from their whatsNewSeen marker, and the marker
 // to save without showing anything (null = keep it). Newer is decided by
