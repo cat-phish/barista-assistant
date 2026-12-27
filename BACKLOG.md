@@ -214,7 +214,9 @@ the history of what was built and why; this file is what's next.
 
 - B-009 [idea] (2026-11-10, from backlog) Bluetooth scales
   - **Area:** Brewing & logging
-  - **Status:** idea
+  - **Status:** planned. Grilled 2026-12-27, spec next. First version: the
+    Bookoo Themis Ultra, plus the Themis Mini as untested. More brands are
+    B-105; the weight curve and moving on by weight are B-106.
   - **Why:** weights are typed in by hand during and after a brew. A
     connected scale could fill them in while you pour, and show how fast the
     water goes in.
@@ -236,7 +238,10 @@ the history of what was built and why; this file is what's next.
       on by default on Android, so expect one tap per app launch.
     - Web Bluetooth only works while the page is in the foreground; no
       background logging.
-    - **Target device:** a 2019 Galaxy Tab A (SM-T290/T510 class) works:
+    - **Target device:** a Galaxy Tab A 8.0 (SM-T387V, Android 9), which
+      paired with the Themis Ultra and received its weight values in
+      Chrome 101 on 2026-12-27. Earlier notes,
+      for a 2019 Tab A (SM-T290/T510 class):
       BLE 4.2/5.0, Chrome on Android 11 (it must be updated from 9; Chrome
       no longer supports 8/9), Wake Lock (Chrome 84+). Use Chrome, not
       Firefox (no Web Bluetooth) or Samsung Internet (untested). It's slow
@@ -258,13 +263,15 @@ the history of what was built and why; this file is what's next.
   - **Depends on:** a scale to test with. HTTPS on the server (Web
     Bluetooth needs a secure context; the PWA already has it).
   - **Open questions:**
-    - Which brand first? One with a well-understood protocol.
+    - Which brand first? Settled: Bookoo, which publishes its protocol
+      (https://github.com/BooKooCode/OpenSource, MIT).
     - Keep the weight curve with the brew (a new column or table: backups,
-      rule 8; the AI context, rule 9), or only fill in the totals?
+      rule 8; the AI context, rule 9), or only fill in the totals? Settled:
+      totals only for now; the curve is B-106.
     - The connection drops when the screen locks: keep the screen awake
       while a scale is connected (Wake Lock)? Same question as 28.
     - The paired scale belongs to the device (browser storage), not the
-      workspace?
+      workspace? Settled: yes, and so does the setting that turns it on.
     - Write adapters from published protocol notes and our own captures
       rather than copied code, so nothing blocks an App Store build (44,
       licensing).
@@ -1215,7 +1222,10 @@ the history of what was built and why; this file is what's next.
     the PWA from Chrome.
   - **Approach:** the same Capacitor shell as the iOS app (B-051), or a
     Trusted Web Activity that wraps the hosted PWA. The PWA already has Web
-    Bluetooth on Android, so the gain is mostly install and launch.
+    Bluetooth on Android, so the gain is mostly install and launch, plus
+    reconnecting to a scale without a tap after the app restarts (wanted,
+    2026-12-27). Only the Capacitor shell, with native Bluetooth, can give
+    that: a Trusted Web Activity still runs in Chrome.
   - **Size:** M
   - **Depends on:** the login and server-address decisions in B-051, if it
     uses the Capacitor shell.
@@ -1249,6 +1259,58 @@ the history of what was built and why; this file is what's next.
   - **Size:** S
   - **Depends on:** B-089 (semver tags); only useful once a server runs
     `main`.
+
+- B-104 [idea] [medium] (2026-12-27, from grill) Bluetooth refractometer (DiFluid R2)
+  - **Area:** Brewing & logging
+  - **Status:** idea, blocked on DiFluid
+  - **Why:** Brix is read off the R2 PP's screen and typed in. The reading
+    could go straight into the brew.
+  - **Tried (2026-12-27, R2 PP, nRF Connect):** service `0xA0FF` has
+    characteristics `0xFF01` and `0xAA01`. DiFluid's docs call them the
+    encrypted and the cleartext channel. Measuring on the device sent data
+    on `FF01` that doesn't match the documented packets; `AA01` only showed
+    `FF`. The documented "single test" command (`DF DF 03 00 00 C1`) did
+    nothing on either one. So the cleartext channel looks switched off on
+    this model or firmware.
+  - **Next:** update the R2 PP in DiFluid's app and test again; ask DiFluid
+    whether the R2 PP supports the cleartext channel and how to turn it on.
+    Protocol: https://github.com/DiFluid/difluid-sdk-demo.
+  - **Approach (agreed in the grill):**
+    - The latest reading fills an empty Brix box by itself. If the box has a
+      value, a "Use 1.62 °Bx" button offers it instead. Also in Quick entry
+      and when editing a saved brew.
+    - A **Measure** button that starts the test, if the device accepts it.
+    - Include the R2 Extract as untested: service `0x00FF`, also `AA01`. Its
+      readings go in the TDS box.
+    - Same per-device setting and connection code as the scale (B-009).
+  - **Size:** S once a reading can be decoded.
+  - **Depends on:** B-009; an answer from DiFluid.
+
+- B-105 [idea] [medium] (2026-12-27, from grill) More Bluetooth scale brands
+  - **Area:** Brewing & logging
+  - **Status:** idea
+  - **Why:** the first version only supports Bookoo scales (B-009). The aim
+    is to support as many as possible.
+  - **Approach:** one adapter per brand from published protocol notes, tested
+    against recorded packets, and labelled "untested" in the app until
+    someone confirms it on a real scale. Beanconqueror (GPL-3.0) is a
+    reference for behaviour, not a source to copy from.
+  - **Size:** S per brand.
+  - **Depends on:** B-009.
+  - **Open questions:** which brands first?
+
+- B-106 [idea] [medium] (2026-12-27, from grill) Use the scale's weight for more: brew curve and steps
+  - **Area:** Brewing & logging
+  - **Status:** idea
+  - **Why:** left out of the first version (B-009). Brews logged before the
+    curve is saved never get one.
+  - **Approach:** save the weight over time with the brew and chart it in the
+    journal; move to the next step when the pour reaches its target; mark an
+    espresso's first drop from the scale.
+  - **Size:** L
+  - **Depends on:** B-009.
+  - **Open questions:** where the curve is stored, whether backups include it
+    (rule 8) and whether the AI sees it (rule 9).
 
 ## Issues
 
