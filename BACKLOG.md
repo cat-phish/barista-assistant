@@ -2051,3 +2051,7 @@ the history of what was built and why; this file is what's next.
   - **Why:** `settings-backup-guard.test.ts` only checks static column and preference lists, but importing `accountSettings.ts` and `backup.ts` evaluates `db.ts` (`requireEnv("DATABASE_URL")`) and runs under `setup-shared.ts`.
   - **Approach:** `MEMBER_COLUMNS_BACKED_UP` and `MEMBER_COLUMNS_NOT_BACKED_UP` already moved to `backend/src/backupMembers.ts` (no `db.ts` import, 2026-12-22 Cooldown). Move `ACCOUNT_BACKED_UP` and `ACCOUNT_NOT_BACKED_UP` out of `accountSettings.ts` the same way, then run the guard outside the DB-backed Vitest project.
   - **Size:** S
+- B-107 [bug] [high] (2026-12-27, from pr-implement) Quick fix: Finish & Save showed a blank page when Quick entry had no fields, which is the default (`frontend/src/components/QuickEntryDialog.vue`). -> fixed 2026-12-27
+  - With no steps the pop-up read the label of a missing field, so the log
+    form failed to draw and the brew couldn't be saved. It now draws only
+    when it has steps.

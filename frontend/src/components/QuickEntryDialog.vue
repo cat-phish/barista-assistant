@@ -94,7 +94,7 @@ function onEnter(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="quick" aria-labelledby="quick-title" @cancel.prevent="emit('full-form')" @keydown.enter="onEnter">
+  <dialog v-if="steps.length" ref="dialog" class="quick" aria-labelledby="quick-title" @cancel.prevent="emit('full-form')" @keydown.enter="onEnter">
     <p class="muted small">Quick entry · {{ at + 1 }} of {{ steps.length }}</p>
     <h2 id="quick-title">{{ label }}</h2>
     <!-- One step's input. A scale reading could go here later (backlog 9). -->
