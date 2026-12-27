@@ -9,7 +9,9 @@
 // - Nudge buttons (§1 nudgeButtons): the brew-log fields with −/+ buttons.
 // - Quick entry (§1 quickEntry): the pop-up after the timer's Finish; your
 //   own list and its −/+ buttons (a brewer's or recipe's own is on its form).
-// Yours only; saved as soon as a box changes.
+// - Bluetooth scale (docs/specs/features/F-BT-SCALE.md): on or off, saved on
+//   this device only.
+// The rest is yours only; saved as soon as a box changes.
 import { computed, ref } from 'vue';
 import { errorMessage } from '../api/client';
 import type { MethodKind, NudgeKey, QuickEntry, QuickKey, RememberKey, RepeatKeep, UserPreferences } from '../api/types';
@@ -23,9 +25,11 @@ import { REPEAT_GROUP_OPTIONS, REPEAT_OPTIONS } from '../lib/repeatBrew';
 import { METHOD_KINDS, METHOD_ORDER } from '../lib/equipment';
 import { startDelayFor } from '../lib/startDelay';
 import { useAuthStore } from '../stores/auth';
+import { useScaleStore } from '../stores/scale';
 
 type Section = 'remember' | 'repeat' | 'buttons' | 'timer' | 'nudge' | 'quick';
 const auth = useAuthStore();
+const scale = useScaleStore();
 const { prefs } = usePreferences();
 const remembers = computed(() => new Set(prefs.value.rememberSetup));
 const keeps = computed(() => new Set(prefs.value.repeatKeeps));
@@ -99,6 +103,23 @@ function toggleQuickNudge(key: NudgeKey, on: boolean): Promise<void> {
       <p class="muted small">Choose a delay for each brew type. Custom methods use the delay for the type they behave like. Tap Start now to skip the countdown. Long cold brews start immediately.</p>
       <p v-if="error?.in === 'timer'" class="form-error" role="alert">{{ error.text }}</p>
       <p v-else-if="saved === 'timer'" class="muted small" aria-live="polite">Saved.</p>
+    </section>
+    <section class="card stack" aria-labelledby="bt-scale">
+      <h2 id="bt-scale">Bluetooth scale</h2>
+      <label class="checkbox" :class="{ muted: !scale.supported }">
+        <input
+          type="checkbox"
+          :checked="scale.enabled"
+          :disabled="!scale.supported"
+          aria-describedby="bt-scale-note"
+          @change="scale.setSwitch(($event.target as HTMLInputElement).checked)"
+        />
+        Use a Bluetooth scale on this device
+      </label>
+      <p id="bt-scale-note" class="muted small">
+        <template v-if="scale.supported">Shows the live weight on the brew page. Works with the Bookoo Themis Ultra, and the Themis Mini (untested).</template>
+        <template v-else>Not available on this device</template>
+      </p>
     </section>
     <section class="card stack" aria-labelledby="remember-setup">
       <h2 id="remember-setup">Remember from last time</h2>
