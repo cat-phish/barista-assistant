@@ -23,7 +23,7 @@ async function save(marker: string): Promise<void> {
   }
 }
 
-// No marker, or one that matches no entry: save the newest and show nothing.
+// A marker that matches no entry, or none with an empty notes file: save it and show nothing.
 watch(
   () => unseen.value?.save,
   (marker) => {

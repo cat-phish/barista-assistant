@@ -18,8 +18,8 @@ describe('unseenEntries', () => {
     expect(versions(unseenEntries('2026.12.21', odd))).toEqual(['1.0.0']);
   });
 
-  it('WHATS-NEW-10: no marker saves the newest version and shows nothing', () => {
-    expect(unseenEntries(undefined, notes)).toEqual({ entries: [], save: '0.3.0' });
+  it('WHATS-NEW-10: no marker shows only the newest entry, saving nothing until dismissed', () => {
+    expect(unseenEntries(undefined, notes)).toEqual({ entries: [notes[0]], save: null });
     expect(unseenEntries(undefined, [])).toEqual({ entries: [], save: '' });
   });
 

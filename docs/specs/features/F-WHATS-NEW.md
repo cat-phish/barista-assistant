@@ -58,10 +58,13 @@ Seen marker
   notes file, never by comparing version names. The version is a plain
   label. (Comparing as text would break: `1.0.0` sorts before
   `2026.12.21`.)
-- WHATS-NEW-10: When the app loads for a person with no marker, it saves
-  the newest entry's version as their marker right away and shows no
-  card. With an empty notes file it saves `''`. This applies to new and
-  existing accounts alike.
+- WHATS-NEW-10: A person with no marker sees the card with only the
+  newest entry, until they dismiss it (WHATS-NEW-16). Nothing is saved
+  until then. With an empty notes file it saves `''` and shows no card.
+  This applies to new and existing accounts alike. (Changed 2026-12-26:
+  it used to save the newest version and show nothing, so people who
+  never ran the app with an empty notes file, such as everyone on `main`,
+  would never see the first entry's card.)
 - WHATS-NEW-11: A marker of `''` means every entry is unseen. So the first
   real release shows as new to everyone who loaded the app while the file
   was empty.
@@ -138,7 +141,7 @@ Notes file `[0.3.0, 0.2.0, 0.1.0]` (newest first):
 - marker `'0.1.0'`: card shows 0.3.0 and 0.2.0.
 - marker `'0.3.0'`: no card.
 - marker `''`: card shows all three.
-- no marker: save `'0.3.0'`, no card.
+- no marker: card shows 0.3.0 only; nothing saved until dismissed.
 - marker `'2026.12.01'` (no such entry): save `'0.3.0'`, no card.
 
 Five unseen entries: the card shows the newest 3 and **See all**.

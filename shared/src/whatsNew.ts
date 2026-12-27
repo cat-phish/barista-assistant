@@ -38,7 +38,9 @@ export function unseenEntries(
   notes: readonly WhatsNewEntry[] = WHATS_NEW,
 ): { entries: readonly WhatsNewEntry[]; save: string | null } {
   if (marker === "") return { entries: notes, save: null };
-  const seen = marker === undefined ? -1 : notes.findIndex((e) => e.version === marker);
+  // No marker: the newest entry only, until dismissed (an empty file saves '').
+  if (marker === undefined) return notes.length ? { entries: notes.slice(0, 1), save: null } : { entries: [], save: "" };
+  const seen = notes.findIndex((e) => e.version === marker);
   if (seen === -1) return { entries: [], save: notes[0]?.version ?? "" };
   return { entries: notes.slice(0, seen), save: null };
 }
