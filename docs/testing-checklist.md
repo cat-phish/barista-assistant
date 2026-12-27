@@ -327,9 +327,10 @@ to try on the test server.
 
 - [ ] Sign up a new test account, or clear a test account's What's new marker (remove `whatsNewSeen` from its preferences), and open the home page. The card shows only Version 0.1.0. Reload: it's still there. Dismiss it, reload, and confirm it stays gone. (0edc643, 2026-12-26)
 
-## 2026-12-27: `6c45548`
+## 2026-12-27: `6c45548..b5055a2`
 
 - [ ] In Chrome on Android or a desktop, turn on Settings → Brew setup → Bluetooth scale, open Brew and tap Connect. Pick the Themis Ultra: the live weight and battery show, and stay while you open the timer (beside Cancel brew), Finish & Save, and move between pages. Compare the weight with the scale's own display, also below zero. (6c45548, 2026-12-27)
 - [ ] Close the device chooser without picking: nothing changes and no error shows. With the scale connected to the Bookoo app, tap Connect: a message says to close that app, and Connect still works afterwards. (6c45548, 2026-12-27)
 - [ ] While connected, turn the scale off: the weight goes away and Connect comes back. Connect again, then turn the setting off: the scale disconnects and the Brew page looks as before. (6c45548, 2026-12-27)
 - [ ] On an iPhone or in Firefox, Settings → Brew setup → Bluetooth scale is greyed out with "Not available on this device", and Brew shows no scale bar. (6c45548, 2026-12-27)
+- [ ] In Settings → Brew setup → Quick entry, untick every field. Start a brew and tap Finish & Save: the log form shows and the brew saves. (b5055a2, 2026-12-27)
