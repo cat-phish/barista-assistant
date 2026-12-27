@@ -389,11 +389,26 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
 *   **`lib/btScale/connection.ts`:** the only file that calls Web Bluetooth.
     It opens the device chooser, connects, listens for packets, and sends
     writes one at a time (Chrome refuses two at once). TypeScript has no types
-    for Web Bluetooth, so the few used are declared here.
+    for Web Bluetooth, so the few used are declared here. Chrome ignores a
+    disconnect while it's still connecting, so a try that was given up on is
+    disconnected once it connects, unless a newer try has the same scale.
 *   **`stores/scale.ts`:** keeps the connection while you move between pages.
     A reload loses it, so one Connect tap is needed per app launch. The
     weight on screen changes at most once per animation frame, and is
     cleared as soon as the connection ends, so an old reading never looks live.
-*   **`ScaleBar.vue`:** Connect, then the weight and battery, with "untested"
-    for the Mini. It's above every stage of the brew page. On the timer it
+*   **Reconnecting:** when the connection drops, the store tries again after
+    1, 2 and 5 seconds, then every 10 seconds. The 10-second tries wait while
+    the app is hidden, and one runs as soon as it's back on screen. Connect
+    stays available, for picking another scale: that ends the tries, and
+    closing the chooser without a pick doesn't.
+*   **Tare:** `scale.tare()` sends the command and resolves to `true` once a
+    packet reads within 0.5 g of zero. The scale doesn't answer commands, so
+    after 2 seconds without one it resolves to `false` and the bar says the
+    scale didn't tare. If the connection is lost meanwhile it's `false`
+    without that message.
+*   **Keep awake:** an Ultra gets the keep-awake command every 60 seconds
+    while connected. Firmware before 4.0.1 doesn't have it. The Mini isn't
+    sent it.
+*   **`ScaleBar.vue`:** Connect, then the weight, battery and Tare, with
+    "untested" for the Mini. It's above every stage of the brew page. On the timer it
     sits in the Cancel brew row instead (`plain`), so it adds no height there.

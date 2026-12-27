@@ -46,8 +46,14 @@ export async function chooseScale(): Promise<ScaleDevice | null> {
   }
 }
 
-async function characteristics(device: ScaleDevice): Promise<[weight: GattCharacteristic, command: GattCharacteristic]> {
+async function characteristics(device: ScaleDevice, signal: AbortSignal): Promise<[weight: GattCharacteristic, command: GattCharacteristic]> {
   const server = await device.gatt.connect();
+  if (signal.aborted) {
+    // Chrome ignores a disconnect() while connecting, so this one is still
+    // open. Unless a newer try has the device: then the connection is its.
+    if (newest.get(device) === signal) device.gatt.disconnect();
+    throw signal.reason;
+  }
   try {
     const service = await server.getPrimaryService(BOOKOO_SERVICE);
     return [await service.getCharacteristic(BOOKOO_WEIGHT), await service.getCharacteristic(BOOKOO_COMMAND)];
@@ -60,12 +66,16 @@ export interface ScaleLink {
   write(bytes: Uint8Array): Promise<void>;
 }
 
+// The latest openScale() for each device, by its signal.
+const newest = new WeakMap<ScaleDevice, AbortSignal>();
+
 // Connects and starts the weight packets. Aborting the signal disconnects, or
 // gives up on a connection still being made; after a failure or a drop it
 // also stops the listening.
 export async function openScale(device: ScaleDevice, on: { bytes: (bytes: Uint8Array) => void; drop: () => void }, signal: AbortSignal): Promise<ScaleLink> {
+  newest.set(device, signal);
   signal.addEventListener('abort', () => device.gatt.disconnect(), { once: true });
-  const [weight, command] = await characteristics(device);
+  const [weight, command] = await characteristics(device, signal);
   weight.addEventListener(
     'characteristicvaluechanged',
     () => {

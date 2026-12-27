@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isUltra, readWeightPacket } from './bookoo';
+import { isUltra, KEEP_AWAKE, readWeightPacket, TARE } from './bookoo';
 import { DRIPPER_OFF, hex, POURING } from './fakeScale.testing';
 
 describe('Bookoo weight packets (F-BT-SCALE)', () => {
@@ -29,6 +29,11 @@ describe('Bookoo weight packets (F-BT-SCALE)', () => {
     ounces[19] = ounces[19]! ^ 0x01 ^ 0x02;
     expect(readWeightPacket(ounces)?.weightG).toBe(152.4);
   });
+});
+
+it('BT-SCALE-12, 16: the commands are the published bytes', () => {
+  expect(TARE).toEqual(hex('03 0A 01 00 00 08'));
+  expect(KEEP_AWAKE).toEqual(hex('03 0A 25 00 00 2C'));
 });
 
 it('BT-SCALE-7: only the Ultra names are the Ultra', () => {

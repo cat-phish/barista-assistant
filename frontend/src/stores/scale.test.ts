@@ -1,11 +1,12 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DRIPPER_OFF, fakeBluetooth, fakeScale, POURING } from '../lib/btScale/fakeScale.testing';
+import { DRIPPER_OFF, fakeBluetooth, fakeScale, hex, POURING, weighing } from '../lib/btScale/fakeScale.testing';
 import { useScaleStore } from './scale';
 
 // The tests run without a browser: these stand in for it.
 const saved = new Map<string, string>();
 let frames: (() => void)[] = [];
+let page: EventTarget & { visibilityState: string };
 const paint = () => frames.splice(0).forEach((draw) => draw());
 
 function setup(scale: ReturnType<typeof fakeScale> | null = fakeScale(), { on = true } = {}) {
@@ -17,13 +18,19 @@ function setup(scale: ReturnType<typeof fakeScale> | null = fakeScale(), { on = 
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  vi.stubGlobal('document', page);
   setActivePinia(createPinia());
   saved.clear();
   frames = [];
   vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v) });
   vi.stubGlobal('requestAnimationFrame', (draw: () => void) => frames.push(draw));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('the Bluetooth scale switch (F-BT-SCALE)', () => {
   it('BT-SCALE-1: is off until turned on, and remembered on this device', () => {
@@ -153,6 +160,187 @@ describe('the live weight (F-BT-SCALE)', () => {
     scale.send(DRIPPER_OFF);
     scale.drop();
     paint();
-    expect(store).toMatchObject({ status: 'disconnected', reading: null });
+    expect(store).toMatchObject({ status: 'reconnecting', reading: null });
+  });
+});
+
+const seconds = (n: number) => vi.advanceTimersByTimeAsync(n * 1000);
+const show = (visibilityState: string) => {
+  page.visibilityState = visibilityState;
+  page.dispatchEvent(new Event('visibilitychange'));
+};
+
+describe('reconnecting (F-BT-SCALE)', () => {
+  // Connected, then out of range: every try fails until inRange().
+  async function dropped() {
+    const scale = fakeScale();
+    const { store, bluetooth } = setup(scale);
+    await store.connect();
+    const inRange = scale.gatt.connect.getMockImplementation()!;
+    scale.gatt.connect.mockClear().mockRejectedValue(new Error('out of range'));
+    scale.drop();
+    return { scale, store, bluetooth, tries: scale.gatt.connect, inRange: () => scale.gatt.connect.mockImplementation(inRange) };
+  }
+
+  it('BT-SCALE-10: tries after 1, 2 and 5 s, then every 10 s', async () => {
+    const { store, tries } = await dropped();
+    let count = 0;
+    for (const wait of [1, 2, 5, 10, 10]) {
+      await seconds(wait - 0.1);
+      expect(tries).toHaveBeenCalledTimes(count);
+      await seconds(0.1);
+      expect(tries).toHaveBeenCalledTimes(++count);
+      expect(store).toMatchObject({ status: 'reconnecting', error: '' });
+    }
+  });
+  it('BT-SCALE-10: connects again without a tap, and starts over at 1 s after the next drop', async () => {
+    const { scale, store, bluetooth, tries, inRange } = await dropped();
+    await seconds(3);
+    inRange();
+    await seconds(5);
+    expect(store.status).toBe('connected');
+    expect(bluetooth.requestDevice).toHaveBeenCalledOnce();
+    scale.send(POURING);
+    paint();
+    expect(store.reading?.weightG).toBe(152.4);
+    await seconds(30);
+    expect(tries).toHaveBeenCalledTimes(3);
+    scale.drop();
+    await seconds(1);
+    expect(tries).toHaveBeenCalledTimes(4);
+    expect(store.status).toBe('connected');
+  });
+  it('BT-SCALE-10: the 10 s tries wait while the app is hidden, and one runs once it is back', async () => {
+    const { tries } = await dropped();
+    show('hidden');
+    await seconds(60);
+    expect(tries).toHaveBeenCalledTimes(3);
+    show('visible');
+    await seconds(0);
+    expect(tries).toHaveBeenCalledTimes(4);
+  });
+  it('BT-SCALE-3, 10: turning the switch off ends the tries', async () => {
+    const { store, tries } = await dropped();
+    store.setSwitch(false);
+    await seconds(60);
+    expect(tries).not.toHaveBeenCalled();
+    expect(store.status).toBe('disconnected');
+  });
+  it('BT-SCALE-10: turning the switch off during a try leaves nothing connected', async () => {
+    const { scale, store, tries, inRange } = await dropped();
+    let answer: () => void = () => undefined;
+    inRange();
+    const connect = tries.getMockImplementation()!;
+    tries.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return connect();
+    });
+    await seconds(1);
+    store.setSwitch(false);
+    scale.gatt.disconnect.mockClear();
+    answer();
+    await seconds(60);
+    expect(scale.gatt.disconnect).toHaveBeenCalledOnce();
+    expect(tries).toHaveBeenCalledOnce();
+    expect(store.status).toBe('disconnected');
+  });
+  it('BT-SCALE-10: picking another scale ends the tries', async () => {
+    const { store, bluetooth, tries } = await dropped();
+    const other = fakeScale('BOOKOO_SC 2');
+    bluetooth.requestDevice.mockResolvedValue(other.device);
+    await store.connect();
+    expect(store).toMatchObject({ status: 'connected', untested: true });
+    await seconds(60);
+    expect(tries).not.toHaveBeenCalled();
+    expect(other.gatt.connect).toHaveBeenCalledOnce();
+  });
+  it('BT-SCALE-6, 10: closing the chooser keeps the tries going', async () => {
+    const { store, bluetooth, inRange } = await dropped();
+    bluetooth.requestDevice.mockRejectedValue(Object.assign(new Error('x'), { name: 'NotFoundError' }));
+    await store.connect();
+    expect(store).toMatchObject({ status: 'reconnecting', error: '' });
+    inRange();
+    await seconds(1);
+    expect(store.status).toBe('connected');
+  });
+});
+
+describe('tare (F-BT-SCALE)', () => {
+  async function connected(name?: string) {
+    const scale = fakeScale(name);
+    const { store } = setup(scale);
+    await store.connect();
+    scale.send(POURING);
+    return { scale, store };
+  }
+  const NOT_TARED = /didn’t tare.*automatic mode/;
+
+  it.each([0, 0.5, -0.5])('BT-SCALE-16: sends the command, and %s g within 2 s is a success', async (grams) => {
+    const { scale, store } = await connected();
+    const tared = store.tare();
+    expect(store.taring).toBe(true);
+    await seconds(1.9);
+    expect(scale.command.writeValueWithResponse.mock.calls).toEqual([[hex('03 0A 01 00 00 08')]]);
+    scale.send(weighing(grams));
+    await expect(tared).resolves.toBe(true);
+    expect(store).toMatchObject({ taring: false, error: '' });
+  });
+  it('BT-SCALE-16: says so when it is not at zero after 2 s, until the next tare', async () => {
+    const { scale, store } = await connected();
+    const tared = store.tare();
+    scale.send(weighing(0.51));
+    await seconds(2);
+    await expect(tared).resolves.toBe(false);
+    expect(store.taring).toBe(false);
+    expect(store.error).toMatch(NOT_TARED);
+    const again = store.tare();
+    expect(store.error).toBe('');
+    scale.send(weighing(0));
+    await expect(again).resolves.toBe(true);
+  });
+  it('BT-SCALE-16: a refused command is a failed tare', async () => {
+    const { scale, store } = await connected();
+    scale.command.writeValueWithResponse.mockRejectedValueOnce(new Error('refused'));
+    const tared = store.tare();
+    await seconds(2);
+    await expect(tared).resolves.toBe(false);
+    expect(store.error).toMatch(NOT_TARED);
+  });
+  it('BT-SCALE-16: a connection lost during the check is not a tare, and is not blamed on the mode', async () => {
+    const { scale, store } = await connected();
+    const tared = store.tare();
+    scale.drop();
+    await expect(tared).resolves.toBe(false);
+    expect(store).toMatchObject({ status: 'reconnecting', taring: false, error: '' });
+    await expect(store.tare()).resolves.toBe(false);
+    expect(scale.command.writeValueWithResponse).toHaveBeenCalledOnce();
+  });
+});
+
+describe('keep awake (F-BT-SCALE)', () => {
+  const awake = [hex('03 0A 25 00 00 2C')];
+
+  it('BT-SCALE-12: goes to the Ultra every 60 s, until it disconnects', async () => {
+    const scale = fakeScale();
+    const { store } = setup(scale);
+    await store.connect();
+    const { calls } = scale.command.writeValueWithResponse.mock;
+    await seconds(59);
+    expect(calls).toEqual([]);
+    await seconds(61);
+    expect(calls).toEqual([awake, awake]);
+    scale.drop();
+    await seconds(1);
+    await seconds(60);
+    expect(calls).toHaveLength(3); // reconnected: one timer, not two
+    store.setSwitch(false);
+    await seconds(180);
+    expect(calls).toHaveLength(3);
+  });
+  it('BT-SCALE-12: is not sent to the Mini', async () => {
+    const scale = fakeScale('BOOKOO_SC 1');
+    await setup(scale).store.connect();
+    await seconds(180);
+    expect(scale.command.writeValueWithResponse).not.toHaveBeenCalled();
   });
 });
