@@ -319,3 +319,7 @@ to try on the test server.
 - [ ] Open Settings → What's new. It shows version 0.1.0 and "No release notes yet." The home page shows no What's new card while there are no notes. (56d2385..d75d012, 2026-12-22)
 - [ ] With two workspace members who each added an Insights chart and changed the tab layout, download a workspace backup in Settings → Data and restore it into a test workspace. Each member gets back their own charts and layout. A member who already has research settings keeps theirs and the restore says so. (630c560..8cf101a, 2026-12-22)
 - [ ] In Settings → Account, choose Export account settings. The file is named barista-account-<your name>-<date>.json, or uses your email before the @ if you have no name. Change a preference, then import the file and confirm the preference comes back. With Chat limits ticked and a file that would delete chats, the red Import and delete needs I understand. Imported notification channels come back turned off and ask for the token or URL again. (0b86a50..6a0c7e9, 2026-12-22)
+
+## 2026-12-26: `b869e24`
+
+- [ ] Open the home page. A What's new card shows Version 0.1.0 with its items. Dismiss it, reload, and confirm it stays gone, also on another device. Settings → What's new lists the same entry under version 0.1.0. (b869e24, 2026-12-26)
