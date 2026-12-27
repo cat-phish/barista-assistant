@@ -11,3 +11,4 @@ Index of specs. Each row's status must match the spec file.
 | [F-STARTER-EXTRAS](features/F-STARTER-EXTRAS.md) | Starter data extras: named recipes, water and drink categories | B-093 | none | Verified |
 | [F-SETTINGS-BACKUP](features/F-SETTINGS-BACKUP.md) | Back up every setting | B-052 | none | Verified |
 | [F-WHATS-NEW](features/F-WHATS-NEW.md) | What's new after a release | B-089 | none | Verified |
+| [F-BT-SCALE](features/F-BT-SCALE.md) | Bluetooth scales | B-009 | none | Approved |

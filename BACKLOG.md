@@ -214,7 +214,8 @@ the history of what was built and why; this file is what's next.
 
 - B-009 [idea] (2026-11-10, from backlog) Bluetooth scales
   - **Area:** Brewing & logging
-  - **Status:** planned. Grilled 2026-12-27, spec next. First version: the
+  - **Status:** planned. Spec approved 2026-12-27, cycle planned:
+    [F-BT-SCALE](docs/specs/features/F-BT-SCALE.md). First version: the
     Bookoo Themis Ultra, plus the Themis Mini as untested. More brands are
     B-105; the weight curve and moving on by weight are B-106.
   - **Why:** weights are typed in by hand during and after a brew. A
