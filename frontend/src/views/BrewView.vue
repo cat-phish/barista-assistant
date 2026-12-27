@@ -2,8 +2,8 @@
 // The brew flow: set up (bean, recipe, AI starting point) -> timer -> log -> saved
 // (+ optional AI suggestion for next time). docs/api/README.md §6/§8,
 // docs/timer_architecture.md.
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { beansApi } from '../api/beans';
 import { analysisApi, brewLogsApi, suggestionsApi } from '../api/brews';
 import { ApiError, errorMessage } from '../api/client';
@@ -19,6 +19,7 @@ import AiRequestDialog from '../components/AiRequestDialog.vue';
 import RepeatBrewPicker from '../components/RepeatBrewPicker.vue';
 import FridgeCard from '../components/FridgeCard.vue';
 import RecapBanner from '../components/RecapBanner.vue';
+import ScaleBar from '../components/ScaleBar.vue';
 import WhatsNewCard from '../components/WhatsNewCard.vue';
 import { type Amounts, brewTargets, repeatAmounts, repeatLabel, repeatMissing, repeatPlan } from '../lib/repeatBrew';
 import { rememberedSize, rememberedTools, rememberKeyFor, stillActive, storedSize, storedTools, type Remembered } from '../lib/rememberSetup';
@@ -67,11 +68,11 @@ import { quickSteps } from '../lib/quickEntry';
 import BrewTimer from '../components/BrewTimer.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import FinishDrinkCard from '../components/FinishDrinkCard.vue';
-import { useBrewSessionStore } from '../stores/brewSession';
 import { afterPrep, formatMark, heldSec } from '../lib/marks';
 import { applyFinishOffset, finishOffsetFor, formatFinishOffset } from '../lib/finishOffset';
 import { recipePrep, toolsFor } from '../lib/prepTools';
 import { finishSpread, formatFinishWindow, parseFinishWindow, splitPrep, stepTitle } from '../lib/steps';
+import { type BrewStage, useAbandonGuard } from '../composables/useAbandonGuard';
 import { useAnalysis } from '../composables/useAnalysis';
 import { formatClock } from '../lib/analysisStatus';
 import { emptyDraft, parseBrewDraft, setVessel } from '../lib/brewDraft';
@@ -98,15 +99,12 @@ import { formatTemp, formatTempChange, parseTemp, tempText, TEMPERATURE_LABELS, 
 import { usePreferences } from '../composables/usePreferences';
 import TimeInput from '../components/TimeInput.vue';
 
-// 'steep': starting a long cold brew (a checklist, then it's saved steeping).
-type Stage = 'setup' | 'timing' | 'log' | 'steep' | 'saved';
-
 const workspaces = useWorkspaceStore();
 const aiAvailable = useAiAvailable();
 const route = useRoute();
 const router = useRouter();
 const { prefs, settings, temperatureUnit, recipeRoastLevel, aiHidden } = usePreferences();
-const stage = ref<Stage>('setup');
+const stage = ref<BrewStage>('setup');
 const stepTempsFollow = ref(false);
 const brewTempShift = ref<number | null>(null); // as this brew left setup
 const loading = ref(true);
@@ -1078,7 +1076,7 @@ const stepMarksLine = computed(() =>
 );
 
 // An unfinished "add a new grinder" counts as no grinder once setup is done.
-function leaveSetup(next: Stage): void {
+function leaveSetup(next: BrewStage): void {
   if (draft.grinderId === NEW_GRINDER) draft.grinderId = '';
   marks.value = [];
   finishTap.value = null;
@@ -1228,43 +1226,7 @@ function quickSave(): void {
   void save(); // errors show on the form, as from its own Save
 }
 
-// Abandoning a brew in progress (the timer, or a log not saved yet) asks
-// first: leaving the page, reloading, or clicking Brew again in the header.
-// After a save, clicking Brew goes straight back to setup.
-const brewSession = useBrewSessionStore();
-const inProgress = computed(() => stage.value === 'timing' || stage.value === 'log' || stage.value === 'steep');
-watch(inProgress, (v) => (brewSession.inProgress = v), { immediate: true });
-const abandonOpen = ref(false);
-let abandonAnswer: ((abandon: boolean) => void) | null = null;
-function askAbandon(): Promise<boolean> {
-  abandonAnswer?.(false); // a second ask replaces the first
-  abandonOpen.value = true;
-  return new Promise((resolve) => (abandonAnswer = resolve));
-}
-function answerAbandon(abandon: boolean): void {
-  abandonOpen.value = false;
-  abandonAnswer?.(abandon);
-  abandonAnswer = null;
-}
-onBeforeRouteLeave(() => (inProgress.value ? askAbandon() : true));
-watch(
-  () => brewSession.restartRequests,
-  async () => {
-    if (inProgress.value) {
-      if (await askAbandon()) brewAgain();
-    } else if (stage.value === 'saved') brewAgain();
-  },
-);
-function warnOnUnload(event: BeforeUnloadEvent): void {
-  if (!inProgress.value) return;
-  event.preventDefault();
-  event.returnValue = ''; // older browsers need it set
-}
-window.addEventListener('beforeunload', warnOnUnload);
-onUnmounted(() => {
-  window.removeEventListener('beforeunload', warnOnUnload);
-  brewSession.inProgress = false;
-});
+const { abandonOpen, answerAbandon } = useAbandonGuard(stage, brewAgain);
 
 // Log form
 const saving = ref(false);
@@ -1651,6 +1613,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
   <AppHeader />
   <main class="page">
     <WhatsNewCard />
+    <ScaleBar v-if="workspaces.canEdit && stage !== 'timing'" />
     <p v-if="loading" class="muted" aria-live="polite">Loading…</p>
     <p v-else-if="loadError" class="form-error" role="alert">{{ loadError }}</p>
 
@@ -2143,7 +2106,10 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
 
     <!-- 2. Timer -->
     <template v-else-if="stage === 'timing'">
-      <button class="btn-link cancel" type="button" @click="stage = 'setup'">← Cancel brew</button>
+      <div class="timer-top">
+        <button class="btn-link" type="button" @click="stage = 'setup'">← Cancel brew</button>
+        <ScaleBar plain />
+      </div>
       <BrewTimer
         :recipe-name="recipe?.name ?? 'Brew'"
         :subtitle="timerSubtitle"
@@ -2569,6 +2535,11 @@ p {
 }
 .cancel {
   align-self: flex-start;
+  margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+}
+.timer-top {
+  display: flex;
+  align-items: flex-start;
   margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
 }
 .manage {

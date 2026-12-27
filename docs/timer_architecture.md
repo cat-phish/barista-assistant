@@ -372,3 +372,28 @@ onUnmounted(() => {
 .btn.success { background: #2e7d32; color: white; }
 </style>
 ```
+
+## 4. Bluetooth scale
+
+A connected scale's live weight on the brew page
+(`docs/specs/features/F-BT-SCALE.md`). It runs in the browser only: no API,
+nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
+
+*   **The switch:** Settings → Brew setup → Bluetooth scale, off by default,
+    kept in this device's `localStorage` (`barista.btScale`). Without Web
+    Bluetooth (Firefox, any iPhone browser) it's off and greyed out, and the
+    rest of the scale controls are hidden. Turning it off disconnects.
+*   **`lib/btScale/bookoo.ts`:** the scale adapter for the Bookoo Themis Ultra
+    and Mini. Plain functions over bytes, no browser calls. A packet with the
+    wrong length, header or checksum is ignored.
+*   **`lib/btScale/connection.ts`:** the only file that calls Web Bluetooth.
+    It opens the device chooser, connects, listens for packets, and sends
+    writes one at a time (Chrome refuses two at once). TypeScript has no types
+    for Web Bluetooth, so the few used are declared here.
+*   **`stores/scale.ts`:** keeps the connection while you move between pages.
+    A reload loses it, so one Connect tap is needed per app launch. The
+    weight on screen changes at most once per animation frame, and is
+    cleared as soon as the connection ends, so an old reading never looks live.
+*   **`ScaleBar.vue`:** Connect, then the weight and battery, with "untested"
+    for the Mini. It's above every stage of the brew page. On the timer it
+    sits in the Cancel brew row instead (`plain`), so it adds no height there.
