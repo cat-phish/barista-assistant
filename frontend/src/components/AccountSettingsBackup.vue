@@ -94,6 +94,11 @@ const deletingText = computed(() => {
 const previewMissing = computed(() => ticked.value.includes('chatLimits') && !wouldDelete.value);
 const ready = computed(() => !!file.value && ticked.value.length > 0 && !busy.value && !previewMissing.value && (!deletesChats.value || understood.value));
 
+const hasChannels = computed(() => {
+  const channels = file.value?.notificationChannels;
+  return ticked.value.includes('notificationChannels') && Array.isArray(channels) && channels.length > 0;
+});
+
 async function importSettings(): Promise<void> {
   if (!file.value || !ready.value) return;
   busy.value = true;
@@ -126,7 +131,8 @@ async function importSettings(): Promise<void> {
 
   <ConfirmDialog :open="importing" title="Import account settings" @cancel="importing = false">
     <p v-if="imported" role="status">
-      Imported. Notification channels come back turned off: re-enter each token or URL under Settings → Notifications, then turn it on.
+      Imported.
+      <template v-if="hasChannels">Notification channels come back turned off: re-enter each token or URL under Settings → Notifications, then turn it on.</template>
     </p>
     <form v-else id="import-account" class="stack" novalidate @submit.prevent="importSettings">
       <div class="field">
