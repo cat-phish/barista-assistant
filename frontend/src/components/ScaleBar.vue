@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The scale bar (docs/specs/features/F-BT-SCALE.md): Connect, then the live
-// weight and battery of a Bluetooth scale. Nothing with the switch off
+// weight, battery and Tare of a Bluetooth scale. Nothing with the switch off
 // (Settings → Brew setup). Plain is for the timer page, beside Cancel brew:
 // no box or battery label, so it adds no height there.
 import { computed } from 'vue';
@@ -19,9 +19,10 @@ const weight = computed(() => (scale.reading ? (Math.round(scale.reading.weightG
         <strong class="weight">{{ weight }} g</strong>
         <span v-if="scale.untested" class="badge">untested</span>
         <span v-if="scale.reading" class="muted battery"><span :class="{ 'visually-hidden': plain }">Battery </span>{{ scale.reading.batteryPct }}%</span>
+        <button class="btn-link" type="button" :disabled="scale.taring" @click="scale.tare()">Tare</button>
       </template>
       <template v-else>
-        <span class="muted">No scale</span>
+        <span class="muted">{{ scale.status === 'reconnecting' ? 'Reconnecting…' : 'No scale' }}</span>
         <button class="btn-link" type="button" :disabled="scale.status === 'connecting'" @click="scale.connect()">
           {{ scale.status === 'connecting' ? 'Connecting…' : 'Connect' }}
         </button>
@@ -44,6 +45,7 @@ const weight = computed(() => (scale.reading ? (Math.round(scale.reading.weightG
   gap: var(--space-2);
   min-height: var(--tap);
   padding: 0 var(--space-3);
+  white-space: nowrap;
 }
 .plain {
   flex: 1;

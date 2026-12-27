@@ -7,6 +7,9 @@ export const BOOKOO_SERVICE = 0x0ffe;
 export const BOOKOO_WEIGHT = 0xff11; // notifies with weight packets
 export const BOOKOO_COMMAND = 0xff12; // takes commands
 
+export const TARE = new Uint8Array([0x03, 0x0a, 0x01, 0x00, 0x00, 0x08]);
+export const KEEP_AWAKE = new Uint8Array([0x03, 0x0a, 0x25, 0x00, 0x00, 0x2c]); // the Ultra, from firmware 4.0.1
+
 export interface ScaleReading {
   timerMs: number; // the scale's own timer
   weightG: number;
