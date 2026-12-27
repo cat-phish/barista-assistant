@@ -439,7 +439,7 @@ delete** needs **I understand** (CLAUDE.md rule 7). With nothing to delete,
 neither. The server checks the rest on import.
 
 Which sections are backed up where is listed in
-`backend/src/accountSettings.ts` (`ACCOUNT_BACKED_UP`,
+`backend/src/accountBackup.ts` (`ACCOUNT_BACKED_UP`,
 `ACCOUNT_NOT_BACKED_UP`); a test fails when a new setting isn't in one.
 
 ### `GET /api/auth/me/settings/export`

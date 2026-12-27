@@ -15,20 +15,27 @@ const ENV_OVERRIDE_FILES = [
 ];
 const ISOLATED_FILES = [...new Set([...ENV_OVERRIDE_FILES, ...mockingTests(new URL("tests/", import.meta.url))])];
 
-// Needs the db and redis containers running (docker compose up -d db redis)
+// Static checks that never touch the database: they run without DATABASE_URL
+// or the containers (npx vitest run --project guard).
+const GUARD_FILES = ["tests/settings-backup-guard.test.ts"];
+// On each project that needs it, not the root, where it would run for guard too.
+const DB_SETUP = ["../testing/global-setup.ts"];
+
+// The other projects need the db and redis containers running (docker compose up -d db redis)
 // and the test database created once (npm run test:db:create).
 export default defineConfig({
   test: {
-    globalSetup: ["../testing/global-setup.ts"],
     // One shared test database, so files run one at a time.
     fileParallelism: false,
     testTimeout: 15000,
     projects: [
+      { test: { name: "guard", include: GUARD_FILES } },
       {
         test: {
           name: "shared",
           include: ["tests/**/*.test.ts"],
-          exclude: ISOLATED_FILES,
+          exclude: [...ISOLATED_FILES, ...GUARD_FILES],
+          globalSetup: DB_SETUP,
           setupFiles: ["./tests/setup-shared.ts"],
           isolate: false,
           fileParallelism: false,
@@ -38,6 +45,7 @@ export default defineConfig({
         test: {
           name: "isolated",
           include: ISOLATED_FILES,
+          globalSetup: DB_SETUP,
           setupFiles: ["./tests/setup.ts"],
           isolate: true,
           fileParallelism: false,
