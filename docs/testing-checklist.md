@@ -323,3 +323,7 @@ to try on the test server.
 ## 2026-12-26: `b869e24`
 
 - [ ] Open the home page. A What's new card shows Version 0.1.0 with its items. Dismiss it, reload, and confirm it stays gone, also on another device. Settings → What's new lists the same entry under version 0.1.0. (b869e24, 2026-12-26)
+
+## 2026-12-26: `0edc643`
+
+- [ ] Sign up a new test account, or clear a test account's What's new marker (remove `whatsNewSeen` from its preferences), and open the home page. The card shows only Version 0.1.0. Reload: it's still there. Dismiss it, reload, and confirm it stays gone. (0edc643, 2026-12-26)

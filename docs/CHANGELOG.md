@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-26) Someone who has never seen a What's new card, including a new account, now gets the card with the newest release notes once, until they dismiss it. Before, the app marked those notes as seen and showed nothing.
 - (2026-12-26) The first What's new entry, version 0.1.0, lists the changes since the last release, so the home page card and Settings → What's new show it.
 - (2026-12-22) In workspace setup, each brewer's named recipes sit under a "Recipes for <brewer>" line, so they don't look like more brewers. **Export account settings** names the file after your account (`barista-account-<name>-<date>.json`), using your email before the @ if you have no name.
 - (2026-12-22) **Settings → Account** has **Export account settings**, which downloads a file of your own settings, and **Import account settings**. After you pick a file, the import shows one checkbox per section in it, all ticked; each ticked section replaces yours. If the file's chat limits would delete some of your chats at the next hourly cleanup, the dialog says how many and needs **I understand** before the red **Import and delete** works; **Import** waits until that check is back (untick Chat limits if it fails). Imported notification channels show "Re-enter the token or URL, then turn it on." under Settings → Notifications.
