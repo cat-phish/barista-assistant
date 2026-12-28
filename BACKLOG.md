@@ -1321,6 +1321,16 @@ the history of what was built and why; this file is what's next.
     Quick entry it changes only the grounds, whether typed or filled in with
     Use weight, so the brew saves with the old dose.
 
+- B-109 [bug] [medium] (2026-12-27, from pr-implement) The timer needs scrolling on a phone when a step has a lot to show (`frontend/src/components/BrewTimer.vue`)
+  - **Area:** Brewing & logging
+  - `docs/timer_architecture.md` §3 says everything fits 390×844. Measured in
+    Chromium on a desktop (with a wider font than a phone's), a plain pour and
+    an espresso fit. These don't, with or without a scale: a pour with notes
+    and a temperature change after it (the page is about 960 px tall, and the
+    clock is cut off), the same with a kettle setting, a pour style and Log it
+    (1050 px, and Finish & Save is cut off too), and a prep step with notes
+    and a kettle setting (about 900 px).
+
 - B-015 [bug] (2026-11-11, from backlog) What isn't working well in the analysis and suggestions
   - **Area:** AI suggestions
   - **Status:** idea; a running list. Add to it as things show up in daily
