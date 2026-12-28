@@ -17,6 +17,7 @@ import { usePreferences } from '../composables/usePreferences';
 import NudgeButtons from './NudgeButtons.vue';
 import RatingInput from './RatingInput.vue';
 import TimeInput from './TimeInput.vue';
+import UseWeightButton from './UseWeightButton.vue';
 import VesselField from './VesselField.vue';
 
 const draft = defineModel<BrewDraft>({ required: true });
@@ -97,7 +98,7 @@ function onEnter(e: KeyboardEvent): void {
   <dialog v-if="steps.length" ref="dialog" class="quick" aria-labelledby="quick-title" @cancel.prevent="emit('full-form')" @keydown.enter="onEnter">
     <p class="muted small">Quick entry · {{ at + 1 }} of {{ steps.length }}</p>
     <h2 id="quick-title">{{ label }}</h2>
-    <!-- One step's input. A scale reading could go here later (backlog 9). -->
+    <!-- One step's input. -->
     <div class="step field">
       <label v-if="textField" class="visually-hidden" :for="`quick-${key}`">{{ label }}</label>
       <input v-if="textField" :id="`quick-${key}`" v-model="draft[textField]" inputmode="decimal" :aria-describedby="netHint ? 'quick-net' : undefined" />
@@ -110,12 +111,15 @@ function onEnter(e: KeyboardEvent): void {
       <template v-else-if="key === 'grinderWeights'">
         <label for="quick-bean-in">Beans in (g)</label>
         <input id="quick-bean-in" v-model="draft.beanIn" inputmode="decimal" />
+        <UseWeightButton field="Beans in" @use="draft.beanIn = $event" />
         <label for="quick-ground-out">Grounds out (g)</label>
         <input id="quick-ground-out" v-model="draft.groundOut" inputmode="decimal" />
+        <UseWeightButton field="Grounds out" @use="draft.groundOut = $event" />
       </template>
       <RatingInput v-else-if="key === 'rating'" v-model="draft.rating" name="quick-rating" label="Rating" />
       <RatingInput v-else-if="key === 'drinkRating'" v-model="draft.drinkRating" name="quick-drink-rating" label="Drink rating" />
       <textarea v-else-if="key === 'notes'" id="quick-notes" v-model="draft.notes" rows="3" maxlength="5000" :aria-label="label" placeholder="e.g. Bright, a bit sharp" />
+      <UseWeightButton v-if="textField === 'water' || textField === 'yieldGrams'" :field="label" @use="draft[textField] = $event" />
       <NudgeButtons v-if="nudge && key === 'brix'" v-model="brix" :spec="nudge" :label="`Adjust the ${label}`" />
       <NudgeButtons v-else-if="nudge && key === 'time'" v-model="draft.time" :spec="nudge" :label="`Adjust the ${label}`" />
       <NudgeButtons v-else-if="nudge && textField" v-model="draft[textField]" :spec="nudge" :label="`Adjust the ${label}`" />

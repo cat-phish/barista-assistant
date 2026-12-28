@@ -1315,6 +1315,12 @@ the history of what was built and why; this file is what's next.
 
 ## Issues
 
+- B-108 [bug] [medium] (2026-12-27, from pr-implement) Quick fix: Grounds out in Quick entry doesn't set the dose (`frontend/src/components/QuickEntryDialog.vue`)
+  - **Area:** Brewing & logging
+  - On brew setup and the log form, Grounds out also fills in the dose. In
+    Quick entry it changes only the grounds, whether typed or filled in with
+    Use weight, so the brew saves with the old dose.
+
 - B-015 [bug] (2026-11-11, from backlog) What isn't working well in the analysis and suggestions
   - **Area:** AI suggestions
   - **Status:** idea; a running list. Add to it as things show up in daily
