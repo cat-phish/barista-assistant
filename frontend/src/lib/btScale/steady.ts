@@ -9,7 +9,7 @@ export function nearTarget(weightG: number, targetG: number): 'near' | 'over' | 
   return weightG >= near ? 'near' : null;
 }
 
-const FIRST_POUR_G = 2; // to tune on the real scale
+const FIRST_POUR_G = 2;
 
 // Whether the weight since the tare means pouring has begun (BT-SCALE-31).
 export const isFirstPour = (weightG: number): boolean => weightG > FIRST_POUR_G;

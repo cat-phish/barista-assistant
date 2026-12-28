@@ -1,6 +1,6 @@
 # F-BT-SCALE: Bluetooth scales
 
-Status: Approved
+Status: Implemented
 Milestone: none
 
 Backlog: B-009 (more brands are B-105, the weight curve and moving on by
@@ -173,8 +173,8 @@ The scale's own timer
 Start on first pour
 - BT-SCALE-31: With the option on, a filter brew's clock can start by itself.
   Tapping Tare on the timer page arms it, once the weight has reached zero
-  (BT-SCALE-16). The clock then starts when the weight passes 2 g (to
-  be tuned on the real scale). Before Tare, putting the dripper or server on
+  (BT-SCALE-16). The clock then starts when the weight passes 2 g
+  (tried on the Themis Ultra, 2026-12-28). Before Tare, putting the dripper or server on
   the scale never starts the clock.
 - BT-SCALE-32: While armed, the timer says it is waiting for the first pour and
   keeps the screen awake. The Start button still works. A start by pouring
@@ -292,9 +292,13 @@ clock runs (BT-SCALE-24), the espresso target (BT-SCALE-21), Use weight in the
 Weigh… dialog (BT-SCALE-17), the defaults (BT-SCALE-4), and stop before reset
 (BT-SCALE-29).
 
-To tune on the real scale, not blocking: what counts as steady (BT-SCALE-24),
-how much weight starts the clock (BT-SCALE-31), and whether an Ultra with
-firmware before 4.0.1 ignores the keep-awake command (BT-SCALE-12).
+Settled 2026-12-28 on the Themis Ultra: 2 g starts the clock (BT-SCALE-31).
+
+Still to try on the real scale, not blocking, and in
+`docs/testing-checklist.md`: what counts as steady (BT-SCALE-24, now 1 second
+within 0.3 g), and whether an Ultra with firmware before 4.0.1 ignores the
+keep-awake command (BT-SCALE-12). The status becomes Verified once the steady
+weight and both devices in the last task have been tried.
 
 ## Tasks
 
@@ -302,18 +306,18 @@ firmware before 4.0.1 ignores the keep-awake command (BT-SCALE-12).
 so `npm run lint` fails if either grows by a line. Move code out of them in the
 same PR that adds to them.
 
-- [ ] Bookoo adapter and steady-weight functions, with unit tests from the
+- [x] Bookoo adapter and steady-weight functions, with unit tests from the
   packets above (BT-SCALE-7, 13, 14, 22, 24, 31).
-- [ ] Connection, store, settings and scale bar on the Brew page, tested with a
+- [x] Connection, store, settings and scale bar on the Brew page, tested with a
   fake Bluetooth device (BT-SCALE-1 to 12, 15, 16).
-- [ ] Use weight on setup, the log form, Quick entry and the journal entry's edit
+- [x] Use weight on setup, the log form, Quick entry and the journal entry's edit
   form (BT-SCALE-17 to 20).
-- [ ] Timer: live weight, flow, colour, the scale's own timer, and Finish
+- [x] Timer: live weight, flow, colour, the scale's own timer, and Finish
   (BT-SCALE-21 to 30).
-- [ ] Start on first pour (BT-SCALE-31 to 33).
-- [ ] Do inventory (scale bar and Use weight) and the Weigh… dialog (Use weight
+- [x] Start on first pour (BT-SCALE-31 to 33).
+- [x] Do inventory (scale bar and Use weight) and the Weigh… dialog (Use weight
   only), in their own small PR (BT-SCALE-5, 17).
-- [ ] Docs, in the PR that changes each part: a scale section in
+- [x] Docs, in the PR that changes each part: a scale section in
   `docs/timer_architecture.md`, `docs/glossary.md`, and
   `docs/testing-checklist.md`.
 - [ ] Check on the Themis Ultra with the Galaxy Tab A SM-T387V (Android 9) and

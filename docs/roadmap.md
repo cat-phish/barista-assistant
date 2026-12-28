@@ -3259,3 +3259,20 @@ Backlog item 60 (branch `green-received-date`, 2026-12-02).
 - Guard tests fail until a new preference key, `users` column or
   `workspace_members` column is classified as backed up or not. See
   [F-SETTINGS-BACKUP](specs/features/F-SETTINGS-BACKUP.md).
+
+## Bluetooth scales (B-009)
+
+- Settings → Brew setup has a Bluetooth scale switch, off by default and saved
+  on the device, not in the account. It needs a browser with Web Bluetooth, so
+  no iPhone and no Firefox. The first scale is the Bookoo Themis Ultra; the
+  Themis Mini is included as untested.
+- The brew page and Do inventory show the live weight, battery and Tare. **Use
+  weight** fills in a weight box with one tap. The timer shows the weight and
+  flow against the step's target, and runs the scale's own timer.
+- Finish & Save fills in the highest weight that held still, so lifting the
+  dripper early doesn't spoil it. It's filled in only if the scale was at zero
+  first. Start on first pour is optional: after a Tare on the timer, a filter
+  brew's clock starts above 2 g.
+- Everything runs in the browser. Only the totals are saved; the weight curve
+  is B-106 and more brands are B-105. See
+  [F-BT-SCALE](specs/features/F-BT-SCALE.md).
