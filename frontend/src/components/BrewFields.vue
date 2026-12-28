@@ -15,6 +15,7 @@ import { TEMPERATURE_LABELS, tempText } from '../lib/units';
 import { DEFAULT_PREFERENCES, usePreferences } from '../composables/usePreferences';
 import { useAiAvailable } from '../composables/useAiAvailable';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
+import type { ScaleFilled } from '../composables/useScaleFill';
 import RatingInput from './RatingInput.vue';
 import TasteAttributesInput from './TasteAttributesInput.vue';
 import FlavorWheel from './FlavorWheel.vue';
@@ -93,6 +94,7 @@ const props = defineProps<{
   expectedEy?: number | null; // extraction % to expect TDS and Brix from; missing = the default
   expectedTimeSec?: number | null; // the recipe's target, else your last brew of it
   expectedTempC?: number | null;
+  fromScale?: ScaleFilled | null; // the field the timer filled in from the scale
   experiment?: boolean; // an experiment's cup: its taste attributes are always asked for (docs/api/experiments.md §6d)
 }>();
 
@@ -253,6 +255,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
         />
         <UseWeightButton field="Shot weight" @use="draft.yieldGrams = $event" />
         <NudgeButtons v-if="nudges.has('yield')" v-model="draft.yieldGrams" :spec="specs.yield" :expected="expectedYieldBox" label="Adjust the shot weight" />
+        <span v-if="fromScale === 'yieldGrams'" class="hint">From scale</span>
         <span v-if="showErrors && errors.yieldGrams" class="field-error">{{ errors.yieldGrams }}</span>
         <span v-else-if="yieldHint" class="hint">{{ yieldHint }}</span>
       </div>
@@ -262,6 +265,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
         <input id="brew-water" aria-required="true" v-model="draft.water" inputmode="decimal" :aria-invalid="showErrors && !!errors.water" />
         <UseWeightButton field="Water" @use="draft.water = $event" />
         <NudgeButtons v-if="nudges.has('water')" v-model="draft.water" :spec="specs.water" label="Adjust the water" />
+        <span v-if="fromScale === 'water'" class="hint">From scale</span>
         <span v-if="showErrors && errors.water" class="field-error">{{ errors.water }}</span>
       </div>
       <div v-if="!espresso && show('brew.ice') && (iced || hadIce)" class="field">
@@ -283,6 +287,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
         />
         <UseWeightButton field="Yield" @use="draft.yieldGrams = $event" />
         <NudgeButtons v-if="nudges.has('yield')" v-model="draft.yieldGrams" :spec="specs.yield" :expected="expectedYieldBox" label="Adjust the yield" />
+        <span v-if="fromScale === 'yieldGrams'" class="hint">From scale</span>
         <span v-if="showErrors && errors.yieldGrams" class="field-error">{{ errors.yieldGrams }}</span>
         <span v-else-if="yieldHint" class="hint">{{ yieldHint }}</span>
         <span v-else-if="batchHint" class="hint">{{ batchHint }}</span>

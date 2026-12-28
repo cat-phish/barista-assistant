@@ -149,7 +149,26 @@ describe("the scale's own timer (F-BT-SCALE)", () => {
     await seconds(10);
     await timer.get('.btn.success').trigger('click');
     await seconds(0);
-    expect(timer.emitted('complete')).toEqual([[10, []]]);
+    expect(timer.emitted('complete')).toEqual([[10, [], null]]);
+  });
+  it('BT-SCALE-25: Finish & Save gives the highest steady weight, whatever is on the scale then', async () => {
+    const timer = open();
+    await weigh(0);
+    await timer.get('.btn.primary').trigger('click');
+    for (const grams of [251.2, -312.5]) for (let i = 0; i < 40; i++) await weigh(grams);
+    await timer.get('.btn.success').trigger('click');
+    await seconds(0);
+    expect(timer.emitted('complete')).toEqual([[4, [], 251.2]]);
+  });
+  it('BT-SCALE-27: a zero read on an earlier timer page does not count', async () => {
+    open().unmount();
+    await weigh(0);
+    const timer = open();
+    await timer.get('.btn.primary').trigger('click');
+    for (let i = 0; i < 40; i++) await weigh(251.2);
+    await timer.get('.btn.success').trigger('click');
+    await seconds(0);
+    expect(timer.emitted('complete')).toEqual([[2, [], null]]);
   });
   it('BT-SCALE-30: hints at timing mode when its time does not move', async () => {
     const timer = open();

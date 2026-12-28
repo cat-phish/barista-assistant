@@ -72,6 +72,7 @@ import { afterPrep, formatMark, heldSec } from '../lib/marks';
 import { applyFinishOffset, finishOffsetFor, formatFinishOffset } from '../lib/finishOffset';
 import { recipePrep, toolsFor } from '../lib/prepTools';
 import { finishSpread, formatFinishWindow, parseFinishWindow, splitPrep, stepTitle } from '../lib/steps';
+import { useScaleFill } from '../composables/useScaleFill';
 import { type BrewStage, useAbandonGuard } from '../composables/useAbandonGuard';
 import { useAnalysis } from '../composables/useAnalysis';
 import { formatClock } from '../lib/analysisStatus';
@@ -267,6 +268,7 @@ const shotRecipe = computed(() => {
 
 // Brew details: pre-filled from the recipe / suggestion, edited in the log form.
 const draft = reactive(emptyDraft());
+const { fill: fillFromScale, fromScale, undo: undoScaleFill } = useScaleFill(draft);
 // A drink with ingredients is tasted twice: the brew (if tried on its own) and the drink.
 const drinkTasting = computed(() => !!drink.value?.ingredients.length);
 const parsed = computed(() =>
@@ -1196,7 +1198,7 @@ function logWithoutTimer(): void {
   draft.time = '';
   leaveSetup('log');
 }
-function onTimerComplete(tapSeconds: number, tapMarks: Mark[] = []): void {
+function onTimerComplete(tapSeconds: number, tapMarks: Mark[] = [], scaleGrams: number | null = null): void {
   const { seconds, marks: timerMarks, takenOff } = applyFinishOffset(tapSeconds, tapMarks, finishOffset.value);
   finishTap.value = takenOff ? { seconds: tapSeconds, marks: tapMarks, adjusted: seconds, takenOff } : null;
   draft.time = formatTime(seconds);
@@ -1205,6 +1207,7 @@ function onTimerComplete(tapSeconds: number, tapMarks: Mark[] = []): void {
   // The first drop goes in the log's field, where it can be fixed or typed in.
   const drop = timerMarks.find((m) => m.kind === 'first_drop');
   draft.firstDrop = drop ? String(drop.atSec) : '';
+  fillFromScale(scaleGrams, brewKind.value);
   stage.value = 'log';
   quickOpen.value = quickEntrySteps.value.length > 0;
 }
@@ -1353,6 +1356,7 @@ function undoFinishOffset(): void {
 
 function brewAgain(): void {
   resetAi();
+  undoScaleFill();
   finishTap.value = null;
   stage.value = 'setup';
   savedLogId.value = null;
@@ -2173,8 +2177,8 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       </section>
       <section class="card">
         <p v-if="stepMarksLine" class="muted small marks-line">{{ stepMarksLine }}</p>
-        <QuickEntryDialog v-model="draft" :open="quickOpen" :steps="quickEntrySteps" :espresso="espresso" :recipe-style="recipe?.style?.brewsLike ?? null" :vessels="vessels" :saving="saving" @save="quickSave" @full-form="quickOpen = false" />
-        <BrewFields v-model="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="recipe?.brewer.kind ?? null" :brewer-id="recipe?.brewer.id ?? null" :expected-yield-grams="expectedYield" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="recipe?.style?.brewsLike ?? null" :iced="recipe?.targetIceGrams != null" :concentrate="recipe?.dilutionRatio != null" :expected-ey="nudgeEy" :expected-time-sec="nudgeTimeSec" :expected-temp-c="nudgeTempC" :experiment="!!experimentCup">
+        <QuickEntryDialog v-model="draft" :open="quickOpen" :steps="quickEntrySteps" :espresso="espresso" :recipe-style="recipe?.style?.brewsLike ?? null" :vessels="vessels" :saving="saving" :from-scale="fromScale" @save="quickSave" @full-form="quickOpen = false" />
+        <BrewFields v-model="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="recipe?.brewer.kind ?? null" :brewer-id="recipe?.brewer.id ?? null" :expected-yield-grams="expectedYield" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="recipe?.style?.brewsLike ?? null" :iced="recipe?.targetIceGrams != null" :concentrate="recipe?.dilutionRatio != null" :expected-ey="nudgeEy" :expected-time-sec="nudgeTimeSec" :expected-temp-c="nudgeTempC" :experiment="!!experimentCup" :from-scale="fromScale">
           <template #time-note>
             <span v-if="finishOffsetNote" class="hint offset-note" aria-live="polite">
               {{ formatFinishOffset(finishOffsetNote.takenOff) }} offset

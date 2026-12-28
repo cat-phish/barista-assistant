@@ -14,6 +14,7 @@ import { quickLabel, quickNudge } from '../lib/quickEntry';
 import { TEMPERATURE_LABELS } from '../lib/units';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { usePreferences } from '../composables/usePreferences';
+import type { ScaleFilled } from '../composables/useScaleFill';
 import NudgeButtons from './NudgeButtons.vue';
 import RatingInput from './RatingInput.vue';
 import TimeInput from './TimeInput.vue';
@@ -21,7 +22,7 @@ import UseWeightButton from './UseWeightButton.vue';
 import VesselField from './VesselField.vue';
 
 const draft = defineModel<BrewDraft>({ required: true });
-const props = defineProps<{ open: boolean; steps: QuickKey[]; espresso: boolean; vessels: Vessel[]; recipeStyle: RecipeStyle | null; saving?: boolean }>();
+const props = defineProps<{ open: boolean; steps: QuickKey[]; espresso: boolean; vessels: Vessel[]; recipeStyle: RecipeStyle | null; saving?: boolean; fromScale?: ScaleFilled | null }>();
 const emit = defineEmits<{ (e: 'save'): void; (e: 'full-form'): void }>();
 const { prefs, temperatureUnit } = usePreferences();
 const { show } = useFieldVisibility();
@@ -120,6 +121,7 @@ function onEnter(e: KeyboardEvent): void {
       <RatingInput v-else-if="key === 'drinkRating'" v-model="draft.drinkRating" name="quick-drink-rating" label="Drink rating" />
       <textarea v-else-if="key === 'notes'" id="quick-notes" v-model="draft.notes" rows="3" maxlength="5000" :aria-label="label" placeholder="e.g. Bright, a bit sharp" />
       <UseWeightButton v-if="textField === 'water' || textField === 'yieldGrams'" :field="label" @use="draft[textField] = $event" />
+      <span v-if="fromScale && textField === fromScale" class="muted small">From scale</span>
       <NudgeButtons v-if="nudge && key === 'brix'" v-model="brix" :spec="nudge" :label="`Adjust the ${label}`" />
       <NudgeButtons v-else-if="nudge && key === 'time'" v-model="draft.time" :spec="nudge" :label="`Adjust the ${label}`" />
       <NudgeButtons v-else-if="nudge && textField" v-model="draft[textField]" :spec="nudge" :label="`Adjust the ${label}`" />

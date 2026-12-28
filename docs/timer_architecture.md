@@ -444,6 +444,22 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     scale's packets hasn't moved 2 seconds after start, a line above Finish & Save
     says to switch the scale to timing mode, until its time moves. A scale that
     connects after the clock started isn't started, but gets the stop.
+*   **The final weight:** while the brew clock runs, the store keeps the highest
+    steady weight (`steadyPeak` in `lib/btScale/steady.ts`): readings over 1
+    second that differ by no more than 0.3 g. It counts every accepted packet,
+    not only the ones drawn. A tare in the app while the clock runs starts it
+    from zero again. A lost connection keeps it, but a weight has to hold for a
+    new second afterwards. Finish & Save gets it from `scale.stopTimer()`, to
+    0.1 g, and `BrewTimer` passes it on with the time. There is none unless the
+    scale read within 0.5 g of zero on the timer page before the clock started,
+    or was tared in the app while it ran, and none if the highest is 0.5 g or
+    less.
+*   **`useScaleFill.ts`:** puts the final weight in the log form's draft: Water
+    for a filter brew, Shot weight for an espresso, which also sets Weighed to
+    Directly. Other brew types, and brews without a recipe, aren't filled in.
+    The box says **From scale**, on the log form and in Quick entry, until its
+    value is changed. The saved targets come from the planned batch, so they
+    don't change. **Brew again** puts back what the box held before.
 *   **`UseWeightButton.vue`:** the **Use weight** button under a weight box. It
     gives the box the scale's weight, rounded to 0.1 g, as if it were typed. It's
     on brew setup (Beans in, Grounds out, Dose), the log form, Quick entry,

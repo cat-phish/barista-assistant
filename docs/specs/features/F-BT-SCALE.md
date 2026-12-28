@@ -149,6 +149,11 @@ Finish
   filled as it is today. Known limit: an empty scale also reads zero, so a
   dripper put on it afterwards and never tared is still counted; the "from
   scale" note is the cue to check.
+  (Amended 2026-12-28: a highest weight of 0.5 g or less counts as none, since
+  that close to zero is zero. Second known limit: the scale zeroes itself when
+  it's switched on, so switching it off and on during a brew leaves out the
+  water poured before that, and the filled weight is too low. Pours made while
+  it's disconnected and not back before Finish & Save are missed too.)
 - BT-SCALE-28: A filter brew's yield is not filled in. It is weighed afterwards
   with Use weight and the existing vessel weights. For an espresso, the filled
   shot weight sets Weighed to **Directly**, because the cup was tared on the
