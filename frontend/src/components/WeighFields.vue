@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import type { Container } from '../api/containers';
 import type { Bean } from '../api/types';
 import ContainerPicker from './ContainerPicker.vue';
+import UseWeightButton from './UseWeightButton.vue';
 import { changeLabel, countResult, type CountEntry } from '../lib/inventory';
 
 const props = defineProps<{
@@ -28,6 +29,7 @@ const gross = field('gross');
       <label :for="`${id}-gross`">On the scale (g)</label>
       <input :id="`${id}-gross`" v-model="gross" type="text" inputmode="decimal" autocomplete="off" :disabled="entry.mark !== null"
         :aria-invalid="result.kind === 'error'" :aria-describedby="`${id}-result`" />
+      <UseWeightButton field="On the scale" :disabled="entry.mark !== null" @use="gross = $event" />
     </div>
     <p :id="`${id}-result`" class="result small" aria-live="polite">
       <span v-if="result.kind === 'weighed'">
@@ -46,7 +48,7 @@ const gross = field('gross');
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   gap: 0.5rem 1rem;
-  align-items: end;
+  align-items: start;
 }
 .result {
   grid-column: 1 / -1;

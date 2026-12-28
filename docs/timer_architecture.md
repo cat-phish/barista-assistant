@@ -410,14 +410,17 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     while connected. Firmware before 4.0.1 doesn't have it. The Mini isn't
     sent it.
 *   **`ScaleBar.vue`:** Connect, then the weight, battery and Tare, with
-    "untested" for the Mini. It's above every stage of the brew page. On the timer it
-    sits in the Cancel brew row instead (`plain`), so it adds no height there.
+    "untested" for the Mini. It's above every stage of the brew page, and on
+    Do inventory. On the timer it sits in the Cancel brew row instead (`plain`),
+    so it adds no height there.
 *   **`UseWeightButton.vue`:** the **Use weight** button under a weight box. It
     gives the box the scale's weight, rounded to 0.1 g, as if it were typed. It's
-    on brew setup (Beans in, Grounds out, Dose), the log form, Quick entry, and
-    the journal entry's edit form, which has no scale bar. It shows only while
-    a scale is connected or reconnecting, and is disabled at 0 g or less and
-    while there's no live weight. Dose has it only when the grinder weights
+    on brew setup (Beans in, Grounds out, Dose), the log form, Quick entry,
+    Do inventory (On the scale), and two places with no scale bar: Weigh… on one
+    bean and the journal entry's edit form. It shows only while
+    a scale is connected or reconnecting. It's disabled at 0 g or less, while
+    there's no live weight, and for a bean marked Matches or Skip, whose box is
+    disabled too. Dose has it only when the grinder weights
     are hidden (Settings → Fields), because Grounds out sets the dose. In
     a vessel, the yield box holds the total weight, so that's what it fills.
     Setup's Water and Shot have none: they're targets.

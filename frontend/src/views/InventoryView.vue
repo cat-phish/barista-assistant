@@ -10,6 +10,7 @@ import { errorMessage } from '../api/client';
 import type { Bean } from '../api/types';
 import AppHeader from '../components/AppHeader.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import ScaleBar from '../components/ScaleBar.vue';
 import WeighFields from '../components/WeighFields.vue';
 import { useContainers } from '../composables/useContainers';
 import { batchSuffix, beanState } from '../lib/beans';
@@ -106,6 +107,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', warnOnUnload));
       <h1>Do inventory</h1>
     </div>
     <p class="muted">Weigh each bean in its container, or mark it Matches if its stock is right. Skipped and blank rows stay as they are. Nothing is saved until you finish.</p>
+    <ScaleBar />
 
     <p v-if="loading" class="muted" aria-live="polite">Loading beans…</p>
     <p v-else-if="error" class="form-error" role="alert">{{ error }}</p>
