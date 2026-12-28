@@ -399,13 +399,22 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     weight on screen changes at most once per animation frame, and is
     cleared as soon as the connection ends, so an old reading never looks live.
 *   **Reconnecting:** when the connection drops, the store tries again after
-    1, 2 and 5 seconds, then every 10 seconds. A try gets 15 seconds, then it's
-    disconnected and the next one follows, because Chrome on Android can leave
-    one hanging for good. The first connection has the same limit. The
+    1, 2 and 5 seconds, then every 10 seconds, and from then on the bar also says
+    to check that the scale and Bluetooth are on. A page can't see that Bluetooth
+    is off, and GrapheneOS can turn it off by itself while no device is
+    connected. A try gets 15 seconds, then it's disconnected and the next one
+    follows, because Chrome on Android can leave one hanging for good. The
+    first connection has the same limit. The
     10-second tries wait while the app is hidden, and one runs as soon as it's
     back on screen. Connect
     stays available, for picking another scale: that ends the tries, and
     closing the chooser without a pick doesn't.
+*   **A connection without packets:** Vanadium 159 often connects but never
+    passes the scale's packets on (12 of 15 connections in a phone's log,
+    2026-12-27; probably a Chromium bug). `startNotifications()` then never
+    answers, so after 2 seconds the store disconnects and tries again 1 second
+    later. Connect does this up to 10 times on its own, about 45 seconds,
+    before it says it couldn't connect. Reconnecting does it until it works.
 *   **Tare:** `scale.tare()` sends the command and resolves to `true` once a
     packet reads within 0.5 g of zero. The scale doesn't answer commands, so
     after 2 seconds without one it resolves to `false` and the bar says the

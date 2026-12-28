@@ -27,6 +27,18 @@ declare global {
 }
 
 export class UnsupportedScaleError extends Error {}
+// Connected, but the browser passes no packets on; a new connection may work.
+export class SilentScaleError extends Error {}
+
+const START_MS = 2000; // a start that works answers in well under a second
+
+// The work, or the error if it takes longer: Chrome on Android has no time
+// limits of its own. The work itself carries on until it's disconnected.
+export function within<T>(ms: number, work: Promise<T>, error: Error): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(error), ms)));
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
 
 const isNotFound = (err: unknown) => err instanceof Error && err.name === 'NotFoundError';
 
@@ -84,7 +96,7 @@ export async function openScale(device: ScaleDevice, on: { bytes: (bytes: Uint8A
     },
     { signal },
   );
-  await weight.startNotifications();
+  await within(START_MS, weight.startNotifications(), new SilentScaleError());
   device.addEventListener('gattserverdisconnected', on.drop, { signal });
 
   // One write at a time: Chrome refuses one while another is running.

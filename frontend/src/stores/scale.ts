@@ -4,13 +4,15 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 import { isUltra, KEEP_AWAKE, RESET_TIMER, readWeightPacket, type ScaleReading, START_TIMER, STOP_TIMER, TARE } from '../lib/btScale/bookoo';
-import { bluetoothSupported, chooseScale, openScale, type ScaleDevice, type ScaleLink, UnsupportedScaleError } from '../lib/btScale/connection';
+import { bluetoothSupported, chooseScale, openScale, type ScaleDevice, type ScaleLink, SilentScaleError, UnsupportedScaleError, within } from '../lib/btScale/connection';
 
 const SWITCH_KEY = 'barista.btScale';
 const COLOUR_KEY = 'barista.btScaleColour';
 const RETRY_MS = [1000, 2000, 5000]; // after a drop; then RETRY_LATER_MS each time
 const RETRY_LATER_MS = 10_000;
 const TRY_MS = 15_000; // how long one try to connect gets
+const SILENT_RETRY_MS = 1000; // after a connection without packets: the scale is there, so soon
+const SILENT_TRIES = 10; // for Connect: on a phone where 4 in 5 were silent, about 9 in 10 get through
 const KEEP_AWAKE_MS = 60_000;
 const TARE_MS = 2000; // how long the scale gets to reach zero
 const ZERO_G = 0.5; // this close to zero counts as zero
@@ -111,13 +113,10 @@ export const useScaleStore = defineStore('btScale', () => {
   }
 
   async function open(device: ScaleDevice, signal: AbortSignal): Promise<void> {
-    // Chrome on Android has no time limit of its own: a try can hang for good,
-    // even once connected, which also keeps the scale out of the chooser. The
-    // callers end a failed try, and that disconnects it.
-    const opened = await Promise.race([
-      openScale(device, { bytes: onBytes, drop: () => void reconnect(device) }, signal),
-      pause(TRY_MS).then(() => Promise.reject(new Error('The scale took too long to answer'))),
-    ]);
+    // The callers end a failed try: that disconnects it, or the scale would
+    // stay taken and out of the chooser.
+    const opening = openScale(device, { bytes: onBytes, drop: () => void reconnect(device) }, signal);
+    const opened = await within(TRY_MS, opening, new Error('The scale took too long to answer'));
     if (signal.aborted) return;
     link = opened;
     untested.value = !isUltra(device.name);
@@ -128,15 +127,21 @@ export const useScaleStore = defineStore('btScale', () => {
   }
 
   async function reconnect(device: ScaleDevice): Promise<void> {
+    let silent = false;
     for (let tries = 0; ; tries++) {
       const signal = begin('reconnecting');
-      await pause(RETRY_MS[tries] ?? RETRY_LATER_MS);
+      // A page can't tell that Bluetooth is off, so it can only say to check.
+      if (tries >= RETRY_MS.length && !silent) error.value = 'Still trying. Check that the scale and Bluetooth are on: some phones turn Bluetooth off by themselves.';
+      await pause(silent ? SILENT_RETRY_MS : (RETRY_MS[tries] ?? RETRY_LATER_MS));
       if (tries >= RETRY_MS.length) await onScreen(signal);
       if (signal.aborted) return;
       try {
-        return await open(device, signal);
-      } catch {
+        await open(device, signal);
+        if (!signal.aborted) error.value = '';
+        return;
+      } catch (err) {
         if (signal.aborted) return;
+        silent = err instanceof SilentScaleError;
       }
     }
   }
@@ -191,8 +196,16 @@ export const useScaleStore = defineStore('btScale', () => {
       choosing = true;
       const device = await chooseScale().finally(() => (choosing = false));
       if (!device || !enabled.value) return;
-      signal = begin('connecting');
-      await open(device, signal);
+      for (let tries = 1; ; tries++) {
+        signal = begin('connecting');
+        if (tries > 1) await pause(SILENT_RETRY_MS);
+        if (signal.aborted) return;
+        try {
+          return await open(device, signal);
+        } catch (err) {
+          if (!(err instanceof SilentScaleError) || signal.aborted || tries === SILENT_TRIES) throw err;
+        }
+      }
     } catch (err) {
       if (!enabled.value || signal?.aborted) return;
       if (signal) disconnect();
