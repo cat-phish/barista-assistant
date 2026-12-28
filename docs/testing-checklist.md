@@ -347,3 +347,9 @@ to try on the test server.
 - [ ] After Finish & Save, tap Use weight under Yield, first with Weighed set to Directly, then with a vessel chosen: the box takes the total weight and the vessel's weight is subtracted below it. Try it in Quick entry too, on the water, yield and grinder weights steps. (f4ec1f3, 2026-12-27)
 - [ ] In Settings → Fields, hide the grinder weights. Dose now has Use weight, on Brew and on the log form. (f4ec1f3, 2026-12-27)
 - [ ] With the scale connected, open a journal entry and edit it: the buttons are there, without a scale bar. Turn the Bluetooth scale setting off: they're gone everywhere. (f4ec1f3, 2026-12-27)
+
+## 2026-12-27: `db361e3`
+
+- [ ] With the Bluetooth scale setting on, open Beans, then Do inventory: the scale bar is above the list. Connect, put a bean on the scale in its container and tap Use weight under On the scale: the box fills in to 0.1 g and the net weight and change show below it. Try it in One at a time too. (db361e3, 2026-12-27)
+- [ ] Mark a bean Matches or Skip: its Use weight button is greyed out, like its box. Unmark it and the button works again. (db361e3, 2026-12-27)
+- [ ] With the scale still connected, choose Weigh… on one bean: Use weight is there, without a scale bar. Turn the Bluetooth scale setting off: the bar and the buttons are gone from both places. (db361e3, 2026-12-27)
