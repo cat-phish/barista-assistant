@@ -157,6 +157,44 @@ describe('connecting (F-BT-SCALE)', () => {
   });
 });
 
+describe('a connection without packets (F-BT-SCALE)', () => {
+  it('BT-SCALE-9: Connect tries again by itself', async () => {
+    const scale = fakeScale();
+    scale.weight.startNotifications.mockImplementationOnce(silent).mockImplementationOnce(silent);
+    const { store, bluetooth } = setup(scale);
+    const going = store.connect();
+    await seconds(5);
+    expect(store).toMatchObject({ status: 'connecting', error: '' });
+    await seconds(1);
+    await going;
+    expect(store.status).toBe('connected');
+    expect(bluetooth.requestDevice).toHaveBeenCalledOnce();
+  });
+  it('BT-SCALE-9: Connect gives up after 10 tries', async () => {
+    const scale = fakeScale();
+    scale.weight.startNotifications.mockImplementation(silent);
+    const { store } = setup(scale);
+    const going = store.connect();
+    await seconds(60);
+    await going;
+    expect(scale.gatt.connect).toHaveBeenCalledTimes(10);
+    expect(store.status).toBe('disconnected');
+    expect(store.error).toMatch(/Couldn’t connect/);
+  });
+  it('BT-SCALE-3: turning the switch off between the tries ends them', async () => {
+    const scale = fakeScale();
+    scale.weight.startNotifications.mockImplementation(silent);
+    const { store } = setup(scale);
+    const going = store.connect();
+    await seconds(2.5);
+    store.setSwitch(false);
+    await seconds(60);
+    await going;
+    expect(scale.gatt.connect).toHaveBeenCalledOnce();
+    expect(store).toMatchObject({ status: 'disconnected', error: '' });
+  });
+});
+
 describe('the live weight (F-BT-SCALE)', () => {
   it('BT-SCALE-15: updates once per frame, with the latest packet', async () => {
     const scale = fakeScale();
@@ -195,6 +233,7 @@ describe('the live weight (F-BT-SCALE)', () => {
   });
 });
 
+const silent = () => new Promise<undefined>(() => undefined);
 const seconds = (n: number) => vi.advanceTimersByTimeAsync(n * 1000);
 const show = (visibilityState: string) => {
   page.visibilityState = visibilityState;
@@ -221,7 +260,7 @@ describe('reconnecting (F-BT-SCALE)', () => {
       expect(tries).toHaveBeenCalledTimes(count);
       await seconds(0.1);
       expect(tries).toHaveBeenCalledTimes(++count);
-      expect(store).toMatchObject({ status: 'reconnecting', error: '' });
+      expect(store.status).toBe('reconnecting');
     }
   });
   it('BT-SCALE-10: connects again without a tap, and starts over at 1 s after the next drop', async () => {
@@ -276,13 +315,10 @@ describe('reconnecting (F-BT-SCALE)', () => {
     expect(store.status).toBe('disconnected');
   });
   // On a phone, coming back into range left a try that never answered.
-  it.each([
-    ['connecting', (scale: ReturnType<typeof fakeScale>) => scale.gatt.connect],
-    ['starting the weight packets', (scale: ReturnType<typeof fakeScale>) => scale.weight.startNotifications],
-  ])('BT-SCALE-10: a try stuck on %s is given up after 15 s, and the next one connects', async (_name, stage) => {
+  it('BT-SCALE-10: a try stuck on connecting is given up after 15 s, and the next one connects', async () => {
     const { scale, store, inRange } = await dropped();
     inRange();
-    (stage(scale) as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise(() => undefined));
+    scale.gatt.connect.mockImplementationOnce(() => new Promise(() => undefined));
     scale.gatt.disconnect.mockClear();
     await seconds(1 + 14.9);
     expect(store.status).toBe('reconnecting');
@@ -296,6 +332,35 @@ describe('reconnecting (F-BT-SCALE)', () => {
     expect(store.reading?.weightG).toBe(152.4);
     await seconds(60);
     expect(store.status).toBe('connected');
+  });
+  // Vanadium 159 dropped the packets of most connections: the start never answers.
+  it('BT-SCALE-10: a connection without packets is ended after 2 s and tried again 1 s later', async () => {
+    const { scale, store, tries, inRange } = await dropped();
+    await seconds(8); // the quick tries are over
+    inRange();
+    tries.mockClear();
+    scale.weight.startNotifications.mockImplementationOnce(silent).mockImplementationOnce(silent);
+    await seconds(10);
+    expect(tries).toHaveBeenCalledTimes(1);
+    scale.gatt.disconnect.mockClear();
+    await seconds(2);
+    expect(scale.gatt.disconnect).toHaveBeenCalledOnce();
+    expect(store.error).toBe(''); // the scale and Bluetooth are clearly on
+    await seconds(1);
+    expect(tries).toHaveBeenCalledTimes(2);
+    await seconds(3);
+    expect(tries).toHaveBeenCalledTimes(3);
+    expect(store).toMatchObject({ status: 'connected', error: '' });
+  });
+  it('BT-SCALE-10: after the quick tries it says to check the scale and Bluetooth, until it connects', async () => {
+    const { store, inRange } = await dropped();
+    await seconds(7.9);
+    expect(store.error).toBe('');
+    await seconds(0.1);
+    expect(store).toMatchObject({ status: 'reconnecting', error: expect.stringMatching(/scale and Bluetooth are on/) });
+    inRange();
+    await seconds(10);
+    expect(store).toMatchObject({ status: 'connected', error: '' });
   });
   it('BT-SCALE-10: picking another scale ends the tries', async () => {
     const { store, bluetooth, tries } = await dropped();

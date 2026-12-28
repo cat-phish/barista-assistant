@@ -1327,16 +1327,19 @@ the history of what was built and why; this file is what's next.
     Ultra. Back in range the bar stays on Reconnecting…, and Connect fails.
     Force stopping Vanadium doesn't clear it; a reboot does. Switching the
     scale off and on in range does reconnect.
-  - The 15 s limit per try (e4304ae) didn't fix it. Chrome can cancel a stuck
-    try since version 152, so what's stuck is probably the phone's own
-    Bluetooth. Not confirmed.
+  - **Status:** a fix is built and waits for a retest on the phone
+    (`docs/testing-checklist.md`). Move this to Done once that passes.
   - **To reproduce, no walking needed:** connect, switch the scale off for
-    2 minutes in range, then on. It doesn't come back (2026-12-27). A quick
-    off and on does, so the weak signal isn't the cause; how long the scale
-    is gone is what matters.
-  - **Open questions:** which try jams the phone, a failed one or one the app
-    cancels at 15 s? The phone's log during a hang should show it. Would
-    stopping the tries early avoid it?
+    2 minutes in range, then on.
+  - **Two causes, from the phone's log (2026-12-27):**
+    1. GrapheneOS turns Bluetooth off by itself after a set time if nothing is
+       connected at that moment (5 minutes on this phone). It isn't stuck: it's
+       off until it's turned on again, which a reboot also does. The app can't
+       prevent or see this, so the bar now says to check Bluetooth.
+    2. Vanadium connects but passes no packets on in most connections (12 of
+       15), even the first one after a reboot. Probably a Chromium bug. The app
+       now notices within 2 seconds and connects again.
+  - Not reported to Chromium or Vanadium yet.
 
 - B-109 [bug] [medium] (2026-12-27, from pr-implement) The timer needs scrolling on a phone when a step has a lot to show (`frontend/src/components/BrewTimer.vue`)
   - **Area:** Brewing & logging
