@@ -20,6 +20,8 @@ import { usePreferences } from '../composables/usePreferences';
 import { useStartCue } from '../composables/useStartCue';
 import { useStartDelay } from '../composables/useStartDelay';
 import { useWakeLock } from '../composables/useWakeLock';
+import { useScaleStore } from '../stores/scale';
+import TimerWeight from './TimerWeight.vue';
 import { startDelayFor } from '../lib/startDelay';
 import { firstDropVerdict, formatMark, heldSec, withMark } from '../lib/marks';
 import {
@@ -39,6 +41,7 @@ import {
 } from '../lib/steps';
 
 const { temperatureUnit, prefs } = usePreferences();
+const scale = useScaleStore();
 const props = defineProps<{
   recipeName: string;
   subtitle: string; // "Bean • 15 g dose", or "Bean • 18 g → 36 g"
@@ -51,6 +54,7 @@ const props = defineProps<{
   firstDropWindow: { min: number; max: number } | null;
   machine: MachineCapabilities | null; // the espresso brewer's controls
   waterTempC: number | null; // the brew's, until a step sets one
+  plannedShotGrams: number | null; // espresso: the weight to reach when a step has none
   prepSteps?: StepFields[]; // done before Start, off the brew clock
   finishOffsetSec?: number; // taken off (negative: added to) the time by the brew page at Finish & Save (lib/finishOffset.ts)
 }>();
@@ -72,6 +76,7 @@ const startDelay = useStartDelay((at) => {
   elapsedMs.value = Math.max(0, Date.now() - at);
   isRunning.value = true;
   if (delayedStart) cue.play();
+  void scale.startTimer();
   animationFrameId = requestAnimationFrame(tick);
 });
 const countingDown = computed(() => startDelay.remaining.value > 0);
@@ -242,6 +247,7 @@ const startTimer = () => {
 
 const finishBrew = async () => {
   isRunning.value = false;
+  scale.stopTimer();
   if (animationFrameId) cancelAnimationFrame(animationFrameId);
   elapsedMs.value = Math.max(0, Date.now() - startTime.value); // exact at the moment of the tap
   await wakeLock.release();
@@ -253,6 +259,7 @@ const finishBrew = async () => {
 onUnmounted(() => {
   stopPrepCountdown();
   startDelay.cancel();
+  scale.stopTimer();
   if (animationFrameId) cancelAnimationFrame(animationFrameId);
 });
 </script>
@@ -284,7 +291,7 @@ onUnmounted(() => {
             <span class="count" aria-live="off">{{ prepCount?.big }}</span>
           </div>
           <div class="sub-row">
-            <span>The brew clock starts with Start</span>
+            <TimerWeight :target="null"><span>The brew clock starts with Start</span></TimerWeight>
             <span>{{ prepCount?.small }}</span>
           </div>
           <p v-if="prepStep.kettleSetC !== null" class="kettle-row">{{ kettleLine(prepStep, temperatureUnit) }}</p>
@@ -302,6 +309,7 @@ onUnmounted(() => {
           <div class="step-metrics">
             <span class="value">Start the brew when you're ready</span>
           </div>
+          <div v-if="scale.attached" class="value"><TimerWeight :target="null" /></div>
         </template>
         <div class="progress" aria-hidden="true"><span :style="{ width: `${(prepStep ? (prepCount?.progress ?? 0) : 1) * 100}%` }" /></div>
       </div>
@@ -336,17 +344,19 @@ onUnmounted(() => {
       >
         <template v-if="phase.kind === 'step'">
           <span class="label">
-            Step {{ phase.index + 1 }} of {{ steps.length }} · {{ STEP_TYPES[phase.step.stepType].label }}<template v-if="phase.step.targetTempC !== null && !currentLine?.tempShown"> · {{ formatTemp(phase.step.targetTempC, temperatureUnit) }}</template>
+            Step {{ phase.index + 1 }} of {{ steps.length }} · {{ (scale.attached && currentLine?.small) || STEP_TYPES[phase.step.stepType].label }}<template v-if="phase.step.targetTempC !== null && !currentLine?.tempShown"> · {{ formatTemp(phase.step.targetTempC, temperatureUnit) }}</template>
           </span>
           <!-- What to do is the big line; the step's name is the small one under it.
-               The notes go above and below it: "Open switch" / pour / "Close switch". -->
+               With a scale, its weight goes there and the name in the label above, so
+               the card gets no taller. The notes go above and below: "Open switch" /
+               pour / "Close switch". -->
           <p v-if="phase.step.noteBefore" class="step-note before">{{ phase.step.noteBefore }}</p>
           <div class="main-row">
             <h3 :class="{ long: (currentLine?.big.length ?? 0) > 22 }" aria-live="polite">{{ currentLine?.big }}</h3>
             <span class="count" :class="{ text: !/^\d/.test(countdown.big) }" aria-live="off">{{ countdown.big }}</span>
           </div>
           <div class="sub-row">
-            <span>{{ currentLine?.small }}</span>
+            <TimerWeight :target="phase.step.targetWaterGrams ?? plannedShotGrams"><span>{{ currentLine?.small }}</span></TimerWeight>
             <span>{{ countdown.small }}</span>
           </div>
           <p v-if="currentLine?.kettle" class="kettle-row">{{ currentLine.kettle }}</p>
@@ -374,6 +384,7 @@ onUnmounted(() => {
             <span class="value">Last step ended {{ formatTime(Math.round(phase.from)) }}</span>
             <span class="value right">{{ formatFinishWindow(expectedFinishMinSec, expectedFinishMaxSec) ?? '' }}</span>
           </div>
+          <div v-if="scale.attached" class="value"><TimerWeight :target="plannedShotGrams" /></div>
         </template>
         <div class="progress" aria-hidden="true"><span :style="{ width: `${progress * 100}%` }" /></div>
       </div>
@@ -393,8 +404,11 @@ onUnmounted(() => {
         </p>
       </div>
     </template>
+    <!-- No step card (no steps, or the start countdown): the weight on its own. -->
+    <div v-else-if="scale.attached" class="value alone"><TimerWeight :target="plannedShotGrams" /></div>
     <!-- Steps first (they say what to do), then the buttons, then the clock. -->
     <div class="controls">
+      <p v-if="scale.timerStuck" class="machine-note" role="status">Switch the scale to timing mode to run its timer.</p>
       <button v-if="!isRunning && elapsedMs === 0" @click="startTimer" class="btn primary">{{ countingDown ? 'Start now' : espresso ? 'Start shot' : 'Start brew' }}</button>
       <!-- The offset in the label, not a line of its own, so nothing moves (§3 layout). -->
       <button v-else-if="isRunning" @click="finishBrew" class="btn success">Finish & Save<span v-if="finishOffsetSec" class="offset"> · {{ formatFinishOffset(finishOffsetSec) }}</span></button>
@@ -434,6 +448,9 @@ onUnmounted(() => {
 .subtitle {
   margin: 0.25rem 0 0;
   color: var(--text-muted);
+}
+.alone {
+  text-align: center;
 }
 .clock-display {
   display: flex;

@@ -2127,6 +2127,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :first-drop-window="firstDropWindow"
         :machine="machine"
         :water-temp-c="timerWaterTemp"
+        :planned-shot-grams="espresso ? expectedYield : null"
         :finish-offset-sec="finishOffset"
         @complete="onTimerComplete"
       />
