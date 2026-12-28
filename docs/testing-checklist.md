@@ -371,3 +371,11 @@ to try on the test server.
 
 - [ ] On the Pixel, connect the scale several times (turn the setting off and on between them, then Connect). It connects each time, though it can take up to about 45 seconds on Connecting… (B-110). (6f054f6, 2026-12-28)
 - [x] Retest: with the scale connected, switch it off for 2 minutes in range, then on, with the app on screen and Bluetooth still on. While it's off, the bar says Reconnecting…, and after the first tries also to check the scale and Bluetooth. The weight comes back without a tap, usually within a minute. Then the same by walking out of range and back. (6f054f6, 2026-12-28)
+
+## 2026-12-28: `18efc9a`
+
+- [ ] With the scale connected, put the dripper on, tap Tare on the timer page and start a filter brew. Pour, let it settle, lift the dripper off, then tap Finish & Save: Water has the highest weight that held still, with "From scale" under it. Change the number: the note goes away. Try it with Water in Quick entry too. (18efc9a, 2026-12-28)
+- [ ] Pull a shot into a cup tared on the scale, take the cup off, then tap Finish & Save: Shot weight is filled in with "From scale", and Weighed is set to Directly, also if a vessel was chosen before. (18efc9a, 2026-12-28)
+- [ ] During a filter brew, press down on the dripper for a moment: the filled-in Water doesn't include it. In another brew, tap Tare while the clock runs: only what was poured after it counts. (18efc9a, 2026-12-28)
+- [ ] Put the dripper on, open the timer without Tare or an empty scale first, brew and finish: Water keeps the recipe's amount and there's no note. (18efc9a, 2026-12-28)
+- [ ] Save a brew with a filled-in Water, then repeat it: setup has the planned water, not the weight from the scale. (18efc9a, 2026-12-28)
