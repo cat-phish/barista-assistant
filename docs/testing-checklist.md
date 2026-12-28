@@ -327,6 +327,10 @@ to try on the test server.
 
 - [ ] Sign up a new test account, or clear a test account's What's new marker (remove `whatsNewSeen` from its preferences), and open the home page. The card shows only Version 0.1.0. Reload: it's still there. Dismiss it, reload, and confirm it stays gone. (0edc643, 2026-12-26)
 
+## 2026-12-27: `df2149a`
+
+- [ ] In Settings → Account, export your account settings, then import the file with Notification channels unticked: it says only "Imported." Import it again with Notification channels ticked, from an account that has one: the reminder to re-enter each token or URL shows, and the channel is off until you do. (df2149a, 2026-12-27)
+
 ## 2026-12-27: `6c45548..b5055a2`
 
 - [ ] In Chrome on Android or a desktop, turn on Settings → Brew setup → Bluetooth scale, open Brew and tap Connect. Pick the Themis Ultra: the live weight and battery show, and stay while you open the timer (beside Cancel brew), Finish & Save, and move between pages. Compare the weight with the scale's own display, also below zero. (6c45548, 2026-12-27)
@@ -387,3 +391,8 @@ to try on the test server.
 - [ ] With a start delay set for filter brews and a recipe with prep steps, tap Tare and pour: the clock starts at step 1 at once, without the countdown. (5a131cc, 2026-12-28)
 - [ ] After Tare, switch the scale off: the waiting line goes away. Once it's back, pouring doesn't start the clock until you tap Tare again. Pull a shot with the setting on: only Start shot starts it. (5a131cc, 2026-12-28)
 - [ ] Try the scale on both the Galaxy Tab A (Chrome 111 or later) and the Pixel 7 Pro: connect, brew with Start on first pour, and check that the water filled in at Finish & Save matches the settled weight on the scale's own display. If it comes out too low or stays empty, the steady numbers (1 second within 0.3 g) need tuning. (5a131cc, 2026-12-28)
+
+## 2026-12-28: `4697411`
+
+- [ ] In Settings → Brew setup → Quick entry, tick Yield, Water and the grinder weights. With the scale connected, brew and tap Finish & Save: those steps show the scale bar with the live weight. On the Yield step, put the empty cup or server on, tap Tare, pour the coffee in and tap Use weight: the box has the coffee's weight. The other steps, such as TDS, have no scale bar. (4697411, 2026-12-28)
+- [ ] With a keyboard, in Quick entry, press Enter in a box: it moves to the next step. Tab to Back or Full form and press Enter: that button works, and nothing is saved. (4697411, 2026-12-28)
