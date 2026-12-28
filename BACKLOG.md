@@ -1321,6 +1321,19 @@ the history of what was built and why; this file is what's next.
     Quick entry it changes only the grounds, whether typed or filled in with
     Use weight, so the brew saves with the old dose.
 
+- B-110 [bug] [high] (2026-12-27, from testing) The scale can't be connected again after walking out of range, until the phone is rebooted (`frontend/src/stores/scale.ts`)
+  - **Area:** Brewing & logging
+  - Seen on a Pixel 7 Pro with GrapheneOS and Vanadium 159, with a Themis
+    Ultra. Back in range the bar stays on Reconnecting…, and Connect fails.
+    Force stopping Vanadium doesn't clear it; a reboot does. Switching the
+    scale off and on in range does reconnect.
+  - The 15 s limit per try (e4304ae) didn't fix it. Chrome can cancel a stuck
+    try since version 152, so what's stuck is probably the phone's own
+    Bluetooth. Not confirmed.
+  - **Open questions:** does it also happen with the scale switched off for
+    2 minutes in range? What does the phone's log show when it hangs? Would
+    waiting longer before the first try, or trying less often, avoid it?
+
 - B-109 [bug] [medium] (2026-12-27, from pr-implement) The timer needs scrolling on a phone when a step has a lot to show (`frontend/src/components/BrewTimer.vue`)
   - **Area:** Brewing & logging
   - `docs/timer_architecture.md` §3 says everything fits 390×844. Measured in

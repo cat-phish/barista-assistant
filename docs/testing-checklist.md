@@ -365,3 +365,4 @@ to try on the test server.
 ## 2026-12-27: `e4304ae`
 
 - [ ] Retest: with the scale connected and left on, walk out of range until the bar says Reconnecting…, then come back with the app on screen. The weight comes back without a tap, within about half a minute, and still counts what's on the scale. (e4304ae, 2026-12-27)
+  - Failed on a Pixel 7 Pro (Vanadium 159), 2026-12-27: still stuck until the phone is rebooted. B-110.
