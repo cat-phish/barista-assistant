@@ -42,7 +42,8 @@ Setting
 
 Connecting
 - BT-SCALE-5: With the switch on, a scale bar shows on every stage of the Brew
-  page and on Do inventory. Not connected, it has a **Connect** button.
+  page, on Do inventory and in Quick entry, on the steps with a **Use weight**
+  button (BT-SCALE-17). Not connected, it has a **Connect** button.
   Connected, it shows the live weight, **Tare** and the battery level in
   percent.
 - BT-SCALE-6: Connect opens the browser's device chooser. The chooser lists

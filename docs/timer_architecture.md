@@ -426,8 +426,9 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     while connected. Firmware before 4.0.1 doesn't have it. The Mini isn't
     sent it.
 *   **`ScaleBar.vue`:** Connect, then the weight, battery and Tare, with
-    "untested" for the Mini. It's above every stage of the brew page, and on
-    Do inventory. On the timer it sits in the Cancel brew row instead (`plain`),
+    "untested" for the Mini. It's above every stage of the brew page, on
+    Do inventory, and in Quick entry on the water, yield and grinder weights
+    steps, because the dialog covers the page's own bar. On the timer it sits in the Cancel brew row instead (`plain`),
     so it adds no height there.
 *   **`TimerWeight.vue`:** on the timer, "142.3 / 150 g · 4.3 g/s": the weight,
     the current step's target and the flow (never below 0). An espresso step

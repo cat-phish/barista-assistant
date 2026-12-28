@@ -17,6 +17,7 @@ import { usePreferences } from '../composables/usePreferences';
 import type { ScaleFilled } from '../composables/useScaleFill';
 import NudgeButtons from './NudgeButtons.vue';
 import RatingInput from './RatingInput.vue';
+import ScaleBar from './ScaleBar.vue';
 import TimeInput from './TimeInput.vue';
 import UseWeightButton from './UseWeightButton.vue';
 import VesselField from './VesselField.vue';
@@ -51,6 +52,8 @@ const label = computed(() => {
 // The text fields a step edits directly (the others have their own inputs).
 const TEXT: Partial<Record<QuickKey, 'water' | 'yieldGrams' | 'tds' | 'temp' | 'grind' | 'firstDrop'>> = { water: 'water', yield: 'yieldGrams', tds: 'tds', temp: 'temp', grind: 'grind', firstDrop: 'firstDrop' };
 const textField = computed(() => TEXT[key.value]);
+// The page's own scale bar is out of reach behind the dialog (BT-SCALE-5).
+const weighed = computed(() => ['water', 'yield', 'grinderWeights'].includes(key.value));
 // The yield step says what it's weighed in, as the log form does (VesselField).
 const vesselShown = computed(() => key.value === 'yield' && show('brew.vessel') && props.vessels.some((v) => !v.archivedAt || v.id === draft.value.vesselId));
 const netHint = computed(() => {
@@ -86,9 +89,9 @@ function go(by: -1 | 1): void {
   at.value = Math.min(Math.max(at.value + by, 0), props.steps.length - 1);
   focusStep();
 }
-// Enter moves on (Save brew on the last step); not in the notes box.
+// Enter moves on (Save brew on the last step); not in the notes box or on a button.
 function onEnter(e: KeyboardEvent): void {
-  if ((e.target as HTMLElement).tagName === 'TEXTAREA') return;
+  if (['TEXTAREA', 'BUTTON'].includes((e.target as HTMLElement).tagName)) return;
   e.preventDefault();
   if (last.value) emit('save');
   else go(1);
@@ -99,6 +102,7 @@ function onEnter(e: KeyboardEvent): void {
   <dialog v-if="steps.length" ref="dialog" class="quick" aria-labelledby="quick-title" @cancel.prevent="emit('full-form')" @keydown.enter="onEnter">
     <p class="muted small">Quick entry · {{ at + 1 }} of {{ steps.length }}</p>
     <h2 id="quick-title">{{ label }}</h2>
+    <ScaleBar v-if="weighed" class="scale" />
     <!-- One step's input. -->
     <div class="step field">
       <label v-if="textField" class="visually-hidden" :for="`quick-${key}`">{{ label }}</label>
@@ -159,6 +163,9 @@ function onEnter(e: KeyboardEvent): void {
 h2 {
   font-size: 1.2rem;
   margin: var(--space-1) 0 var(--space-3);
+}
+.scale {
+  margin-bottom: var(--space-3);
 }
 .step input {
   font-size: 1.4rem;

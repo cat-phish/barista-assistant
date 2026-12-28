@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Bean } from '../api/types';
+import type { Bean, QuickKey } from '../api/types';
 import { emptyDraft } from '../lib/brewDraft';
 import { fakeBluetooth, fakeScale, weighing } from '../lib/btScale/fakeScale.testing';
 import type { CountEntry } from '../lib/inventory';
@@ -115,6 +115,18 @@ it('BT-SCALE-17: Quick entry has it on the weighed steps only', async () => {
   await press(weights, 'Grounds out');
   expect(draft).toMatchObject({ water: '18.3', yieldGrams: '18.3', beanIn: '18.3', groundOut: '18.3' });
   expect(fields(step('tds'))).toEqual([]);
+});
+
+it('BT-SCALE-5: Quick entry has the scale bar on the weighed steps only', async () => {
+  const step = (key: QuickKey) =>
+    mount(QuickEntryDialog, { props: { modelValue: emptyDraft(), open: false, steps: [key], espresso: false, vessels: [], recipeStyle: null } });
+  expect(step('yield').find('.scale-bar').exists()).toBe(false); // the switch is off
+  await connect();
+  await weigh(18.26);
+  for (const key of ['water', 'yield', 'grinderWeights'] as const) expect(step(key).get('.scale-bar').text(), key).toContain('18.3 g');
+  expect(step('tds').find('.scale-bar').exists()).toBe(false);
+  await step('yield').get('.scale-bar button').trigger('click');
+  expect(useScaleStore().taring).toBe(true);
 });
 
 it('BT-SCALE-17: On the scale (g) has it, disabled for a skipped or marked bean', async () => {
