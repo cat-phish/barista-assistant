@@ -1,14 +1,17 @@
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Bean } from '../api/types';
 import { emptyDraft } from '../lib/brewDraft';
 import { fakeBluetooth, fakeScale, weighing } from '../lib/btScale/fakeScale.testing';
+import type { CountEntry } from '../lib/inventory';
 import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
 import { useScaleStore } from '../stores/scale';
 import { useWorkspaceStore } from '../stores/workspace';
 import BrewFields from './BrewFields.vue';
 import QuickEntryDialog from './QuickEntryDialog.vue';
 import UseWeightButton from './UseWeightButton.vue';
+import WeighFields from './WeighFields.vue';
 
 const scale = fakeScale();
 beforeEach(() => {
@@ -112,4 +115,18 @@ it('BT-SCALE-17: Quick entry has it on the weighed steps only', async () => {
   await press(weights, 'Grounds out');
   expect(draft).toMatchObject({ water: '18.3', yieldGrams: '18.3', beanIn: '18.3', groundOut: '18.3' });
   expect(fields(step('tds'))).toEqual([]);
+});
+
+it('BT-SCALE-17: On the scale (g) has it, disabled for a skipped or marked bean', async () => {
+  await connect();
+  await weigh(412.26);
+  const bean = { id: 'b1', containerId: null, inventoryWeightGrams: 250 } as Bean;
+  const row = (entry: CountEntry) => mount(WeighFields, { props: { id: 'count-b1', modelValue: entry, bean, containers: [] } });
+  const blank: CountEntry = { containerId: null, gross: '', mark: null };
+  const open = row(blank);
+  await press(open, 'On the scale');
+  expect(open.emitted('update:modelValue')).toEqual([[{ ...blank, gross: '412.3' }]]);
+  for (const mark of ['skip', 'matches'] as const) {
+    expect(row({ ...blank, mark }).get('button[aria-label="Use weight: On the scale"]').attributes('disabled'), mark).toBeDefined();
+  }
 });

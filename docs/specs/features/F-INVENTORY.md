@@ -146,6 +146,9 @@ Proposed; to be written into `docs/api/` (new `containers.md`, and
 - One bean in several containers (B-092).
 - History of counts or the gap between brews and the scale.
 - Reading weight from a Bluetooth scale (B-009).
+  Amended 2026-12-27: F-BT-SCALE adds this. Do inventory has the scale bar
+  (BT-SCALE-5), and **Use weight** fills in the gross weight there and in
+  Weigh (BT-SCALE-17). What a count saves is unchanged.
 
 ## Open questions
 

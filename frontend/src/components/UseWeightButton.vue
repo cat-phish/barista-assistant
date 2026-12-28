@@ -6,7 +6,8 @@ import { computed } from 'vue';
 import { formatGrams } from '../lib/format';
 import { useScaleStore } from '../stores/scale';
 
-defineProps<{ field: string }>(); // the box's name, for screen readers
+// field: the box's name, for screen readers. disabled: when the box is.
+defineProps<{ field: string; disabled?: boolean }>();
 const emit = defineEmits<{ (e: 'use', text: string): void }>();
 const scale = useScaleStore();
 const grams = computed(() => Math.round((scale.reading?.weightG ?? 0) * 10) / 10);
@@ -18,7 +19,7 @@ const grams = computed(() => Math.round((scale.reading?.weightG ?? 0) * 10) / 10
     class="btn-link"
     type="button"
     :aria-label="`Use weight: ${field}`"
-    :disabled="grams <= 0"
+    :disabled="disabled || grams <= 0"
     @click="emit('use', formatGrams(grams))"
   >Use weight</button>
 </template>
