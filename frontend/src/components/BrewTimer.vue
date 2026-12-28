@@ -60,9 +60,10 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'complete', actualTimeSec: number, marks: Mark[]): void;
+  (e: 'complete', actualTimeSec: number, marks: Mark[], scaleGrams: number | null): void; // scaleGrams: the scale's final weight
 }>();
 
+scale.openTimer();
 const isRunning = ref(false);
 const startTime = ref(0);
 const elapsedMs = ref(0);
@@ -247,13 +248,13 @@ const startTimer = () => {
 
 const finishBrew = async () => {
   isRunning.value = false;
-  scale.stopTimer();
+  const scaleGrams = scale.stopTimer();
   if (animationFrameId) cancelAnimationFrame(animationFrameId);
   elapsedMs.value = Math.max(0, Date.now() - startTime.value); // exact at the moment of the tap
   await wakeLock.release();
   const seconds = Math.floor(elapsedMs.value / 1000);
   // A mark can't be after the saved (whole-second) time.
-  emit('complete', seconds, marks.value.map((m) => ({ ...m, atSec: Math.min(m.atSec, seconds) })));
+  emit('complete', seconds, marks.value.map((m) => ({ ...m, atSec: Math.min(m.atSec, seconds) })), scaleGrams);
 };
 
 onUnmounted(() => {

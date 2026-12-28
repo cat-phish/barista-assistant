@@ -1,0 +1,114 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
+import type { Brewer, Recipe } from '../api/types';
+import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
+import { fakeBluetooth, fakeScale, weighing } from '../lib/btScale/fakeScale.testing';
+import { useScaleStore } from '../stores/scale';
+import { useWorkspaceStore } from '../stores/workspace';
+import BrewView from '../views/BrewView.vue';
+
+// The whole Brew page with a fake server and scale: what Finish & Save fills
+// in and what's saved with it.
+const brewer = (kind: 'filter' | 'espresso') => ({ id: kind, name: kind, kind, method: kind, archivedAt: null }) as unknown as Brewer;
+const recipe = (kind: 'filter' | 'espresso') =>
+  ({
+    id: 'r1', name: 'House', brewer: brewer(kind), style: null, steps: [], prepToolIds: [], grindSettings: [], archivedAt: null, targetDoseGrams: 18,
+    targetWaterGrams: kind === 'filter' ? 250 : null, targetIceGrams: null, targetTempC: 94, expectedYieldGrams: kind === 'espresso' ? 36 : null,
+    expectedFinishMinSec: null, expectedFinishMaxSec: null, dilutionRatio: null, flowUnit: 'g_s',
+  }) as unknown as Recipe;
+
+const scale = fakeScale();
+let saved: Record<string, unknown> | null;
+beforeEach(async () => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  saved = null;
+  setActivePinia(createPinia());
+  Object.defineProperty(navigator, 'bluetooth', { value: fakeBluetooth(scale), configurable: true });
+  useScaleStore().setSwitch(true);
+  await useScaleStore().connect();
+  const workspaces = useWorkspaceStore();
+  workspaces.workspaces = [{ id: 'w1', name: 'Home', slug: 'home', isPublicMenuEnabled: false, role: 'owner', settings: DEFAULT_WORKSPACE_SETTINGS, createdAt: '' }];
+  workspaces.select('w1');
+});
+afterEach(() => {
+  useScaleStore().setSwitch(false);
+  Reflect.deleteProperty(navigator, 'bluetooth');
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const hold = async (grams: number, seconds = 2) => {
+  for (let i = 0; i < seconds * 10; i++) {
+    scale.send(weighing(grams));
+    await vi.advanceTimersByTimeAsync(100);
+  }
+};
+
+async function start(kind: 'filter' | 'espresso', withRecipe = true) {
+  const lists = {
+    beans: [{ id: 'b1', name: 'Kenya', roasterName: 'Onyx', archivedAt: null, restingUntil: null }], recipes: withRecipe ? [recipe(kind)] : [], grinders: [], brewers: [brewer(kind)],
+    drinks: [], categories: [], waterProfiles: [], tools: [], methods: [], problems: [], vessels: [], guests: [], brewLogs: [], channels: [], pushDevices: [],
+  };
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method !== 'POST') return Response.json(lists);
+    saved = JSON.parse(init.body as string);
+    return Response.json({ brewLog: { id: 'log1', analysisDueAt: null } });
+  }));
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', name: 'brew', component: BrewView }] });
+  await router.push('/brew');
+  const page = mount(RouterView, { global: { plugins: [router], stubs: { RouterLink: true } } });
+  await flushPromises();
+  await page.get('#bean').setValue('b1');
+  const press = async (label: string) => {
+    await page.findAll('button').find((b) => b.text().startsWith(label))!.trigger('click');
+    await flushPromises();
+  };
+  const value = (box: string) => (page.get(box).element as HTMLInputElement).value;
+  // From setup to the log form, with the scale at zero before the clock.
+  const brew = async (grams: number) => {
+    await press('Open');
+    await hold(0, 0.5);
+    await press('Start');
+    await hold(grams);
+    await hold(-312.5);
+    await press('Finish');
+  };
+  const save = async () => {
+    await page.get('form').trigger('submit');
+    await flushPromises();
+  };
+  return { page, press, value, brew, save };
+}
+
+it('BT-SCALE-25, 26: a filter brew saves the weight as its water, with the planned target', async () => {
+  const { page, press, value, brew, save } = await start('filter');
+  await brew(251.2);
+  expect(value('#brew-water')).toBe('251.2');
+  expect(page.text()).toContain('From scale');
+  await save();
+  expect(saved).toMatchObject({ actualWaterGrams: 251.2, actualYieldGrams: null, targetDoseGrams: 18, targetWaterGrams: 250 });
+  // The next brew starts from the plan again.
+  await press('Brew again');
+  await press('Log a brew');
+  expect(value('#brew-water')).toBe('250');
+  expect(page.text()).not.toContain('From scale');
+});
+
+it('BT-SCALE-25, 28: an espresso saves it as the shot weight, weighed directly', async () => {
+  const { value, brew, save } = await start('espresso');
+  await brew(36.4);
+  expect(value('#brew-yield')).toBe('36.4');
+  await save();
+  expect(saved).toMatchObject({ actualYieldGrams: 36.4, vesselId: null, actualWaterGrams: null });
+});
+
+it('BT-SCALE-25: a brew without a recipe has no type, so nothing is filled in', async () => {
+  const { page, value, brew } = await start('filter', false);
+  await page.get('#what').setValue('none');
+  await brew(251.2);
+  expect(value('#brew-water')).toBe('');
+  expect(page.text()).not.toContain('From scale');
+});

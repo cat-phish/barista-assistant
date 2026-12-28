@@ -5,6 +5,7 @@ import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 import { isUltra, KEEP_AWAKE, RESET_TIMER, readWeightPacket, type ScaleReading, START_TIMER, STOP_TIMER, TARE } from '../lib/btScale/bookoo';
 import { bluetoothSupported, chooseScale, openScale, type ScaleDevice, type ScaleLink, SilentScaleError, UnsupportedScaleError, within } from '../lib/btScale/connection';
+import { steadyPeak } from '../lib/btScale/steady';
 
 const SWITCH_KEY = 'barista.btScale';
 const COLOUR_KEY = 'barista.btScaleColour';
@@ -62,6 +63,8 @@ export const useScaleStore = defineStore('btScale', () => {
   let timerRun: { moved: boolean } | null = null; // the brew clock's run, timed on the scale too
   let timerMs = Number.POSITIVE_INFINITY; // the scale's timer in the last packet
   let latest: ScaleReading | null = null; // the packet to draw in the next frame
+  let zeroSeen = false; // at zero on the timer page before the clock, or tared while it ran
+  const peak = steadyPeak(); // the highest steady weight while the clock runs
 
   function disconnect(): void {
     session?.abort();
@@ -69,6 +72,7 @@ export const useScaleStore = defineStore('btScale', () => {
     link = null;
     status.value = 'disconnected';
     latest = null;
+    peak.gap();
     reading.value = null;
     error.value = '';
     timerMs = Number.POSITIVE_INFINITY;
@@ -104,7 +108,10 @@ export const useScaleStore = defineStore('btScale', () => {
       });
     }
     latest = packet;
-    if (Math.abs(packet.weightG) <= ZERO_G) zeroed?.();
+    const atZero = Math.abs(packet.weightG) <= ZERO_G;
+    if (atZero) zeroed?.();
+    if (timerRun) peak.add(packet.weightG, performance.now());
+    else if (atZero) zeroSeen = true;
     if (packet.timerMs > timerMs) {
       if (timerRun) timerRun.moved = true;
       timerStuck.value = false;
@@ -160,15 +167,24 @@ export const useScaleStore = defineStore('btScale', () => {
     });
     zeroed = null;
     taring.value = false;
+    if (tared) {
+      zeroSeen = true;
+      peak.restart();
+    }
     if (!tared && !signal.aborted) error.value = 'The scale didn’t tare. It can’t while its automatic mode is running or done.';
     return tared;
   }
 
+  // The timer page opened: only a zero from here on counts (BT-SCALE-27).
+  function openTimer(): void {
+    zeroSeen = false;
+  }
   // The scale's own timer, run beside the brew clock. A refused command is left
   // at that: the clock that counts is the app's.
   async function startTimer(): Promise<void> {
     const run = { moved: false };
     timerRun = run;
+    peak.restart();
     timerStuck.value = false;
     if (!link || !session) return;
     const { signal } = session;
@@ -180,11 +196,13 @@ export const useScaleStore = defineStore('btScale', () => {
     if (timerRun === run && !signal.aborted) timerStuck.value = !run.moved;
   }
   // Once per run, though both Finish & Save and leaving the timer call it.
-  function stopTimer(): void {
-    if (!timerRun) return;
+  // Gives the brew's final weight to 0.1 g (BT-SCALE-24, 27), or null without one.
+  function stopTimer(): number | null {
+    if (!timerRun) return null;
     timerRun = null;
     timerStuck.value = false;
     link?.write(STOP_TIMER).catch(() => undefined);
+    return zeroSeen && peak.highest() > ZERO_G ? Math.round(peak.highest() * 10) / 10 : null;
   }
 
   // While reconnecting too, for another scale; closing the chooser then
@@ -216,5 +234,5 @@ export const useScaleStore = defineStore('btScale', () => {
     }
   }
 
-  return { supported, enabled, colour, status, attached, untested, reading, error, taring, timerStuck, setSwitch, setColour, connect, tare, startTimer, stopTimer };
+  return { supported, enabled, colour, status, attached, untested, reading, error, taring, timerStuck, setSwitch, setColour, connect, tare, openTimer, startTimer, stopTimer };
 });

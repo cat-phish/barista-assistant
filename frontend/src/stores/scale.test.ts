@@ -18,7 +18,7 @@ function setup(scale: ReturnType<typeof fakeScale> | null = fakeScale(), { on = 
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
   page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   vi.stubGlobal('document', page);
   setActivePinia(createPinia());
@@ -554,5 +554,100 @@ describe("the scale's own timer (F-BT-SCALE)", () => {
     expect(second.store.timerStuck).toBe(true);
     end(second.store, second.scale);
     expect(second.store.timerStuck).toBe(false);
+  });
+});
+
+describe('the final weight (F-BT-SCALE)', () => {
+  async function onTimerPage(atStart: number | null = 0) {
+    const scale = fakeScale();
+    const { store } = setup(scale);
+    await store.connect();
+    store.openTimer();
+    if (atStart !== null) scale.send(weighing(atStart));
+    const hold = async (grams: number, secs = 2) => {
+      for (let i = 0; i < secs * 10; i++) {
+        scale.send(weighing(grams));
+        await seconds(0.1);
+      }
+    };
+    return { scale, store, hold };
+  }
+
+  it('BT-SCALE-15, 24, 25: stopping gives the highest steady weight, from packets never drawn', async () => {
+    const { store, hold } = await onTimerPage();
+    void store.startTimer();
+    await hold(251.24);
+    await hold(-312.5);
+    expect(store.reading).toBeNull(); // no frame was painted
+    expect(store.stopTimer()).toBe(251.2);
+    expect(store.stopTimer()).toBeNull();
+  });
+  it('BT-SCALE-24: what was on the scale before the clock started does not count', async () => {
+    const { store, hold } = await onTimerPage();
+    await hold(300);
+    void store.startTimer();
+    await hold(250);
+    expect(store.stopTimer()).toBe(250);
+  });
+  it.each([
+    [0.5, 250],
+    [-0.5, 250],
+    [0.51, null],
+    [312.5, null],
+  ])('BT-SCALE-27: %s g before the clock gives %s', async (atStart, final) => {
+    const { store, hold } = await onTimerPage(atStart);
+    void store.startTimer();
+    await hold(250);
+    expect(store.stopTimer()).toBe(final);
+  });
+  it('BT-SCALE-27: a zero before the timer page, or while the clock runs, is not enough', async () => {
+    const { scale, store, hold } = await onTimerPage();
+    store.openTimer();
+    scale.send(weighing(300));
+    void store.startTimer();
+    await hold(0);
+    await hold(250);
+    expect(store.stopTimer()).toBeNull();
+  });
+  it('BT-SCALE-24, 27: a tare while the clock runs starts from zero, and is enough', async () => {
+    const { scale, store, hold } = await onTimerPage(312.5);
+    void store.startTimer();
+    await hold(612.5);
+    const tared = store.tare();
+    scale.send(weighing(0));
+    await tared;
+    await hold(36.4);
+    expect(store.stopTimer()).toBe(36.4);
+  });
+  it('BT-SCALE-24, 27: a tare that failed changes nothing', async () => {
+    const { store, hold } = await onTimerPage();
+    void store.startTimer();
+    await hold(100);
+    const tared = store.tare();
+    await hold(100, 2.1);
+    await expect(tared).resolves.toBe(false);
+    expect(store.stopTimer()).toBe(100);
+  });
+  it('BT-SCALE-24: a dropped connection in the middle keeps it, and it goes on afterwards', async () => {
+    const { scale, store, hold } = await onTimerPage();
+    void store.startTimer();
+    await hold(150);
+    scale.drop();
+    await seconds(2);
+    expect(store.status).toBe('connected');
+    await hold(140);
+    await hold(250);
+    expect(store.stopTimer()).toBe(250);
+  });
+  it('BT-SCALE-27: gives nothing without a steady weight, or with nothing on the scale', async () => {
+    const { store, hold } = await onTimerPage();
+    void store.startTimer();
+    await hold(250, 0.5);
+    expect(store.stopTimer()).toBeNull();
+    store.openTimer();
+    await hold(0);
+    void store.startTimer();
+    await hold(0.3);
+    expect(store.stopTimer()).toBeNull();
   });
 });
