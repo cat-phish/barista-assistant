@@ -101,6 +101,15 @@ describe('the colour setting (F-BT-SCALE)', () => {
   });
 });
 
+describe('the first-pour setting (F-BT-SCALE)', () => {
+  it('BT-SCALE-4: is off until turned on, and remembered on this device', () => {
+    expect(setup().store.firstPour).toBe(false);
+    useScaleStore().setFirstPour(true);
+    setActivePinia(createPinia());
+    expect(useScaleStore().firstPour).toBe(true);
+  });
+});
+
 describe('connecting (F-BT-SCALE)', () => {
   it('BT-SCALE-6: the chooser lists the Bookoo service or name', async () => {
     const { store, bluetooth } = setup();
@@ -649,5 +658,85 @@ describe('the final weight (F-BT-SCALE)', () => {
     void store.startTimer();
     await hold(0.3);
     expect(store.stopTimer()).toBeNull();
+  });
+});
+
+describe('start on first pour (F-BT-SCALE)', () => {
+  async function onTimerPage({ on = true } = {}) {
+    const scale = fakeScale();
+    const { store } = setup(scale);
+    store.setFirstPour(on);
+    await store.connect();
+    const poured = vi.fn();
+    store.openTimer(poured);
+    const tare = async (to = 0) => {
+      const tared = store.tare();
+      scale.send(weighing(to));
+      await seconds(2);
+      return tared;
+    };
+    return { scale, store, poured, tare };
+  }
+
+  it('BT-SCALE-31: a tare arms it, and passing 2 g starts the clock once', async () => {
+    const { scale, store, poured, tare } = await onTimerPage();
+    await tare();
+    expect(store.armed).toBe(true);
+    scale.send(weighing(2));
+    expect(poured).not.toHaveBeenCalled();
+    scale.send(weighing(2.1));
+    scale.send(weighing(5));
+    expect(poured).toHaveBeenCalledOnce();
+    expect(store.armed).toBe(false);
+  });
+  it('BT-SCALE-31: the dripper before Tare, or a tare that failed, never starts it', async () => {
+    const { scale, store, poured, tare } = await onTimerPage();
+    scale.send(weighing(0));
+    scale.send(weighing(312.5));
+    await expect(tare(312.5)).resolves.toBe(false);
+    expect(store.armed).toBe(false);
+    scale.send(weighing(320));
+    expect(poured).not.toHaveBeenCalled();
+  });
+  it('BT-SCALE-31: a tare does not arm it with the setting off, or while the clock runs', async () => {
+    const off = await onTimerPage({ on: false });
+    await off.tare();
+    expect(off.store.armed).toBe(false);
+    setActivePinia(createPinia());
+    const running = await onTimerPage();
+    void running.store.startTimer();
+    await running.tare();
+    expect(running.store.armed).toBe(false);
+  });
+  it('BT-SCALE-32: the clock starting another way disarms it', async () => {
+    const { scale, store, poured, tare } = await onTimerPage();
+    await tare();
+    void store.startTimer();
+    scale.send(weighing(50));
+    expect(store.armed).toBe(false);
+    expect(poured).not.toHaveBeenCalled();
+  });
+  it('BT-SCALE-33: a lost connection disarms it, and Tare arms it again', async () => {
+    const { scale, store, poured, tare } = await onTimerPage();
+    await tare();
+    scale.drop();
+    expect(store.armed).toBe(false);
+    await seconds(2);
+    expect(store.status).toBe('connected');
+    scale.send(weighing(50));
+    expect(poured).not.toHaveBeenCalled();
+    await tare();
+    scale.send(weighing(50));
+    expect(poured).toHaveBeenCalledOnce();
+  });
+  it('BT-SCALE-31: leaving the timer page disarms it, and a tare elsewhere does not arm it', async () => {
+    const { scale, store, poured, tare } = await onTimerPage();
+    await tare();
+    store.stopTimer();
+    expect(store.armed).toBe(false);
+    await tare();
+    scale.send(weighing(50));
+    expect(store.armed).toBe(false);
+    expect(poured).not.toHaveBeenCalled();
   });
 });

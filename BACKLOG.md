@@ -212,71 +212,6 @@ the history of what was built and why; this file is what's next.
       have calculators with inputs and formulas, see the roadmap)? A note
       can already hold a fixed recipe; the open part is targets and minerals.
 
-- B-009 [idea] (2026-11-10, from backlog) Bluetooth scales
-  - **Area:** Brewing & logging
-  - **Status:** planned. Spec approved 2026-12-27, cycle planned:
-    [F-BT-SCALE](docs/specs/features/F-BT-SCALE.md). First version: the
-    Bookoo Themis Ultra, plus the Themis Mini as untested. More brands are
-    B-105; the weight curve and moving on by weight are B-106.
-  - **Why:** weights are typed in by hand during and after a brew. A
-    connected scale could fill them in while you pour, and show how fast the
-    water goes in.
-  - **Approach:** Web Bluetooth (`navigator.bluetooth`) from the PWA, no
-    native app:
-    - **Connect scale** on the brew timer, shown only where the browser has
-      Web Bluetooth: Chrome/Edge on Android and desktop. iOS (every browser
-      there) and Firefox have none; iOS is 44. Pairing opens the browser's
-      device chooser and has to start from a tap; a scale granted before
-      reconnects without it where the browser allows (`getDevices()`).
-    - **Reconnecting:** keep the `BluetoothDevice` from pairing for the
-      session; after a dropout (scale sleeps, out of range, turned off and
-      on) reconnect with `device.gatt.connect()` automatically, no tap. The
-      SPA keeps it across routes; a reload or the app being closed loses
-      it. On start, try `getDevices()` + `watchAdvertisements()` silently
-      and fall back to a one-tap **Connect scale** showing the remembered
-      scale's name. Last known (re-check when starting): `getDevices()` is behind
-      `chrome://flags/#enable-web-bluetooth-new-permissions-backend`, not
-      on by default on Android, so expect one tap per app launch.
-    - Web Bluetooth only works while the page is in the foreground; no
-      background logging.
-    - **Target device:** a Galaxy Tab A 8.0 (SM-T387V, Android 9), which
-      paired with the Themis Ultra and received its weight values in
-      Chrome 101 on 2026-12-27. Earlier notes,
-      for a 2019 Tab A (SM-T290/T510 class):
-      BLE 4.2/5.0, Chrome on Android 11 (it must be updated from 9; Chrome
-      no longer supports 8/9), Wake Lock (Chrome 84+). Use Chrome, not
-      Firefox (no Web Bluetooth) or Samsung Internet (untested). It's slow
-      (2–3 GB RAM): weight notifications come at ~5–10 Hz, so buffer them
-      and redraw the live chart once per `requestAnimationFrame`, not per
-      notification. Low RAM also means Android may kill the PWA in the
-      background, which costs a reconnect tap. Android 11 will lose Chrome
-      support eventually; after that the tablet stops getting web features.
-    - One adapter per brand behind a common interface (connect, weight
-      updates, tare, start/stop the scale's own timer, disconnect). Each
-      brand has its own, mostly undocumented, protocol (some drop the
-      connection without a regular heartbeat), so start with one brand and
-      add others as adapters.
-    - On the timer: start the clock on the first weight change, take the
-      water weight at each pour mark, draw a live flow rate, and fill in the
-      dose (from tare) and the final beverage weight.
-    - Add a section on the scale stream to `docs/timer_architecture.md`.
-  - **Size:** L (M for the first brand).
-  - **Depends on:** a scale to test with. HTTPS on the server (Web
-    Bluetooth needs a secure context; the PWA already has it).
-  - **Open questions:**
-    - Which brand first? Settled: Bookoo, which publishes its protocol
-      (https://github.com/BooKooCode/OpenSource, MIT).
-    - Keep the weight curve with the brew (a new column or table: backups,
-      rule 8; the AI context, rule 9), or only fill in the totals? Settled:
-      totals only for now; the curve is B-106.
-    - The connection drops when the screen locks: keep the screen awake
-      while a scale is connected (Wake Lock)? Same question as 28.
-    - The paired scale belongs to the device (browser storage), not the
-      workspace? Settled: yes, and so does the setting that turns it on.
-    - Write adapters from published protocol notes and our own captures
-      rather than copied code, so nothing blocks an App Store build (44,
-      licensing).
-
 - B-064 [idea] (2026-11-16, from backlog) Plan a possible Jev model integration
   - **Area:** AI suggestions
   - **Status:** idea (numbered last to avoid renumbering; belongs in D)
@@ -2095,3 +2030,9 @@ the history of what was built and why; this file is what's next.
   - With no steps the pop-up read the label of a missing field, so the log
     form failed to draw and the brew couldn't be saved. It now draws only
     when it has steps.
+- B-009 [idea] (2026-11-10, from backlog) Bluetooth scales
+  - **Area:** Brewing & logging
+  - **Status:** done (2026-12-28; roadmap: "Bluetooth scales"). Spec:
+    [F-BT-SCALE](docs/specs/features/F-BT-SCALE.md). Bookoo Themis Ultra, plus
+    the Themis Mini as untested. Left for later: more brands (B-105), the
+    weight curve and moving on by weight (B-106).

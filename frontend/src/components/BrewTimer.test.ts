@@ -179,3 +179,66 @@ describe("the scale's own timer (F-BT-SCALE)", () => {
     expect(timer.text()).toContain('timing mode');
   });
 });
+
+describe('start on first pour (F-BT-SCALE)', () => {
+  const WAITING = 'Waiting for the first pour';
+  const lock = { request: vi.fn(), release: vi.fn(async () => undefined) };
+  beforeEach(() => {
+    useScaleStore().setFirstPour(true);
+    lock.release.mockClear();
+    lock.request.mockReset().mockImplementation(async () => Object.assign(new EventTarget(), { release: lock.release }));
+    Object.defineProperty(navigator, 'wakeLock', { value: { request: lock.request }, configurable: true });
+  });
+  afterEach(() => Reflect.deleteProperty(navigator, 'wakeLock'));
+  async function tare(): Promise<void> {
+    void useScaleStore().tare();
+    await weigh(0);
+  }
+
+  it('BT-SCALE-31, 32: waits after Tare with the screen awake, then pouring starts the clock', async () => {
+    const timer = open();
+    expect(timer.text()).not.toContain(WAITING);
+    await tare();
+    expect(timer.text()).toContain(WAITING);
+    expect(lock.request).toHaveBeenCalledOnce();
+    await weigh(3);
+    expect(timer.text()).not.toContain(WAITING);
+    expect(timer.find('.btn.success').exists()).toBe(true);
+    expect(lock.release).not.toHaveBeenCalled();
+  });
+  it('BT-SCALE-32: pouring skips the start delay and any prep left', async () => {
+    useAuthStore().user = { preferences: { ...DEFAULT_PREFERENCES, startDelays: { filter: 5 } } } as never;
+    const timer = open({ prepSteps: [step({ stepType: 'wait', durationSec: 60 }), step({ stepType: 'wait' })] });
+    await tare();
+    await weigh(3);
+    expect(timer.text()).toContain('Step 1 of 2');
+    expect(timer.find('.btn.success').exists()).toBe(true);
+  });
+  it('BT-SCALE-32: Start still works, and pouring during its countdown starts the clock at once', async () => {
+    useAuthStore().user = { preferences: { ...DEFAULT_PREFERENCES, startDelays: { filter: 5 } } } as never;
+    const timer = open();
+    await tare();
+    await timer.get('.btn.primary').trigger('click');
+    expect(timer.text()).toContain('Get ready');
+    await weigh(3);
+    await seconds(10);
+    await timer.get('.btn.success').trigger('click');
+    await seconds(0);
+    expect(timer.emitted('complete')?.[0]?.[0]).toBe(10); // the countdown didn't start it again
+  });
+  it('BT-SCALE-33: a lost connection ends the waiting and lets the screen sleep', async () => {
+    const timer = open();
+    await tare();
+    scale.drop();
+    await seconds(0);
+    expect(timer.text()).not.toContain(WAITING);
+    expect(lock.release).toHaveBeenCalledOnce();
+  });
+  it.each(['espresso', 'stovetop', 'other', null] as const)('BT-SCALE-31, 33: never for %s', async (methodKind) => {
+    const timer = open({ methodKind, espresso: methodKind === 'espresso' });
+    await tare();
+    expect(timer.text()).not.toContain(WAITING);
+    await weigh(50);
+    expect(timer.find('.btn.primary').exists()).toBe(true);
+  });
+});

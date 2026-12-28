@@ -379,3 +379,11 @@ to try on the test server.
 - [ ] During a filter brew, press down on the dripper for a moment: the filled-in Water doesn't include it. In another brew, tap Tare while the clock runs: only what was poured after it counts. (18efc9a, 2026-12-28)
 - [ ] Put the dripper on, open the timer without Tare or an empty scale first, brew and finish: Water keeps the recipe's amount and there's no note. (18efc9a, 2026-12-28)
 - [ ] Save a brew with a filled-in Water, then repeat it: setup has the planned water, not the weight from the scale. (18efc9a, 2026-12-28)
+
+## 2026-12-28: `5a131cc`
+
+- [x] In Settings → Brew setup → Bluetooth scale, tick Start on first pour (off by default). Connect the scale, open a filter brew's timer, put the dripper with the coffee on and tap Tare: the line under the clock says it's waiting for the first pour. Pour: the clock starts by itself within the first few grams. (5a131cc, 2026-12-28)
+- [ ] Open the timer again and put the dripper on without tapping Tare: the clock doesn't start. Tap Tare, leave it for longer than the phone's screen timeout: the screen stays on and the clock stays at 0:00. Start brew still works. (5a131cc, 2026-12-28)
+- [ ] With a start delay set for filter brews and a recipe with prep steps, tap Tare and pour: the clock starts at step 1 at once, without the countdown. (5a131cc, 2026-12-28)
+- [ ] After Tare, switch the scale off: the waiting line goes away. Once it's back, pouring doesn't start the clock until you tap Tare again. Pull a shot with the setting on: only Start shot starts it. (5a131cc, 2026-12-28)
+- [ ] Try the scale on both the Galaxy Tab A (Chrome 111 or later) and the Pixel 7 Pro: connect, brew with Start on first pour, and check that the water filled in at Finish & Save matches the settled weight on the scale's own display. If it comes out too low or stays empty, the steady numbers (1 second within 0.3 g) need tuning. (5a131cc, 2026-12-28)

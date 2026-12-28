@@ -12,6 +12,8 @@ Workspace backups carry each member's own Insights charts, layout and research. 
 
 Settings → Containers records the empty weights of containers used to store coffee beans. The list is included in workspace backups and can be imported or exported on its own. Beans can use one of those containers, and owners can set which containers the workspace uses by default. See [Containers](api/containers.md). **Do inventory** on the Beans page counts the beans that aren't archived in a list or one at a time. **Finish** saves the round, and **Weigh…** on a bean counts just that bean; each bean shows when it was last counted (see [Beans](api/beans.md), "Inventory count").
 
+Settings → Brew setup → Bluetooth scale lets the browser connect to a Bookoo scale, for one device at a time. It needs Web Bluetooth (Chrome or Edge on Android or a computer) and HTTPS. See [timer architecture](timer_architecture.md) §4.
+
 ## Architecture at a Glance
 See [architecture.md](architecture.md) and [glossary.md](glossary.md).
 
