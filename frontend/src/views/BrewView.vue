@@ -98,6 +98,7 @@ import { loadBrewerMeasured, toMeasured } from '../lib/brewerRetention';
 import { formatTemp, formatTempChange, parseTemp, tempText, TEMPERATURE_LABELS, VOLUME_LABELS, volumeUnits } from '../lib/units';
 import { usePreferences } from '../composables/usePreferences';
 import TimeInput from '../components/TimeInput.vue';
+import UseWeightButton from '../components/UseWeightButton.vue';
 
 const workspaces = useWorkspaceStore();
 const aiAvailable = useAiAvailable();
@@ -458,8 +459,7 @@ const num = (text: string): number | null => {
 // Weighed before the timer: the grounds out are the dose, so they fill it in
 // (as a typed dose: the water stays and the ratio changes). Without a
 // recipe there's no batch, so the dose is set directly.
-function setGroundOut(event: Event): void {
-  const text = (event.target as HTMLInputElement).value;
+function setGroundOut(text: string): void {
   draft.groundOut = text;
   if (num(text) === null) return;
   if (filterRecipe.value || shotRecipe.value) setLeadText('dose', text);
@@ -1917,6 +1917,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
             <div class="field">
               <label for="batch-dose">Dose (g)</label>
               <input id="batch-dose" inputmode="decimal" :value="batchText('dose')" @input="setLead('dose', $event)" />
+              <UseWeightButton v-if="!show('brew.grinderWeights')" field="Dose" @use="setLeadText('dose', $event)" />
             </div>
             <div class="field">
               <label for="batch-ratio">Ratio</label>
@@ -1939,6 +1940,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
             <div class="field">
               <label for="batch-dose">Dose (g)</label>
               <input id="batch-dose" inputmode="decimal" :value="batchText('dose')" @input="setLead('dose', $event)" />
+              <UseWeightButton v-if="!show('brew.grinderWeights')" field="Dose" @use="setLeadText('dose', $event)" />
             </div>
             <div class="field">
               <label for="batch-water">{{ batch?.ice != null ? 'Hot water (g)' : 'Water (g)' }}</label>
@@ -2016,10 +2018,12 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
           <div class="field">
             <label for="setup-bean-in">Beans in (g)</label>
             <input id="setup-bean-in" v-model="draft.beanIn" inputmode="decimal" placeholder="Before grinding" />
+            <UseWeightButton field="Beans in" @use="draft.beanIn = $event" />
           </div>
           <div class="field">
             <label for="setup-ground-out">Grounds out (g)</label>
-            <input id="setup-ground-out" :value="draft.groundOut" inputmode="decimal" placeholder="Sets the dose" @input="setGroundOut" />
+            <input id="setup-ground-out" :value="draft.groundOut" inputmode="decimal" placeholder="Sets the dose" @input="setGroundOut(($event.target as HTMLInputElement).value)" />
+            <UseWeightButton field="Grounds out" @use="setGroundOut" />
             <span v-if="setupRetention" class="hint">{{ setupRetention }}</span>
           </div>
         </div>
