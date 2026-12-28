@@ -399,8 +399,11 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     weight on screen changes at most once per animation frame, and is
     cleared as soon as the connection ends, so an old reading never looks live.
 *   **Reconnecting:** when the connection drops, the store tries again after
-    1, 2 and 5 seconds, then every 10 seconds. The 10-second tries wait while
-    the app is hidden, and one runs as soon as it's back on screen. Connect
+    1, 2 and 5 seconds, then every 10 seconds. A try gets 15 seconds, then it's
+    disconnected and the next one follows, because Chrome on Android can leave
+    one hanging for good. The first connection has the same limit. The
+    10-second tries wait while the app is hidden, and one runs as soon as it's
+    back on screen. Connect
     stays available, for picking another scale: that ends the tries, and
     closing the chooser without a pick doesn't.
 *   **Tare:** `scale.tare()` sends the command and resolves to `true` once a

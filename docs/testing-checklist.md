@@ -361,3 +361,7 @@ to try on the test server.
 - [ ] In Settings → Brew setup → Bluetooth scale, untick Colour the weight near the target: the weight on the timer keeps one colour. The setting is still off after a reload. (0b81bf2, 2026-12-27)
 - [ ] With the Ultra in timing or ratio mode, start a brew: the scale's own timer goes back to zero and starts with the app's clock, after the start delay if there is one. Finish & Save stops it. Start another and tap Cancel brew: it stops too. (0b81bf2, 2026-12-27)
 - [ ] Put the scale in another mode and start a brew: after 2 seconds a line above Finish & Save says to switch the scale to timing mode, and the brew carries on as normal. (0b81bf2, 2026-12-27)
+
+## 2026-12-27: `e4304ae`
+
+- [ ] Retest: with the scale connected and left on, walk out of range until the bar says Reconnecting…, then come back with the app on screen. The weight comes back without a tap, within about half a minute, and still counts what's on the scale. (e4304ae, 2026-12-27)

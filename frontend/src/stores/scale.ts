@@ -10,6 +10,7 @@ const SWITCH_KEY = 'barista.btScale';
 const COLOUR_KEY = 'barista.btScaleColour';
 const RETRY_MS = [1000, 2000, 5000]; // after a drop; then RETRY_LATER_MS each time
 const RETRY_LATER_MS = 10_000;
+const TRY_MS = 15_000; // how long one try to connect gets
 const KEEP_AWAKE_MS = 60_000;
 const TARE_MS = 2000; // how long the scale gets to reach zero
 const ZERO_G = 0.5; // this close to zero counts as zero
@@ -110,7 +111,13 @@ export const useScaleStore = defineStore('btScale', () => {
   }
 
   async function open(device: ScaleDevice, signal: AbortSignal): Promise<void> {
-    const opened = await openScale(device, { bytes: onBytes, drop: () => void reconnect(device) }, signal);
+    // Chrome on Android has no time limit of its own: a try can hang for good,
+    // even once connected, which also keeps the scale out of the chooser. The
+    // callers end a failed try, and that disconnects it.
+    const opened = await Promise.race([
+      openScale(device, { bytes: onBytes, drop: () => void reconnect(device) }, signal),
+      pause(TRY_MS).then(() => Promise.reject(new Error('The scale took too long to answer'))),
+    ]);
     if (signal.aborted) return;
     link = opened;
     untested.value = !isUltra(device.name);
