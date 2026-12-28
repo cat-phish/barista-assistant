@@ -1579,7 +1579,7 @@ the history of what was built and why; this file is what's next.
   - **Approach:** auto-add or prompt before leaving Step 1 when `customName.trim()` is non-empty, and disable Add when `!customMethodId`.
   - **Size:** S
 
-- B-096 [debt] (2026-12-14, from slop-audit) Share leave-confirmation composable between BrewView and InventoryView and list containers in API archiving conventions (`frontend/src/views/InventoryView.vue:79`, `frontend/src/views/BrewView.vue:1236`, `docs/api/README.md:76`).
+- B-096 [debt] (2026-12-14, from slop-audit) Share leave-confirmation composable between BrewView and InventoryView and list containers in API archiving conventions (`frontend/src/views/InventoryView.vue:79`, `frontend/src/composables/useAbandonGuard.ts:11`, `docs/api/README.md:76`).
   - **Area:** Maintenance
   - **Status:** idea
   - **Why:** `InventoryView.vue` repeats `BrewView.vue`'s `onBeforeRouteLeave` + `beforeunload` dialog state, and `docs/api/README.md` §0 ("Archiving and deleting") omits `containers` and its `?confirm=1` in-use delete requirement.
@@ -1599,6 +1599,20 @@ the history of what was built and why; this file is what's next.
   - **Why:** two Cooldown audits running (2026-12-14, 2026-12-22) found new imports of one route module from another, or from a service module into a route. The fix each time was moving the shared piece to a non-route module by hand. About 15 such imports are left today, e.g. `routes/server.ts` -> `./auth.js` (`loginLimiter`), `routes/analyze.ts` -> `./aiPrompt.js` and `./aiPreferences.js`, `csv.ts` -> `./routes/brewLogs.js`, `photos.ts` -> `./routes/yearSong.js`.
   - **Approach:** move each shared export into a non-route module under `backend/src/` (as `insightCharts.ts` and `notificationChannels.ts` did), then add a Biome `noRestrictedImports` override (`patterns`) so files in `backend/src/routes/` can't import sibling routes and other `backend/src/` files except `app.ts` and `index.ts` can't import `routes/`.
   - **Size:** M
+
+- B-112 [debt] [low] (2026-12-28, from slop-audit) Quick fix: Add mounted tests for `SettingsBrewSetupView` and `BrewView` setup `Use weight` buttons, support mounted view tests under `src/views/`, and match `UseWeightButton` `aria-label` to dynamic yield labels (`frontend/src/views/SettingsBrewSetupView.vue:107`, `frontend/src/views/BrewView.vue:1924`, `frontend/src/components/BrewFields.vue:256`, `frontend/vitest.config.ts:10`).
+  - **Area:** Brewing & logging
+  - **Status:** idea
+  - **Why:** `BT-SCALE-1, 2, 4` on `SettingsBrewSetupView.vue` and `BT-SCALE-17 to 19` on `BrewView.vue` setup have store coverage but no mounted UI tests; `frontend/vitest.config.ts:10` limits `jsdom` + `@vitejs/plugin-vue` to `src/components/**/*.test.ts` (forcing `brewFromScale.test.ts` out of `src/views/`); and `BrewFields.vue:256, 288` keeps `aria-label="Use weight: Shot weight"` / `"Use weight: Yield"` when a vessel or cold-brew batch changes the visible label to `Total weight (g)` or `Concentrate made (g)`.
+  - **Approach:** widen `frontend/vitest.config.ts` so mounted view tests can live under `src/views/` without adding `jsdom` to pure helper tests like `src/views/stats/charts.test.ts`, add mounted tests for `SettingsBrewSetupView` and `BrewView` setup `Use weight` buttons, and pass the active yield label string to `UseWeightButton` in `BrewFields.vue`.
+  - **Size:** S
+
+- B-113 [debt] [low] (2026-12-28, from quick-fix) Quick fix: Clear the Vue compiler warning about `v-model="draft"` on a `const` reactive object (`frontend/src/views/BrewView.vue:2180`, `frontend/src/views/BrewView.vue:2181`, `frontend/src/views/JournalEntryView.vue:507`).
+  - **Area:** Maintenance
+  - **Status:** idea
+  - **Why:** both views declare `const draft = reactive(emptyDraft())` and pass it with `v-model`, so the component tests print "`v-model` cannot update a `const` reactive binding `draft`" when they compile `BrewView.vue` without a cache. Tests pass. To see it: `cd frontend && npx vitest --clearCache && npx vitest run --project components`.
+  - **Approach:** `BrewFields.vue` changes the draft's fields and never replaces the object, so check that `QuickEntryDialog.vue` does the same, then pass `:model-value="draft"` instead of `v-model`.
+  - **Size:** S
 
 ## Questions
 

@@ -17,9 +17,10 @@ Bookoo Themis Mini uses the same service, characteristics and weight packet, so
 it is included but labelled "untested". Everything runs in the frontend: no
 API, database, backup or AI change, and nothing new is saved with a brew.
 
-Terms (`docs/glossary.md`): **scale bar**, **scale adapter**, **untested
-device**. In this spec, "scale" always means the device. In the existing code,
-`frontend/src/lib/scale.ts` is about batch size and is unrelated.
+Terms (`docs/glossary.md`): **scale bar**, **scale adapter**, **use weight**,
+**from scale**, **untested device**. In this spec, "scale" always means the
+device. In the existing code, `frontend/src/lib/scale.ts` is about batch size
+and is unrelated.
 
 ## Behavior
 
@@ -198,7 +199,10 @@ Code layout, new files under `frontend/src/`:
 - `lib/btScale/connection.ts`: the only file that calls Web Bluetooth. Writes
   go one at a time, because Chrome refuses a write while another is running.
 - `stores/scale.ts`: the Pinia store that keeps the connection across pages.
-- `components/ScaleBar.vue` and `components/UseWeightButton.vue`.
+- `composables/useScaleFill.ts`: fills in the final weight at Finish & Save and
+  keeps the "From scale" note until the value is changed.
+- `components/ScaleBar.vue`, `components/UseWeightButton.vue` and
+  `components/TimerWeight.vue` (weight, target and flow on the timer's step).
 
 Bookoo protocol (service `0x0FFE`, weight notifications on `0xFF11`, commands
 written to `0xFF12`):

@@ -34,6 +34,8 @@ export default defineConfig({
           name: 'components',
           include: [COMPONENT_FILES],
           environment: 'jsdom',
+          // One jsdom per worker instead of one per file; files stay isolated.
+          pool: 'vmThreads',
         },
       },
     ],
