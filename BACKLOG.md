@@ -1330,9 +1330,13 @@ the history of what was built and why; this file is what's next.
   - The 15 s limit per try (e4304ae) didn't fix it. Chrome can cancel a stuck
     try since version 152, so what's stuck is probably the phone's own
     Bluetooth. Not confirmed.
-  - **Open questions:** does it also happen with the scale switched off for
-    2 minutes in range? What does the phone's log show when it hangs? Would
-    waiting longer before the first try, or trying less often, avoid it?
+  - **To reproduce, no walking needed:** connect, switch the scale off for
+    2 minutes in range, then on. It doesn't come back (2026-12-27). A quick
+    off and on does, so the weak signal isn't the cause; how long the scale
+    is gone is what matters.
+  - **Open questions:** which try jams the phone, a failed one or one the app
+    cancels at 15 s? The phone's log during a hang should show it. Would
+    stopping the tries early avoid it?
 
 - B-109 [bug] [medium] (2026-12-27, from pr-implement) The timer needs scrolling on a phone when a step has a lot to show (`frontend/src/components/BrewTimer.vue`)
   - **Area:** Brewing & logging
