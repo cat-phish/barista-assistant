@@ -340,3 +340,10 @@ to try on the test server.
 - [ ] With the Themis Ultra connected and something on it, tap Tare: the weight goes to zero. Do the same on the timer page. Then put the scale in its automatic mode, let it run or finish, and tap Tare: after 2 seconds a message says the scale didn't tare, and it goes away at the next Tare. (56e5c70, 2026-12-27)
 - [ ] Start a brew, then turn the scale off and on again, or walk out of range and back. The bar says Reconnecting…, the clock keeps running, and the weight comes back without a tap. Also try it with the phone's screen locked for a minute meanwhile. (56e5c70, 2026-12-27)
 - [ ] Leave the Ultra connected and untouched for longer than its own standby time, with the app on screen: it stays on. Firmware before 4.0.1 may still sleep. (56e5c70, 2026-12-27)
+
+## 2026-12-27: `f4ec1f3`
+
+- [ ] With the scale connected, open Brew and pick a recipe. Weigh the beans and tap Use weight under Beans in, then weigh the grounds and tap it under Grounds out: both boxes fill in to 0.1 g, and Grounds out also sets the dose and changes the ratio. Water has no button there. Lift everything off: the buttons are greyed out at 0 g or less. (f4ec1f3, 2026-12-27)
+- [ ] After Finish & Save, tap Use weight under Yield, first with Weighed set to Directly, then with a vessel chosen: the box takes the total weight and the vessel's weight is subtracted below it. Try it in Quick entry too, on the water, yield and grinder weights steps. (f4ec1f3, 2026-12-27)
+- [ ] In Settings → Fields, hide the grinder weights. Dose now has Use weight, on Brew and on the log form. (f4ec1f3, 2026-12-27)
+- [ ] With the scale connected, open a journal entry and edit it: the buttons are there, without a scale bar. Turn the Bluetooth scale setting off: they're gone everywhere. (f4ec1f3, 2026-12-27)
