@@ -1315,7 +1315,7 @@ the history of what was built and why; this file is what's next.
 
 ## Issues
 
-- B-108 [bug] [medium] (2026-12-27, from pr-implement) Quick fix: Grounds out in Quick entry doesn't set the dose (`frontend/src/components/QuickEntryDialog.vue`)
+- B-108 [bug] [high] (2026-12-27, from pr-implement) Quick fix: Grounds out in Quick entry doesn't set the dose (`frontend/src/components/QuickEntryDialog.vue`)
   - **Area:** Brewing & logging
   - On brew setup and the log form, Grounds out also fills in the dose. In
     Quick entry it changes only the grounds, whether typed or filled in with
