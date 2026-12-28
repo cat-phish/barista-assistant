@@ -61,6 +61,8 @@ Connecting
 - BT-SCALE-10: If the connection drops while the app is open, the bar says
   "Reconnecting…" and the app reconnects by itself, without a tap. It retries
   after 1, 2 and 5 seconds, then every 10 seconds while the app is visible. The brew and its clock carry on.
+  (Amended 2026-12-27: a try that hasn't connected after 15 seconds is given
+  up and counts as failed, for the first connection too.)
 - BT-SCALE-11: While disconnected, no weight is shown and the buttons that use
   the weight are disabled. The last reading is never shown as if it were live.
 - BT-SCALE-12: While an Ultra is connected, the app sends the keep-awake

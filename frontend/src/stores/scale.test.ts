@@ -143,6 +143,18 @@ describe('connecting (F-BT-SCALE)', () => {
     await store.connect();
     expect(store).toMatchObject({ status: 'connected', error: '' });
   });
+  it('BT-SCALE-9: a connection that never answers fails after 15 s, and Connect works again', async () => {
+    const scale = fakeScale();
+    scale.gatt.connect.mockImplementationOnce(() => new Promise(() => undefined));
+    const { store } = setup(scale);
+    const going = store.connect();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await going;
+    expect(store.status).toBe('disconnected');
+    expect(store.error).toMatch(/Couldn’t connect/);
+    await store.connect();
+    expect(store).toMatchObject({ status: 'connected', error: '' });
+  });
 });
 
 describe('the live weight (F-BT-SCALE)', () => {
@@ -262,6 +274,28 @@ describe('reconnecting (F-BT-SCALE)', () => {
     expect(scale.gatt.disconnect).toHaveBeenCalledOnce();
     expect(tries).toHaveBeenCalledOnce();
     expect(store.status).toBe('disconnected');
+  });
+  // On a phone, coming back into range left a try that never answered.
+  it.each([
+    ['connecting', (scale: ReturnType<typeof fakeScale>) => scale.gatt.connect],
+    ['starting the weight packets', (scale: ReturnType<typeof fakeScale>) => scale.weight.startNotifications],
+  ])('BT-SCALE-10: a try stuck on %s is given up after 15 s, and the next one connects', async (_name, stage) => {
+    const { scale, store, inRange } = await dropped();
+    inRange();
+    (stage(scale) as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise(() => undefined));
+    scale.gatt.disconnect.mockClear();
+    await seconds(1 + 14.9);
+    expect(store.status).toBe('reconnecting');
+    expect(scale.gatt.disconnect).not.toHaveBeenCalled();
+    await seconds(0.1);
+    expect(scale.gatt.disconnect).toHaveBeenCalledOnce(); // frees a scale that is half connected
+    await seconds(2);
+    expect(store.status).toBe('connected');
+    scale.send(POURING);
+    paint();
+    expect(store.reading?.weightG).toBe(152.4);
+    await seconds(60);
+    expect(store.status).toBe('connected');
   });
   it('BT-SCALE-10: picking another scale ends the tries', async () => {
     const { store, bluetooth, tries } = await dropped();
