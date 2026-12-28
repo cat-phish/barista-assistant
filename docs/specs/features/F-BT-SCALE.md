@@ -123,6 +123,8 @@ On the timer
   weight uses the brew's planned shot weight. Any other step without a target
   shows the weight and flow only. The timer still fits a 390×844 phone screen
   without scrolling.
+  (Amended 2026-12-28: known limit, a step with a lot to show, such as notes
+  and a temperature change, needs scrolling with or without a scale. B-109.)
 - BT-SCALE-22: With the colour setting on, the weight changes colour when it
   comes near the step's target, and again once it is above it. There is no
   sound. "Near" starts at 10 g or 10% of the target below it, whichever is
