@@ -9,8 +9,8 @@
 // - Nudge buttons (§1 nudgeButtons): the brew-log fields with −/+ buttons.
 // - Quick entry (§1 quickEntry): the pop-up after the timer's Finish; your
 //   own list and its −/+ buttons (a brewer's or recipe's own is on its form).
-// - Bluetooth scale (docs/specs/features/F-BT-SCALE.md): on or off, saved on
-//   this device only.
+// - Bluetooth scale (docs/specs/features/F-BT-SCALE.md): on or off, and its
+//   colours on the timer, saved on this device only.
 // The rest is yours only; saved as soon as a box changes.
 import { computed, ref } from 'vue';
 import { errorMessage } from '../api/client';
@@ -120,6 +120,13 @@ function toggleQuickNudge(key: NudgeKey, on: boolean): Promise<void> {
         <template v-if="scale.supported">Shows the live weight on the brew page. Works with the Bookoo Themis Ultra, and the Themis Mini (untested).</template>
         <template v-else>Not available on this device</template>
       </p>
+      <label v-if="scale.enabled" class="checkbox keep">
+        <input type="checkbox" :checked="scale.colour" @change="scale.setColour(($event.target as HTMLInputElement).checked)" />
+        <span>
+          Colour the weight near the target
+          <span class="muted small hint">On the timer: one colour when it's close to the step's target, another once it's over.</span>
+        </span>
+      </label>
     </section>
     <section class="card stack" aria-labelledby="remember-setup">
       <h2 id="remember-setup">Remember from last time</h2>

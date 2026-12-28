@@ -353,3 +353,11 @@ to try on the test server.
 - [ ] With the Bluetooth scale setting on, open Beans, then Do inventory: the scale bar is above the list. Connect, put a bean on the scale in its container and tap Use weight under On the scale: the box fills in to 0.1 g and the net weight and change show below it. Try it in One at a time too. (db361e3, 2026-12-27)
 - [ ] Mark a bean Matches or Skip: its Use weight button is greyed out, like its box. Unmark it and the button works again. (db361e3, 2026-12-27)
 - [ ] With the scale still connected, choose Weigh… on one bean: Use weight is there, without a scale bar. Turn the Bluetooth scale setting off: the bar and the buttons are gone from both places. (db361e3, 2026-12-27)
+
+## 2026-12-27: `0b81bf2`
+
+- [ ] With the scale connected, start a filter brew whose recipe has pour targets. On the current step, the weight, target and flow show under the big line, like "142.3 / 150 g · 4.3 g/s". The weight changes colour from 10 g below the target (10% below for targets under 100 g) and again once it's over. The step never moves on because of the weight, and a wait step shows no target. (0b81bf2, 2026-12-27)
+- [ ] Pull a shot with the scale connected, with a recipe that has steps and one without: the weight shows against the planned shot weight, the one set on brew setup. (0b81bf2, 2026-12-27)
+- [ ] In Settings → Brew setup → Bluetooth scale, untick Colour the weight near the target: the weight on the timer keeps one colour. The setting is still off after a reload. (0b81bf2, 2026-12-27)
+- [ ] With the Ultra in timing or ratio mode, start a brew: the scale's own timer goes back to zero and starts with the app's clock, after the start delay if there is one. Finish & Save stops it. Start another and tap Cancel brew: it stops too. (0b81bf2, 2026-12-27)
+- [ ] Put the scale in another mode and start a brew: after 2 seconds a line above Finish & Save says to switch the scale to timing mode, and the brew carries on as normal. (0b81bf2, 2026-12-27)

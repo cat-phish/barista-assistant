@@ -1,23 +1,33 @@
-// The Bluetooth scale (docs/specs/features/F-BT-SCALE.md): its switch, saved
+// The Bluetooth scale (docs/specs/features/F-BT-SCALE.md): its settings, saved
 // on this device only, and its connection, kept while moving between pages.
 // Not lib/scale.ts, which is about batch size.
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
-import { isUltra, KEEP_AWAKE, readWeightPacket, type ScaleReading, TARE } from '../lib/btScale/bookoo';
+import { isUltra, KEEP_AWAKE, RESET_TIMER, readWeightPacket, type ScaleReading, START_TIMER, STOP_TIMER, TARE } from '../lib/btScale/bookoo';
 import { bluetoothSupported, chooseScale, openScale, type ScaleDevice, type ScaleLink, UnsupportedScaleError } from '../lib/btScale/connection';
 
 const SWITCH_KEY = 'barista.btScale';
+const COLOUR_KEY = 'barista.btScaleColour';
 const RETRY_MS = [1000, 2000, 5000]; // after a drop; then RETRY_LATER_MS each time
 const RETRY_LATER_MS = 10_000;
 const KEEP_AWAKE_MS = 60_000;
 const TARE_MS = 2000; // how long the scale gets to reach zero
 const ZERO_G = 0.5; // this close to zero counts as zero
+const TIMER_MS = 2000; // how long the scale's own timer gets to start moving
 
-function savedSwitch(): boolean {
+function savedSetting(key: string, fallback: boolean): boolean {
   try {
-    return localStorage.getItem(SWITCH_KEY) === 'on';
+    const saved = localStorage.getItem(key);
+    return saved === null ? fallback : saved === 'on';
   } catch {
-    return false;
+    return fallback;
+  }
+}
+function saveSetting(key: string, on: boolean): void {
+  try {
+    localStorage.setItem(key, on ? 'on' : 'off');
+  } catch {
+    // Without storage it lasts until the app is closed.
   }
 }
 
@@ -31,17 +41,23 @@ function onScreen(signal: AbortSignal): Promise<void> {
 
 export const useScaleStore = defineStore('btScale', () => {
   const supported = bluetoothSupported();
-  const switchedOn = ref(savedSwitch());
+  const switchedOn = ref(savedSetting(SWITCH_KEY, false));
   const enabled = computed(() => supported && switchedOn.value);
+  const colour = ref(savedSetting(COLOUR_KEY, true)); // the weight near and over the timer's target
   const status = ref<'disconnected' | 'connecting' | 'connected' | 'reconnecting'>('disconnected');
+  // While reconnecting too, so what shows with a scale stays and nothing moves.
+  const attached = computed(() => status.value === 'connected' || status.value === 'reconnecting');
   const untested = ref(false); // a scale nobody has tried with the app yet
   const reading = shallowRef<ScaleReading | null>(null); // null whenever it isn't live
   const error = ref('');
   const taring = ref(false);
+  const timerStuck = ref(false); // its own timer didn't start: the scale is in another mode
   let choosing = false; // the browser's device chooser is open
   let link: ScaleLink | null = null; // set while connected
   let zeroed: (() => void) | null = null; // a tare waiting for zero
   let session: AbortController | null = null; // the connection, or the try at one
+  let timerRun: { moved: boolean } | null = null; // the brew clock's run, timed on the scale too
+  let timerMs = Number.POSITIVE_INFINITY; // the scale's timer in the last packet
   let latest: ScaleReading | null = null; // the packet to draw in the next frame
 
   function disconnect(): void {
@@ -52,6 +68,8 @@ export const useScaleStore = defineStore('btScale', () => {
     latest = null;
     reading.value = null;
     error.value = '';
+    timerMs = Number.POSITIVE_INFINITY;
+    timerStuck.value = false;
   }
 
   // Ends the connection or try before it, so there's never more than one.
@@ -64,12 +82,12 @@ export const useScaleStore = defineStore('btScale', () => {
 
   function setSwitch(on: boolean): void {
     switchedOn.value = on;
-    try {
-      localStorage.setItem(SWITCH_KEY, on ? 'on' : 'off');
-    } catch {
-      // Without storage it lasts until the app is closed.
-    }
+    saveSetting(SWITCH_KEY, on);
     if (!on) disconnect();
+  }
+  function setColour(on: boolean): void {
+    colour.value = on;
+    saveSetting(COLOUR_KEY, on);
   }
 
   // Many packets can arrive between two frames; only the latest is drawn.
@@ -84,6 +102,11 @@ export const useScaleStore = defineStore('btScale', () => {
     }
     latest = packet;
     if (Math.abs(packet.weightG) <= ZERO_G) zeroed?.();
+    if (packet.timerMs > timerMs) {
+      if (timerRun) timerRun.moved = true;
+      timerStuck.value = false;
+    }
+    timerMs = packet.timerMs;
   }
 
   async function open(device: ScaleDevice, signal: AbortSignal): Promise<void> {
@@ -129,6 +152,29 @@ export const useScaleStore = defineStore('btScale', () => {
     return tared;
   }
 
+  // The scale's own timer, run beside the brew clock. A refused command is left
+  // at that: the clock that counts is the app's.
+  async function startTimer(): Promise<void> {
+    const run = { moved: false };
+    timerRun = run;
+    timerStuck.value = false;
+    if (!link || !session) return;
+    const { signal } = session;
+    // Stop first: the Mini ignores a reset while its timer runs.
+    const sent = [STOP_TIMER, RESET_TIMER, START_TIMER].map((command) => link?.write(command).catch(() => undefined));
+    await Promise.all(sent);
+    run.moved = false; // it may have been running before the stop
+    await pause(TIMER_MS);
+    if (timerRun === run && !signal.aborted) timerStuck.value = !run.moved;
+  }
+  // Once per run, though both Finish & Save and leaving the timer call it.
+  function stopTimer(): void {
+    if (!timerRun) return;
+    timerRun = null;
+    timerStuck.value = false;
+    link?.write(STOP_TIMER).catch(() => undefined);
+  }
+
   // While reconnecting too, for another scale; closing the chooser then
   // changes nothing, so the tries go on until one is picked.
   async function connect(): Promise<void> {
@@ -150,5 +196,5 @@ export const useScaleStore = defineStore('btScale', () => {
     }
   }
 
-  return { supported, enabled, status, untested, reading, error, taring, setSwitch, connect, tare };
+  return { supported, enabled, colour, status, attached, untested, reading, error, taring, timerStuck, setSwitch, setColour, connect, tare, startTimer, stopTimer };
 });

@@ -15,7 +15,7 @@ const grams = computed(() => Math.round((scale.reading?.weightG ?? 0) * 10) / 10
 
 <template>
   <button
-    v-if="scale.status === 'connected' || scale.status === 'reconnecting'"
+    v-if="scale.attached"
     class="btn-link"
     type="button"
     :aria-label="`Use weight: ${field}`"

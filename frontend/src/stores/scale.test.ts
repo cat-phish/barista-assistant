@@ -82,6 +82,25 @@ describe('the Bluetooth scale switch (F-BT-SCALE)', () => {
   });
 });
 
+describe('the colour setting (F-BT-SCALE)', () => {
+  it('BT-SCALE-4: is on until turned off, and remembered on this device', () => {
+    expect(setup().store.colour).toBe(true);
+    useScaleStore().setColour(false);
+    setActivePinia(createPinia());
+    expect(useScaleStore().colour).toBe(false);
+    useScaleStore().setColour(true);
+    setActivePinia(createPinia());
+    expect(useScaleStore().colour).toBe(true);
+  });
+  it('BT-SCALE-4: works without storage until the app is closed', () => {
+    vi.stubGlobal('localStorage', undefined);
+    const { store } = setup();
+    expect(store.colour).toBe(true);
+    store.setColour(false);
+    expect(store.colour).toBe(false);
+  });
+});
+
 describe('connecting (F-BT-SCALE)', () => {
   it('BT-SCALE-6: the chooser lists the Bookoo service or name', async () => {
     const { store, bluetooth } = setup();
@@ -342,5 +361,99 @@ describe('keep awake (F-BT-SCALE)', () => {
     await setup(scale).store.connect();
     await seconds(180);
     expect(scale.command.writeValueWithResponse).not.toHaveBeenCalled();
+  });
+});
+
+describe("the scale's own timer (F-BT-SCALE)", () => {
+  const START = hex('03 0A 04 00 00 0D');
+  const STOP = hex('03 0A 05 00 00 0C');
+  const RESET = hex('03 0A 06 00 00 0F');
+  async function connected() {
+    const scale = fakeScale();
+    const { store } = setup(scale);
+    await store.connect();
+    const sent = () => scale.command.writeValueWithResponse.mock.calls.map(([bytes]) => bytes);
+    return { scale, store, sent };
+  }
+
+  it('BT-SCALE-29: sends stop, reset, start, then stop once', async () => {
+    const { store, sent } = await connected();
+    store.startTimer();
+    await seconds(0);
+    expect(sent()).toEqual([STOP, RESET, START]);
+    store.stopTimer();
+    store.stopTimer();
+    await seconds(0);
+    expect(sent()).toEqual([STOP, RESET, START, STOP]);
+  });
+  it('BT-SCALE-29: sends no stop when the clock never started', async () => {
+    const { store, sent } = await connected();
+    store.stopTimer();
+    await seconds(0);
+    expect(sent()).toEqual([]);
+  });
+  it('BT-SCALE-29: a refused command throws nothing and the next ones still go', async () => {
+    const { scale, store, sent } = await connected();
+    scale.command.writeValueWithResponse.mockRejectedValue(new Error('refused'));
+    store.startTimer();
+    await seconds(0);
+    store.stopTimer();
+    await seconds(0);
+    expect(sent()).toEqual([STOP, RESET, START, STOP]);
+  });
+  it('BT-SCALE-29: works without a scale, and stops one that comes back later', async () => {
+    const { scale, store, sent } = await connected();
+    scale.drop();
+    store.startTimer();
+    await seconds(5);
+    expect(store).toMatchObject({ status: 'connected', timerStuck: false });
+    expect(sent()).toEqual([]);
+    store.stopTimer();
+    await seconds(0);
+    expect(sent()).toEqual([STOP]);
+  });
+
+  it('BT-SCALE-30: says so when the time has not moved 2 s after start, until it does', async () => {
+    const { scale, store } = await connected();
+    scale.send(weighing(0, 5000));
+    store.startTimer();
+    await seconds(1);
+    scale.send(weighing(1, 5000));
+    await seconds(0.9);
+    expect(store.timerStuck).toBe(false);
+    await seconds(0.1);
+    expect(store.timerStuck).toBe(true);
+    scale.send(weighing(1, 5100));
+    expect(store.timerStuck).toBe(false);
+  });
+  it('BT-SCALE-30: says nothing when the time runs from zero', async () => {
+    const { scale, store } = await connected();
+    scale.send(weighing(0, 5000));
+    store.startTimer();
+    await seconds(0);
+    scale.send(weighing(0, 0));
+    scale.send(weighing(0, 100));
+    await seconds(5);
+    expect(store.timerStuck).toBe(false);
+  });
+  it.each([
+    ['finishing', (store: ReturnType<typeof useScaleStore>) => store.stopTimer()],
+    ['a drop', (_: unknown, scale: ReturnType<typeof fakeScale>) => scale.drop()],
+  ])('BT-SCALE-30: %s ends the check, and clears what it said', async (_name, end) => {
+    const first = await connected();
+    first.store.startTimer();
+    await seconds(1);
+    end(first.store, first.scale);
+    await seconds(1);
+    expect(first.store.timerStuck).toBe(false);
+    first.store.stopTimer();
+
+    setActivePinia(createPinia());
+    const second = await connected();
+    second.store.startTimer();
+    await seconds(2);
+    expect(second.store.timerStuck).toBe(true);
+    end(second.store, second.scale);
+    expect(second.store.timerStuck).toBe(false);
   });
 });

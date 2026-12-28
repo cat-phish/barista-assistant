@@ -112,7 +112,7 @@ Use weight
 On the timer
 - BT-SCALE-21: While a scale is connected, the timer shows the live weight and
   the flow rate (g/s, one decimal, never below 0) next to the current step's
-  target, for example "142 / 150 g · 4.3 g/s". An espresso step without a target
+  target, for example "142.3 / 150 g · 4.3 g/s". An espresso step without a target
   weight uses the brew's planned shot weight. Any other step without a target
   shows the weight and flow only. The timer still fits a 390×844 phone screen
   without scrolling.

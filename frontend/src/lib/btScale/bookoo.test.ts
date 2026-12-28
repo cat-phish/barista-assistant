@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isUltra, KEEP_AWAKE, readWeightPacket, TARE } from './bookoo';
+import { isUltra, KEEP_AWAKE, RESET_TIMER, readWeightPacket, START_TIMER, STOP_TIMER, TARE } from './bookoo';
 import { DRIPPER_OFF, hex, POURING } from './fakeScale.testing';
 
 describe('Bookoo weight packets (F-BT-SCALE)', () => {
@@ -31,8 +31,11 @@ describe('Bookoo weight packets (F-BT-SCALE)', () => {
   });
 });
 
-it('BT-SCALE-12, 16: the commands are the published bytes', () => {
+it('BT-SCALE-12, 16, 29: the commands are the published bytes', () => {
   expect(TARE).toEqual(hex('03 0A 01 00 00 08'));
+  expect(START_TIMER).toEqual(hex('03 0A 04 00 00 0D'));
+  expect(STOP_TIMER).toEqual(hex('03 0A 05 00 00 0C'));
+  expect(RESET_TIMER).toEqual(hex('03 0A 06 00 00 0F'));
   expect(KEEP_AWAKE).toEqual(hex('03 0A 25 00 00 2C'));
 });
 

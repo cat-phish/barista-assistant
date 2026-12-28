@@ -380,7 +380,9 @@ A connected scale's live weight on the brew page
 nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
 
 *   **The switch:** Settings → Brew setup → Bluetooth scale, off by default,
-    kept in this device's `localStorage` (`barista.btScale`). Without Web
+    kept in this device's `localStorage` (`barista.btScale`). While it's on,
+    **Colour the weight near the target** shows under it (on by default,
+    `barista.btScaleColour`). Without Web
     Bluetooth (Firefox, any iPhone browser) it's off and greyed out, and the
     rest of the scale controls are hidden. Turning it off disconnects.
 *   **`lib/btScale/bookoo.ts`:** the scale adapter for the Bookoo Themis Ultra
@@ -413,6 +415,23 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     "untested" for the Mini. It's above every stage of the brew page, and on
     Do inventory. On the timer it sits in the Cancel brew row instead (`plain`),
     so it adds no height there.
+*   **`TimerWeight.vue`:** on the timer, "142.3 / 150 g · 4.3 g/s": the weight,
+    the current step's target and the flow (never below 0). An espresso step
+    without a target uses the brew's planned shot weight; any other step without
+    one, and a prep step, shows the weight and flow only. It takes the place of
+    the step's name on the current card's small line, and the name goes in the
+    label line above ("Step 1 of 4 · Main pour"), so the card gets no taller.
+    With no step card (no steps, or the start countdown) it's a line of its own.
+    The weight turns `--warning` from 10 g or 10% below the target, whichever is
+    smaller, and `--danger` above it (`nearTarget` in `lib/btScale/steady.ts`).
+    The weight never moves a step on.
+*   **The scale's own timer:** when the brew clock starts, after any start delay,
+    the store sends stop, reset, start (`scale.startTimer()`). Finish & Save and
+    leaving the timer send one stop (`scale.stopTimer()`). The app's clock is the
+    one that counts, so a refused command changes nothing. If the time in the
+    scale's packets hasn't moved 2 seconds after start, a line above Finish & Save
+    says to switch the scale to timing mode, until its time moves. A scale that
+    connects after the clock started isn't started, but gets the stop.
 *   **`UseWeightButton.vue`:** the **Use weight** button under a weight box. It
     gives the box the scale's weight, rounded to 0.1 g, as if it were typed. It's
     on brew setup (Beans in, Grounds out, Dose), the log form, Quick entry,
