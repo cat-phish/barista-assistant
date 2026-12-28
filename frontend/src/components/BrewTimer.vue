@@ -11,7 +11,7 @@
 //  - Prep steps (docs/api/recipes.md §5) come first, before Start, in the same
 //    cards: Done moves on, a timed one has a countdown started by a tap. The
 //    brew clock stays at 0:00 and nothing about them is saved.
-import { computed, onUnmounted, ref } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import type { FlowUnit, MachineCapabilities, Mark, MethodKind, StepFields } from '../api/types';
 import { formatTime } from '../lib/format';
 import { formatFinishOffset } from '../lib/finishOffset';
@@ -63,7 +63,7 @@ const emit = defineEmits<{
   (e: 'complete', actualTimeSec: number, marks: Mark[], scaleGrams: number | null): void; // scaleGrams: the scale's final weight
 }>();
 
-scale.openTimer();
+scale.openTimer(props.methodKind === 'filter' ? startByPour : null);
 const isRunning = ref(false);
 const startTime = ref(0);
 const elapsedMs = ref(0);
@@ -246,6 +246,19 @@ const startTimer = () => {
   startDelay.start(configuredDelay.value);
 };
 
+// The first pour on the scale: no start delay, and any prep left is skipped.
+function startByPour(): void {
+  stopPrepCountdown();
+  delayedStart = false;
+  cue.close();
+  startDelay.start(0);
+}
+// Nobody touches the screen while waiting for that pour.
+watch(() => scale.armed, (armed) => {
+  if (armed) wakeLock.hold();
+  else if (!started.value && prepStartedAt.value === null) void wakeLock.release();
+});
+
 const finishBrew = async () => {
   isRunning.value = false;
   const scaleGrams = scale.stopTimer();
@@ -427,7 +440,8 @@ onUnmounted(() => {
       <span v-if="countingDown" class="time" role="status" aria-live="polite">{{ startDelay.remaining.value }}</span>
       <span v-else class="time">{{ formattedTime }}</span>
       <p v-if="countingDown" class="finish-note">Get ready · tap Start now to skip the countdown.</p>
-      <p v-if="!countingDown && finishNote" class="finish-note" :class="{ late: finishLate }">{{ finishNote }}</p>
+      <p v-else-if="scale.armed" class="finish-note" role="status">Waiting for the first pour: it starts the clock.</p>
+      <p v-else-if="finishNote" class="finish-note" :class="{ late: finishLate }">{{ finishNote }}</p>
     </div>
   </div>
 </template>

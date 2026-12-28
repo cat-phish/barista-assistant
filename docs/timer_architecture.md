@@ -142,7 +142,8 @@ export default defineConfig({
     unavailable cues never block the start.
 *   **Screen Wake Lock:** Request `navigator.wakeLock.request('screen')` on
     the initial Start tap, including the countdown, and release it when
-    finished or unmounted. Release a pending request too if it resolves
+    finished or unmounted. It's also held while a scale waits for the first
+    pour (§4). Release a pending request too if it resolves
     after cancellation.
 *   **Steps run back to back** (supersedes the reference component's manual "Next Step" button and the earlier fixed start/end times). Recipe steps have a `durationSec` and an `advance` mode (`docs/api/README.md` §5); each step starts when the previous one actually ended:
     *   `auto`: ends `durationSec` after it started. An instant step (0 s) is shown for about two seconds without delaying the next one.
@@ -382,7 +383,8 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
 *   **The switch:** Settings → Brew setup → Bluetooth scale, off by default,
     kept in this device's `localStorage` (`barista.btScale`). While it's on,
     **Colour the weight near the target** shows under it (on by default,
-    `barista.btScaleColour`). Without Web
+    `barista.btScaleColour`), and so does **Start on first pour** (off by
+    default, `barista.btScaleFirstPour`). Without Web
     Bluetooth (Firefox, any iPhone browser) it's off and greyed out, and the
     rest of the scale controls are hidden. Turning it off disconnects.
 *   **`lib/btScale/bookoo.ts`:** the scale adapter for the Bookoo Themis Ultra
@@ -454,6 +456,17 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     scale read within 0.5 g of zero on the timer page before the clock started,
     or was tared in the app while it ran, and none if the highest is 0.5 g or
     less.
+*   **Start on first pour:** with that setting on, a filter brew's `BrewTimer`
+    gives `scale.openTimer()` a function that starts its clock. A tare that
+    reaches zero on the timer page then arms the store (`scale.armed`), and the
+    first packet above 2 g (`isFirstPour` in `lib/btScale/steady.ts`) calls the
+    function. That skips the start delay, also one already counting down, and
+    any prep steps left. While armed, the line under the clock says it's waiting
+    for the first pour, and the screen stays awake. Start still works. A lost
+    connection, the clock starting, and leaving the timer all disarm it; after a
+    lost connection, Tare arms it again. Anything put on the scale after the
+    tare counts as a pour. Other brew types, and brews without one, always use
+    the Start button.
 *   **`useScaleFill.ts`:** puts the final weight in the log form's draft: Water
     for a filter brew, Shot weight for an espresso, which also sets Weighed to
     Directly. Other brew types, and brews without a recipe, aren't filled in.

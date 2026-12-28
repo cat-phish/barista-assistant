@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nearTarget, steadyPeak } from './steady';
+import { isFirstPour, nearTarget, steadyPeak } from './steady';
 
 describe('near and over the target (F-BT-SCALE)', () => {
   it.each([
@@ -84,5 +84,16 @@ describe('the highest steady weight (F-BT-SCALE)', () => {
     expect(peak.highest()).toBe(150);
     hold(200, 0.5);
     expect(peak.highest()).toBe(200);
+  });
+});
+
+describe('the first pour (F-BT-SCALE)', () => {
+  it.each([
+    [-312.5, false],
+    [0, false],
+    [2, false],
+    [2.01, true],
+  ])('BT-SCALE-31: %s g after a tare is a pour: %s', (weight, pour) => {
+    expect(isFirstPour(weight)).toBe(pour);
   });
 });

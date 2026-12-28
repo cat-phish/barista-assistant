@@ -9,8 +9,8 @@
 // - Nudge buttons (§1 nudgeButtons): the brew-log fields with −/+ buttons.
 // - Quick entry (§1 quickEntry): the pop-up after the timer's Finish; your
 //   own list and its −/+ buttons (a brewer's or recipe's own is on its form).
-// - Bluetooth scale (docs/specs/features/F-BT-SCALE.md): on or off, and its
-//   colours on the timer, saved on this device only.
+// - Bluetooth scale (docs/specs/features/F-BT-SCALE.md): on or off, its
+//   colours on the timer and start on first pour, saved on this device only.
 // The rest is yours only; saved as soon as a box changes.
 import { computed, ref } from 'vue';
 import { errorMessage } from '../api/client';
@@ -125,6 +125,13 @@ function toggleQuickNudge(key: NudgeKey, on: boolean): Promise<void> {
         <span>
           Colour the weight near the target
           <span class="muted small hint">On the timer: one colour when it's close to the step's target, another once it's over.</span>
+        </span>
+      </label>
+      <label v-if="scale.enabled" class="checkbox keep">
+        <input type="checkbox" :checked="scale.firstPour" @change="scale.setFirstPour(($event.target as HTMLInputElement).checked)" />
+        <span>
+          Start on first pour
+          <span class="muted small hint">Filter brews: tap Tare on the timer, and the clock starts when you pour. Tare with everything on the scale, since anything added after it starts the clock too.</span>
         </span>
       </label>
     </section>
