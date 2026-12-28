@@ -1321,25 +1321,24 @@ the history of what was built and why; this file is what's next.
     Quick entry it changes only the grounds, whether typed or filled in with
     Use weight, so the brew saves with the old dose.
 
-- B-110 [bug] [high] (2026-12-27, from testing) The scale can't be connected again after walking out of range, until the phone is rebooted (`frontend/src/stores/scale.ts`)
+- B-111 [bug] [low] (2026-12-28, from B-110) Report to Chromium: Vanadium connects to the scale but often passes no packets on
   - **Area:** Brewing & logging
-  - Seen on a Pixel 7 Pro with GrapheneOS and Vanadium 159, with a Themis
-    Ultra. Back in range the bar stays on Reconnecting…, and Connect fails.
-    Force stopping Vanadium doesn't clear it; a reboot does. Switching the
-    scale off and on in range does reconnect.
-  - **Status:** a fix is built and waits for a retest on the phone
-    (`docs/testing-checklist.md`). Move this to Done once that passes.
-  - **To reproduce, no walking needed:** connect, switch the scale off for
-    2 minutes in range, then on.
-  - **Two causes, from the phone's log (2026-12-27):**
-    1. GrapheneOS turns Bluetooth off by itself after a set time if nothing is
-       connected at that moment (5 minutes on this phone). It isn't stuck: it's
-       off until it's turned on again, which a reboot also does. The app can't
-       prevent or see this, so the bar now says to check Bluetooth.
-    2. Vanadium connects but passes no packets on in most connections (12 of
-       15), even the first one after a reboot. Probably a Chromium bug. The app
-       now notices within 2 seconds and connects again.
-  - Not reported to Chromium or Vanadium yet.
+  - **Status:** not urgent. The app works around it by connecting again
+    (B-110), which can take up to about 45 seconds.
+  - **Seen on:** Pixel 7 Pro, GrapheneOS (Android 17), Vanadium 159.0.8154.112,
+    Bookoo Themis Ultra. 12 of 15 connections, even the first after a reboot.
+    Not tried in Chrome itself.
+  - **What the log shows:** connecting and service discovery succeed, and
+    `setCharacteristicNotification` runs for `0xFF11`, but `onDescriptorWrite`
+    never comes, so `startNotifications()` never answers. Each packet then
+    throws a `NullPointerException` in Chromium's `onCharacteristicChanged`.
+  - The scale asks for an MTU change too, so Chromium gets `onMtuChanged` twice
+    and discovers the services twice. That also happens when it works, so it
+    isn't the whole cause.
+  - **To do:** see if it happens in Chrome, record a Bluetooth HCI snoop log
+    (Developer options), then report it at https://issues.chromium.org. The
+    logs from 2026-12-27 are on the user's own computer; take Bluetooth
+    addresses out first.
 
 - B-109 [bug] [medium] (2026-12-27, from pr-implement) The timer needs scrolling on a phone when a step has a lot to show (`frontend/src/components/BrewTimer.vue`)
   - **Area:** Brewing & logging
@@ -2087,6 +2086,11 @@ the history of what was built and why; this file is what's next.
   - **Why:** `settings-backup-guard.test.ts` only checks static column and preference lists, but importing `accountSettings.ts` and `backup.ts` evaluates `db.ts` (`requireEnv("DATABASE_URL")`) and runs under `setup-shared.ts`.
   - **Approach:** `MEMBER_COLUMNS_BACKED_UP` and `MEMBER_COLUMNS_NOT_BACKED_UP` already moved to `backend/src/backupMembers.ts` (no `db.ts` import, 2026-12-22 Cooldown). Move `ACCOUNT_BACKED_UP` and `ACCOUNT_NOT_BACKED_UP` out of `accountSettings.ts` the same way, then run the guard outside the DB-backed Vitest project.
   - **Size:** S
+- B-110 [bug] [high] (2026-12-27, from testing) The scale couldn't be connected again after walking out of range, until the phone was rebooted (`frontend/src/stores/scale.ts`). -> fixed 2026-12-28
+  - Two causes. GrapheneOS had turned Bluetooth off by itself: a page can't see
+    or prevent that, so the bar now says to check Bluetooth. And Vanadium often
+    connects without passing packets on (B-111): the app now notices within 2
+    seconds and connects again.
 - B-107 [bug] [high] (2026-12-27, from pr-implement) Quick fix: Finish & Save showed a blank page when Quick entry had no fields, which is the default (`frontend/src/components/QuickEntryDialog.vue`). -> fixed 2026-12-27
   - With no steps the pop-up read the label of a missing field, so the log
     form failed to draw and the brew couldn't be saved. It now draws only
