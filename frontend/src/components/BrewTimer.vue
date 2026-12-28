@@ -11,13 +11,15 @@
 //  - Prep steps (docs/api/recipes.md §5) come first, before Start, in the same
 //    cards: Done moves on, a timed one has a countdown started by a tap. The
 //    brew clock stays at 0:00 and nothing about them is saved.
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onUnmounted, ref } from 'vue';
 import type { FlowUnit, MachineCapabilities, Mark, MethodKind, StepFields } from '../api/types';
 import { formatTime } from '../lib/format';
 import { formatFinishOffset } from '../lib/finishOffset';
 import { formatTemp } from '../lib/units';
 import { usePreferences } from '../composables/usePreferences';
+import { useStartCue } from '../composables/useStartCue';
 import { useStartDelay } from '../composables/useStartDelay';
+import { useWakeLock } from '../composables/useWakeLock';
 import { startDelayFor } from '../lib/startDelay';
 import { firstDropVerdict, formatMark, heldSec, withMark } from '../lib/marks';
 import {
@@ -62,45 +64,14 @@ const startTime = ref(0);
 const elapsedMs = ref(0);
 const marks = ref<Mark[]>([]);
 let animationFrameId: number | null = null;
-let wakeLock: WakeLockSentinel | null = null;
-let wantsWakeLock = false;
-let cueAudio: AudioContext | null = null;
+const wakeLock = useWakeLock();
+const cue = useStartCue();
 let delayedStart = false;
-// The context is only for the one beep, so it closes once that's played.
-function closeCueAudio(): void {
-  if (cueAudio && cueAudio.state !== 'closed') void cueAudio.close().catch(() => undefined);
-  cueAudio = null;
-}
-// Audio has to be unlocked in a tap, before the countdown that ends in a beep.
-function unlockCue(): void {
-  closeCueAudio();
-  try {
-    cueAudio = new AudioContext();
-    void cueAudio.resume().catch(() => undefined);
-  } catch { /* Vibration is still available on supported devices. */ }
-}
-// A short beep and vibration where allowed; never blocks anything.
-function playCue(): void {
-  try { navigator.vibrate?.(150); } catch { /* Optional device cue. */ }
-  try {
-    if (cueAudio?.state === 'running') {
-      const tone = cueAudio.createOscillator();
-      const volume = cueAudio.createGain();
-      volume.gain.setValueAtTime(0.08, cueAudio.currentTime);
-      volume.gain.exponentialRampToValueAtTime(0.001, cueAudio.currentTime + 0.15);
-      tone.frequency.value = 880;
-      tone.connect(volume).connect(cueAudio.destination);
-      tone.onended = closeCueAudio;
-      tone.start();
-      tone.stop(cueAudio.currentTime + 0.15);
-    } else closeCueAudio();
-  } catch { closeCueAudio(); /* Audio support never blocks starting the brew. */ }
-}
 const startDelay = useStartDelay((at) => {
   startTime.value = at;
   elapsedMs.value = Math.max(0, Date.now() - at);
   isRunning.value = true;
-  if (delayedStart) playCue();
+  if (delayedStart) cue.play();
   animationFrameId = requestAnimationFrame(tick);
 });
 const countingDown = computed(() => startDelay.remaining.value > 0);
@@ -127,14 +98,14 @@ function prepDone(): void {
   prepIndex.value = Math.min(prepIndex.value + 1, prep.value.length);
 }
 function startPrepCountdown(): void {
-  unlockCue();
-  if (!wakeLock && !wantsWakeLock) void requestWakeLock();
+  cue.unlock();
+  wakeLock.hold();
   prepNow.value = Date.now();
   prepStartedAt.value = prepNow.value;
   prepInterval = setInterval(() => {
     prepNow.value = Date.now();
     if (prepCount.value?.left === 0) {
-      playCue();
+      cue.play();
       prepDone();
     }
   }, 250);
@@ -253,56 +224,18 @@ const tick = () => {
   animationFrameId = requestAnimationFrame(tick);
 };
 
-const requestWakeLock = async () => {
-  wantsWakeLock = true;
-  try {
-    if ('wakeLock' in navigator) {
-      const lock = await navigator.wakeLock.request('screen');
-      if (wantsWakeLock) {
-        wakeLock = lock;
-        lock.addEventListener('release', () => {
-          if (wakeLock === lock) wakeLock = null;
-        });
-      } else {
-        await lock.release();
-      }
-    }
-  } catch (err) {
-    console.warn('Wake Lock request failed:', err);
-  }
-};
-
-const releaseWakeLock = async () => {
-  wantsWakeLock = false;
-  if (wakeLock !== null) {
-    const lock = wakeLock;
-    wakeLock = null;
-    await lock.release();
-  }
-};
-
-const onVisibilityChange = () => {
-  if (document.visibilityState === 'visible' && wantsWakeLock && wakeLock === null) {
-    void requestWakeLock();
-  }
-};
-
-onMounted(() => {
-  document.addEventListener('visibilitychange', onVisibilityChange);
-});
-
 const startTimer = () => {
   if (isRunning.value) return;
   stopPrepCountdown(); // Start skips any prep left
   if (!countingDown.value) {
     delayedStart = configuredDelay.value !== 0;
     // Unlock audio in the user's tap, rather than the countdown callback.
-    if (delayedStart) unlockCue();
-    if (!wakeLock && !wantsWakeLock) void requestWakeLock();
+    if (delayedStart) cue.unlock();
+    wakeLock.hold();
   } else {
     // Start now: the tap is the cue, so no beep or vibration.
     delayedStart = false;
-    closeCueAudio();
+    cue.close();
   }
   startDelay.start(configuredDelay.value);
 };
@@ -311,19 +244,16 @@ const finishBrew = async () => {
   isRunning.value = false;
   if (animationFrameId) cancelAnimationFrame(animationFrameId);
   elapsedMs.value = Math.max(0, Date.now() - startTime.value); // exact at the moment of the tap
-  await releaseWakeLock();
+  await wakeLock.release();
   const seconds = Math.floor(elapsedMs.value / 1000);
   // A mark can't be after the saved (whole-second) time.
   emit('complete', seconds, marks.value.map((m) => ({ ...m, atSec: Math.min(m.atSec, seconds) })));
 };
 
 onUnmounted(() => {
-  document.removeEventListener('visibilitychange', onVisibilityChange);
   stopPrepCountdown();
   startDelay.cancel();
-  closeCueAudio();
   if (animationFrameId) cancelAnimationFrame(animationFrameId);
-  void releaseWakeLock();
 });
 </script>
 
