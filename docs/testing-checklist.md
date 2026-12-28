@@ -366,3 +366,8 @@ to try on the test server.
 
 - [ ] Retest: with the scale connected and left on, walk out of range until the bar says Reconnecting…, then come back with the app on screen. The weight comes back without a tap, within about half a minute, and still counts what's on the scale. (e4304ae, 2026-12-27)
   - Failed on a Pixel 7 Pro (Vanadium 159), 2026-12-27: still stuck until the phone is rebooted. B-110.
+
+## 2026-12-28: `6f054f6`
+
+- [ ] On the Pixel, connect the scale several times (turn the setting off and on between them, then Connect). It connects each time, though it can take up to about 45 seconds on Connecting… (B-110). (6f054f6, 2026-12-28)
+- [ ] Retest: with the scale connected, switch it off for 2 minutes in range, then on, with the app on screen and Bluetooth still on. While it's off, the bar says Reconnecting…, and after the first tries also to check the scale and Bluetooth. The weight comes back without a tap, usually within a minute. Then the same by walking out of range and back. (6f054f6, 2026-12-28)
