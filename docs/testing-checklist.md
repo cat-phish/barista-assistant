@@ -462,5 +462,14 @@ to try on the test server.
 
 - [ ] Before updating the server, make a workspace backup (Settings → Data): this update rewrites saved recipe steps and can't be undone. Afterwards, open a recipe that had a Pour temp on a wait, swirl, stir or press step: the number is now in Set kettle to, or gone if that step already had a kettle setting. Bloom, pour and Other steps are as they were. (44c31ce, 2026-12-28)
 - [ ] Edit a filter recipe: only Bloom pour, Pour and Other have Pour temp, and every step has Set kettle to. Type a Pour temp on a pour, change its type to Wait and save: the temp isn't saved. On an espresso recipe, Soak and prep steps have no Pour temp, and the other steps do. (44c31ce, 2026-12-28)
-- [ ] Take a recipe with a water temp whose only step temperature is a Set kettle to, and tick Step temps follow the brew's water temp. On the Brew page, change the water temp by 2 degrees: it says "Step temps +2 °C", and the timer's kettle line moves by 2. (44c31ce, 2026-12-28)
 - [ ] Restore the backup from the first item, or import its recipes By list: the steps look the same as in the updated workspace. (44c31ce, 2026-12-28)
+
+## 2026-12-29: `933300c`
+
+- [ ] Before updating the server, make a workspace backup (Settings → Data): this update rewrites saved recipe steps again and can't be undone. Before the update, note a recipe with "Step temps follow the brew's water temp" ticked. Afterwards its temperatures have a sign ("−9") with the same temperature as before under them ("= 85 °C"). A recipe without the tick still has plain numbers. (933300c, 2026-12-29)
+- [ ] Edit a recipe with a water temp of 92. Type -6 as a bloom's Pour temp, on a phone too (the keyboard has a minus sign): "= 86 °C" shows under it. Change the water temp to 89: it says "= 83 °C". Clear the water temp: the step says "Enter the recipe's water temp first" and the recipe doesn't save. (933300c, 2026-12-29)
+- [ ] In a recipe with plain step temperatures, tap Make step temps follow the target: they become signed numbers with the same results, and the link goes. Leave without saving: the recipe hasn't changed. (933300c, 2026-12-29)
+- [ ] Brew that recipe with a bloom of −6, a last pour of 80, and a prep step with a signed Set kettle to. On setup, raise the water temp by 2: it says "Step temps +2 °C" and has no checkbox. On the timer the bloom and the prep step's kettle are 2 degrees higher, and the last pour is still 80 °C. (933300c, 2026-12-29)
+- [ ] With °F in Settings, type -6 in a step, save and open the recipe again: it still says −6. (933300c, 2026-12-29)
+- [ ] In AI chat, attach a recipe with a following bloom and ask for a cooler version. Open the proposal: the bloom still has a sign, and the temperature under it is the proposed one. (933300c, 2026-12-29)
+- [ ] Restore a backup made before the update, or import its recipes By list: the steps look the same as in the updated workspace. (933300c, 2026-12-29)
