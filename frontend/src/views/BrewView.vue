@@ -76,7 +76,7 @@ import { useScaleFill } from '../composables/useScaleFill';
 import { type BrewStage, useAbandonGuard } from '../composables/useAbandonGuard';
 import { useAnalysis } from '../composables/useAnalysis';
 import { formatClock } from '../lib/analysisStatus';
-import { emptyDraft, parseBrewDraft, setVessel } from '../lib/brewDraft';
+import { emptyDraft, parseBrewDraft, setGroundOut, setVessel } from '../lib/brewDraft';
 import { firstActiveVessel } from '../lib/vessels';
 import { hoursText, isColdStyle, isLongStyle, parseSteepWindow, STEEP_TEMPS, steepWindowText } from '../lib/coldBrew';
 import type { BrewLogInput, Reminder } from '../api/brews';
@@ -458,14 +458,11 @@ const num = (text: string): number | null => {
   const n = amount(text);
   return Number.isFinite(n) ? n : null;
 };
-// Weighed before the timer: the grounds out are the dose, so they fill it in
-// (as a typed dose: the water stays and the ratio changes). Without a
-// recipe there's no batch, so the dose is set directly.
-function setGroundOut(text: string): void {
-  draft.groundOut = text;
-  if (num(text) === null) return;
-  if (filterRecipe.value || shotRecipe.value) setLeadText('dose', text);
-  else draft.dose = text;
+// Weighed before the timer: the grounds out fill in the batch's dose (as a
+// typed dose: the water stays and the ratio changes). Without a recipe
+// there's no batch, so the dose is set directly.
+function setupGroundOut(text: string): void {
+  setGroundOut(draft, text, filterRecipe.value || shotRecipe.value ? (dose) => setLeadText('dose', dose) : undefined);
 }
 // Optional setup fields the workspace hides (Settings → Fields). Setup is
 // always a new brew, so nothing recorded needs revealing.
@@ -2026,8 +2023,8 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
           </div>
           <div class="field">
             <label for="setup-ground-out">Grounds out (g)</label>
-            <input id="setup-ground-out" :value="draft.groundOut" inputmode="decimal" placeholder="Sets the dose" @input="setGroundOut(($event.target as HTMLInputElement).value)" />
-            <UseWeightButton field="Grounds out" @use="setGroundOut" />
+            <input id="setup-ground-out" :value="draft.groundOut" inputmode="decimal" placeholder="Sets the dose" @input="setupGroundOut(($event.target as HTMLInputElement).value)" />
+            <UseWeightButton field="Grounds out" @use="setupGroundOut" />
             <span v-if="setupRetention" class="hint">{{ setupRetention }}</span>
           </div>
         </div>
@@ -2177,8 +2174,8 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       </section>
       <section class="card">
         <p v-if="stepMarksLine" class="muted small marks-line">{{ stepMarksLine }}</p>
-        <QuickEntryDialog v-model="draft" :open="quickOpen" :steps="quickEntrySteps" :espresso="espresso" :recipe-style="recipe?.style?.brewsLike ?? null" :vessels="vessels" :saving="saving" :from-scale="fromScale" @save="quickSave" @full-form="quickOpen = false" />
-        <BrewFields v-model="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="recipe?.brewer.kind ?? null" :brewer-id="recipe?.brewer.id ?? null" :expected-yield-grams="expectedYield" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="recipe?.style?.brewsLike ?? null" :iced="recipe?.targetIceGrams != null" :concentrate="recipe?.dilutionRatio != null" :expected-ey="nudgeEy" :expected-time-sec="nudgeTimeSec" :expected-temp-c="nudgeTempC" :experiment="!!experimentCup" :from-scale="fromScale">
+        <QuickEntryDialog :model-value="draft" :open="quickOpen" :steps="quickEntrySteps" :espresso="espresso" :recipe-style="recipe?.style?.brewsLike ?? null" :vessels="vessels" :saving="saving" :from-scale="fromScale" @save="quickSave" @full-form="quickOpen = false" />
+        <BrewFields :model-value="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="recipe?.brewer.kind ?? null" :brewer-id="recipe?.brewer.id ?? null" :expected-yield-grams="expectedYield" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="recipe?.style?.brewsLike ?? null" :iced="recipe?.targetIceGrams != null" :concentrate="recipe?.dilutionRatio != null" :expected-ey="nudgeEy" :expected-time-sec="nudgeTimeSec" :expected-temp-c="nudgeTempC" :experiment="!!experimentCup" :from-scale="fromScale">
           <template #time-note>
             <span v-if="finishOffsetNote" class="hint offset-note" aria-live="polite">
               {{ formatFinishOffset(finishOffsetNote.takenOff) }} offset

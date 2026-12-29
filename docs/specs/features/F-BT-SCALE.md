@@ -115,8 +115,9 @@ Use weight
   hidden (Settings → Fields, `brew.grinderWeights`), because Grounds out
   already sets the dose.
 - BT-SCALE-19: Tapping Use weight replaces the field's value with the current
-  weight, rounded to 0.1 g. It has the same effect as typing it: in
-  setup, Grounds out also sets the dose. The button is disabled while the
+  weight, rounded to 0.1 g. It has the same effect as typing it:
+  Grounds out also sets the dose, on setup, the log form and in Quick entry.
+  (Amended 2026-12-28: Quick entry left the dose as it was, B-108.) The button is disabled while the
   weight is 0 or less.
 - BT-SCALE-20: With a vessel chosen, Use weight on the yield fills in the total
   weight, and the vessel's weight is subtracted as it is today.

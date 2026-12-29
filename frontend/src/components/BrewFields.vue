@@ -3,7 +3,7 @@
 // Validate with parseBrewDraft (lib/brewDraft.ts); pass its errors in.
 import { computed, ref, watch } from 'vue';
 import type { BrewProblem, FlavorPick, Grinder, Guest, MethodKind, PrepTool, RecipeStyle, Vessel, WaterProfile } from '../api/types';
-import { netYield, type BrewDraft, type BrewDraftErrors } from '../lib/brewDraft';
+import { netYield, setGroundOut, type BrewDraft, type BrewDraftErrors } from '../lib/brewDraft';
 import { brixToTds, DEFAULT_EY_ESPRESSO, DEFAULT_EY_FILTER, expectedBrix, expectedTds, extractionHint, usesWater } from '../lib/extraction';
 import { DILUTION_WITH, isColdStyle, STEEP_TEMPS } from '../lib/coldBrew';
 import { formatGrams } from '../lib/format';
@@ -25,6 +25,7 @@ import BrewForWho from './BrewForWho.vue';
 import TimeInput from './TimeInput.vue';
 import UseWeightButton from './UseWeightButton.vue';
 
+// Its fields are changed in place and it's never replaced, so views pass :model-value alone.
 const draft = defineModel<BrewDraft>({ required: true });
 // Hidden fields (Settings → Fields) that this brew already records stay shown.
 const aiAvailable = useAiAvailable();
@@ -108,6 +109,7 @@ const yieldComparison = computed(() => {
   return `${diff > 0 ? '+' : diff < 0 ? '−' : '±'}${Math.abs(diff)} g vs ${expectedWord.value} ${formatGrams(expected)} g`;
 });
 
+const yieldLabel = computed(() => (draft.value.vesselId ? 'Total weight (g)' : props.espresso ? 'Shot weight (g)' : props.batch ? 'Concentrate made (g)' : 'Yield (g)'));
 // In a vessel the box holds the total, so the hint says what that makes.
 const yieldHint = computed(() => {
   const net = draft.value.vesselId ? netYield(draft.value) : null;
@@ -212,11 +214,6 @@ watch(
 // Active grinders that can grind for the recipe's method, plus the brew's own
 // even if it's since been archived or marked as not for it.
 const grinderOptions = computed(() => grinderChoices(props.grinders, props.methodKind, draft.value.grinderId));
-// Grounds out are what goes into the brew, so they fill in the dose.
-function setGroundOut(text: string): void {
-  draft.value.groundOut = text;
-  if (num(text) !== null) draft.value.dose = text;
-}
 // Weighing the beans before and after grinding shows what the grinder kept.
 const retentionHint = computed(() => grinderRetentionText(num(draft.value.beanIn), num(draft.value.groundOut)));
 // The speed is asked for only on a variable-speed grinder (docs/api/grinders.md §3b).
@@ -245,7 +242,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
         <span v-if="showErrors && errors.dose" class="field-error">{{ errors.dose }}</span>
       </div>
       <div v-if="espresso" class="field">
-        <label for="brew-yield">{{ draft.vesselId ? 'Total weight (g)' : 'Shot weight (g)' }}<span class="req" aria-hidden="true">*</span></label>
+        <label for="brew-yield">{{ yieldLabel }}<span class="req" aria-hidden="true">*</span></label>
         <input
           id="brew-yield" aria-required="true"
           v-model="draft.yieldGrams"
@@ -253,7 +250,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
           :placeholder="expectedYieldGrams != null && !draft.vesselId ? `Target ${formatGrams(expectedYieldGrams)}` : ''"
           :aria-invalid="showErrors && !!errors.yieldGrams"
         />
-        <UseWeightButton field="Shot weight" @use="draft.yieldGrams = $event" />
+        <UseWeightButton :field="yieldLabel" @use="draft.yieldGrams = $event" />
         <NudgeButtons v-if="nudges.has('yield')" v-model="draft.yieldGrams" :spec="specs.yield" :expected="expectedYieldBox" label="Adjust the shot weight" />
         <span v-if="fromScale === 'yieldGrams'" class="hint">From scale</span>
         <span v-if="showErrors && errors.yieldGrams" class="field-error">{{ errors.yieldGrams }}</span>
@@ -277,7 +274,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
     </div>
     <div v-if="!espresso && show('brew.yield')" class="form-row">
       <div class="field">
-        <label for="brew-yield">{{ draft.vesselId ? 'Total weight (g)' : batch ? 'Concentrate made (g)' : 'Yield (g)' }}<span v-if="yieldNote" class="muted"> ({{ yieldNote }})</span></label>
+        <label for="brew-yield">{{ yieldLabel }}<span v-if="yieldNote" class="muted"> ({{ yieldNote }})</span></label>
         <input
           id="brew-yield"
           v-model="draft.yieldGrams"
@@ -285,7 +282,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
           :placeholder="draft.vesselId ? '' : batch && batchEstimateGrams != null ? `≈ ${formatGrams(batchEstimateGrams)}` : expectedYieldGrams != null ? `Expected ~${formatGrams(expectedYieldGrams)}` : ''"
           :aria-invalid="showErrors && !!errors.yieldGrams"
         />
-        <UseWeightButton field="Yield" @use="draft.yieldGrams = $event" />
+        <UseWeightButton :field="yieldLabel" @use="draft.yieldGrams = $event" />
         <NudgeButtons v-if="nudges.has('yield')" v-model="draft.yieldGrams" :spec="specs.yield" :expected="expectedYieldBox" label="Adjust the yield" />
         <span v-if="fromScale === 'yieldGrams'" class="hint">From scale</span>
         <span v-if="showErrors && errors.yieldGrams" class="field-error">{{ errors.yieldGrams }}</span>
@@ -368,8 +365,8 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
       </div>
       <div class="field">
         <label for="brew-ground-out">Grounds out (g)</label>
-        <input id="brew-ground-out" :value="draft.groundOut" inputmode="decimal" placeholder="Sets the dose" @input="setGroundOut(($event.target as HTMLInputElement).value)" :aria-invalid="showErrors && !!errors.groundOut" />
-        <UseWeightButton field="Grounds out" @use="setGroundOut" />
+        <input id="brew-ground-out" :value="draft.groundOut" inputmode="decimal" placeholder="Sets the dose" @input="setGroundOut(draft, ($event.target as HTMLInputElement).value)" :aria-invalid="showErrors && !!errors.groundOut" />
+        <UseWeightButton field="Grounds out" @use="setGroundOut(draft, $event)" />
         <span v-if="showErrors && errors.groundOut" class="field-error">{{ errors.groundOut }}</span>
         <span v-else-if="retentionHint" class="hint">{{ retentionHint }}</span>
       </div>

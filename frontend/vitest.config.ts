@@ -7,9 +7,10 @@ const ISOLATED_FILES = [
   'src/stores/labelRead.test.ts',
 ];
 
-const COMPONENT_FILES = 'src/components/**/*.test.ts';
+// A view's test is named after it (BrewView.test.ts), so helper tests beside it stay in unit.
+const MOUNTED_FILES = ['src/components/**/*.test.ts', 'src/views/**/*View.test.ts'];
 
-// Unit tests for pure helpers need no DOM; mounted component tests get jsdom.
+// Unit tests for pure helpers need no DOM; mounted component and view tests get jsdom.
 export default defineConfig({
   test: {
     projects: [
@@ -17,7 +18,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['src/**/*.test.ts'],
-          exclude: [...ISOLATED_FILES, COMPONENT_FILES],
+          exclude: [...ISOLATED_FILES, ...MOUNTED_FILES],
           isolate: false,
         },
       },
@@ -32,7 +33,7 @@ export default defineConfig({
         plugins: [vue()],
         test: {
           name: 'components',
-          include: [COMPONENT_FILES],
+          include: MOUNTED_FILES,
           environment: 'jsdom',
           // One jsdom per worker instead of one per file; files stay isolated.
           pool: 'vmThreads',

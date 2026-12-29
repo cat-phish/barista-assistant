@@ -61,6 +61,14 @@ export function setVessel(d: Pick<BrewDraft, 'vesselId' | 'vesselGrams'>, vessel
   d.vesselGrams = vessel?.weightGrams ?? null;
 }
 
+// Grounds out are what goes into the brew, so a weight above 0 fills in the
+// dose too. setDose: how, when it isn't the draft's own (brew setup's batch).
+export function setGroundOut(d: Pick<BrewDraft, 'groundOut' | 'dose'>, text: string, setDose = (dose: string): void => void (d.dose = dose)): void {
+  d.groundOut = text;
+  const grams = Number(text.replace(',', '.'));
+  if (Number.isFinite(grams) && grams > 0) setDose(text);
+}
+
 export type BrewValues = Omit<BrewLogInput, 'beanId' | 'recipeId'>;
 export type BrewDraftErrors = Partial<Record<'dose' | 'water' | 'ice' | 'yieldGrams' | 'tds' | 'temp' | 'time' | 'firstDrop' | 'rpm' | 'beanIn' | 'groundOut' | 'grind' | 'dilution' | 'jarWater' | 'forWho', string>>;
 

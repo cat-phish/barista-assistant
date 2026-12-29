@@ -1250,12 +1250,6 @@ the history of what was built and why; this file is what's next.
 
 ## Issues
 
-- B-108 [bug] [high] (2026-12-27, from pr-implement) Quick fix: Grounds out in Quick entry doesn't set the dose (`frontend/src/components/QuickEntryDialog.vue`)
-  - **Area:** Brewing & logging
-  - On brew setup and the log form, Grounds out also fills in the dose. In
-    Quick entry it changes only the grounds, whether typed or filled in with
-    Use weight, so the brew saves with the old dose.
-
 - B-111 [bug] [low] (2026-12-28, from B-110) Report to Chromium: Vanadium connects to the scale but often passes no packets on
   - **Area:** Brewing & logging
   - **Status:** not urgent. The app works around it by connecting again
@@ -1599,20 +1593,6 @@ the history of what was built and why; this file is what's next.
   - **Why:** two Cooldown audits running (2026-12-14, 2026-12-22) found new imports of one route module from another, or from a service module into a route. The fix each time was moving the shared piece to a non-route module by hand. About 15 such imports are left today, e.g. `routes/server.ts` -> `./auth.js` (`loginLimiter`), `routes/analyze.ts` -> `./aiPrompt.js` and `./aiPreferences.js`, `csv.ts` -> `./routes/brewLogs.js`, `photos.ts` -> `./routes/yearSong.js`.
   - **Approach:** move each shared export into a non-route module under `backend/src/` (as `insightCharts.ts` and `notificationChannels.ts` did), then add a Biome `noRestrictedImports` override (`patterns`) so files in `backend/src/routes/` can't import sibling routes and other `backend/src/` files except `app.ts` and `index.ts` can't import `routes/`.
   - **Size:** M
-
-- B-112 [debt] [low] (2026-12-28, from slop-audit) Quick fix: Add mounted tests for `SettingsBrewSetupView` and `BrewView` setup `Use weight` buttons, support mounted view tests under `src/views/`, and match `UseWeightButton` `aria-label` to dynamic yield labels (`frontend/src/views/SettingsBrewSetupView.vue:107`, `frontend/src/views/BrewView.vue:1924`, `frontend/src/components/BrewFields.vue:256`, `frontend/vitest.config.ts:10`).
-  - **Area:** Brewing & logging
-  - **Status:** idea
-  - **Why:** `BT-SCALE-1, 2, 4` on `SettingsBrewSetupView.vue` and `BT-SCALE-17 to 19` on `BrewView.vue` setup have store coverage but no mounted UI tests; `frontend/vitest.config.ts:10` limits `jsdom` + `@vitejs/plugin-vue` to `src/components/**/*.test.ts` (forcing `brewFromScale.test.ts` out of `src/views/`); and `BrewFields.vue:256, 288` keeps `aria-label="Use weight: Shot weight"` / `"Use weight: Yield"` when a vessel or cold-brew batch changes the visible label to `Total weight (g)` or `Concentrate made (g)`.
-  - **Approach:** widen `frontend/vitest.config.ts` so mounted view tests can live under `src/views/` without adding `jsdom` to pure helper tests like `src/views/stats/charts.test.ts`, add mounted tests for `SettingsBrewSetupView` and `BrewView` setup `Use weight` buttons, and pass the active yield label string to `UseWeightButton` in `BrewFields.vue`.
-  - **Size:** S
-
-- B-113 [debt] [low] (2026-12-28, from quick-fix) Quick fix: Clear the Vue compiler warning about `v-model="draft"` on a `const` reactive object (`frontend/src/views/BrewView.vue:2180`, `frontend/src/views/BrewView.vue:2181`, `frontend/src/views/JournalEntryView.vue:507`).
-  - **Area:** Maintenance
-  - **Status:** idea
-  - **Why:** both views declare `const draft = reactive(emptyDraft())` and pass it with `v-model`, so the component tests print "`v-model` cannot update a `const` reactive binding `draft`" when they compile `BrewView.vue` without a cache. Tests pass. To see it: `cd frontend && npx vitest --clearCache && npx vitest run --project components`.
-  - **Approach:** `BrewFields.vue` changes the draft's fields and never replaces the object, so check that `QuickEntryDialog.vue` does the same, then pass `:model-value="draft"` instead of `v-model`.
-  - **Size:** S
 
 ## Questions
 
@@ -2035,6 +2015,16 @@ the history of what was built and why; this file is what's next.
   - **Why:** `settings-backup-guard.test.ts` only checks static column and preference lists, but importing `accountSettings.ts` and `backup.ts` evaluates `db.ts` (`requireEnv("DATABASE_URL")`) and runs under `setup-shared.ts`.
   - **Approach:** `MEMBER_COLUMNS_BACKED_UP` and `MEMBER_COLUMNS_NOT_BACKED_UP` already moved to `backend/src/backupMembers.ts` (no `db.ts` import, 2026-12-22 Cooldown). Move `ACCOUNT_BACKED_UP` and `ACCOUNT_NOT_BACKED_UP` out of `accountSettings.ts` the same way, then run the guard outside the DB-backed Vitest project.
   - **Size:** S
+- B-113 [debt] [low] (2026-12-28, from quick-fix) Quick fix: Clear the Vue compiler warning about `v-model="draft"` on a `const` reactive object (`frontend/src/views/BrewView.vue:2180`, `frontend/src/views/BrewView.vue:2181`, `frontend/src/views/JournalEntryView.vue:507`). -> fixed 2026-12-28
+  - The forms change the draft's fields and never replace it, so both views
+    pass `:model-value`.
+- B-112 [debt] [low] (2026-12-28, from slop-audit) Quick fix: Add mounted tests for `SettingsBrewSetupView` and `BrewView` setup `Use weight` buttons, support mounted view tests under `src/views/`, and match `UseWeightButton` `aria-label` to dynamic yield labels (`frontend/src/views/SettingsBrewSetupView.vue:107`, `frontend/src/views/BrewView.vue:1924`, `frontend/src/components/BrewFields.vue:256`, `frontend/vitest.config.ts:10`). -> fixed 2026-12-28
+  - Mounted view tests are named after their view (`src/views/**/*View.test.ts`),
+    so helper tests beside them stay without jsdom. The yield button is named
+    after the label the box has at the time.
+- B-108 [bug] [high] (2026-12-27, from pr-implement) Quick fix: Grounds out in Quick entry doesn't set the dose (`frontend/src/components/QuickEntryDialog.vue`) -> fixed 2026-12-28
+  - One `setGroundOut` in `frontend/src/lib/brewDraft.ts` now holds the rule
+    for brew setup, the log form and Quick entry.
 - B-110 [bug] [high] (2026-12-27, from testing) The scale couldn't be connected again after walking out of range, until the phone was rebooted (`frontend/src/stores/scale.ts`). -> fixed 2026-12-28
   - Two causes. GrapheneOS had turned Bluetooth off by itself: a page can't see
     or prevent that, so the bar now says to check Bluetooth. And Vanadium often

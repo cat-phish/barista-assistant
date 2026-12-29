@@ -28,3 +28,17 @@ it('moves on with Enter in a box, but leaves Enter on a button to that button', 
   await dialog.get('.actions .full').trigger('keydown', { key: 'Enter' });
   expect(dialog.emitted('save')).toBeUndefined();
 });
+
+it('sets the dose from Grounds out, as the log form does (B-108)', async () => {
+  const draft = { ...emptyDraft(), dose: '18' };
+  const dialog = mount(QuickEntryDialog, { props: { modelValue: draft, open: false, steps: ['grinderWeights'], espresso: false, vessels: [], recipeStyle: null } });
+  await dialog.get('#quick-ground-out').setValue('17,6');
+  expect(draft).toMatchObject({ groundOut: '17,6', dose: '17,6' });
+  // Emptied, or not a weight yet: the dose stays.
+  for (const text of ['', '0']) {
+    await dialog.get('#quick-ground-out').setValue(text);
+    expect(draft).toMatchObject({ groundOut: text, dose: '17,6' });
+  }
+  await dialog.get('#quick-bean-in').setValue('18.1');
+  expect(draft.dose).toBe('17,6');
+});

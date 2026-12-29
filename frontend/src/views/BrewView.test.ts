@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
@@ -7,10 +7,10 @@ import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
 import { fakeBluetooth, fakeScale, weighing } from '../lib/btScale/fakeScale.testing';
 import { useScaleStore } from '../stores/scale';
 import { useWorkspaceStore } from '../stores/workspace';
-import BrewView from '../views/BrewView.vue';
+import BrewView from './BrewView.vue';
 
-// The whole Brew page with a fake server and scale: what Finish & Save fills
-// in and what's saved with it.
+// The whole Brew page with a fake server and scale: Use weight on setup, what
+// Finish & Save fills in and what's saved with it.
 const brewer = (kind: 'filter' | 'espresso') => ({ id: kind, name: kind, kind, method: kind, archivedAt: null }) as unknown as Brewer;
 const recipe = (kind: 'filter' | 'espresso') =>
   ({
@@ -46,6 +46,8 @@ const hold = async (grams: number, seconds = 2) => {
     await vi.advanceTimersByTimeAsync(100);
   }
 };
+
+const weightButtons = (page: VueWrapper) => page.findAll('button[aria-label^="Use weight"]').map((b) => b.attributes('aria-label')!.replace('Use weight: ', ''));
 
 async function start(kind: 'filter' | 'espresso', withRecipe = true) {
   const lists = {
@@ -111,4 +113,35 @@ it('BT-SCALE-25: a brew without a recipe has no type, so nothing is filled in', 
   await brew(251.2);
   expect(value('#brew-water')).toBe('');
   expect(page.text()).not.toContain('From scale');
+});
+
+it('BT-SCALE-17 to 19: on setup, Beans in and Grounds out have Use weight, and Grounds out sets the dose', async () => {
+  for (const kind of ['filter', 'espresso', null] as const) {
+    const { page, value } = await start(kind ?? 'filter', kind !== null);
+    if (!kind) await page.get('#what').setValue('none');
+    expect(weightButtons(page), `${kind}`).toEqual(['Beans in', 'Grounds out']);
+    await hold(18.26);
+    await page.get('button[aria-label="Use weight: Beans in"]').trigger('click');
+    expect(value('#setup-bean-in'), `${kind}`).toBe('18.3');
+    await hold(17.94);
+    await page.get('button[aria-label="Use weight: Grounds out"]').trigger('click');
+    expect(value('#setup-ground-out'), `${kind}`).toBe('17.9');
+    if (kind) expect(value('#batch-dose'), kind).toBe('17.9');
+    await page.findAll('button').find((b) => b.text().startsWith('Log a brew'))!.trigger('click');
+    await flushPromises();
+    expect(value('#brew-dose'), `${kind}`).toBe('17.9');
+    page.unmount();
+  }
+});
+
+it('BT-SCALE-18: on setup, Dose has Use weight when the grinder weights are hidden', async () => {
+  useWorkspaceStore().workspaces[0]!.settings = { ...DEFAULT_WORKSPACE_SETTINGS, hiddenFields: ['brew.grinderWeights'] };
+  for (const kind of ['filter', 'espresso'] as const) {
+    const { page, value } = await start(kind);
+    expect(weightButtons(page), kind).toEqual(['Dose']);
+    await hold(17.94);
+    await page.get('button[aria-label="Use weight: Dose"]').trigger('click');
+    expect(value('#batch-dose'), kind).toBe('17.9');
+    page.unmount();
+  }
 });

@@ -70,7 +70,7 @@ it('BT-SCALE-17 to 19: the log form has it on each weighed field, and Grounds ou
   const draft = emptyDraft();
   const form = mount(BrewFields, { props: { modelValue: draft, errors: {}, showErrors: false, grinders: [] } });
   // Dose has none: Grounds out sets it.
-  expect(fields(form)).toEqual(['Water', 'Yield', 'Beans in', 'Grounds out']);
+  expect(fields(form)).toEqual(['Water', 'Yield (g)', 'Beans in', 'Grounds out']);
   await press(form, 'Grounds out');
   expect(draft).toMatchObject({ groundOut: '18.3', dose: '18.3' });
   await press(form, 'Beans in');
@@ -86,7 +86,7 @@ it('BT-SCALE-18: Dose has it when the grinder weights are hidden', async () => {
   workspaces.select('w1');
   const draft = emptyDraft();
   const form = mount(BrewFields, { props: { modelValue: draft, errors: {}, showErrors: false, grinders: [] } });
-  expect(fields(form)).toEqual(['Dose', 'Water', 'Yield']);
+  expect(fields(form)).toEqual(['Dose', 'Water', 'Yield (g)']);
   await press(form, 'Dose');
   expect(draft.dose).toBe('18.3');
 });
@@ -97,8 +97,25 @@ it('BT-SCALE-20: with a vessel, the yield button fills the total weight', async 
   for (const espresso of [false, true]) {
     const draft = { ...emptyDraft(), vesselId: 'v1', vesselGrams: 400 };
     const form = mount(BrewFields, { props: { modelValue: draft, errors: {}, showErrors: false, grinders: [], espresso } });
-    await press(form, espresso ? 'Shot weight' : 'Yield');
+    await press(form, 'Total weight (g)');
     expect(draft).toMatchObject({ yieldGrams: '612.4', vesselGrams: 400 });
+  }
+});
+
+it('names the yield button after the label the box has now (B-112)', async () => {
+  await connect();
+  const vessel = { vesselId: 'v1', vesselGrams: 400 };
+  for (const [props, draft, label] of [
+    [{}, {}, 'Yield (g)'],
+    [{ espresso: true }, {}, 'Shot weight (g)'],
+    [{ batch: true }, {}, 'Concentrate made (g)'],
+    [{}, vessel, 'Total weight (g)'],
+    [{ espresso: true }, vessel, 'Total weight (g)'],
+    [{ batch: true }, vessel, 'Total weight (g)'],
+  ] as const) {
+    const form = mount(BrewFields, { props: { modelValue: { ...emptyDraft(), ...draft }, errors: {}, showErrors: false, grinders: [], ...props } });
+    expect(form.get('label[for="brew-yield"]').text()).toContain(label);
+    expect(fields(form)).toContain(label);
   }
 });
 
@@ -113,7 +130,7 @@ it('BT-SCALE-17: Quick entry has it on the weighed steps only', async () => {
   const weights = step('grinderWeights');
   await press(weights, 'Beans in');
   await press(weights, 'Grounds out');
-  expect(draft).toMatchObject({ water: '18.3', yieldGrams: '18.3', beanIn: '18.3', groundOut: '18.3' });
+  expect(draft).toMatchObject({ water: '18.3', yieldGrams: '18.3', beanIn: '18.3', groundOut: '18.3', dose: '18.3' });
   expect(fields(step('tds'))).toEqual([]);
 });
 

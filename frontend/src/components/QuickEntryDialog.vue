@@ -6,7 +6,7 @@
 // like ConfirmDialog.vue.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { QuickKey, RecipeStyle, Vessel } from '../api/types';
-import { netYield, type BrewDraft } from '../lib/brewDraft';
+import { netYield, setGroundOut, type BrewDraft } from '../lib/brewDraft';
 import { brixToTds, extractionHint } from '../lib/extraction';
 import { formatGrams } from '../lib/format';
 import { nudgeSpec } from '../lib/nudge';
@@ -22,6 +22,7 @@ import TimeInput from './TimeInput.vue';
 import UseWeightButton from './UseWeightButton.vue';
 import VesselField from './VesselField.vue';
 
+// Its fields are changed in place and it's never replaced, so views pass :model-value alone.
 const draft = defineModel<BrewDraft>({ required: true });
 const props = defineProps<{ open: boolean; steps: QuickKey[]; espresso: boolean; vessels: Vessel[]; recipeStyle: RecipeStyle | null; saving?: boolean; fromScale?: ScaleFilled | null }>();
 const emit = defineEmits<{ (e: 'save'): void; (e: 'full-form'): void }>();
@@ -118,8 +119,8 @@ function onEnter(e: KeyboardEvent): void {
         <input id="quick-bean-in" v-model="draft.beanIn" inputmode="decimal" />
         <UseWeightButton field="Beans in" @use="draft.beanIn = $event" />
         <label for="quick-ground-out">Grounds out (g)</label>
-        <input id="quick-ground-out" v-model="draft.groundOut" inputmode="decimal" />
-        <UseWeightButton field="Grounds out" @use="draft.groundOut = $event" />
+        <input id="quick-ground-out" :value="draft.groundOut" inputmode="decimal" @input="setGroundOut(draft, ($event.target as HTMLInputElement).value)" />
+        <UseWeightButton field="Grounds out" @use="setGroundOut(draft, $event)" />
       </template>
       <RatingInput v-else-if="key === 'rating'" v-model="draft.rating" name="quick-rating" label="Rating" />
       <RatingInput v-else-if="key === 'drinkRating'" v-model="draft.drinkRating" name="quick-drink-rating" label="Drink rating" />

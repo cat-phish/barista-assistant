@@ -112,7 +112,7 @@ Insights
   both nullable (`shared/src/statsRows.ts`, `docs/api/stats.md` §11).
 - **Frontend:** `lib/grinderRetention.ts` already works out grams, percent and
   the text; the card and both charts use it. The dose is set through the brew
-  page's existing `setGroundOut`.
+  page's existing `setupGroundOut` (`setGroundOut` in `lib/brewDraft.ts`).
 - **Recaps:** no recap figure changes, so rule 15 doesn't apply.
 
 Brew logs don't change: they already store both weights.
@@ -167,7 +167,7 @@ Decided while drafting; say so if one is wrong:
 `backend/src/routes/recipes.ts` are at their limit in `.loc-baseline.json`, so
 move code out of them in the PR that adds to them.
 
-- [ ] Fix B-108 first, on its own.
+- [x] Fix B-108 first, on its own.
 - [ ] `records`: migration, API, recipe form and backups, with tests
   (PREP-WEIGH-1, 2).
 - [ ] The prep card's box and live weight (PREP-WEIGH-3 to 14), after F-SCALE-WEIGH

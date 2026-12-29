@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-28) In Quick entry, **Grounds out** now also sets the dose, typed or filled in with **Use weight**, as it does on brew setup and the log form. Before, the brew was saved with the old dose.
 - (2026-12-28) In Quick entry, pressing Enter on a button (such as Back or Full form) now presses that button. Before, it moved to the next step, or saved the brew on the last one.
 - (2026-12-28) You can connect a Bluetooth scale: the Bookoo Themis Ultra, or the Themis Mini (untested). Turn it on for each device in **Settings → Brew setup → Bluetooth scale**; it needs Chrome or a similar browser on Android or a computer, not an iPhone or Firefox. The Brew page, Do inventory and the weighed steps of Quick entry then show the live weight, the battery and a **Tare** button, and **Use weight** fills in a weight box. The timer shows the weight and flow next to the step's target. **Finish & Save** fills in the water of a filter brew or the shot weight of an espresso, marked "From scale". **Start on first pour** (off by default) starts a filter brew's clock when you pour, after a Tare on the timer.
 - (2026-12-27) After importing account settings, the reminder to re-enter tokens and URLs shows only if you imported notification channels. The × on the What's new card can't be pressed again while the dismissal is saving.
