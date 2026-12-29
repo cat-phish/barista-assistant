@@ -396,3 +396,7 @@ to try on the test server.
 
 - [ ] In Settings → Brew setup → Quick entry, tick Yield, Water and the grinder weights. With the scale connected, brew and tap Finish & Save: those steps show the scale bar with the live weight. On the Yield step, put the empty cup or server on, tap Tare, pour the coffee in and tap Use weight: the box has the coffee's weight. The other steps, such as TDS, have no scale bar. (4697411, 2026-12-28)
 - [ ] With a keyboard, in Quick entry, press Enter in a box: it moves to the next step. Tab to Back or Full form and press Enter: that button works, and nothing is saved. (4697411, 2026-12-28)
+
+## 2026-12-28: `da2af82`
+
+- [ ] In Settings → Brew setup → Quick entry, tick the grinder weights. Brew, tap Finish & Save, and on that step type a number in Grounds out, then tap Full form: Dose has the same number. With the scale connected, Use weight under Grounds out does the same. Save: the journal entry has that dose. (da2af82, 2026-12-28)
