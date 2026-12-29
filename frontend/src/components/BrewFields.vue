@@ -24,6 +24,7 @@ import NudgeButtons from './NudgeButtons.vue';
 import BrewForWho from './BrewForWho.vue';
 import TimeInput from './TimeInput.vue';
 import UseWeightButton from './UseWeightButton.vue';
+import WeighSteps from './WeighSteps.vue';
 
 // Its fields are changed in place and it's never replaced, so views pass :model-value alone.
 const draft = defineModel<BrewDraft>({ required: true });
@@ -96,6 +97,7 @@ const props = defineProps<{
   expectedTimeSec?: number | null; // the recipe's target, else your last brew of it
   expectedTempC?: number | null;
   fromScale?: ScaleFilled | null; // the field the timer filled in from the scale
+  weigh?: boolean; // offer Weigh on the yield: a filter brew's log form, while it isn't saving
   experiment?: boolean; // an experiment's cup: its taste attributes are always asked for (docs/api/experiments.md §6d)
 }>();
 
@@ -283,6 +285,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
           :aria-invalid="showErrors && !!errors.yieldGrams"
         />
         <UseWeightButton :field="yieldLabel" :value="draft.yieldGrams" :round-to="1" :vessel-grams="draft.vesselGrams" @use="draft.yieldGrams = $event" />
+        <WeighSteps v-if="weigh" v-model="draft" :vessels="vessels ?? []" done />
         <NudgeButtons v-if="nudges.has('yield')" v-model="draft.yieldGrams" :spec="specs.yield" :expected="expectedYieldBox" label="Adjust the yield" />
         <span v-if="fromScale === 'yieldGrams'" class="hint">From scale</span>
         <span v-if="showErrors && errors.yieldGrams" class="field-error">{{ errors.yieldGrams }}</span>

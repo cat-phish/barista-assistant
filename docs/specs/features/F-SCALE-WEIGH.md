@@ -1,11 +1,11 @@
 # F-SCALE-WEIGH: Guided yield weighing
 
-Status: Approved
+Status: Implemented
 Milestone: none
 
 Backlog: none (more scale brands are B-105).
 
-Changes F-BT-SCALE once built: BT-SCALE-19 (Use weight), BT-SCALE-24 and 25
+Changes F-BT-SCALE: BT-SCALE-19 (Use weight), BT-SCALE-24 and 25
 (the weight filled in at Finish & Save).
 
 ## Context
@@ -165,12 +165,12 @@ To tune on the real scale, not blocking: the 0.5 g tolerance.
 
 ## Tasks
 
-- [ ] Steady weight with a tolerance and the median, Use weight and Finish &
+- [x] Steady weight with a tolerance and the median, Use weight and Finish &
   Save, with unit tests (SCALE-WEIGH-1 to 6).
-- [ ] The Weigh steps in Quick entry and the log form, with tests for both
+- [x] The Weigh steps in Quick entry and the log form, with tests for both
   paths and each failure (SCALE-WEIGH-7 to 19).
-- [ ] In the PR that changes each part: `docs/timer_architecture.md` §4,
+- [x] In the PR that changes each part: `docs/timer_architecture.md` §4,
   `docs/glossary.md` (Weigh, Use weight, From scale), and the changed behaviors
   in F-BT-SCALE.
-- [ ] Add to `docs/testing-checklist.md` when it goes to `testing`: the 0.5 g and
+- [x] Add to `docs/testing-checklist.md` when it goes to `testing`: the 0.5 g and
   0.3 g steadiness, with the floor movement the Bookoo picks up.

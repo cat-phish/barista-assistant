@@ -533,3 +533,24 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     are hidden (Settings → Fields), because Grounds out sets the dose. In
     a vessel, the yield box holds the total weight, so that's what it fills.
     Setup's Water and Shot have none: they're targets.
+*   **`WeighSteps.vue`:** the **Weigh** button under a filter brew's yield, on the
+    log form (`BrewFields`' `weigh` prop) and in Quick entry, not on the journal
+    entry's edit form. It walks through weighing the yield and fills the box in.
+    `weighStep` in `lib/btScale/weighSteps.ts` decides from each reading what
+    comes next:
+    1. "Take everything off the scale". It moves on when the weight is steady and
+       more than 20 g below the highest steady weight since the tap, or with
+       **It's empty**. The app then tares.
+    2. With a vessel chosen: "Put the Range server back with the coffee in it".
+       The first steady weight above the vessel's own fills in the total, and the
+       steps are over.
+    3. Weighed Directly: "Put an empty vessel on". A steady weight above 2 g tares
+       again. Then "Pour the coffee in": the box follows each steady weight above
+       0.5 g, so a pause in the pour isn't the final weight.
+
+    If something is on the scale and no weight is steady for 10 seconds, a line
+    says so and the steps go on. One long pour does that too. The steps end with
+    Cancel, Done (log form), Next, Back, Full form, saving, typing in the box or
+    changing the vessel, and when a tare fails or the connection drops. The box
+    keeps what was filled in. **Tare** in the scale bar during the first prompt
+    starts that prompt over, because the weight falls with the vessel still on.

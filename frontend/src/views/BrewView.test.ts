@@ -125,6 +125,26 @@ it('BT-SCALE-25, 28: an espresso saves it as the shot weight, weighed directly',
   expect(saved).toMatchObject({ actualYieldGrams: 36.4, vesselId: null, actualWaterGrams: null });
 });
 
+it('SCALE-WEIGH-7: the log form offers Weigh for a filter brew only, and saves the yield it fills in', async () => {
+  const shot = await start('espresso');
+  await shot.brew(36.4);
+  expect(shot.page.find('.weigh').exists()).toBe(false);
+  shot.page.unmount();
+  const { page, press, value, brew, save } = await start('filter');
+  await brew(251.2);
+  await press('Weigh');
+  await press('It’s empty');
+  await hold(0);
+  await hold(280, 1.1);
+  await hold(0);
+  await hold(231.7);
+  expect(value('#brew-yield')).toBe('232');
+  await press('Done');
+  expect(page.get('.weigh').text()).toBe('Weigh');
+  await save();
+  expect(saved).toMatchObject({ actualWaterGrams: 251, actualYieldGrams: 232, vesselId: null });
+});
+
 it('BT-SCALE-25: a brew without a recipe has no type, so nothing is filled in', async () => {
   const { page, value, brew } = await start('filter', false);
   await page.get('#what').setValue('none');
