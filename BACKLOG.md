@@ -1594,6 +1594,13 @@ the history of what was built and why; this file is what's next.
   - **Approach:** move each shared export into a non-route module under `backend/src/` (as `insightCharts.ts` and `notificationChannels.ts` did), then add a Biome `noRestrictedImports` override (`patterns`) so files in `backend/src/routes/` can't import sibling routes and other `backend/src/` files except `app.ts` and `index.ts` can't import `routes/`.
   - **Size:** M
 
+- B-114 [debt] [low] (2026-12-29, from slop-audit) Quick fix: Scope worker Vitest `globalSetup` to integration projects so pure unit suites run without MariaDB or Redis (`worker/vitest.config.ts:30`, `worker/vitest.config.ts:56`, `worker/vitest.config.ts:67`).
+  - **Area:** Maintenance
+  - **Status:** idea
+  - **Why:** `worker/vitest.config.ts:5-18` defines 11 pure in-memory unit test files (`unit` and `unit-isolated`) with `tests/setup-unit.ts`, but root-level `globalSetup: ["../testing/global-setup.ts"]` at line 30 still connects to MariaDB and Redis even when running `--project unit --project unit-isolated` (unlike `backend/vitest.config.ts:21-22`, where `DB_SETUP` lives only on `shared` and `isolated`).
+  - **Approach:** move `globalSetup: ["../testing/global-setup.ts"]` onto the `integration-shared` and `integration` project configs in `worker/vitest.config.ts` and verify `cd worker && npx vitest run --project unit --project unit-isolated` passes without `DATABASE_URL` or running containers.
+  - **Size:** S
+
 ## Questions
 
 - B-003 [question] (2026-11-01, from backlog) Review which settings belong to the workspace and which to the person
