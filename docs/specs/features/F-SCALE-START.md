@@ -207,9 +207,9 @@ To tune on the real scale, not blocking: the 20 g lift threshold.
 `frontend/src/api/types.ts` and `backend/src/routes/recipes.ts` are at their limit
 in `.loc-baseline.json`, so move code out of them in the PR that adds to them.
 
-- [ ] Status and brewing with the scale off, with store and `ScaleBar` tests
+- [x] Status and brewing with the scale off, with store and `ScaleBar` tests
   (SCALE-START-1 to 6).
-- [ ] Prep steps block Start, and Skip all (SCALE-START-19 to 21).
+- [x] Prep steps block Start, and Skip all (SCALE-START-19 to 21).
 - [ ] The `startTrigger` column, API, both forms and the Settings text
   (SCALE-START-7 to 10).
 - [ ] The main button, waiting and lifting, with unit tests for pour and lift

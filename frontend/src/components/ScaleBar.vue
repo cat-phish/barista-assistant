@@ -22,7 +22,7 @@ const weight = computed(() => (scale.reading ? (Math.round(scale.reading.weightG
         <button class="btn-link" type="button" :disabled="scale.taring" @click="scale.tare()">Tare</button>
       </template>
       <template v-else>
-        <span class="muted">{{ scale.overdue ? 'Waiting for scale…' : scale.status === 'reconnecting' ? 'Reconnecting…' : 'No scale' }}</span>
+        <span class="muted status">{{ scale.overdue ? 'Waiting for scale…' : scale.status === 'reconnecting' ? 'Reconnecting…' : 'No scale' }}</span>
         <button class="btn-link" type="button" :disabled="scale.status === 'connecting'" @click="scale.connect()">
           {{ scale.status === 'connecting' ? 'Connecting…' : 'Connect' }}
         </button>
@@ -51,6 +51,7 @@ const weight = computed(() => (scale.reading ? (Math.round(scale.reading.weightG
 }
 .plain {
   flex: 1;
+  min-width: 0;
   background: none;
   border: none;
 }
@@ -60,6 +61,10 @@ const weight = computed(() => (scale.reading ? (Math.round(scale.reading.weightG
 }
 .scale-bar:not(.plain) .row > :last-child:not(:first-child) {
   margin-left: auto;
+}
+.status {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .weight {
   font-size: 1.25rem;
@@ -72,6 +77,10 @@ const weight = computed(() => (scale.reading ? (Math.round(scale.reading.weightG
   margin: 0;
   padding: 0 var(--space-3) var(--space-2);
   font-size: 0.85rem;
+}
+/* Beside Cancel brew on a phone, "Waiting for scale…" just fits. */
+.plain .status {
+  font-size: 0.9rem;
 }
 .plain .advice {
   padding: 0;

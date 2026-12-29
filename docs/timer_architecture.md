@@ -467,17 +467,22 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     scale read within 0.5 g of zero on the timer page before the clock started,
     or was tared in the app while it ran, and none if the highest is 0.5 g or
     less.
-*   **Start on first pour:** with that setting on, a filter brew's `BrewTimer`
-    gives `scale.openTimer()` a function that starts its clock. A tare that
-    reaches zero on the timer page then arms the store (`scale.armed`), and the
-    first packet above 2 g (`isFirstPour` in `lib/btScale/steady.ts`) calls the
-    function. That skips the start delay, also one already counting down, and
-    any prep steps left. While armed, the line under the clock says it's waiting
-    for the first pour, and the screen stays awake. Start still works. A lost
-    connection, the clock starting, and leaving the timer all disarm it; after a
-    lost connection, Tare arms it again. Anything put on the scale after the
-    tare counts as a pour. Other brew types, and brews without one, always use
-    the Start button.
+*   **Tare & wait** (`docs/specs/features/F-SCALE-START.md`): with **Start on
+    first pour** on, a filter brew's main button reads **Tare & wait for first
+    pour** while a scale is connected and no prep steps are left. Tapping it
+    calls `scale.tareAndWait(meets, start)`: it tares, and once the weight is
+    within 0.5 g of zero, `scale.waiting` is true. The first packet for which
+    `meets` is true (`isFirstPour` in `lib/btScale/steady.ts`: above 2 g) then
+    calls `start`, which starts the clock without the start delay, beep or
+    vibration. While waiting, the line under the clock says so, the screen stays
+    awake, and the button reads **Start now**, which starts the clock at once.
+    There is no time limit. The clock starting, a tare in the scale bar, leaving
+    the timer and a lost connection all end the waiting, while taring too, and
+    it never starts again without a tap. **Tare** in the scale bar only tares.
+    After a tare that failed (`scale.tareFailed`), the button is a plain **Start
+    brew** until a Tare works or the timer is opened again. Anything put on the
+    scale after the tare counts as a pour. Other brew types, and brews without
+    one, always use the Start button.
 *   **`useScaleFill.ts`:** puts the final weight in the log form's draft: Water
     for a filter brew, Shot weight for an espresso, which also sets Weighed to
     Directly. Other brew types, and brews without a recipe, aren't filled in.

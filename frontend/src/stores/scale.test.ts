@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DRIPPER_OFF, fakeBluetooth, fakeScale, hex, POURING, weighing } from '../lib/btScale/fakeScale.testing';
+import { isFirstPour } from '../lib/btScale/steady';
 import { useScaleStore } from './scale';
 
 // The tests run without a browser: these stand in for it.
@@ -700,82 +701,112 @@ describe('the final weight (F-BT-SCALE)', () => {
   });
 });
 
-describe('start on first pour (F-BT-SCALE)', () => {
-  async function onTimerPage({ on = true } = {}) {
+describe('tare and wait (F-SCALE-START)', () => {
+  async function onTimerPage() {
     const scale = fakeScale();
     const { store } = setup(scale);
-    store.setFirstPour(on);
     await store.connect();
-    const poured = vi.fn();
-    store.openTimer(poured);
-    const tare = async (to = 0) => {
-      const tared = store.tare();
+    const start = vi.fn();
+    store.openTimer();
+    const settle = async (going: Promise<unknown>, to: number) => {
       scale.send(weighing(to));
       await seconds(2);
-      return tared;
+      await going;
     };
-    return { scale, store, poured, tare };
+    const tare = (to = 0) => settle(store.tare(), to);
+    const wait = (to = 0) => settle(store.tareAndWait(isFirstPour, start), to);
+    return { scale, store, start, tare, wait };
   }
 
-  it('BT-SCALE-31: a tare arms it, and passing 2 g starts the clock once', async () => {
-    const { scale, store, poured, tare } = await onTimerPage();
-    await tare();
-    expect(store.armed).toBe(true);
+  it('SCALE-START-12, 13: waits once at zero, and starts the clock once, at the first reading that meets the trigger', async () => {
+    const { scale, store, start } = await onTimerPage();
+    const going = store.tareAndWait(isFirstPour, start);
+    scale.send(weighing(312.5)); // the dripper, before the scale has tared
+    scale.send(weighing(0.51));
+    await seconds(0.1);
+    expect(store.waiting).toBe(false);
+    scale.send(weighing(0.5));
+    await going;
+    expect(store.waiting).toBe(true);
     scale.send(weighing(2));
-    expect(poured).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
     scale.send(weighing(2.1));
     scale.send(weighing(5));
-    expect(poured).toHaveBeenCalledOnce();
-    expect(store.armed).toBe(false);
+    expect(start).toHaveBeenCalledOnce();
+    expect(store.waiting).toBe(false);
   });
-  it('BT-SCALE-31: the dripper before Tare, or a tare that failed, never starts it', async () => {
-    const { scale, store, poured, tare } = await onTimerPage();
+  it('SCALE-START-12: the trigger is the caller’s', async () => {
+    const { scale, store, start } = await onTimerPage();
+    const going = store.tareAndWait((grams) => grams < -20, start);
     scale.send(weighing(0));
-    scale.send(weighing(312.5));
-    await expect(tare(312.5)).resolves.toBe(false);
-    expect(store.armed).toBe(false);
-    scale.send(weighing(320));
-    expect(poured).not.toHaveBeenCalled();
-  });
-  it('BT-SCALE-31: a tare does not arm it with the setting off, or while the clock runs', async () => {
-    const off = await onTimerPage({ on: false });
-    await off.tare();
-    expect(off.store.armed).toBe(false);
-    setActivePinia(createPinia());
-    const running = await onTimerPage();
-    void running.store.startTimer();
-    await running.tare();
-    expect(running.store.armed).toBe(false);
-  });
-  it('BT-SCALE-32: the clock starting another way disarms it', async () => {
-    const { scale, store, poured, tare } = await onTimerPage();
-    await tare();
-    void store.startTimer();
+    await going;
     scale.send(weighing(50));
-    expect(store.armed).toBe(false);
-    expect(poured).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+    scale.send(weighing(-412));
+    expect(start).toHaveBeenCalledOnce();
   });
-  it('BT-SCALE-33: a lost connection disarms it, and Tare arms it again', async () => {
-    const { scale, store, poured, tare } = await onTimerPage();
+  it('SCALE-START-15: Tare alone never waits, also with the setting on', async () => {
+    const { scale, store, tare } = await onTimerPage();
+    store.setFirstPour(true);
     await tare();
+    scale.send(weighing(50));
+    expect(store.waiting).toBe(false);
+  });
+  it.each([
+    ['works', 0, false],
+    ['fails', 312.5, true],
+  ])('SCALE-START-15: a Tare that %s ends the waiting', async (_name, to, failed) => {
+    const { scale, store, start, tare, wait } = await onTimerPage();
+    await wait();
+    const going = tare(to);
+    expect(store.waiting).toBe(false);
+    await going;
+    scale.send(weighing(50));
+    expect(store).toMatchObject({ waiting: false, tareFailed: failed });
+    expect(start).not.toHaveBeenCalled();
+  });
+  it('SCALE-START-16: a failed tare is remembered until one works, or the next timer page', async () => {
+    const { scale, store, start, tare, wait } = await onTimerPage();
+    await wait(312.5);
+    expect(store).toMatchObject({ waiting: false, tareFailed: true, error: expect.stringMatching(/didn’t tare/) });
+    scale.send(weighing(0));
+    scale.send(weighing(50));
+    expect(start).not.toHaveBeenCalled();
+    await tare();
+    expect(store.tareFailed).toBe(false);
+    await wait(312.5);
+    store.openTimer();
+    expect(store.tareFailed).toBe(false);
+  });
+  it.each(['taring', 'waiting'])('SCALE-START-17: a connection lost while %s ends it, and it never waits again by itself', async (when) => {
+    const { scale, store, start, wait } = await onTimerPage();
+    const going = when === 'waiting' ? wait() : store.tareAndWait(isFirstPour, start);
+    if (when === 'waiting') await going;
     scale.drop();
-    expect(store.armed).toBe(false);
+    await going;
+    expect(store).toMatchObject({ waiting: false, tareFailed: false });
     await seconds(2);
     expect(store.status).toBe('connected');
+    scale.send(weighing(0));
     scale.send(weighing(50));
-    expect(poured).not.toHaveBeenCalled();
-    await tare();
-    scale.send(weighing(50));
-    expect(poured).toHaveBeenCalledOnce();
+    expect(store.waiting).toBe(false);
+    expect(start).not.toHaveBeenCalled();
   });
-  it('BT-SCALE-31: leaving the timer page disarms it, and a tare elsewhere does not arm it', async () => {
-    const { scale, store, poured, tare } = await onTimerPage();
-    await tare();
-    store.stopTimer();
-    expect(store.armed).toBe(false);
-    await tare();
-    scale.send(weighing(50));
-    expect(store.armed).toBe(false);
-    expect(poured).not.toHaveBeenCalled();
+  it.each([
+    ['the clock starting', (store: ReturnType<typeof useScaleStore>) => void store.startTimer()],
+    ['leaving the timer page', (store: ReturnType<typeof useScaleStore>) => void store.stopTimer()],
+  ])('SCALE-START-18: %s ends it, while taring too', async (_name, end) => {
+    for (const taring of [false, true]) {
+      setActivePinia(createPinia());
+      const { scale, store, start, wait } = await onTimerPage();
+      const going = taring ? store.tareAndWait(isFirstPour, start) : wait();
+      if (!taring) await going;
+      end(store);
+      scale.send(weighing(0));
+      await going;
+      scale.send(weighing(50));
+      expect(store.waiting, `taring: ${taring}`).toBe(false);
+      expect(start).not.toHaveBeenCalled();
+    }
   });
 });

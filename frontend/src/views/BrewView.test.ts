@@ -99,6 +99,21 @@ it('BT-SCALE-25, 26: a filter brew saves the weight as its water, with the plann
   expect(page.text()).not.toContain('From scale');
 });
 
+it('SCALE-START-4: off when the clock starts, the log form has no Use weight buttons until it is back', async () => {
+  const { page, press } = await start('filter');
+  const back = scale.gatt.connect.getMockImplementation()!;
+  scale.gatt.connect.mockRejectedValue(new Error('off'));
+  await press('Open');
+  scale.drop();
+  await press('Start');
+  await press('Finish');
+  expect(page.find('#brew-water').exists()).toBe(true);
+  expect(weightButtons(page)).toEqual([]);
+  scale.gatt.connect.mockImplementation(back);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(weightButtons(page)).toContain('Water');
+});
+
 it('BT-SCALE-25, 28: an espresso saves it as the shot weight, weighed directly', async () => {
   const { value, brew, save } = await start('espresso');
   await brew(36.4);

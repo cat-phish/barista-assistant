@@ -22,6 +22,7 @@ import { useWakeLock } from '../composables/useWakeLock';
 import { useScaleStore } from '../stores/scale';
 import TimerPrep from './TimerPrep.vue';
 import TimerWeight from './TimerWeight.vue';
+import { isFirstPour } from '../lib/btScale/steady';
 import { startDelayFor } from '../lib/startDelay';
 import { firstDropVerdict, formatMark, heldSec, withMark } from '../lib/marks';
 import {
@@ -61,7 +62,7 @@ const emit = defineEmits<{
   (e: 'complete', actualTimeSec: number, marks: Mark[], scaleGrams: number | null): void; // scaleGrams: the scale's final weight
 }>();
 
-scale.openTimer(props.methodKind === 'filter' ? startByPour : null);
+scale.openTimer();
 const isRunning = ref(false);
 const startTime = ref(0);
 const elapsedMs = ref(0);
@@ -207,29 +208,32 @@ const tick = () => {
 
 const startTimer = () => {
   if (isRunning.value) return;
-  if (!countingDown.value) {
-    delayedStart = configuredDelay.value !== 0;
-    // Unlock audio in the user's tap, rather than the countdown callback.
-    if (delayedStart) cue.unlock();
-    wakeLock.hold();
-  } else {
-    // Start now: the tap is the cue, so no beep or vibration.
-    delayedStart = false;
-    cue.close();
-  }
+  if (countingDown.value || scale.waiting) return startNow();
+  if (canWait.value) return void scale.tareAndWait(isFirstPour, startNow);
+  delayedStart = configuredDelay.value !== 0;
+  // Unlock audio in the user's tap, rather than the countdown callback.
+  if (delayedStart) cue.unlock();
+  wakeLock.hold();
   startDelay.start(configuredDelay.value);
 };
 
-// The first pour on the scale: no start delay.
-function startByPour(): void {
-  if (prepLeft.value) return;
+// Start now, or the pour the scale waited for: that is the cue, so no delay,
+// beep or vibration.
+function startNow(): void {
   delayedStart = false;
   cue.close();
   startDelay.start(0);
 }
+// The main button tares and waits for the pour (F-SCALE-START), instead of Start.
+const canWait = computed(() => scale.firstPour && props.methodKind === 'filter' && scale.status === 'connected' && !scale.tareFailed);
+const mainLabel = computed(() => {
+  if (countingDown.value || scale.waiting) return 'Start now';
+  if (canWait.value) return 'Tare & wait for first pour';
+  return props.espresso ? 'Start shot' : 'Start brew';
+});
 // Nobody touches the screen while waiting for that pour.
-watch(() => scale.armed, (armed) => {
-  if (armed) wakeLock.hold();
+watch(() => scale.waiting, (waiting) => {
+  if (waiting) wakeLock.hold();
   else if (!started.value) void wakeLock.release();
 });
 
@@ -349,7 +353,7 @@ onUnmounted(() => {
         <button class="btn primary" type="button" disabled>Prep {{ prepDone }}/{{ prep.length }} done</button>
         <button class="btn tap" type="button" @click="skipPrep">Skip all</button>
       </div>
-      <button v-else-if="!isRunning && elapsedMs === 0" @click="startTimer" class="btn primary">{{ countingDown ? 'Start now' : espresso ? 'Start shot' : 'Start brew' }}</button>
+      <button v-else-if="!isRunning && elapsedMs === 0" @click="startTimer" class="btn primary" :disabled="canWait && !countingDown && scale.taring">{{ mainLabel }}</button>
       <!-- The offset in the label, not a line of its own, so nothing moves (§3 layout). -->
       <button v-else-if="isRunning" @click="finishBrew" class="btn success">Finish & Save<span v-if="finishOffsetSec" class="offset"> · {{ formatFinishOffset(finishOffsetSec) }}</span></button>
       <template v-if="espresso">
@@ -366,7 +370,7 @@ onUnmounted(() => {
       <span v-if="countingDown" class="time" role="status" aria-live="polite">{{ startDelay.remaining.value }}</span>
       <span v-else class="time">{{ formattedTime }}</span>
       <p v-if="countingDown" class="finish-note">Get ready · tap Start now to skip the countdown.</p>
-      <p v-else-if="scale.armed" class="finish-note" role="status">Waiting for the first pour: it starts the clock.</p>
+      <p v-else-if="scale.waiting" class="finish-note" role="status">Waiting for the first pour: it starts the clock.</p>
       <p v-else-if="finishNote" class="finish-note" :class="{ late: finishLate }">{{ finishNote }}</p>
     </div>
   </div>

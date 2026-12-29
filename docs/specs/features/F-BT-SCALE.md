@@ -6,9 +6,12 @@ Milestone: none
 Backlog: B-009 (more brands are B-105, the weight curve and moving on by
 weight are B-106, the refractometer is B-104).
 
-Planned changes, not built yet: F-SCALE-START (BT-SCALE-4, 10, 11, 31 to 33),
-F-SCALE-WEIGH (BT-SCALE-19, 24, 25) and F-POUR-RATE (BT-SCALE-4, 21, 22). This
-spec describes the app as it is until each one is built.
+Changed by F-SCALE-START on 2026-12-28: BT-SCALE-4, 10, 11 and 31 to 33 (the
+start trigger per brewer and recipe isn't built yet).
+
+Planned changes, not built yet: F-SCALE-WEIGH (BT-SCALE-19, 24, 25) and
+F-POUR-RATE (BT-SCALE-4, 21, 22). This spec describes the app as it is until
+each one is built.
 
 ## Context
 
@@ -43,6 +46,8 @@ Setting
 - BT-SCALE-4: Two more per-device settings appear under the switch while it is
   on: **Colour the weight near the target** (BT-SCALE-22), on by default, and
   **Start on first pour** (BT-SCALE-31), off by default.
+  (Amended 2026-12-28 by F-SCALE-START: Start on first pour changes the timer's
+  main button, and no longer what Tare does, SCALE-START-11, 15.)
 
 Connecting
 - BT-SCALE-5: With the switch on, a scale bar shows on every stage of the Brew
@@ -185,6 +190,11 @@ The scale's own timer
   timing mode, and the brew carries on normally.
 
 Start on first pour
+
+(Replaced 2026-12-28 by F-SCALE-START, SCALE-START-10 to 19: the main button
+**Tare & wait for first pour** tares and waits, Tare in the scale bar only tares,
+and prep steps are never skipped by a pour. The three behaviors below are kept
+for their history.)
 - BT-SCALE-31: With the option on, a filter brew's clock can start by itself.
   Tapping Tare on the timer page arms it, once the weight has reached zero
   (BT-SCALE-16). The clock then starts when the weight passes 2 g
