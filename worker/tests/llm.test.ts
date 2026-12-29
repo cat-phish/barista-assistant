@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { AiDetail } from "@barista/shared/aiDetails";
 import { scaledToBrew, type BrewContext, type BrewSummary } from "../src/context.js";
@@ -5,7 +6,10 @@ import { analysisSent, buildCompletionRequest, buildSuggestRequest, onlySuggesti
 import { EMPTY_AI_PROMPT, INSTRUCTIONS_INTRO, NOTE_INTRO, PROMPT_SECTION_TEXTS, PROMPT_TEXT } from "@barista/shared/aiPrompt";
 import { RESEARCH_FINDINGS, RESEARCH_VERSION, researchVersionNumber } from "@barista/shared/research";
 import { DEFAULT_RESEARCH, resolveResearch, type ResearchSettings, type SentFinding } from "@barista/shared/researchSettings";
-import { buildSystemPrompt, compact, OWN_RESEARCH_INTRO, PROMPT_SECTIONS, RESEARCH_PREFIX, promptSections, SUGGEST_SECTIONS, toLlmInput, toSuggestInput } from "../src/prompt.js";
+import {
+  buildChatData, buildChatSystem, buildSystemPrompt, CHAT_PROMPT_VERSION, CHAT_SUMMARY_PROMPT_VERSION, CHAT_SUMMARY_SYSTEM, compact, OWN_RESEARCH_INTRO, PREFERENCES_PROMPT_VERSION, PREFERENCES_SYSTEM,
+  PROMPT_SECTIONS, PROMPT_VERSION, RECAP_PROMPT_VERSION, RECAP_SYSTEM, RESEARCH_PREFIX, promptSections, SUGGEST_SECTIONS, toLlmInput, toSuggestInput,
+} from "../src/prompt.js";
 import { brewStepTemps } from "../src/stepTemps.js";
 import type { SuggestBrew, SuggestContext } from "../src/suggestContext.js";
 
@@ -734,5 +738,27 @@ describe("research settings", () => {
     // A finding whose section didn't apply to this brew can't be cited either.
     const espresso = parseSuggestionMessage(reply({ ...said, routes: [{ ...route, findings: ["espressoFinest", "immersionRatio", "leverOrder"] }] }));
     expect(onlySuggestionsThatApply(espresso, suggestContext(), new Set()).routes[0]!.findings).toEqual(["leverOrder"]);
+  });
+});
+
+// Failing? The text changed: bump that prompt's version in src/prompt.ts, then
+// copy the new version and hash here. A change to the input or schema alone
+// isn't caught, and needs a bump too.
+it("a changed prompt text comes with a new version", () => {
+  const hash = (...texts: Array<string | null>) => createHash("sha256").update(JSON.stringify(texts)).digest("hex").slice(0, 12);
+  const chat = buildChatSystem({ prompt: EMPTY_AI_PROMPT, note: null, chatName: "Kim" });
+  expect({
+    // Without the research version, which has its own rule (docs/api/llm-contract.md §9).
+    analysis: [PROMPT_VERSION.split(".")[0], hash(...PROMPT_SECTION_TEXTS.flatMap((t) => [t.key, t.text]))],
+    chat: [CHAT_PROMPT_VERSION, hash(chat, buildChatData([{}], "summary", ["experiment"]))],
+    chatSummary: [CHAT_SUMMARY_PROMPT_VERSION, hash(CHAT_SUMMARY_SYSTEM)],
+    recap: [RECAP_PROMPT_VERSION, hash(RECAP_SYSTEM)],
+    preferences: [PREFERENCES_PROMPT_VERSION, hash(PREFERENCES_SYSTEM)],
+  }).toEqual({
+    analysis: ["2026-12-f", "917d02c9baa8"],
+    chat: ["2026-12-d", "38830ad54fe3"],
+    chatSummary: ["2026-11-a", "0433f8942a84"],
+    recap: ["2026-11-d", "cc1817e70671"],
+    preferences: ["2026-11-d", "e909c1635ea4"],
   });
 });

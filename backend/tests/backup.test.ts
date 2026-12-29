@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { eq, is } from "drizzle-orm";
 import { getTableConfig, MySqlTable } from "drizzle-orm/mysql-core";
 import { describe, expect, it } from "vitest";
@@ -150,6 +151,11 @@ async function snapshot(user: TestUser, workspaceId: string) {
 }
 
 describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
+  it("the docs' example file has the current version", () => {
+    const docs = readFileSync(new URL("../../docs/api/backup.md", import.meta.url), "utf8");
+    expect(docs).toContain(`"format": "barista-backup",\n  "version": ${BACKUP_VERSION},`);
+  });
+
   it("restores into a new workspace that looks the same, with new IDs", async () => {
     const { owner, ws, base } = await populated();
     const res = await owner.agent.get(`${base}/backup?aiRequests=true`); // everything there is

@@ -36,5 +36,27 @@
         "noUnreachable": "error"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["frontend/src/**/*.ts", "!frontend/src/lib/whatsNew.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/backend/**", "**/worker/**", "**/shared/src/**"],
+                    "message": "The frontend image is built without the other workspaces' files (frontend/Dockerfile). In a test, read the file with import.meta.glob instead."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
