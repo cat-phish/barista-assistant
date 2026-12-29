@@ -24,7 +24,7 @@ function open() {
   return { card, box, ticked };
 }
 const SWITCH = 'Use a Bluetooth scale';
-const COLOUR = 'Colour the weight near the target';
+const COLOUR = 'Colour the weight and pour rate';
 const FIRST_POUR = 'Start on first pour';
 
 it('BT-SCALE-1, 4: the switch is off to start, shows the two other settings, and all three are kept', async () => {

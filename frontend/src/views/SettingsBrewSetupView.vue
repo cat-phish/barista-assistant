@@ -123,8 +123,8 @@ function toggleQuickNudge(key: NudgeKey, on: boolean): Promise<void> {
       <label v-if="scale.enabled" class="checkbox keep">
         <input type="checkbox" :checked="scale.colour" @change="scale.setColour(($event.target as HTMLInputElement).checked)" />
         <span>
-          Colour the weight near the target
-          <span class="muted small hint">On the timer: one colour when it's close to the step's target, another once it's over.</span>
+          Colour the weight and pour rate
+          <span class="muted small hint">On the timer: the weight has one colour close to the step's target and another once it's over. A filter pour's rate is green near its target rate, yellow further off and red far off.</span>
         </span>
       </label>
       <label v-if="scale.enabled" class="checkbox keep">

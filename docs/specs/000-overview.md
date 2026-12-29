@@ -16,4 +16,4 @@ Index of specs. Each row's status must match the spec file.
 | [F-SCALE-WEIGH](features/F-SCALE-WEIGH.md) | Guided yield weighing | none | none | Implemented |
 | [F-PREP-WEIGH](features/F-PREP-WEIGH.md) | Weighing in prep steps and average grinder retention | none | none | Implemented |
 | [F-STEP-TEMPS](features/F-STEP-TEMPS.md) | Step temperatures that follow the target | none | none | Approved |
-| [F-POUR-RATE](features/F-POUR-RATE.md) | Pour rate and the live readout | none | none | Approved |
+| [F-POUR-RATE](features/F-POUR-RATE.md) | Pour rate and the live readout | none | none | Implemented |

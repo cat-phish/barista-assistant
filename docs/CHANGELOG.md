@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+- (2026-12-28) With a Bluetooth scale connected, a filter pour on the timer shows the live weight and pour rate as the biggest text on the card, larger still on a tablet, with the instruction under them. Weights on the timer are whole grams and rates go in steps of 0.5 g/s ("142 / 150 g · 4.5 / 3.5 g/s"); espresso, the scale bar and prep steps keep tenths. The rate is green within 20% of the step's target rate, yellow within 40% and red beyond that. The setting **Colour the weight near the target** is now **Colour the weight and pour rate** and covers both.
+- (2026-12-28) On the timer's Previous and Up next lines, the first pour no longer repeats its weight: "Pour to 50 g" instead of "Pour to 50 g (+50)".
 - (2026-12-28) In the recipe form, an empty **Pour rate** on a bloom or pour step shows the rate worked out from the step's grams and time ("≈ 3.3" for +100 g in 0:30). A typed rate that is too slow to finish in time gets a warning, and the recipe still saves. A time that works out at 2 g/s or slower says "Looks like this time includes waiting". The step type Bloom is now called **Bloom pour**: its time is just the pour, with a Wait step for the rest.
 - (2026-12-28) Insights → Grinders has two new charts: **Grinder retention**, how much coffee each grinder keeps on average (beans in minus grounds out), and **Grind setting against retention**. Explore has **Grinder retention (g)** as a number. Only brews with both weights count, and all three hide with Beans in / grounds out in Settings → Fields.
 - (2026-12-28) Before Start, the timer page shows this brew's amounts and ratio under the recipe and the bean, such as "15 g → 250 g · 1:16.7", with the ice for flash chilled. Long recipe and bean names stay on one line.

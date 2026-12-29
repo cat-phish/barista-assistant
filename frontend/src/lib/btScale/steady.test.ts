@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isFirstPour, isLift, liftWatch, nearTarget, roundWeight, steadyPeak, steadyWindow } from './steady';
+import { flowAverage, isFirstPour, isLift, liftWatch, nearTarget, roundWeight, steadyPeak, steadyWindow } from './steady';
 
 describe('near and over the target (F-BT-SCALE)', () => {
   it.each([
@@ -16,6 +16,27 @@ describe('near and over the target (F-BT-SCALE)', () => {
     [27, 29.9, 'near'],
   ] as const)('BT-SCALE-22: %s g of %s g is %s', (weight, target, state) => {
     expect(nearTarget(weight, target)).toBe(state);
+  });
+});
+
+describe('the live pour rate (F-POUR-RATE)', () => {
+  it('POUR-RATE-7: averages every packet of the last second', () => {
+    const flow = flowAverage();
+    expect(flow.average()).toBeNull();
+    flow.add(9, 0);
+    flow.add(2, 100);
+    flow.add(4, 999);
+    expect(flow.average()).toBe(5);
+    flow.add(6, 1000); // the first one is a second old
+    expect(flow.average()).toBe(4);
+    flow.clear();
+    expect(flow.average()).toBeNull();
+  });
+  it('POUR-RATE-7: is never below 0', () => {
+    const flow = flowAverage();
+    flow.add(-3, 0);
+    flow.add(1, 100);
+    expect(flow.average()).toBe(0);
   });
 });
 

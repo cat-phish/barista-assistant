@@ -71,6 +71,7 @@ import FinishDrinkCard from '../components/FinishDrinkCard.vue';
 import { afterPrep, formatMark, heldSec } from '../lib/marks';
 import { applyFinishOffset, finishOffsetFor, formatFinishOffset } from '../lib/finishOffset';
 import { recipePrep, toolsFor } from '../lib/prepTools';
+import { pourTargets } from '../lib/pourRate';
 import { finishSpread, formatFinishWindow, parseFinishWindow, splitPrep, stepTitle } from '../lib/steps';
 import { useScaleFill } from '../composables/useScaleFill';
 import { type BrewStage, useAbandonGuard } from '../composables/useAbandonGuard';
@@ -2108,6 +2109,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :bean-name="beanLabel"
         :amounts-line="timerAmounts(plannedBatch())"
         :steps="timerSteps"
+        :pour-targets="pourTargets(recipeSteps.brew, timerSteps)"
         :prep-steps="recipeSteps.prep"
         :prep-weights="show('brew.grinderWeights') ? { beanIn: draft.beanIn, groundOut: draft.groundOut, doseGrams: timerDose } : null"
         :espresso="espresso"

@@ -1,12 +1,12 @@
 # F-POUR-RATE: Pour rate and the live readout
 
-Status: Approved
+Status: Implemented
 Milestone: none
 
 Backlog: none (moving on by weight is B-106, the timer's height on a phone is
 B-109).
 
-Uses "Lifted" from F-SCALE-START. Changes F-BT-SCALE once built: BT-SCALE-4 (the
+Uses "Lifted" from F-SCALE-START. Changes F-BT-SCALE: BT-SCALE-4 (the
 colour setting's name), 21 and 22.
 
 ## Context
@@ -106,6 +106,9 @@ The bigger readout
   style.
 - POUR-RATE-19: At 390×844, no pour step's page is taller than before this
   feature, with or without a scale.
+  (Amended 2026-12-28: "Bloom pour" is longer than "Bloom" and wrapped the
+  Previous line for a bloom of 100 g or more. So on the Previous and Up next lines
+  the first pour leaves out its "(+100)", which equals its pour-to.)
 
 ## Interfaces
 
@@ -175,18 +178,18 @@ precision.
 
 ## Tasks
 
-- [ ] The worked-out rate in the recipe form, and Bloom pour (POUR-RATE-1 to 6),
+- [x] The worked-out rate in the recipe form, and Bloom pour (POUR-RATE-1 to 6),
   with unit tests on the starter recipes: every step at 2.0 g/s or slower gets no
   target, every one at 3.1 or faster does.
-- [ ] The live rate, its colour, the setting's name and the precision (POUR-RATE-7
+- [x] The live rate, its colour, the setting's name and the precision (POUR-RATE-7
   to 13).
-- [ ] The bigger readout, after F-SCALE-START's "Lifted" (POUR-RATE-14 to 19).
+- [x] The bigger readout, after F-SCALE-START's "Lifted" (POUR-RATE-14 to 19).
   Measure the page at 390×844 before and after, and look up the tablet's width in
   CSS pixels before choosing the size step.
-- [ ] In the PR that changes each part: `docs/timer_architecture.md` §3 and §4,
+- [x] In the PR that changes each part: `docs/timer_architecture.md` §3 and §4,
   `docs/api/recipes.md` §5 (Pour rate), `docs/glossary.md`, and the changed
   behaviors in F-BT-SCALE.
-- [ ] Add to `docs/testing-checklist.md` when it goes to `testing`:
+- [x] Add to `docs/testing-checklist.md` when it goes to `testing`:
   - Live numbers: are whole grams and 0.5 g/s steps right for filter, or is a
     setting needed? (The user asked for this one by name.)
   - The bigger readout: how it looks and reads on the brewing tablet and on a

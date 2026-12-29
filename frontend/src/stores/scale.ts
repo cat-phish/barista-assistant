@@ -5,7 +5,7 @@ import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 import { isUltra, KEEP_AWAKE, RESET_TIMER, readWeightPacket, type ScaleReading, START_TIMER, STOP_TIMER, TARE } from '../lib/btScale/bookoo';
 import { bluetoothSupported, chooseScale, openScale, type ScaleDevice, type ScaleLink, SilentScaleError, UnsupportedScaleError, within } from '../lib/btScale/connection';
-import { liftWatch, type RoundTo, roundWeight, steadyPeak, steadyWindow, toleranceG, ZERO_G } from '../lib/btScale/steady';
+import { flowAverage, liftWatch, type RoundTo, roundWeight, steadyPeak, steadyWindow, toleranceG, ZERO_G } from '../lib/btScale/steady';
 
 const SWITCH_KEY = 'barista.btScale';
 const COLOUR_KEY = 'barista.btScaleColour';
@@ -49,7 +49,7 @@ export const useScaleStore = defineStore('btScale', () => {
   const supported = bluetoothSupported();
   const switchedOn = ref(savedSetting(SWITCH_KEY, false));
   const enabled = computed(() => supported && switchedOn.value);
-  const colour = ref(savedSetting(COLOUR_KEY, true)); // the weight near and over the timer's target
+  const colour = ref(savedSetting(COLOUR_KEY, true)); // on the timer: the weight near and over its target, and the pour rate
   const firstPour = ref(savedSetting(FIRST_POUR_KEY, false)); // the start trigger of brewers and recipes without their own
   const status = ref<'disconnected' | 'connecting' | 'connected' | 'reconnecting'>('disconnected');
   const missing = ref(false); // off when the brew clock started, and not back since
@@ -59,6 +59,7 @@ export const useScaleStore = defineStore('btScale', () => {
   const overdue = computed(() => status.value === 'reconnecting' && dropIsOld.value);
   const untested = ref(false); // a scale nobody has tried with the app yet
   const reading = shallowRef<ScaleReading | null>(null); // null whenever it isn't live
+  const pourRate = ref<number | null>(null); // g/s over the last second, drawn with the reading
   const error = ref('');
   const taring = ref(false);
   const timerStuck = ref(false); // its own timer didn't start: the scale is in another mode
@@ -77,6 +78,7 @@ export const useScaleStore = defineStore('btScale', () => {
   let zeroSeen = false; // at zero on the timer page before the clock, or tared while it ran
   let trigger: { meets: (weightG: number) => boolean; start: () => void } | null = null; // set while taring for it too
   const recent = steadyWindow();
+  const flow = flowAverage();
   let finalRoundTo: RoundTo = 0.1; // of the brew on the clock
   let peak = steadyPeak(toleranceG(finalRoundTo)); // the highest steady weight while the clock runs
   const lift = liftWatch();
@@ -94,10 +96,12 @@ export const useScaleStore = defineStore('btScale', () => {
     status.value = 'disconnected';
     latest = null;
     recent.clear();
+    flow.clear();
     peak.gap();
     lift.gap(timerRun.value !== null);
     lifted.value = false;
     reading.value = null;
+    pourRate.value = null;
     error.value = '';
     timerMs = Number.POSITIVE_INFINITY;
     timerStuck.value = false;
@@ -132,12 +136,16 @@ export const useScaleStore = defineStore('btScale', () => {
     if (!packet) return;
     if (!latest) {
       requestAnimationFrame(() => {
-        if (latest) reading.value = latest;
+        if (latest) {
+          reading.value = latest;
+          pourRate.value = flow.average();
+        }
         latest = null;
       });
     }
     latest = packet;
     recent.add(packet.weightG, performance.now());
+    flow.add(packet.flowGs, performance.now());
     const atZero = Math.abs(packet.weightG) <= ZERO_G;
     if (atZero) zeroed?.();
     if (waiting.value && trigger?.meets(packet.weightG)) {
@@ -207,6 +215,7 @@ export const useScaleStore = defineStore('btScale', () => {
     if (tared) {
       zeroSeen = true;
       recent.clear();
+      flow.clear();
       peak.restart();
       lift.restart();
       lifted.value = false;
@@ -306,5 +315,5 @@ export const useScaleStore = defineStore('btScale', () => {
     }
   }
 
-  return { supported, enabled, colour, firstPour, status, attached, overdue, advise, untested, reading, error, taring, timerStuck, tareFailed, waiting, lifted, setSwitch, setColour, setFirstPour, connect, tare, steady, tareAndWait, openTimer, startTimer, stopTimer };
+  return { supported, enabled, colour, firstPour, status, attached, overdue, advise, untested, reading, pourRate, error, taring, timerStuck, tareFailed, waiting, lifted, setSwitch, setColour, setFirstPour, connect, tare, steady, tareAndWait, openTimer, startTimer, stopTimer };
 });

@@ -234,6 +234,18 @@ const step = (fields: Partial<RecipeStep>) =>
 const WEIGHED_PREP = [step({ label: 'Weigh the beans', records: 'beans_in' }), step({ label: 'Grind', records: 'grounds_out' })];
 const POUR = step({ stepType: 'pour', durationSec: 30, targetWaterGrams: 250 });
 
+it('POUR-RATE-5: the target rate on the timer follows the batch', async () => {
+  recipeSteps = [step({ label: 'Rinse' }), { ...POUR, durationSec: 60 }];
+  const { page, press } = await start('filter');
+  await page.get('#batch-water').setValue('125');
+  await press('Open');
+  await press('Done');
+  await press('Start');
+  await hold(40, 0.5);
+  expect(page.get('.current .weight').text()).toBe('40 / 125 g');
+  expect(page.get('.current .rate').text()).toBe('4.5 / 2.0 g/s'); // 2.1, and still a target
+});
+
 it('PREP-WEIGH-3, 4, 6, 10: prep steps weigh the beans and the grounds, which set the dose and leave the pours', async () => {
   recipeSteps = [...WEIGHED_PREP, POUR];
   const { page, press, value, save } = await start('filter');

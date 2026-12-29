@@ -14,7 +14,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import type { FlowUnit, MachineCapabilities, Mark, MethodKind, StartTrigger, StepFields, StepRecords } from '../api/types';
 import { formatTime } from '../lib/format';
 import { formatFinishOffset } from '../lib/finishOffset';
-import { formatTemp } from '../lib/units';
+import { formatTemp, round1 } from '../lib/units';
 import { usePreferences } from '../composables/usePreferences';
 import { useStartCue } from '../composables/useStartCue';
 import { useStartDelay } from '../composables/useStartDelay';
@@ -56,6 +56,7 @@ const props = defineProps<{
   machine: MachineCapabilities | null; // the espresso brewer's controls
   waterTempC: number | null; // the brew's, until a step sets one
   plannedShotGrams: number | null; // espresso: the weight to reach when a step has none
+  pourTargets?: Array<number | null>; // each step's target pour rate in this brew, unrounded (lib/pourRate.ts)
   prepSteps?: StepFields[]; // done before Start, off the brew clock
   prepWeights?: PrepWeights | null; // for the ones that record a weight; null: hidden, so they're plain steps
   finishOffsetSec?: number; // taken off (negative: added to) the time by the brew page at Finish & Save (lib/finishOffset.ts)
@@ -104,6 +105,14 @@ const phase = computed(() =>
   brewSchedule(props.steps, elapsedSec.value, marks.value, { firstDropMax: props.firstDropWindow?.max ?? null, finishMax: props.expectedFinishMaxSec }),
 );
 const amounts = computed(() => pourAmounts(props.steps));
+// A typed pour rate as this brew needs it; a worked-out one shows only in the readout.
+const rateTarget = (index: number) => props.pourTargets?.[index] ?? null;
+function pourLine(index: number, withRate = true): string | null {
+  const { pourStyle, pourRateGs } = props.steps[index]!;
+  return pourStyleLine({ pourStyle, pourRateGs: withRate && pourRateGs !== null ? round1(rateTarget(index) ?? pourRateGs) : null });
+}
+// The current step's bigger readout (F-POUR-RATE): filter pours with a scale.
+const readout = computed(() => props.methodKind === 'filter' && scale.attached && phase.value.kind === 'step' && phase.value.step.targetWaterGrams !== null);
 const progress = computed(() => {
   const p = phase.value;
   if (p.kind === 'idle') return 0;
@@ -128,11 +137,13 @@ const holdable = computed(() => {
 // Previous / Up next: the instruction (shown bold) between the step's name and
 // its length: "Pour · **Pour to 210 g (+90)** · 0:30", "Soak · **Pump off** · 0:10".
 // The pour style joins the instruction ("Pour to 145 g (+25) · Laminar"); Up
-// next starts with the step's note before, so you get ready for it.
+// next starts with the step's note before, so you get ready for it. The first
+// pour leaves out its "(+50)", the same as its pour-to, to stay on one line.
 function sideParts(index: number): { before: string | null; title: string; instruction: string | null; how: string } {
   const step = props.steps[index]!;
   const how = step.advance === 'first_drop' ? 'until first drop' : step.advance === 'tap' ? 'until you tap' : step.durationSec === null ? 'until done' : formatTime(step.durationSec);
-  const parts = [stepInstruction(step, amounts.value[index] ?? null, props.flowUnit, temperatureUnit.value), pourStyleLine(step)].filter((p): p is string => p !== null);
+  const added = amounts.value[index] ?? null;
+  const parts = [stepInstruction(step, added === step.targetWaterGrams ? null : added, props.flowUnit, temperatureUnit.value), pourLine(index)].filter((p): p is string => p !== null);
   return { before: step.noteBefore, title: stepTitle(step), instruction: parts.length ? parts.join(' · ') : null, how };
 }
 const firstSide = computed(() => (props.steps.length ? sideParts(0) : null));
@@ -153,7 +164,7 @@ const currentLine = computed(() => {
     small: line ? stepTitle(p.step) : '',
     tempShown: p.step.targetWaterGrams !== null,
     kettle: instruction !== null ? kettle : null, // its own row, under the big line
-    pour: pourStyleLine(p.step),
+    pour: pourLine(p.index, !readout.value),
   };
 });
 // Up next's callout. A recipe that ever changes temperature keeps its space,
@@ -295,18 +306,31 @@ onUnmounted(() => {
             Step {{ phase.index + 1 }} of {{ steps.length }} · {{ (scale.attached && currentLine?.small) || STEP_TYPES[phase.step.stepType].label }}<template v-if="phase.step.targetTempC !== null && !currentLine?.tempShown"> · {{ formatTemp(phase.step.targetTempC, temperatureUnit) }}</template>
           </span>
           <!-- What to do is the big line; the step's name is the small one under it.
-               With a scale, its weight goes there and the name in the label above, so
-               the card gets no taller. The notes go above and below: "Open switch" /
+               With a scale, its weight goes there and the name in the label above; on
+               a filter pour the weight and rate are big and what to do goes under
+               them. The card gets no taller. The notes go above and below: "Open switch" /
                pour / "Close switch". -->
           <p v-if="phase.step.noteBefore" class="step-note before">{{ phase.step.noteBefore }}</p>
-          <div class="main-row">
-            <h3 :class="{ long: (currentLine?.big.length ?? 0) > 22 }" aria-live="polite">{{ currentLine?.big }}</h3>
-            <span class="count" :class="{ text: !/^\d/.test(countdown.big) }" aria-live="off">{{ countdown.big }}</span>
-          </div>
-          <div class="sub-row">
-            <TimerWeight :target="phase.step.targetWaterGrams ?? plannedShotGrams" :lifts="lifts"><span>{{ currentLine?.small }}</span></TimerWeight>
-            <span>{{ countdown.small }}</span>
-          </div>
+          <template v-if="readout">
+            <div class="main-row readout">
+              <TimerWeight big whole :target="phase.step.targetWaterGrams" :rate-target="rateTarget(phase.index)" :lifts="lifts" />
+              <span class="time-left">
+                <span class="count" :class="{ text: !/^\d/.test(countdown.big) }" aria-live="off">{{ countdown.big }}</span>
+                <span>{{ countdown.small }}</span>
+              </span>
+            </div>
+            <h3 class="instruction" aria-live="polite">{{ currentLine?.big }}</h3>
+          </template>
+          <template v-else>
+            <div class="main-row">
+              <h3 :class="{ long: (currentLine?.big.length ?? 0) > 22 }" aria-live="polite">{{ currentLine?.big }}</h3>
+              <span class="count" :class="{ text: !/^\d/.test(countdown.big) }" aria-live="off">{{ countdown.big }}</span>
+            </div>
+            <div class="sub-row">
+              <TimerWeight :whole="!espresso" :target="phase.step.targetWaterGrams ?? plannedShotGrams" :lifts="lifts"><span>{{ currentLine?.small }}</span></TimerWeight>
+              <span>{{ countdown.small }}</span>
+            </div>
+          </template>
           <p v-if="currentLine?.kettle" class="kettle-row">{{ currentLine.kettle }}</p>
           <p v-if="currentLine?.pour" class="pour-row">{{ currentLine.pour }}</p>
           <p v-if="phase.step.noteAfter" class="step-note after">Then: {{ phase.step.noteAfter }}</p>
@@ -332,7 +356,7 @@ onUnmounted(() => {
             <span class="value">Last step ended {{ formatTime(Math.round(phase.from)) }}</span>
             <span class="value right">{{ formatFinishWindow(expectedFinishMinSec, expectedFinishMaxSec) ?? '' }}</span>
           </div>
-          <div v-if="scale.attached" class="value"><TimerWeight :target="plannedShotGrams" :lifts="lifts" /></div>
+          <div v-if="scale.attached" class="value"><TimerWeight :whole="!espresso" :target="plannedShotGrams" :lifts="lifts" /></div>
         </template>
         <div class="progress" aria-hidden="true"><span :style="{ width: `${progress * 100}%` }" /></div>
       </div>
@@ -353,7 +377,7 @@ onUnmounted(() => {
       </div>
     </template>
     <!-- No step card (no steps, or the start countdown): the weight on its own. -->
-    <div v-else-if="scale.attached" class="value alone"><TimerWeight :target="plannedShotGrams" :lifts="lifts" /></div>
+    <div v-else-if="scale.attached" class="value alone"><TimerWeight :whole="!espresso" :target="plannedShotGrams" :lifts="lifts" /></div>
     <!-- Steps first (they say what to do), then the buttons, then the clock. -->
     <div class="controls">
       <p v-if="scale.timerStuck" class="machine-note" role="status">Switch the scale to timing mode to run its timer.</p>
@@ -485,6 +509,36 @@ onUnmounted(() => {
 }
 .started .current .sub-row {
   font-size: 1.15rem;
+}
+/* The countdown and its small line beside the bigger readout. */
+.time-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  color: var(--text-muted);
+  font-size: 1.05rem;
+}
+.time-left .count {
+  color: var(--text);
+}
+.started .current .time-left .count {
+  font-size: 2rem;
+}
+.started .current .time-left .count.text {
+  font-size: 1.25rem;
+}
+.step-card .instruction {
+  font-size: 1.15rem;
+  line-height: 1.3;
+}
+@media (min-width: 560px) {
+  .started .current .time-left .count:not(.text) {
+    font-size: 2.6rem;
+  }
+  .step-card .instruction {
+    font-size: 1.4rem;
+  }
 }
 .current.waiting {
   background: var(--surface);

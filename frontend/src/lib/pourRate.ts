@@ -40,3 +40,15 @@ export function pourTargets(own: readonly PourStep[], brew: readonly PourStep[])
     return ownRate === null || includesWaiting(ownRate) ? null : rate;
   });
 }
+
+const STILL_GS = 0.5; // below this nothing is being poured
+export type RateColour = 'good' | 'off' | 'wrong';
+// The live rate against its target, too fast or too slow alike: within 20%,
+// within 40%, or further off (POUR-RATE-8, 9). Both unrounded.
+export function rateColour(liveGs: number, targetGs: number): RateColour | null {
+  if (liveGs < STILL_GS) return null;
+  const off = Math.round((Math.abs(liveGs - targetGs) / targetGs) * 1e6) / 1e6; // so 3.6 of 3 is 20% exactly
+  return off <= 0.2 ? 'good' : off <= 0.4 ? 'off' : 'wrong';
+}
+// How the timer shows a rate: in steps of 0.5 g/s (POUR-RATE-12).
+export const halfGrams = (rateGs: number): string => (Math.round(rateGs * 2) / 2).toFixed(1);

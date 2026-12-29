@@ -10,8 +10,7 @@ Changed by F-SCALE-START on 2026-12-28: BT-SCALE-4, 10, 11, 21 and 31 to 33.
 
 Changed by F-SCALE-WEIGH on 2026-12-28: BT-SCALE-19, 24 and 25.
 
-Planned changes, not built yet: F-POUR-RATE (BT-SCALE-4, 21, 22). This spec
-describes the app as it is until it is built.
+Changed by F-POUR-RATE on 2026-12-28: BT-SCALE-4, 21 and 22.
 
 ## Context
 
@@ -50,6 +49,8 @@ Setting
   main button, and no longer what Tare does, SCALE-START-11, 15. It is the
   default for brewers and recipes without a start trigger of their own,
   SCALE-START-9.)
+  (Amended 2026-12-28 by F-POUR-RATE: the colour setting is called **Colour the
+  weight and pour rate** and covers both, POUR-RATE-10. Its saved value is kept.)
 
 Connecting
 - BT-SCALE-5: With the switch on, a scale bar shows on every stage of the Brew
@@ -149,11 +150,18 @@ On the timer
   (Amended 2026-12-28 by F-SCALE-START: in a brew whose start trigger includes a
   lift, "Lifted" shows in place of both while the brewer is off the scale,
   SCALE-START-23.)
+  (Amended 2026-12-28 by F-POUR-RATE: only espresso keeps the decimal. Other
+  brews show whole grams and rates in steps of 0.5 g/s, averaged over a second,
+  POUR-RATE-7, 12. On a filter pour they are the biggest text on the card, with
+  the target rate, POUR-RATE-14.)
 - BT-SCALE-22: With the colour setting on, the weight changes colour when it
   comes near the step's target, and again once it is above it. There is no
   sound. "Near" starts at 10 g or 10% of the target below it, whichever is
   smaller. The numbers stay visible, so colour is never the only
   signal.
+  (Amended 2026-12-28 by F-POUR-RATE: it is worked out from the weight as shown,
+  so in whole grams on all but an espresso. The pour rate has colours of its own,
+  POUR-RATE-8, 9.)
 - BT-SCALE-23: Steps never move on because of the weight.
 
 Finish

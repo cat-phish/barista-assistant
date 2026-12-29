@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StepFields } from '../api/types';
 import starter from '../../../backend/src/starter/starter.json';
-import { pourRateNote, pourTargets, workedOutRate } from './pourRate';
+import { halfGrams, pourRateNote, pourTargets, rateColour, workedOutRate } from './pourRate';
 import { isWaterStep, pourAmounts } from './steps';
 
 const step = (s: Partial<StepFields>) => ({ stepType: 'pour' as const, durationSec: 30, targetWaterGrams: null, pourRateGs: null, ...s });
@@ -62,6 +62,33 @@ describe("a brew's target rates (F-POUR-RATE)", () => {
       step({ targetWaterGrams: 350, durationSec: null }),
     ];
     expect(pourTargets(steps, steps)).toEqual([5, null, null, 5, null]);
+  });
+});
+
+describe('the live rate (F-POUR-RATE)', () => {
+  it.each([
+    [10 / 3, 2.7, 'good'],
+    [10 / 3, 3.9, 'good'],
+    [10 / 3, 2.6, 'off'],
+    [10 / 3, 2.05, 'off'],
+    [10 / 3, 4.6, 'off'],
+    [10 / 3, 1.9, 'wrong'],
+    [10 / 3, 4.7, 'wrong'],
+    // Exactly 20% and 40%.
+    [5, 4, 'good'],
+    [3, 3.6, 'good'],
+    [5, 3, 'off'],
+    [3, 4.2, 'off'],
+  ] as const)('POUR-RATE-8: for a target of %s g/s, %s g/s is %s', (target, live, colour) => {
+    expect(rateColour(live, target)).toBe(colour);
+  });
+  it('POUR-RATE-9: has no colour below 0.5 g/s', () => {
+    expect(rateColour(0, 3)).toBeNull();
+    expect(rateColour(0.49, 3)).toBeNull();
+    expect(rateColour(0.5, 3)).toBe('wrong');
+  });
+  it('POUR-RATE-12: shows in steps of 0.5 g/s', () => {
+    expect([0, 0.2, 10 / 3, 3.9, 4.3].map(halfGrams)).toEqual(['0.0', '0.0', '3.5', '4.0', '4.5']);
   });
 });
 

@@ -33,6 +33,23 @@ export function roundWeight(weightG: number, roundTo: RoundTo, vesselG = 0): num
   return (Math.round(Math.round((weightG - vesselG) * 100) / step) * step + Math.round(vesselG * 100)) / 100;
 }
 
+const FLOW_MS = 1000;
+
+// The scale's flow, averaged over the last second of packets and never below 0
+// (POUR-RATE-7); null before the first one.
+export function flowAverage() {
+  let recent: { flowGs: number; atMs: number }[] = [];
+  return {
+    add(flowGs: number, atMs: number): void {
+      recent = [...recent.filter((r) => atMs - r.atMs < FLOW_MS), { flowGs, atMs }];
+    },
+    average: (): number | null => (recent.length ? Math.max(0, recent.reduce((sum, r) => sum + r.flowGs, 0) / recent.length) : null),
+    clear(): void {
+      recent = [];
+    },
+  };
+}
+
 const STEADY_MS = 1000;
 
 // The last second of readings, and the weight they hold steady at.

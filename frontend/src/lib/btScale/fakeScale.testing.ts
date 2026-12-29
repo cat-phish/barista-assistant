@@ -6,12 +6,14 @@ export const hex = (text: string) => new Uint8Array(text.split(' ').map((b) => N
 export const POURING = '03 0B 01 46 2C 01 2B 00 3B 88 2B 01 AE 55 00 64 01 01 00 4F'; // 152.4 g
 export const DRIPPER_OFF = '03 0B 00 00 00 01 2D 00 7A 12 2B 00 00 55 00 64 01 01 00 56'; // −312.5 g
 
-// A packet at that weight, with the scale's own timer at that time.
-export function weighing(grams: number, timerMs = 83_500): string {
+// A packet at that weight, with the scale's own timer at that time and that flow.
+export function weighing(grams: number, timerMs = 83_500, flowGs = 4.3): string {
   const hundredths = Math.round(Math.abs(grams) * 100);
   const bytes = hex(POURING);
   bytes.set([timerMs >> 16, (timerMs >> 8) & 0xff, timerMs & 0xff], 2);
   bytes.set([grams < 0 ? 0x2d : 0x2b, hundredths >> 16, (hundredths >> 8) & 0xff, hundredths & 0xff], 6);
+  const flow = Math.round(Math.abs(flowGs) * 100);
+  bytes.set([flowGs < 0 ? 0x2d : 0x2b, flow >> 8, flow & 0xff], 10);
   bytes[19] = bytes.slice(0, 19).reduce((sum, byte) => sum ^ byte, 0);
   return [...bytes].map((byte) => byte.toString(16)).join(' ');
 }
