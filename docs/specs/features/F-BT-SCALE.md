@@ -6,6 +6,10 @@ Milestone: none
 Backlog: B-009 (more brands are B-105, the weight curve and moving on by
 weight are B-106, the refractometer is B-104).
 
+Planned changes, not built yet: F-SCALE-START (BT-SCALE-4, 10, 11, 31 to 33),
+F-SCALE-WEIGH (BT-SCALE-19, 24, 25) and F-POUR-RATE (BT-SCALE-4, 21, 22). This
+spec describes the app as it is until each one is built.
+
 ## Context
 
 Today every weight is read off the scale and typed in. With a connected
