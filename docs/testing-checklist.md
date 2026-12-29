@@ -440,3 +440,10 @@ to try on the test server.
 - [ ] Hide Beans in / grounds out in Settings → Fields: these steps are plain prep steps without a box. (a1df40b, 2026-12-28)
 - [ ] With coffee still on the scale, clear the box and type another weight, on a phone: the box refills almost at once, so the typed digits may land behind the scale's number. Then select all and type over it: that should work. Note it if clearing is too awkward to use. (a1df40b, 2026-12-28)
 - [ ] On such a card, let the empty scale read zero, then put the empty cup on without taring: the box fills with the cup's weight. Tare and add the coffee: the box changes to the coffee's weight. Note it if the cup's weight is easy to keep by mistake with Done. (a1df40b, 2026-12-28)
+
+## 2026-12-28: `737fd94`
+
+- [ ] Open the timer for a filter brew, a flash chilled one and an espresso: above the cards are the recipe, the bean and the amounts, one line each ("15 g → 250 g · 1:16.7", with "+ 100 g ice" for flash chilled, "18 g → 36 g · 1:2" for the espresso). Change the dose or the water on setup first: the line has this brew's numbers. On a phone, a long recipe or bean name ends in "…" and the page is no longer than before. Note it if the text is too small to read at the scale. (737fd94, 2026-12-28)
+- [ ] Weigh the grounds on a Grounds out prep step and tap Done: the amounts line has the new dose and ratio. (737fd94, 2026-12-28)
+- [ ] Open Insights → Grinders: Grinder retention has a bar per grinder with its average in grams and the number of brews in brackets, and its table adds the percentage. Grind setting against retention has a dot per weighed brew, for the three most used grinders. In Explore, pick Grinder retention (g) against something else. (737fd94, 2026-12-28)
+- [ ] Hide Beans in / grounds out in Settings → Fields: both charts and the Explore number go. Show it and hide the grind setting: only the second chart goes. (737fd94, 2026-12-28)
