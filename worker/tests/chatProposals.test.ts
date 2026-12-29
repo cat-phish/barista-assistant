@@ -116,6 +116,24 @@ describe("checkProposal", () => {
     expect(checkProposal({ kind: "recipeChange", ...why, recipe: "a2", changes: { expectedFinishMinSec: 40, expectedFinishMaxSec: 30 } }, refs)).toBeNull();
     expect(checkProposal({ kind: "recipeChange", ...why, recipe: "a2", changes: { steps: [{ stepType: "dance" }] } }, refs)).toBeNull();
   });
+  it("STEP-TEMPS-24: a pour temp on a step that doesn't pour becomes its kettle setting, unless it has one or it's espresso", () => {
+    const temps = (p: ReturnType<typeof checkProposal>) => {
+      const steps = p?.kind === "recipeChange" ? p.changes.steps : p?.kind === "newRecipe" ? p.recipe.steps : undefined;
+      return steps?.map((s) => [s.targetTempC, s.kettleSetC]);
+    };
+    const steps = [
+      { stepType: "bloom", durationSec: 30, targetWaterGrams: 45, targetTempC: 85 },
+      { stepType: "wait", durationSec: 20, targetTempC: 90.04 },
+      { stepType: "swirl", durationSec: 5, targetTempC: 90, kettleSetC: 92 },
+      { stepType: "wait", durationSec: 20 }, // still keeps the old step's
+    ];
+    expect(temps(checkProposal({ kind: "recipeChange", ...why, recipe: "a1", changes: { steps } }, refs))).toEqual([[85, undefined], [null, 90], [null, 92], [null, undefined]]);
+    expect(temps(checkProposal({ kind: "newRecipe", ...why, recipe: { name: "New", targetDoseGrams: 15, steps } }, refs))).toEqual([[85, undefined], [null, 90], [null, 92], [null, undefined]]);
+    const shot = [{ stepType: "prep", label: "Flush", targetTempC: 95 }, { stepType: "soak", durationSec: 5, targetTempC: 91 }, { stepType: "pressure", durationSec: 20, pressureBar: 9, targetTempC: 93 }];
+    const espresso = [[null, undefined], [null, undefined], [93, undefined]];
+    expect(temps(checkProposal({ kind: "recipeChange", ...why, recipe: "a2", changes: { steps: shot } }, refs))).toEqual(espresso);
+    expect(temps(checkProposal({ kind: "newRecipe", ...why, basedOn: "a2", recipe: { name: "New", targetDoseGrams: 18, steps: shot } }, refs))).toEqual(espresso);
+  });
   it("reads a new recipe, on what it's based on's brewer or none", () => {
     expect(checkProposal({ kind: "newRecipe", ...why, basedOn: "a2", recipe: { name: "Turbo", targetDoseGrams: 18, expectedYieldGrams: 54 } }, refs)).toMatchObject({
       brewerId: "lm",

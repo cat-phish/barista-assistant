@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { recipeSteps } from "@barista/shared/schema";
+import { asc, eq, sql } from "drizzle-orm";
+import { db } from "../src/db.js";
 import { newBrewer, newBean, newBrewLog, newUser, newWorkspace, styleId } from "./helpers.js";
 
 async function setup() {
@@ -285,6 +289,64 @@ describe("recipe steps", () => {
     const bad = await owner.agent.post(base).send({ ...shot, steps: [{ stepType: "pressure", durationSec: 25, pressureBar: 9, kettleSetC: 93 }] });
     expect(bad.status).toBe(400);
     expect(bad.body.error).toMatch(/kettleSetC/);
+  });
+
+  it("STEP-TEMPS-14: refuses a pour temp on a step type that doesn't pour, and takes a kettle setting there", async () => {
+    const { owner, ws, base, recipe } = await setup();
+    const id = (await owner.agent.post(base).send(recipe)).body.recipe.id;
+    const gaggia = (await owner.agent.post(`/api/workspaces/${ws.id}/brewers`).send({ name: "Gaggia", kind: "espresso" })).body.brewer.id;
+    const shot = { name: "Shot", brewerId: gaggia, targetDoseGrams: 18, expectedYieldGrams: 36 };
+    const shotId = (await owner.agent.post(base).send(shot)).body.recipe.id;
+    for (const [stepType, body, to] of [
+      ...["prep", "swirl", "stir", "wait", "press"].map((t) => [t, recipe, id] as const),
+      ...["prep", "soak"].map((t) => [t, shot, shotId] as const),
+    ]) {
+      const steps = [{ stepType, label: "x", durationSec: 10, targetTempC: 90 }];
+      for (const res of [await owner.agent.post(base).send({ ...body, steps }), await owner.agent.patch(`${base}/${to}`).send({ steps })]) {
+        expect(res.status, stepType).toBe(400);
+        expect(res.body.error).toMatch(new RegExp(`targetTempC.*isn't allowed for a ${stepType} step`));
+      }
+    }
+    const temps = (res: { body: { recipe: { steps: Array<{ targetTempC: number | null; kettleSetC: number | null }> } } }) => res.body.recipe.steps.map((s) => [s.targetTempC, s.kettleSetC]);
+    const filter = await owner.agent.patch(`${base}/${id}`).send({
+      steps: [
+        { stepType: "prep", label: "Heat", kettleSetC: 90 },
+        { ...bloom, targetTempC: 85 },
+        { stepType: "wait", durationSec: 20, kettleSetC: 92, targetTempC: null },
+        { stepType: "pour", durationSec: 30, targetWaterGrams: 250, targetTempC: 93 },
+        { stepType: "other", durationSec: 5, targetTempC: 94 },
+      ],
+    });
+    expect(temps(filter)).toEqual([[null, 90], [85, null], [null, 92], [93, null], [94, null]]);
+    const espresso = await owner.agent.patch(`${base}/${shotId}`).send({
+      steps: [
+        { stepType: "preinfusion", durationSec: 5, targetTempC: 90 },
+        { stepType: "pressure", durationSec: 5, pressureBar: 9, targetTempC: 91 },
+        { stepType: "flow", durationSec: 5, flowRate: 2, targetTempC: 92 },
+        { stepType: "other", durationSec: 5, targetTempC: 93 },
+      ],
+    });
+    expect(temps(espresso)).toEqual([[90, null], [91, null], [92, null], [93, null]]);
+  });
+
+  it("STEP-TEMPS-15: migration 0154 moves a pour temp off steps that don't pour", async () => {
+    const { owner, ws, base, recipe } = await setup();
+    const gaggia = (await owner.agent.post(`/api/workspaces/${ws.id}/brewers`).send({ name: "Gaggia", kind: "espresso" })).body.brewer.id;
+    const filterId = (await owner.agent.post(base).send(recipe)).body.recipe.id as string;
+    const shotId = (await owner.agent.post(base).send({ name: "Shot", brewerId: gaggia, targetDoseGrams: 18, expectedYieldGrams: 36 })).body.recipe.id as string;
+    const insert = (recipeId: string, steps: Array<[(typeof recipeSteps.$inferInsert)["stepType"], number | null, number | null]>) =>
+      db.insert(recipeSteps).values(steps.map(([stepType, targetTempC, kettleSetC], i) => ({ id: crypto.randomUUID(), recipeId, stepOrder: i + 1, stepType, durationSec: 10, targetTempC, kettleSetC })));
+    await insert(filterId, [["prep", 88, null], ["bloom", 85, null], ["swirl", 90, 92], ["stir", 89, null], ["wait", 90, null], ["wait", null, 91], ["press", 87.5, null], ["pour", 93, null], ["other", 94, null]]);
+    await insert(shotId, [["prep", 95, null], ["preinfusion", 90, null], ["soak", 91, null], ["pressure", 93, null]]);
+    const temps = async (id: string) => (await db.select().from(recipeSteps).where(eq(recipeSteps.recipeId, id)).orderBy(asc(recipeSteps.stepOrder))).map((s) => [s.stepType, s.targetTempC, s.kettleSetC]);
+    const migration = readFileSync(new URL("../drizzle/0154_pour_temp_steps.sql", import.meta.url), "utf8");
+    for (let run = 0; run < 2; run++) {
+      for (const statement of migration.split("--> statement-breakpoint")) await db.execute(sql.raw(statement));
+      expect(await temps(filterId)).toEqual([
+        ["prep", null, 88], ["bloom", 85, null], ["swirl", null, 92], ["stir", null, 89], ["wait", null, 90], ["wait", null, 91], ["press", null, 87.5], ["pour", 93, null], ["other", 94, null],
+      ]);
+      expect(await temps(shotId)).toEqual([["prep", null, null], ["preinfusion", 90, null], ["soak", null, null], ["pressure", 93, null]]);
+    }
   });
 
   it.each([

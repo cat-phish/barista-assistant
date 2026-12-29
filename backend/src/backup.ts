@@ -105,7 +105,7 @@ import { checkStoredPhoto, removeWorkspacePhotos, writePhotoFile } from "./photo
 export const BACKUP_FORMAT = "barista-backup";
 // Bumped when a backup made before the change can't be restored as is;
 // UPGRADES then turns an older file into the current shape.
-export const BACKUP_VERSION = 7;
+export const BACKUP_VERSION = 8;
 // In insert order: a table only points at tables above it (or at itself,
 // filled in afterwards, like a drink's parent). "workspace" rows are found by
 // workspaceId; the others by a column pointing at a table above.

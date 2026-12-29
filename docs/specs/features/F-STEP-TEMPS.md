@@ -133,8 +133,10 @@ What the AI gets
   temp into real temperatures, rounded to 0.1 °C and kept within 0 to 100. It
   replaces `shiftStepTemps`, except for the old brews in STEP-TEMPS-19. The
   frontend's copy in `lib/scale.ts` follows the same tests.
-- **Backups:** the backup version goes up by one, because a restore refuses a
-  file with a column that no longer exists. The upgrade step goes in
+- **Backups:** the backup version goes up twice: to 8 when pour temps move
+  (STEP-TEMPS-15) and to 9 with the offsets, because a restore refuses a
+  file with a column that no longer exists. A backup made between the two
+  restores correctly. The upgrade steps go in
   `backend/src/backupUpgrades.ts`. `RecipeCopy` steps get the two offsets, and its
   `stepTempsFollowBrew` becomes optional, so old copies still pass the check. The
   starter file needs no edit: none of its steps has a temperature.
@@ -206,7 +208,7 @@ Decided while drafting; say so if one is wrong:
 `worker/src/prompt.ts` and `frontend/src/api/types.ts` are at their limit in
 `.loc-baseline.json`, so move code out of them in the PR that adds to them.
 
-- [ ] Pour temp only on steps that pour: form, API, migration, older backups, and
+- [x] Pour temp only on steps that pour: form, API, migration, older backups, and
   proposals (STEP-TEMPS-14 to 16, 24, and 17 in part).
 - [ ] The shared function, with tests for limits, °F and old brews (STEP-TEMPS-4,
   5, 18, 19).

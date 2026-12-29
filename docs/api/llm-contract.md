@@ -802,7 +802,9 @@ has already read, so a failed reply is marked failed and they send again.
      the method's range (`RATIO_RANGE`), as Suggest parameters does (§9b). A
      ref to nothing attached, a value out of range (as `recipes.md` §5), a
      finish window that ends before it starts, or a proposal with nothing to
-     do drops it. Grams round to 0.01, degrees to 0.1.
+     do drops it. Grams round to 0.01, degrees to 0.1. A step's `targetTempC`
+     on a type that doesn't pour moves to `kettleSetC` or goes (`movePourTemp`,
+     `chat.md` §12).
    - **Step checks** (`recipeStepWarnings`, `@barista/shared/recipeChecks`):
      a recipe proposal whose steps don't hold up is kept with `warnings`
      (`chat.md` §12 "Proposals"), never dropped. Loose on purpose: double

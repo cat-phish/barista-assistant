@@ -249,6 +249,20 @@ describe('what a card says', () => {
     // A draft keeps them as written.
     expect(stepDraft('k', { kettleSetC: 92, pourStyle: 'pulse', pourRateGs: 3.5, noteAfter: 'Close switch' })).toMatchObject({ kettle: '92', pourStyle: 'pulse', pourRate: '3.5', noteAfter: 'Close switch' });
   });
+  it('STEP-TEMPS-16: a pour temp left on a step that does not pour is not saved, and cannot block saving', () => {
+    const { steps, errors } = parseSteps([{ ...draft({ stepType: 'wait' }), temp: '90' }, { ...draft({ stepType: 'swirl' }), temp: 'hot' }, { ...draft({ stepType: 'other' }), temp: '91' }], 'filter');
+    expect(errors).toEqual({});
+    expect(steps.map((s) => s.targetTempC)).toEqual([null, null, 91]);
+    expect(parseSteps([{ ...draft({ stepType: 'soak' }), temp: 'hot' }], 'espresso').errors).toEqual({});
+  });
+  it("STEP-TEMPS-24: an old chat's pour temp on a step that does not pour opens as its kettle setting", () => {
+    const old = [stepDraft('a', { stepType: 'wait', durationSec: 20, kettleSetC: 92 }), stepDraft('b', { stepType: 'soak' })];
+    const open = (steps: Parameters<typeof proposedStepDrafts>[0], espresso = false) => proposedStepDrafts(steps, old, 'c', () => 'k', espresso).drafts.map((d) => [d.temp, d.kettle]);
+    expect(open([{ stepType: 'bloom', targetTempC: 85 }, { stepType: 'wait', durationSec: 20, targetTempC: 90 }])).toEqual([['85', ''], ['', '90']]);
+    expect(open([{ stepType: 'wait', durationSec: 20, targetTempC: 90, kettleSetC: 91 }])).toEqual([['', '91']]);
+    expect(open([{ stepType: 'wait', durationSec: 20, targetTempC: null }])).toEqual([['', '92']]); // kept from the recipe
+    expect(open([{ stepType: 'prep', targetTempC: 95 }, { stepType: 'soak', targetTempC: 91 }], true)).toEqual([['', ''], ['', '']]);
+  });
   it('PREP-WEIGH-1, 2: a prep step records a weight, each once; other step types never do', () => {
     const prep = (records: 'beans_in' | 'grounds_out' | null) => draft({ stepType: 'prep', label: 'Weigh', records });
     const { steps, errors } = parseSteps([prep('beans_in'), prep(null), prep('grounds_out'), { ...draft({ stepType: 'wait' }), records: 'beans_in' }], 'filter');

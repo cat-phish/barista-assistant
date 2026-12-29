@@ -267,6 +267,18 @@ export function scaleStepTimes<S extends { scalesWithBatch: boolean; durationSec
   });
   return { steps: scaled, shiftSec };
 }
+// Pour temp only on step types that can pour (docs/api/recipes.md §5), as in
+// @barista/shared/brew.
+const NO_POUR_TEMP: readonly string[] = ['prep', 'swirl', 'stir', 'wait', 'press', 'soak'];
+export const takesPourTemp = (stepType: string): boolean => !NO_POUR_TEMP.includes(stepType);
+// A pour temp on another type (an older recipe, file or chat proposal) moves to
+// an empty kettle setting. Espresso has none, so there it goes.
+export function movePourTemp<S extends { stepType: string; targetTempC?: number | null; kettleSetC?: number | null }>(step: S, espresso: boolean): S {
+  if (step.targetTempC == null || takesPourTemp(step.stepType)) return step;
+  const moved = { ...step, targetTempC: null };
+  return espresso || step.stepType === 'soak' ? moved : { ...moved, kettleSetC: step.kettleSetC ?? step.targetTempC };
+}
+
 // Step temps with the brew's water temp (docs/api/recipes.md §5), as in
 // @barista/shared/brew: moved by the same degrees, within 0-100; a step with
 // none stays without. The kettle setting (kettleSetC) moves with them.

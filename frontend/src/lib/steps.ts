@@ -4,7 +4,7 @@
 import type { FlowUnit, MachineCapabilities, Mark, MethodKind, PourStyle, StepAdvance, StepFields, StepRecords, StepType, TemperatureUnit } from '../api/types';
 import { formatGrams, formatTime, parseDecimal, parseTime, type Parsed } from './format';
 import { holdsOf } from './marks';
-import { scalesByDefault } from './scale';
+import { movePourTemp, scalesByDefault, takesPourTemp } from './scale';
 import { formatTemp, parseTemp, tempText } from './units';
 
 type Rule = 'required' | 'optional' | 'none';
@@ -305,8 +305,10 @@ export function proposedStepDrafts(
   current: readonly StepDraft[],
   tempUnit: TemperatureUnit,
   key: () => string,
+  espresso = false,
 ): { drafts: StepDraft[]; kept: number[] } {
-  const drafts = proposed.map((p) => stepDraft(key(), p, tempUnit));
+  const moved = proposed.map((p) => movePourTemp(p, espresso)); // older chats
+  const drafts = moved.map((p) => stepDraft(key(), p, tempUnit));
   const match = matchSteps(drafts, current);
   const kept: number[] = [];
   const out = drafts.map((draft, i) => {
@@ -316,7 +318,7 @@ export function proposedStepDrafts(
     const next: StepDraft = { ...draft };
     let any = false;
     for (const [field, text] of KEPT) {
-      if (proposed[i]![field] !== undefined || !old[text]) continue;
+      if (moved[i]![field] !== undefined || !old[text]) continue;
       Object.assign(next, { [text]: old[text] });
       any = true;
     }
@@ -377,7 +379,7 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
     }
     brewing = true;
     const water = rules.water === 'none' ? null : optional(d.water, { scale: 2, min: 0, max: 10000, exclusiveMin: true, exclusiveMax: true });
-    const temp = d.temp.trim() ? parseTemp(d.temp, tempUnit) : null;
+    const temp = takesPourTemp(d.stepType) && d.temp.trim() ? parseTemp(d.temp, tempUnit) : null;
     const pressure = rules.pressure === 'none' ? null : optional(d.pressure, profile);
     const pressureEnd = rules.pressure === 'none' ? null : optional(d.pressureEnd, profile);
     const flow = rules.flow === 'none' ? null : optional(d.flow, profile);

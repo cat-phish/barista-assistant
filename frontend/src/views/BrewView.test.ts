@@ -20,7 +20,7 @@ const recipe = (kind: 'filter' | 'espresso') =>
   ({
     id: 'r1', name: 'House', brewer: brewer(kind), style: recipeStyle, steps: recipeSteps, prepToolIds: [], grindSettings: [], archivedAt: null, targetDoseGrams: 18,
     targetWaterGrams: kind === 'filter' ? 250 : null, targetIceGrams: null, targetTempC: 94, expectedYieldGrams: kind === 'espresso' ? 36 : null,
-    expectedFinishMinSec: null, expectedFinishMaxSec: null, dilutionRatio: null, flowUnit: 'g_s', startTrigger: recipeTrigger,
+    expectedFinishMinSec: null, expectedFinishMaxSec: null, dilutionRatio: null, flowUnit: 'g_s', startTrigger: recipeTrigger, stepTempsFollowBrew: true,
   }) as unknown as Recipe;
 
 const scale = fakeScale();
@@ -321,4 +321,16 @@ it("PREP-WEIGH-15: the timer header has the recipe, the bean and this brew's amo
   await page.get('#batch-water').setValue('300');
   await press('Open');
   expect(page.findAll('.timer-header > *').map((line) => line.text())).toEqual(['House', 'Onyx Kenya', '18 g → 300 g · 1:16.7']);
+});
+
+it('STEP-TEMPS-15: a recipe with only a kettle setting still follows the water temp', async () => {
+  recipeSteps = [POUR, step({ stepType: 'wait', durationSec: 30, kettleSetC: 90 })];
+  const { page, press, save } = await start('filter');
+  await page.get('#setup-temp').setValue('96');
+  expect(page.text()).toContain('Step temps +2 °C');
+  await press('Open');
+  await press('Start');
+  await press('Finish');
+  await save();
+  expect(saved).toMatchObject({ stepTempShiftC: 2 });
 });

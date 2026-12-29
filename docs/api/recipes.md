@@ -117,8 +117,14 @@ A prep step's `scalesWithBatch` is always `false`.
   window moves by the seconds the steps gained or lost (both ends, never
   below 0). `null` (the default): step times stay the same. Clients and the
   worker (§9) work it out the same way; nothing scaled is stored.
-- `targetTempC` (any step, optional, 0–100, 1 decimal): the water's temp as
-  it's poured, e.g. bloom at 85 °C, pour at 93 °C.
+- `targetTempC` (optional, 0–100, 1 decimal): the water's temp as it's
+  poured, e.g. bloom at 85 °C, pour at 93 °C. Only on `bloom`, `pour`,
+  `preinfusion`, `pressure`, `flow` and `other` steps; `400` on `prep`,
+  `swirl`, `stir`, `wait`, `press` and `soak`, which pour nothing
+  (`takesPourTemp`, `shared/src/brew.ts`). Migration 0154 moved a value on
+  those to `kettleSetC` where that was empty, and removed it otherwise and on
+  espresso recipes. Older backups and chat proposals get the same
+  (`movePourTemp`).
 - `kettleSetC` (filter steps, prep included, optional, 0–100, 1 decimal):
   what to set the kettle to at the step's start. A kettle lags, so the
   setting runs ahead of the pours: set 92 °C after an 86 °C bloom to pour
@@ -152,7 +158,7 @@ A prep step's `scalesWithBatch` is always `false`.
   step's temp (and `kettleSetC`) moves by the same degrees, within 0–100: recipe 94 °C with
   bloom 85 and pour 93, brewed at 96 °C, gives bloom 87 and pour 95. Steps
   with no temp stay without one. Clients offer it only with a `targetTempC`
-  and a step temp. The brew keeps the shift as `stepTempShiftC`
+  and a step temp or kettle setting. The brew keeps the shift as `stepTempShiftC`
   (`brew-logs.md` §6); the recipe doesn't change.
 - `pressureBar`/`pressureEndBar` (0–20 bar, 1 decimal) and
   `flowRate`/`flowEndRate` (0–20 in the recipe's `flowUnit`, 1 decimal): an end

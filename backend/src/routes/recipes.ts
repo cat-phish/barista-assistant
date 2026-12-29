@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import { scalesByDefault } from "@barista/shared/brew";
+import { scalesByDefault, takesPourTemp } from "@barista/shared/brew";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
@@ -119,11 +119,11 @@ const stepSchema = z
       if (step.pourStyle != null) issue("pourStyle", `isn't allowed for a ${step.stepType} step (bloom and pour only)`);
       if (step.pourRateGs != null) issue("pourRateGs", `isn't allowed for a ${step.stepType} step (bloom and pour only)`);
     }
+    if (!takesPourTemp(step.stepType) && step.targetTempC != null) issue("targetTempC", `isn't allowed for a ${step.stepType} step`);
     if (step.stepType !== "prep" && step.records != null) issue("records", `isn't allowed for a ${step.stepType} step (prep only)`);
     // Prep: what to do before the timer starts, with an optional countdown.
     if (step.stepType === "prep") {
       if (!step.label) issue("label", "is required for a prep step (what to do)");
-      if (step.targetTempC != null) issue("targetTempC", "isn't allowed for a prep step");
       if (step.advance !== "auto") issue("advance", "must be auto for a prep step (it isn't timed with the brew)");
       return;
     }

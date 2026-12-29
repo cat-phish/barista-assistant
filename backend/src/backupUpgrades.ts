@@ -2,7 +2,7 @@
 // a time (docs/api/backup.md §2b, versions). checkBackup (backup.ts) runs
 // UPGRADES[v] for each version from the file's up to BACKUP_VERSION, then
 // checks the result.
-import { scalesByDefault } from "@barista/shared/brew";
+import { movePourTemp, scalesByDefault } from "@barista/shared/brew";
 import type { BackupFile } from "./backup.js";
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -102,6 +102,28 @@ export const UPGRADES: Record<number, (file: BackupFile) => BackupFile> = {
   // 7: each member's own charts, layout and research (F-SETTINGS-BACKUP); an
   // older file has none, so the restorer's start empty.
   6: (file) => ({ ...file, version: 7, members: [] }),
+  // 8: a pour temp only on steps that pour (migration 0154); on the others it
+  // moves to an empty kettle setting, and on espresso it goes.
+  7: (file) => {
+    const rows = (name: string) => (Array.isArray(file.tables?.[name]) ? file.tables[name].filter(isObject) : []);
+    const espressoBrewers = new Set(rows("brewers").flatMap((b) => (b.kind === "espresso" ? [b.id] : [])));
+    const espressoRecipes = new Set(rows("recipes").flatMap((r) => (espressoBrewers.has(r.brewerId) ? [r.id] : [])));
+    return {
+      ...file,
+      version: 8,
+      tables: {
+        ...file.tables,
+        ...(Array.isArray(file.tables?.recipe_steps)
+          ? {
+              recipe_steps: file.tables.recipe_steps.map((r) =>
+                // The values are checked after the upgrades, by checkBackup.
+                isObject(r) && typeof r.stepType === "string" ? movePourTemp(r as { stepType: string }, espressoRecipes.has(r.recipeId)) : r,
+              ),
+            }
+          : {}),
+      },
+    };
+  },
 };
 const OLD_BEAN_SOURCES: Record<string, string> = { bean: "bag", beanRecipe: "bagRecipe", beanBrewer: "bagBrewer" };
 const bagSource = (source: unknown): unknown => (typeof source === "string" ? (OLD_BEAN_SOURCES[source] ?? source) : source);

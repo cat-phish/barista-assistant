@@ -39,7 +39,7 @@ import {
 } from '../lib/steps';
 import { useChatProposalStore } from '../stores/chatProposal';
 import { useWorkspaceStore } from '../stores/workspace';
-import { brewerRetention, DEFAULT_STEP_TIME_SCALING, estimateYield, ratioWater, ROAST_LEVELS, scaledTime, STEP_TIME_SCALING, yieldMismatch, type MeasuredBrew } from '../lib/scale';
+import { brewerRetention, DEFAULT_STEP_TIME_SCALING, estimateYield, ratioWater, ROAST_LEVELS, scaledTime, STEP_TIME_SCALING, takesPourTemp, yieldMismatch, type MeasuredBrew } from '../lib/scale';
 import { loadBrewerMeasured } from '../lib/brewerRetention';
 import { parseTemp, tempText, TEMPERATURE_LABELS } from '../lib/units';
 import { useAiAvailable } from '../composables/useAiAvailable';
@@ -159,9 +159,9 @@ const iced = computed(() => !espresso.value && !coldStyle.value && flashChilled.
 const timesScalable = computed(() => kind.value !== null && !espresso.value && !longStyle.value);
 const timesScale = computed(() => timesScalable.value && scaleTimes.value);
 // Step temps can follow the brew's water temp when there's a target to move
-// from and a step temp to move (docs/api/recipes.md §5).
+// from and a step temp or kettle setting to move (docs/api/recipes.md §5).
 const stepTempsFollow = ref(false);
-const tempsFollowable = computed(() => !longStyle.value && !!temp.value.trim() && steps.value.some((d) => d.temp.trim()));
+const tempsFollowable = computed(() => !longStyle.value && !!temp.value.trim() && steps.value.some((d) => (takesPourTemp(d.stepType) && d.temp.trim()) || (!espresso.value && d.kettle.trim())));
 
 const grams = { scale: 2, min: 0, max: 10000, exclusiveMin: true, exclusiveMax: true } as const;
 const STEEP_HOURS = { scale: 1, min: 0.5, max: 72 } as const;
@@ -392,6 +392,7 @@ function fill(recipe: Recipe): void {
     'recipe.flowUnit': recipe.flowUnit !== 'g_s',
     'recipe.stepTimeScaling': recipe.stepTimeScaling,
     'recipe.stepTemp': recipe.steps.some((s) => s.targetTempC !== null),
+    'recipe.stepKettleSet': recipe.steps.some((s) => s.kettleSetC !== null),
     'recipe.stepRecords': recipe.steps.some((s) => s.records !== null),
     'recipe.stepTempsFollowBrew': recipe.stepTempsFollowBrew,
     'recipe.steepWindow': recipe.steepMinHours,
@@ -427,7 +428,7 @@ function applyProposal(v: ChatProposalRecipe): number[] {
   if (v.expectedFinishMaxSec !== undefined) finishTo.value = v.expectedFinishMaxSec === null ? '' : formatTime(v.expectedFinishMaxSec);
   let kept: number[] = [];
   if (v.steps !== undefined) {
-    const merged = proposedStepDrafts(v.steps, steps.value, temperatureUnit.value, newStepKey);
+    const merged = proposedStepDrafts(v.steps, steps.value, temperatureUnit.value, newStepKey, espresso.value);
     steps.value = merged.drafts;
     kept = merged.kept;
   }
@@ -436,7 +437,8 @@ function applyProposal(v: ChatProposalRecipe): number[] {
     'recipe.expectedYield': v.expectedYieldGrams,
     'recipe.temp': v.targetTempC,
     'recipe.finishWindow': v.expectedFinishMinSec ?? v.expectedFinishMaxSec,
-    'recipe.stepTemp': v.steps?.some((x) => x.targetTempC !== null),
+    'recipe.stepTemp': steps.value.some((d) => d.temp),
+    'recipe.stepKettleSet': steps.value.some((d) => d.kettle),
   });
   return kept;
 }

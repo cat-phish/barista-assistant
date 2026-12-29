@@ -44,7 +44,7 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
 ```json
 {
   "format": "barista-backup",
-  "version": 7,
+  "version": 8,
   "exportedAt": "2026-10-23T08:00:00.000Z",
   "workspace": { "name": "Home bar", "slug": "home-bar", "settings": { "roastScale": "levels" }, "menuTitle": null, "menuCurrency": "USD", "menuShowMethod": true, "menuShowIngredients": false, "menuAccentColor": "#8a4b2a", "menuTagline": null, "menuLogoIds": [], "isPublicMenuEnabled": true, "flavorLexicon": null, "research": null },
   "members": [
@@ -168,6 +168,10 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
   - **7:** the `members` block (members' own charts, layout and research).
     A version 6 file restores with `members: []`: the restorer's charts
     and layout start empty and their research is left as it is.
+  - **8:** a pour temp only on steps that pour (`recipes.md` §5,
+    `targetTempC`). A version 7 file's `recipe_steps` of the other types move
+    theirs to an empty `kettleSetC`, or lose it when there is one or the
+    recipe's brewer is espresso, as migration 0154 did.
 
 **Bean photos** (`bean-photos.md` §4c): `bean_photos` rows go only with
 their files, so a JSON file has none (`BackupOptions.photos` in

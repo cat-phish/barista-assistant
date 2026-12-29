@@ -183,6 +183,10 @@ or removed doesn't move them onto the wrong step, and its note names the
 steps that kept something, to check.
 Proposals from before them lack them, and open the same way. How the worker reads them is
 `llm-contract.md` §9e. They count toward the chat's size and go in the export.
+A step's `targetTempC` on a type that doesn't pour becomes its `kettleSetC`
+when the proposal gives none, and is dropped otherwise and on espresso
+(`recipes.md` §5). The worker does this when it saves a proposal, and the form
+does it again for proposals from before that rule.
 
 **Warnings:** a `recipeChange` or `newRecipe` can carry `warnings`, plain
 sentences on steps that don't hold up (`@barista/shared/recipeChecks`): water

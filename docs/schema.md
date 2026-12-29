@@ -1106,7 +1106,8 @@ export const recipeSteps = mysqlTable("recipe_steps", {
   // Cumulative scale weight to pour to by the step's end; only for water step
   // types (and optional for 'other' on filter recipes).
   targetWaterGrams: decimal("target_water_grams", { precision: 6, scale: 2, mode: "number" }),
-  // The water's temperature as it's poured: bloom at 85, pour at 93.
+  // The water's temperature as it's poured: bloom at 85, pour at 93. Only on
+  // step types that can pour (takesPourTemp; migration 0154).
   targetTempC: decimal("target_temp_c", { precision: 4, scale: 1, mode: "number" }),
   // Filter: what to set the kettle to at this step's start. It can differ from
   // the pour temps (a kettle lags, so you set 92 to pour the next at ~89).

@@ -398,6 +398,29 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect(after.tables.recipe_steps.map((r: { stepType: string; scalesWithBatch: boolean }) => [r.stepType, r.scalesWithBatch]).sort()).toEqual([["bloom", true], ["press", true], ["swirl", false]]);
   });
 
+  it("STEP-TEMPS-17: a version 7 file's pour temps on steps that don't pour move as migration 0154 did", async () => {
+    const { owner, base } = await populated();
+    const gaggia = (await owner.agent.post(`${base}/brewers`).send({ name: "Gaggia", kind: "espresso" })).body.brewer.id;
+    expect((await owner.agent.post(`${base}/recipes`).send({ name: "Shot", brewerId: gaggia, targetDoseGrams: 18, expectedYieldGrams: 36 })).status).toBe(201);
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    const recipeId = (name: string) => backup.tables.recipes.find((r: { name: string }) => r.name === name).id;
+    const step = (name: string, stepOrder: number, stepType: string, targetTempC: number | null, kettleSetC?: number | null) => {
+      const { kettleSetC: _kettle, ...row } = backup.tables.recipe_steps[0];
+      return { ...row, id: randomUUID(), recipeId: recipeId(name), stepOrder, stepType, records: null, targetTempC, ...(kettleSetC === undefined ? {} : { kettleSetC }) };
+    };
+    const steps = [
+      step("House V60", 1, "bloom", 85, null), step("House V60", 2, "wait", 90, null), step("House V60", 3, "swirl", 90, 92), step("House V60", 4, "stir", 88), step("House V60", 5, "press", null, 91),
+      step("Shot", 1, "preinfusion", 90, null), step("Shot", 2, "soak", 91, null),
+    ];
+    const v7 = { ...backup, version: 7, tables: { ...backup.tables, recipe_steps: steps } };
+    const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Old", slug: `old-${randomUUID().slice(0, 8)}`, backup: v7 });
+    expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+    const after = (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/recipes`)).body.recipes as Array<{ name: string; steps: Array<{ stepType: string; targetTempC: number | null; kettleSetC: number | null }> }>;
+    const temps = (name: string) => after.find((r) => r.name === name)!.steps.map((s) => [s.stepType, s.targetTempC, s.kettleSetC]);
+    expect(temps("House V60")).toEqual([["bloom", 85, null], ["wait", null, 90], ["swirl", null, 92], ["stir", null, 88], ["press", null, 91]]);
+    expect(temps("Shot")).toEqual([["preinfusion", 90, null], ["soak", null, null]]);
+  });
+
   it("restores a file from before step temps could follow the brew", async () => {
     const { owner, base } = await populated();
     const backup = (await owner.agent.get(`${base}/backup`)).body;
@@ -492,7 +515,7 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect((await barista.agent.put("/api/auth/me/research").send(RESEARCH("not for me"))).status).toBe(200);
 
     const backup = (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body;
-    expect(backup.version).toBe(7);
+    expect(backup.version).toBe(8);
     const byEmail = Object.fromEntries((backup.members as Array<{ email: string }>).map((m) => [m.email, m]));
     expect(Object.keys(byEmail).sort()).toEqual([owner.email, barista.email].sort());
     expect(byEmail[owner.email]).toEqual({ email: owner.email, insightCharts: ownerCharts, insightLayout: { overview: { hidden: ["overview.streak"] } }, research: null });

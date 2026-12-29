@@ -18,6 +18,7 @@ import {
   type ChatProposalRecipe,
   type ChatProposalStep,
 } from "@barista/shared/schema";
+import { movePourTemp } from "@barista/shared/brew";
 import { recipeStepWarnings, type CheckedRecipe } from "@barista/shared/recipeChecks";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -238,7 +239,7 @@ const blockSchema = z.discriminatedUnion("kind", [
 const round = (n: number, places: number): number => Number(n.toFixed(places));
 const roundOr = (n: number | null | undefined, places: number): number | null => (n == null ? null : round(n, places));
 
-function recipeValues(r: z.infer<typeof recipeSchema>): ChatProposalRecipe {
+function recipeValues(r: z.infer<typeof recipeSchema>, kind: MethodKind): ChatProposalRecipe {
   const out: ChatProposalRecipe = {};
   if (r.name !== undefined) out.name = r.name;
   if (r.targetDoseGrams !== undefined) out.targetDoseGrams = round(r.targetDoseGrams, 2);
@@ -263,7 +264,7 @@ function recipeValues(r: z.infer<typeof recipeSchema>): ChatProposalRecipe {
       if (s.pourRateGs !== undefined) step.pourRateGs = roundOr(s.pourRateGs, 1);
       if (s.noteBefore !== undefined) step.noteBefore = s.noteBefore || null;
       if (s.noteAfter !== undefined) step.noteAfter = s.noteAfter || null;
-      return step;
+      return movePourTemp(step, kind === "espresso");
     });
   }
   return out;
@@ -335,14 +336,16 @@ export function checkProposal(raw: unknown, refs: RefTable): ChatProposal | null
     const ref = target(p.recipe);
     const recipe = ref?.recipe;
     if (!recipe) return null;
-    const changes = recipeValues(p.changes);
+    const kind = ref.brewer?.kind ?? "filter";
+    const changes = recipeValues(p.changes, kind);
     if (!Object.keys(changes).length || !finishOk(changes)) return null;
-    const warnings = stepWarnings(changes, ref.brewer?.kind ?? "filter", recipe.current);
+    const warnings = stepWarnings(changes, kind, recipe.current);
     return { kind: "recipeChange", ...base, recipeId: recipe.id, recipeLabel: recipe.label, changes, ...withWarnings(warnings), ...withExperiment(p.experiment) };
   }
   const based = target(p.basedOn);
   if (p.basedOn && !based?.brewer) return null;
-  const values = recipeValues(p.recipe);
+  const kind = based?.brewer?.kind ?? "filter";
+  const values = recipeValues(p.recipe, kind);
   if (values.name === undefined || values.targetDoseGrams === undefined || !finishOk(values)) return null;
   return {
     kind: "newRecipe",
@@ -350,7 +353,7 @@ export function checkProposal(raw: unknown, refs: RefTable): ChatProposal | null
     brewerId: based?.brewer?.id ?? null,
     brewerLabel: based?.brewer?.label ?? null,
     recipe: { ...values, name: values.name, targetDoseGrams: values.targetDoseGrams },
-    ...withWarnings(stepWarnings(values, based?.brewer?.kind ?? "filter")),
+    ...withWarnings(stepWarnings(values, kind)),
     ...withExperiment(p.experiment),
   };
 }

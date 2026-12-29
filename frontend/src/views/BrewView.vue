@@ -1021,7 +1021,7 @@ const timerWaterTemp = computed(() => {
 });
 // A recipe's step temps can follow this brew's water temp, by the same degrees
 // (docs/api/recipes.md §5). Loaded from the recipe; this brew can change it.
-const tempsFollowable = computed(() => !longStyle.value && recipe.value?.targetTempC != null && recipe.value.steps.some((s) => s.targetTempC !== null));
+const tempsFollowable = computed(() => !longStyle.value && recipe.value?.targetTempC != null && recipe.value.steps.some((s) => s.targetTempC !== null || s.kettleSetC !== null));
 const stepTempShift = computed(() => {
   const target = recipe.value?.targetTempC ?? null;
   if (!stepTempsFollow.value || !tempsFollowable.value || target === null || timerWaterTemp.value === null) return null;

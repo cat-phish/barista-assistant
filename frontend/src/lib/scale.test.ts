@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { RecipeStep } from '../api/types';
+import type { RecipeStep, StepType } from '../api/types';
+import * as scale from './scale';
+import { STEP_TYPES } from './steps';
 import { brewerRetention, brewRetention, estimateYield, measuredRetention, yieldMismatch, factorText, scaledTime, scalesByDefault, scaleStepTimes, shiftStepTemps, shiftWindow, GRAMS_PER_FL_OZ, linkRatio, ratioText, retentionOf, scaleBatch, scaleShot, scaleSteps, sliderDose, sliderPosition, waterShare } from './scale';
 
 const recipe = { targetDoseGrams: 15, targetWaterGrams: 250, targetIceGrams: null, expectedYieldGrams: null };
@@ -119,6 +121,24 @@ describe('scaleBatch', () => {
   it('flash chilled: water and ice add up to the rounded liquid', () => {
     // 251.25 g liquid: 150.75 → 151 g water, so 100 g ice (not 100.5 → 101).
     expect(scaleBatch(iced, { field: 'dose', value: 15.075 }, 2)).toMatchObject({ water: 151, ice: 100 });
+  });
+});
+
+describe('STEP-TEMPS-14, 15: pour temp only on steps that pour', () => {
+  // The server's rule, loaded as it is: the frontend doesn't import @barista/shared.
+  const shared = Object.values(import.meta.glob<typeof scale>('../../../shared/src/brew.ts', { eager: true }))[0]!;
+  it('leaves it out on the same step types as the server, and moves it the same way', () => {
+    const types = Object.keys(STEP_TYPES) as StepType[];
+    expect(types.filter((t) => !scale.takesPourTemp(t))).toEqual(['prep', 'swirl', 'stir', 'wait', 'press', 'soak']);
+    for (const stepType of types) {
+      expect(scale.takesPourTemp(stepType), stepType).toBe(shared.takesPourTemp(stepType));
+      for (const espresso of [false, true])
+        for (const targetTempC of [null, 90])
+          for (const kettleSetC of [undefined, null, 92]) {
+            const step = { stepType, targetTempC, kettleSetC };
+            expect(scale.movePourTemp(step, espresso), JSON.stringify([step, espresso])).toEqual(shared.movePourTemp(step, espresso));
+          }
+    }
   });
 });
 

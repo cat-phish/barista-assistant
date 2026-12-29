@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import type { Brewer, MethodKind, Recipe, RecipeStep, StepFields } from '../api/types';
 import type { RecipeInput } from '../api/recipes';
 import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
+import { useChatProposalStore } from '../stores/chatProposal';
 import { useWorkspaceStore } from '../stores/workspace';
 import RecipeFormView from './RecipeFormView.vue';
 
@@ -198,4 +199,40 @@ it('the start trigger can be hidden, but shows on a recipe that has one', async 
     expect(page.find('#start-trigger').exists(), `${startTrigger}`).toBe(shows);
     page.unmount();
   }
+});
+
+it("STEP-TEMPS-14, 16: a step that doesn't pour has no Pour temp, and changing to one leaves the value out", async () => {
+  const { page, save } = await open('/recipes/r1', [recipe()]);
+  expect(page.find('#step-temp-0').exists()).toBe(false); // prep
+  await page.get('#step-temp-2').setValue('93');
+  await page.get('#step-type-2').setValue('wait');
+  expect(page.find('#step-temp-2').exists()).toBe(false);
+  expect(page.find('#step-kettle-2').exists()).toBe(true);
+  await page.get('#step-type-2').setValue('other');
+  expect((page.get('#step-temp-2').element as HTMLInputElement).value).toBe('93'); // back again
+  await page.get('#step-type-2').setValue('wait');
+  await save();
+  expect(saved?.steps[2]).toMatchObject({ stepType: 'wait', targetTempC: null, kettleSetC: null });
+});
+
+it('STEP-TEMPS-15: step temps still follow the brew when the only one is a kettle setting', async () => {
+  const kettle = [STEPS[1]!, step({ stepType: 'wait', kettleSetC: 90 })] as RecipeStep[];
+  const { page, save } = await open('/recipes/r1', [recipe({ steps: kettle, stepTempsFollowBrew: true })]);
+  expect(page.text()).toContain('Step temps follow the brew’s water temp');
+  await save();
+  expect(saved?.stepTempsFollowBrew).toBe(true);
+});
+
+it('STEP-TEMPS-15, 24: Set kettle to can be hidden, but shows on a recipe or a proposal that has one', async () => {
+  useWorkspaceStore().workspaces[0]!.settings = { ...DEFAULT_WORKSPACE_SETTINGS, hiddenFields: ['recipe.stepKettleSet', 'recipe.stepTemp'] };
+  for (const [kettleSetC, shows] of [[null, false], [90, true]] as const) {
+    const { page } = await open('/recipes/r1', [recipe({ steps: [step({ stepType: 'wait', kettleSetC })] as RecipeStep[] })]);
+    expect(page.find('#step-kettle-0').exists(), `${kettleSetC}`).toBe(shows);
+    page.unmount();
+  }
+  const proposed = { stepType: 'wait' as const, label: null, durationSec: 20, targetWaterGrams: null, targetTempC: 90, pressureBar: null, flowRate: null };
+  useChatProposalStore().give({ kind: 'recipeChange', title: 'Cooler', why: 'w', state: 'open', recipeId: 'r1', recipeLabel: 'House', changes: { steps: [proposed] } });
+  const { page } = await open('/recipes/r1?proposal', [recipe()]);
+  expect((page.get('#step-kettle-0').element as HTMLInputElement).value).toBe('90');
+  expect(page.find('#step-temp-0').exists()).toBe(false);
 });

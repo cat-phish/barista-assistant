@@ -9,7 +9,7 @@ import { usePreferences } from '../composables/usePreferences';
 import type { FieldKey } from '../lib/fields';
 import { formatGrams, parseDecimal, parseTime } from '../lib/format';
 import { pourRateNote } from '../lib/pourRate';
-import { scalesByDefault } from '../lib/scale';
+import { scalesByDefault, takesPourTemp } from '../lib/scale';
 import {
   ADVANCE,
   advancesFor,
@@ -266,7 +266,7 @@ async function moveByKey(index: number, delta: -1 | 1): Promise<void> {
             <option v-for="(info, key) in STEP_RECORDS" :key="key" :value="key">{{ info.label }}</option>
           </select>
         </div>
-        <div v-if="show('recipe.stepTemp') && !isPrep(step)" class="field">
+        <div v-if="show('recipe.stepTemp') && takesPourTemp(step.stepType)" class="field">
           <label :for="`step-temp-${i}`">Pour temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
           <input :id="`step-temp-${i}`" v-model="step.temp" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? 'e.g. 199' : 'e.g. 93'" />
         </div>

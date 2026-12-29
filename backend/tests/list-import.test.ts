@@ -285,6 +285,18 @@ describe("import by list", () => {
     expect(logs[0]).toMatchObject({ rating: 4, brewedBy: { email: other.email }, recipe: { name: "House V60" }, grinder: { name: "C40" } });
   });
 
+  it("STEP-TEMPS-17: a version 7 list file's pour temp on a wait becomes its kettle setting", async () => {
+    const { owner, base } = await source();
+    const file = await exportOf(owner, base, { lists: ["recipes"] });
+    const steps = file.tables.recipe_steps.map((s: { stepType: string }) => (s.stepType === "bloom" ? { ...s, stepType: "wait", targetWaterGrams: null, targetTempC: 90, kettleSetC: null } : s));
+    const other = await newUser();
+    const target = await newWorkspace(other);
+    const tbase = `/api/workspaces/${target.id}`;
+    const res = await other.agent.post(`${tbase}/import`).send({ file: { ...file, version: 7, tables: { ...file.tables, recipe_steps: steps } } });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await other.agent.get(`${tbase}/recipes`)).body.recipes[0].steps[1]).toMatchObject({ stepType: "wait", targetTempC: null, kettleSetC: 90 });
+  });
+
   it("takes a list at a time from a whole backup", async () => {
     const { owner, ws } = await source();
     const backup = (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body;
