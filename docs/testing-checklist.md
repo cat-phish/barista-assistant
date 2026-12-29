@@ -447,3 +447,13 @@ to try on the test server.
 - [ ] Weigh the grounds on a Grounds out prep step and tap Done: the amounts line has the new dose and ratio. (737fd94, 2026-12-28)
 - [ ] Open Insights → Grinders: Grinder retention has a bar per grinder with its average in grams and the number of brews in brackets, and its table adds the percentage. Grind setting against retention has a dot per weighed brew, for the three most used grinders. In Explore, pick Grinder retention (g) against something else. (737fd94, 2026-12-28)
 - [ ] Hide Beans in / grounds out in Settings → Fields: both charts and the Explore number go. Show it and hide the grind setting: only the second chart goes. (737fd94, 2026-12-28)
+
+## 2026-12-28: `69bd4c9..2d2d64e`
+
+- [ ] Edit a filter recipe: an empty Pour rate on a pour step reads "≈ 3.3" in grey for +100 g in 0:30, and changes with the weight and the time. Type 3: the line under it says it's too slow and needs at least 3.3 g/s, and the recipe still saves. Type 5: no line. A step of +45 g in 0:40 says "Looks like this time includes waiting". (69bd4c9, 2026-12-28)
+- [ ] The step type Bloom is called Bloom pour in the recipe form, the recipe list and the timer, and the form says "Just the pour. Add a Wait step for the rest of the bloom." under its time. Your saved recipes still open and brew as before. (69bd4c9, 2026-12-28)
+- [ ] Live numbers, with the scale connected: are whole grams and 0.5 g/s steps right for filter, or is a setting needed? Espresso, the scale bar and the prep cards still show tenths, and the water after Finish & Save is right. (2d2d64e, 2026-12-28)
+- [ ] The bigger readout on a filter pour: how it looks and reads on the brewing tablet and on a phone. The numbers are larger on the tablet. On a phone the page is no longer than before. Lift the brewer (start trigger Weight drops or Either) or switch the scale off: "Lifted" or "–" takes the numbers' place and the card doesn't jump. (2d2d64e, 2026-12-28)
+- [ ] Rate colours on a step with a target rate: do 20% (green) and 40% (yellow, then red) feel right, and does the colour flicker? There's none in the pauses of a pulse pour, once the weight is reached, or while the brewer is lifted. (2d2d64e, 2026-12-28)
+- [ ] In Settings → Brew setup → Bluetooth scale, the colour setting is called Colour the weight and pour rate and is still on or off as you left it. Off: neither number changes colour on the timer. (2d2d64e, 2026-12-28)
+- [ ] Without the scale, a recipe step with a typed rate shows "~5 g/s" on the timer as before. Scale the batch up until that is too slow: the timer shows a faster one. With the scale, half a batch still has its target rate. (2d2d64e, 2026-12-28)
