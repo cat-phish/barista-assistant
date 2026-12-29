@@ -701,6 +701,72 @@ describe('the final weight (F-BT-SCALE)', () => {
   });
 });
 
+describe('the steady weight (F-SCALE-WEIGH)', () => {
+  async function weighed(grams: number) {
+    const scale = fakeScale();
+    const { store } = setup(scale);
+    await store.connect();
+    const hold = async (weight: number, secs = 1.1) => {
+      for (let i = 0; i < Math.round(secs * 10); i++) {
+        scale.send(weighing(weight));
+        await seconds(0.1);
+      }
+    };
+    await hold(grams);
+    return { scale, store, hold };
+  }
+
+  it('SCALE-WEIGH-1: is the middle reading, counting packets never drawn, with the tolerance of the rounding', async () => {
+    const { scale, store } = await weighed(15);
+    expect(store.reading).toBeNull(); // no frame was painted
+    expect(store.steady(0.1)).toBe(15);
+    scale.send(weighing(15.4));
+    expect(store.steady(0.1)).toBeNull();
+    expect(store.steady(1)).toBe(15);
+  });
+  it('SCALE-WEIGH-2: starts again after a tare, and gives nothing while taring', async () => {
+    const { scale, store, hold } = await weighed(15);
+    const going = store.tare();
+    expect(store.steady(1)).toBeNull();
+    scale.send(weighing(0.4));
+    await going;
+    await hold(0.4, 1);
+    expect(store.steady(1)).toBeNull();
+    await hold(0.4, 0.1);
+    expect(store.steady(1)).toBe(0.4);
+  });
+  it('SCALE-WEIGH-2: starts again after a lost connection', async () => {
+    const { scale, store, hold } = await weighed(15);
+    scale.drop();
+    expect(store.steady(1)).toBeNull();
+    await seconds(2);
+    expect(store.status).toBe('connected');
+    await hold(15, 1);
+    expect(store.steady(1)).toBeNull();
+    await hold(15, 0.1);
+    expect(store.steady(1)).toBe(15);
+  });
+  it('SCALE-WEIGH-1: a weight from a scale that went quiet is not a current one', async () => {
+    const { store } = await weighed(15);
+    await seconds(2);
+    expect(store.steady(1)).toBeNull();
+  });
+  it.each([
+    [1, 251],
+    [0.1, null], // 0.4 g apart
+  ] as const)('SCALE-WEIGH-6: the final weight to %s g, with its tolerance: %s', async (roundTo, final) => {
+    const { scale, store } = await weighed(0);
+    store.openTimer();
+    scale.send(weighing(0));
+    void store.startTimer(roundTo);
+    for (let i = 0; i < 20; i++) {
+      scale.send(weighing(i % 2 ? 251.2 : 250.8));
+      await seconds(0.1);
+    }
+    expect(store.stopTimer()).toBe(final);
+  });
+});
+
 describe('lifting the brewer (F-SCALE-START)', () => {
   it('SCALE-START-22, 25: lifted only while the clock runs, and the highest steady weight goes on', async () => {
     const scale = fakeScale();

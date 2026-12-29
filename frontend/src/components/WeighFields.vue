@@ -29,7 +29,7 @@ const gross = field('gross');
       <label :for="`${id}-gross`">On the scale (g)</label>
       <input :id="`${id}-gross`" v-model="gross" type="text" inputmode="decimal" autocomplete="off" :disabled="entry.mark !== null"
         :aria-invalid="result.kind === 'error'" :aria-describedby="`${id}-result`" />
-      <UseWeightButton field="On the scale" :disabled="entry.mark !== null" @use="gross = $event" />
+      <UseWeightButton field="On the scale" :value="entry.gross" :round-to="0.1" :disabled="entry.mark !== null" @use="gross = $event" />
     </div>
     <p :id="`${id}-result`" class="result small" aria-live="polite">
       <span v-if="result.kind === 'weighed'">

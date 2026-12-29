@@ -117,15 +117,15 @@ function onEnter(e: KeyboardEvent): void {
       <template v-else-if="key === 'grinderWeights'">
         <label for="quick-bean-in">Beans in (g)</label>
         <input id="quick-bean-in" v-model="draft.beanIn" inputmode="decimal" />
-        <UseWeightButton field="Beans in" @use="draft.beanIn = $event" />
+        <UseWeightButton field="Beans in" :value="draft.beanIn" :round-to="0.1" @use="draft.beanIn = $event" />
         <label for="quick-ground-out">Grounds out (g)</label>
         <input id="quick-ground-out" :value="draft.groundOut" inputmode="decimal" @input="setGroundOut(draft, ($event.target as HTMLInputElement).value)" />
-        <UseWeightButton field="Grounds out" @use="setGroundOut(draft, $event)" />
+        <UseWeightButton field="Grounds out" :value="draft.groundOut" :round-to="0.1" @use="setGroundOut(draft, $event)" />
       </template>
       <RatingInput v-else-if="key === 'rating'" v-model="draft.rating" name="quick-rating" label="Rating" />
       <RatingInput v-else-if="key === 'drinkRating'" v-model="draft.drinkRating" name="quick-drink-rating" label="Drink rating" />
       <textarea v-else-if="key === 'notes'" id="quick-notes" v-model="draft.notes" rows="3" maxlength="5000" :aria-label="label" placeholder="e.g. Bright, a bit sharp" />
-      <UseWeightButton v-if="textField === 'water' || textField === 'yieldGrams'" :field="label" @use="draft[textField] = $event" />
+      <UseWeightButton v-if="textField === 'water' || textField === 'yieldGrams'" :key="textField" :field="label" :value="draft[textField]" :round-to="textField === 'yieldGrams' && espresso ? 0.1 : 1" :vessel-grams="textField === 'yieldGrams' ? draft.vesselGrams : null" @use="draft[textField] = $event" />
       <span v-if="fromScale && textField === fromScale" class="muted small">From scale</span>
       <NudgeButtons v-if="nudge && key === 'brix'" v-model="brix" :spec="nudge" :label="`Adjust the ${label}`" />
       <NudgeButtons v-else-if="nudge && key === 'time'" v-model="draft.time" :spec="nudge" :label="`Adjust the ${label}`" />

@@ -237,7 +237,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
         <label for="brew-dose">Dose (g)<span class="req" aria-hidden="true">*</span></label>
         <input id="brew-dose" aria-required="true" v-model="draft.dose" inputmode="decimal" :aria-invalid="showErrors && !!errors.dose" />
         <!-- Not beside Grounds out, which sets the dose. -->
-        <UseWeightButton v-if="!show('brew.grinderWeights')" field="Dose" @use="draft.dose = $event" />
+        <UseWeightButton v-if="!show('brew.grinderWeights')" field="Dose" :value="draft.dose" :round-to="0.1" @use="draft.dose = $event" />
         <NudgeButtons v-if="nudges.has('dose')" v-model="draft.dose" :spec="specs.dose" label="Adjust the dose" />
         <span v-if="showErrors && errors.dose" class="field-error">{{ errors.dose }}</span>
       </div>
@@ -250,7 +250,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
           :placeholder="expectedYieldGrams != null && !draft.vesselId ? `Target ${formatGrams(expectedYieldGrams)}` : ''"
           :aria-invalid="showErrors && !!errors.yieldGrams"
         />
-        <UseWeightButton :field="yieldLabel" @use="draft.yieldGrams = $event" />
+        <UseWeightButton :field="yieldLabel" :value="draft.yieldGrams" :round-to="0.1" :vessel-grams="draft.vesselGrams" @use="draft.yieldGrams = $event" />
         <NudgeButtons v-if="nudges.has('yield')" v-model="draft.yieldGrams" :spec="specs.yield" :expected="expectedYieldBox" label="Adjust the shot weight" />
         <span v-if="fromScale === 'yieldGrams'" class="hint">From scale</span>
         <span v-if="showErrors && errors.yieldGrams" class="field-error">{{ errors.yieldGrams }}</span>
@@ -260,7 +260,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
       <div v-if="!espresso" class="field">
         <label for="brew-water">{{ onIce ? 'Hot water (g)' : 'Water (g)' }}<span class="req" aria-hidden="true">*</span></label>
         <input id="brew-water" aria-required="true" v-model="draft.water" inputmode="decimal" :aria-invalid="showErrors && !!errors.water" />
-        <UseWeightButton field="Water" @use="draft.water = $event" />
+        <UseWeightButton field="Water" :value="draft.water" :round-to="1" @use="draft.water = $event" />
         <NudgeButtons v-if="nudges.has('water')" v-model="draft.water" :spec="specs.water" label="Adjust the water" />
         <span v-if="fromScale === 'water'" class="hint">From scale</span>
         <span v-if="showErrors && errors.water" class="field-error">{{ errors.water }}</span>
@@ -282,7 +282,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
           :placeholder="draft.vesselId ? '' : batch && batchEstimateGrams != null ? `≈ ${formatGrams(batchEstimateGrams)}` : expectedYieldGrams != null ? `Expected ~${formatGrams(expectedYieldGrams)}` : ''"
           :aria-invalid="showErrors && !!errors.yieldGrams"
         />
-        <UseWeightButton :field="yieldLabel" @use="draft.yieldGrams = $event" />
+        <UseWeightButton :field="yieldLabel" :value="draft.yieldGrams" :round-to="1" :vessel-grams="draft.vesselGrams" @use="draft.yieldGrams = $event" />
         <NudgeButtons v-if="nudges.has('yield')" v-model="draft.yieldGrams" :spec="specs.yield" :expected="expectedYieldBox" label="Adjust the yield" />
         <span v-if="fromScale === 'yieldGrams'" class="hint">From scale</span>
         <span v-if="showErrors && errors.yieldGrams" class="field-error">{{ errors.yieldGrams }}</span>
@@ -360,13 +360,13 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
       <div class="field">
         <label for="brew-bean-in">Beans in (g)</label>
         <input id="brew-bean-in" v-model="draft.beanIn" inputmode="decimal" placeholder="Before grinding" :aria-invalid="showErrors && !!errors.beanIn" />
-        <UseWeightButton field="Beans in" @use="draft.beanIn = $event" />
+        <UseWeightButton field="Beans in" :value="draft.beanIn" :round-to="0.1" @use="draft.beanIn = $event" />
         <span v-if="showErrors && errors.beanIn" class="field-error">{{ errors.beanIn }}</span>
       </div>
       <div class="field">
         <label for="brew-ground-out">Grounds out (g)</label>
         <input id="brew-ground-out" :value="draft.groundOut" inputmode="decimal" placeholder="Sets the dose" @input="setGroundOut(draft, ($event.target as HTMLInputElement).value)" :aria-invalid="showErrors && !!errors.groundOut" />
-        <UseWeightButton field="Grounds out" @use="setGroundOut(draft, $event)" />
+        <UseWeightButton field="Grounds out" :value="draft.groundOut" :round-to="0.1" @use="setGroundOut(draft, $event)" />
         <span v-if="showErrors && errors.groundOut" class="field-error">{{ errors.groundOut }}</span>
         <span v-else-if="retentionHint" class="hint">{{ retentionHint }}</span>
       </div>

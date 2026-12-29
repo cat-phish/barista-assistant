@@ -88,13 +88,13 @@ async function start(kind: 'filter' | 'espresso', withRecipe = true) {
   return { page, press, value, brew, save };
 }
 
-it('BT-SCALE-25, 26: a filter brew saves the weight as its water, with the planned target', async () => {
+it('BT-SCALE-25, 26, SCALE-WEIGH-6: a filter brew saves the weight as its water, to 1 g, with the planned target', async () => {
   const { page, press, value, brew, save } = await start('filter');
   await brew(251.2);
-  expect(value('#brew-water')).toBe('251.2');
+  expect(value('#brew-water')).toBe('251');
   expect(page.text()).toContain('From scale');
   await save();
-  expect(saved).toMatchObject({ actualWaterGrams: 251.2, actualYieldGrams: null, targetDoseGrams: 18, targetWaterGrams: 250 });
+  expect(saved).toMatchObject({ actualWaterGrams: 251, actualYieldGrams: null, targetDoseGrams: 18, targetWaterGrams: 250 });
   // The next brew starts from the plan again.
   await press('Brew again');
   await press('Log a brew');
@@ -199,5 +199,5 @@ it('SCALE-START-22 to 25: lifted, poured in the air and set down: the water fill
   await hold(251.2);
   await hold(-161);
   await press('Finish');
-  expect(value('#brew-water')).toBe('251.2');
+  expect(value('#brew-water')).toBe('251');
 });

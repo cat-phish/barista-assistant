@@ -178,7 +178,7 @@ describe("the scale's own timer (F-BT-SCALE)", () => {
     for (const grams of [251.2, -312.5]) for (let i = 0; i < 40; i++) await weigh(grams);
     await timer.get('.btn.success').trigger('click');
     await seconds(0);
-    expect(timer.emitted('complete')).toEqual([[4, [], 251.2]]);
+    expect(timer.emitted('complete')).toEqual([[4, [], 251]]);
   });
   it('BT-SCALE-27: a zero read on an earlier timer page does not count', async () => {
     open().unmount();

@@ -459,13 +459,24 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     scale's packets hasn't moved 2 seconds after start, a line above Finish & Save
     says to switch the scale to timing mode, until its time moves. A scale that
     connects after the clock started isn't started, but gets the stop.
+*   **A steady weight** (`docs/specs/features/F-SCALE-WEIGH.md`): every weight the
+    app fills in from the scale has held still. The readings over the last second
+    differ by no more than a tolerance, and the value is the middle one of them
+    (the median), then rounded (`steadyWindow` and `roundWeight` in
+    `lib/btScale/steady.ts`). The box decides both numbers (`RoundTo`): Water,
+    and the yield of any brew but an espresso, are rounded to 1 g with a
+    tolerance of 0.5 g. Every other box is rounded to 0.1 g with 0.3 g.
+    `scale.steady(roundTo)` gives the current one, not rounded yet, or null. A
+    tare or a lost connection starts the second again. In a vessel, the yield is
+    what's rounded: 544.3 g on the scale in a 312.4 g vessel is a yield of 232 g,
+    so the Total weight box gets 544.4.
 *   **The final weight:** while the brew clock runs, the store keeps the highest
-    steady weight (`steadyPeak` in `lib/btScale/steady.ts`): readings over 1
-    second that differ by no more than 0.3 g. It counts every accepted packet,
-    not only the ones drawn. A tare in the app while the clock runs starts it
+    steady weight (`steadyPeak` in `lib/btScale/steady.ts`). It counts every
+    accepted packet, not only the ones drawn. A tare in the app while the clock runs starts it
     from zero again. A lost connection keeps it, but a weight has to hold for a
-    new second afterwards. Finish & Save gets it from `scale.stopTimer()`, to
-    0.1 g, and `BrewTimer` passes it on with the time. There is none unless the
+    new second afterwards. Finish & Save gets it from `scale.stopTimer()`, and
+    `BrewTimer` passes it on with the time. An espresso's is rounded to 0.1 g,
+    any other brew's to 1 g (`scale.startTimer(roundTo)`). There is none unless the
     scale read within 0.5 g of zero on the timer page before the clock started,
     or was tared in the app while it ran, and none if the highest is 0.5 g or
     less.
@@ -508,7 +519,10 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     value is changed. The saved targets come from the planned batch, so they
     don't change. **Brew again** puts back what the box held before.
 *   **`UseWeightButton.vue`:** the **Use weight** button under a weight box. It
-    gives the box the scale's weight, rounded to 0.1 g, as if it were typed. It's
+    gives the box the scale's steady weight as if it were typed. If the weight
+    isn't steady yet, the button says "Waiting for a steady weight…" and fills the
+    box once it is. After 5 seconds without one, a line says so and the box keeps
+    its value. Typing in the box ends the waiting. It's
     on brew setup (Beans in, Grounds out, Dose), the log form, Quick entry,
     Do inventory (On the scale), and two places with no scale bar: Weigh… on one
     bean and the journal entry's edit form. It shows only while

@@ -77,7 +77,7 @@ const startDelay = useStartDelay((at) => {
   elapsedMs.value = Math.max(0, Date.now() - at);
   isRunning.value = true;
   if (delayedStart) cue.play();
-  void scale.startTimer();
+  void scale.startTimer(props.espresso ? 0.1 : 1);
   animationFrameId = requestAnimationFrame(tick);
 });
 const countingDown = computed(() => startDelay.remaining.value > 0);

@@ -1920,7 +1920,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
             <div class="field">
               <label for="batch-dose">Dose (g)</label>
               <input id="batch-dose" inputmode="decimal" :value="batchText('dose')" @input="setLead('dose', $event)" />
-              <UseWeightButton v-if="!show('brew.grinderWeights')" field="Dose" @use="setLeadText('dose', $event)" />
+              <UseWeightButton v-if="!show('brew.grinderWeights')" field="Dose" :value="batchText('dose')" :round-to="0.1" @use="setLeadText('dose', $event)" />
             </div>
             <div class="field">
               <label for="batch-ratio">Ratio</label>
@@ -1943,7 +1943,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
             <div class="field">
               <label for="batch-dose">Dose (g)</label>
               <input id="batch-dose" inputmode="decimal" :value="batchText('dose')" @input="setLead('dose', $event)" />
-              <UseWeightButton v-if="!show('brew.grinderWeights')" field="Dose" @use="setLeadText('dose', $event)" />
+              <UseWeightButton v-if="!show('brew.grinderWeights')" field="Dose" :value="batchText('dose')" :round-to="0.1" @use="setLeadText('dose', $event)" />
             </div>
             <div class="field">
               <label for="batch-water">{{ batch?.ice != null ? 'Hot water (g)' : 'Water (g)' }}</label>
@@ -2021,12 +2021,12 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
           <div class="field">
             <label for="setup-bean-in">Beans in (g)</label>
             <input id="setup-bean-in" v-model="draft.beanIn" inputmode="decimal" placeholder="Before grinding" />
-            <UseWeightButton field="Beans in" @use="draft.beanIn = $event" />
+            <UseWeightButton field="Beans in" :value="draft.beanIn" :round-to="0.1" @use="draft.beanIn = $event" />
           </div>
           <div class="field">
             <label for="setup-ground-out">Grounds out (g)</label>
             <input id="setup-ground-out" :value="draft.groundOut" inputmode="decimal" placeholder="Sets the dose" @input="setupGroundOut(($event.target as HTMLInputElement).value)" />
-            <UseWeightButton field="Grounds out" @use="setupGroundOut" />
+            <UseWeightButton field="Grounds out" :value="draft.groundOut" :round-to="0.1" @use="setupGroundOut" />
             <span v-if="setupRetention" class="hint">{{ setupRetention }}</span>
           </div>
         </div>

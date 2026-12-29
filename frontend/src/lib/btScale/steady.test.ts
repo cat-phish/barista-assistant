@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isFirstPour, isLift, liftWatch, nearTarget, steadyPeak } from './steady';
+import { isFirstPour, isLift, liftWatch, nearTarget, roundWeight, steadyPeak, steadyWindow } from './steady';
 
 describe('near and over the target (F-BT-SCALE)', () => {
   it.each([
@@ -19,10 +19,56 @@ describe('near and over the target (F-BT-SCALE)', () => {
   });
 });
 
+describe('the steady weight (F-SCALE-WEIGH)', () => {
+  // Ten readings a second, repeating these weights for 1.5 s.
+  const over = (...weights: number[]) => {
+    const recent = steadyWindow();
+    for (let i = 0; i <= 15; i++) recent.add(weights[i % weights.length]!, i * 100);
+    return recent;
+  };
+  it.each([
+    [[14.9, 15, 15, 15.1], 0.3, 15],
+    [[14.8, 15, 15.2], 0.3, null],
+    [[14.8, 15, 15.2], 0.5, 15],
+    [[251.2, 251.5], 0.3, 251.5],
+    [[251.2, 251.51], 0.3, null],
+    [[231.5, 232], 0.5, 232],
+    [[231.5, 232.01], 0.5, null],
+  ])('SCALE-WEIGH-1: readings of %s g within %s g give the middle one: %s', (weights, tolerance, steady) => {
+    expect(over(...weights).steady(tolerance)).toBe(steady);
+  });
+  it('SCALE-WEIGH-1: one odd reading does not become the weight', () => {
+    expect(over(15, 15, 15, 15, 15, 15, 15.3).steady(0.3)).toBe(15);
+  });
+  it('SCALE-WEIGH-2: takes a full second, again after it is cleared', () => {
+    const recent = steadyWindow();
+    for (let at = 0; at < 1000; at += 100) recent.add(15, at);
+    expect(recent.steady(0.3)).toBeNull();
+    recent.add(15, 1000);
+    expect(recent.steady(0.3)).toBe(15);
+    recent.clear();
+    for (let at = 1100; at < 2100; at += 100) recent.add(15, at);
+    expect(recent.steady(0.3)).toBeNull();
+    recent.add(15, 2100);
+    expect(recent.steady(0.3)).toBe(15);
+  });
+  it.each([
+    [544.3, 1, 312.4, 544.4], // a yield of 232 g
+    [544.3, 0.1, 312.4, 544.3],
+    [231.7, 1, 0, 232],
+    [232.5, 1, 0, 233],
+    [18.26, 0.1, 0, 18.3],
+    [36.35, 0.1, 0, 36.4],
+    [0.4, 1, 0, 0],
+  ] as const)('SCALE-WEIGH-1, 3: %s g to %s g, in a vessel of %s g, is %s', (weight, to, vessel, rounded) => {
+    expect(roundWeight(weight, to, vessel)).toBe(rounded);
+  });
+});
+
 describe('the highest steady weight (F-BT-SCALE)', () => {
   // A scale sending 10 packets a second; hold() is a weight that stays.
-  function scale() {
-    const peak = steadyPeak();
+  function scale(toleranceG = 0.3) {
+    const peak = steadyPeak(toleranceG);
     let at = 0;
     const read = (...weights: number[]) => weights.forEach((grams) => peak.add(grams, (at += 100)));
     const hold = (grams: number, seconds: number) => read(...Array<number>(Math.round(seconds * 10)).fill(grams));
@@ -37,10 +83,11 @@ describe('the highest steady weight (F-BT-SCALE)', () => {
     expect(peak.highest()).toBe(100);
   });
   it.each([
-    [251.2, 251.5, 251.2],
-    [251.2, 251.51, 0],
-  ])('BT-SCALE-24: %s to %s g gives %s', (low, high, highest) => {
-    const { peak, read } = scale();
+    [251.2, 251.5, 0.3, 251.5],
+    [251.2, 251.51, 0.3, 0],
+    [251.2, 251.7, 0.5, 251.7],
+  ])('BT-SCALE-24, SCALE-WEIGH-6: %s to %s g within %s g gives %s', (low, high, tolerance, highest) => {
+    const { peak, read } = scale(tolerance);
     for (let i = 0; i < 10; i++) read(low, high);
     expect(peak.highest()).toBe(highest);
   });

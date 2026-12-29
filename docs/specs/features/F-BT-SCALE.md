@@ -8,9 +8,10 @@ weight are B-106, the refractometer is B-104).
 
 Changed by F-SCALE-START on 2026-12-28: BT-SCALE-4, 10, 11, 21 and 31 to 33.
 
-Planned changes, not built yet: F-SCALE-WEIGH (BT-SCALE-19, 24, 25) and
-F-POUR-RATE (BT-SCALE-4, 21, 22). This spec describes the app as it is until
-each one is built.
+Changed by F-SCALE-WEIGH on 2026-12-28: BT-SCALE-19, 24 and 25.
+
+Planned changes, not built yet: F-POUR-RATE (BT-SCALE-4, 21, 22). This spec
+describes the app as it is until it is built.
 
 ## Context
 
@@ -130,6 +131,9 @@ Use weight
   Grounds out also sets the dose, on setup, the log form and in Quick entry.
   (Amended 2026-12-28: Quick entry left the dose as it was, B-108.) The button is disabled while the
   weight is 0 or less.
+  (Amended 2026-12-28 by F-SCALE-WEIGH: it fills in a steady weight and waits up
+  to 5 seconds for one. Water and the yield of any brew but an espresso are
+  rounded to 1 g, SCALE-WEIGH-1 to 5.)
 - BT-SCALE-20: With a vessel chosen, Use weight on the yield fills in the total
   weight, and the vessel's weight is subtracted as it is today.
 
@@ -158,10 +162,15 @@ Finish
   (to be tuned on the real scale). A short bump, such as pressing on
   the dripper, doesn't count. Tapping Tare in the app while the clock runs
   starts it again from zero, once the scale has tared (BT-SCALE-16).
+  (Amended 2026-12-28 by F-SCALE-WEIGH: the readings of any brew but an espresso
+  may differ by 0.5 g, and the middle one counts, not the lowest,
+  SCALE-WEIGH-1 and 6.)
 - BT-SCALE-25: Finish & Save fills in that highest steady weight, not the
   weight at the tap, so lifting the dripper early doesn't spoil it. A filter
   brew gets it as Water, an espresso as Shot weight. Stovetop and other brew
   types, and brews without a type, are not filled in.
+  (Amended 2026-12-28 by F-SCALE-WEIGH: Water is rounded to 1 g, Shot weight to
+  0.1 g, SCALE-WEIGH-6.)
 - BT-SCALE-26: A filled-in field says "from scale" and can be edited before
   Save. The note goes away once the value is changed by hand. The brew's
   targets, saved with it, stay the planned ones.

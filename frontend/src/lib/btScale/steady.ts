@@ -19,24 +19,41 @@ const LIFT_G = 20; // to tune on the real scale
 // Whether the weight since the tare means the brewer was lifted off (SCALE-START-7).
 export const isLift = (weightG: number): boolean => weightG < -LIFT_G;
 
-const STEADY_MS = 1000;
-const STEADY_G = 0.3; // to tune on the real scale
+// What a box's weight is rounded to, in grams: 1 for water and any yield but an
+// espresso's, 0.1 for the rest. It decides how steady the weight has to be
+// (SCALE-WEIGH-1).
+export type RoundTo = 1 | 0.1;
+export const toleranceG = (roundTo: RoundTo): number => (roundTo === 1 ? 0.5 : 0.3); // to tune on the real scale
 
-// The weight that is holding steady: readings over 1 second that differ by no
-// more than 0.3 g. The lowest of them is the one that held; null = none.
-function steadyWindow() {
+// With a vessel, what's in it is rounded, not the total (SCALE-WEIGH-3): 544.3 g
+// in a 312.4 g vessel is 232 g, so 544.4. Counted in the scale's 0.01 g.
+export function roundWeight(weightG: number, roundTo: RoundTo, vesselG = 0): number {
+  const step = roundTo * 100;
+  return (Math.round(Math.round((weightG - vesselG) * 100) / step) * step + Math.round(vesselG * 100)) / 100;
+}
+
+const STEADY_MS = 1000;
+
+// The last second of readings, and the weight they hold steady at.
+export function steadyWindow() {
   let recent: { weightG: number; atMs: number }[] = [];
   return {
-    add(weightG: number, atMs: number): number | null {
+    add(weightG: number, atMs: number): void {
       recent.push({ weightG, atMs });
       // Keep one reading that is a full second old, and those after it.
       while (recent[1] && atMs - recent[1].atMs >= STEADY_MS) recent.shift();
-      if (atMs - recent[0]!.atMs < STEADY_MS) return null;
-      const weights = recent.map((r) => r.weightG);
-      const lowest = Math.min(...weights);
-      // To the scale's 0.01 g, so 251.2 to 251.5 g is 0.3 exactly.
-      return Math.round((Math.max(...weights) - lowest) * 100) <= STEADY_G * 100 ? lowest : null;
     },
+    // The middle reading, if they span a second and differ by no more than the
+    // tolerance; else null.
+    steady(withinG: number): number | null {
+      const [first, last] = [recent[0], recent.at(-1)];
+      if (!first || !last || last.atMs - first.atMs < STEADY_MS) return null;
+      const weights = recent.map((r) => r.weightG).sort((a, b) => a - b);
+      // To the scale's 0.01 g, so 251.2 to 251.5 g is 0.3 exactly.
+      const spread = Math.round((weights.at(-1)! - weights[0]!) * 100);
+      return spread <= withinG * 100 ? weights[weights.length >> 1]! : null;
+    },
+    lastMs: () => recent.at(-1)?.atMs ?? Number.NEGATIVE_INFINITY,
     clear(): void {
       recent = [];
     },
@@ -44,12 +61,13 @@ function steadyWindow() {
 }
 
 // The highest weight that held steady (BT-SCALE-24).
-export function steadyPeak() {
+export function steadyPeak(withinG: number) {
   const steady = steadyWindow();
   let highest = 0;
   return {
     add(weightG: number, atMs: number): void {
-      highest = Math.max(highest, steady.add(weightG, atMs) ?? 0);
+      steady.add(weightG, atMs);
+      highest = Math.max(highest, steady.steady(withinG) ?? 0);
     },
     gap: steady.clear, // the connection was lost: what came before can't hold on
     restart(): void {
@@ -71,7 +89,10 @@ export function liftWatch() {
       // To the scale's 0.01 g, so 20 g below is not more than 20.
       const lifted = brewing && last !== null && Math.round((last - weightG) * 100) > LIFT_G * 100;
       if (lifted) steady.clear();
-      else last = steady.add(weightG, atMs) ?? last;
+      else {
+        steady.add(weightG, atMs);
+        last = steady.steady(toleranceG(0.1)) ?? last;
+      }
       return lifted;
     },
     // The connection was lost. Before the brew the weight is forgotten too: a

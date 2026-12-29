@@ -125,6 +125,11 @@ describe('weighing in a vessel', () => {
     expect(parseBrewDraft({ ...base, yieldGrams: '537,6' }).values).toMatchObject({ actualYieldGrams: 225.1, vesselId: 'carafe', vesselWeightGrams: 312.5 });
     expect(netYield({ ...base, yieldGrams: '537,6' })).toBe(225.1);
   });
+  it('SCALE-WEIGH-3: a rounded total in a vessel shows and saves the same whole yield', () => {
+    const d = { ...base, vesselGrams: 312.4, yieldGrams: '544.4' };
+    expect(netYield(d)).toBe(232);
+    expect(parseBrewDraft(d).values).toMatchObject({ actualYieldGrams: 232, vesselWeightGrams: 312.4 });
+  });
   it('refuses a total that is not more than the vessel', () => {
     const { errors, values } = parseBrewDraft({ ...base, yieldGrams: '312.5' });
     expect(values).toBeNull();
