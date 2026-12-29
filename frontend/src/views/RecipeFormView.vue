@@ -21,38 +21,24 @@ import { DILUTION_WITH, isColdStyle, isLongStyle, STEEP_TEMPS } from '../lib/col
 import AppHeader from '../components/AppHeader.vue';
 import QuickEntryListDialog from '../components/QuickEntryListDialog.vue';
 import DeleteSection from '../components/DeleteSection.vue';
-import { formatGrams, formatGrind, formatRatio, formatTime, GRIND_SETTING, parseDecimal, parseTime, type Parsed } from '../lib/format';
+import { formatGrams, formatGrind, formatRatio, formatTime, GRIND_SETTING, parseDecimal, type Parsed } from '../lib/format';
 import { parseFinishOffset } from '../lib/finishOffset';
-import { VueDraggable } from 'vue-draggable-plus';
 import {
-  ADVANCE,
-  advancesFor,
   FIRST_DROP_DEFAULT_SPREAD_SEC,
   finishSpread,
-  FLOW_UNITS,
   formatFinishWindow,
-  insertStepAfter,
-  moveStep,
   newStepKey,
   parseFinishWindow,
   isPrep,
   parseSteps,
-  isWaterStep,
-  pourAmounts,
-  POUR_STYLES,
   proposedStepDrafts,
   recipeWarnings,
   stepDraft,
-  stepRules,
-  stepsTotalLine,
-  stepTimeParts,
-  STEP_TYPES,
-  stepTypesFor,
   type StepDraft,
 } from '../lib/steps';
 import { useChatProposalStore } from '../stores/chatProposal';
 import { useWorkspaceStore } from '../stores/workspace';
-import { brewerRetention, DEFAULT_STEP_TIME_SCALING, estimateYield, ratioWater, ROAST_LEVELS, scaledTime, scalesByDefault, STEP_TIME_SCALING, yieldMismatch, type MeasuredBrew } from '../lib/scale';
+import { brewerRetention, DEFAULT_STEP_TIME_SCALING, estimateYield, ratioWater, ROAST_LEVELS, scaledTime, STEP_TIME_SCALING, yieldMismatch, type MeasuredBrew } from '../lib/scale';
 import { loadBrewerMeasured } from '../lib/brewerRetention';
 import { parseTemp, tempText, TEMPERATURE_LABELS } from '../lib/units';
 import { useAiAvailable } from '../composables/useAiAvailable';
@@ -62,6 +48,7 @@ import { METHOD_KINDS } from '../lib/equipment';
 import { grinderCanDo, grinderStartingPoint } from '../lib/grinderStart';
 import { offeredFor, toolsFor } from '../lib/prepTools';
 import { recipeStylesApi } from '../api/recipeStyles';
+import RecipeStepFields from '../components/RecipeStepFields.vue';
 import TimeInput from '../components/TimeInput.vue';
 
 const props = defineProps<{ id?: string }>(); // set when editing (route param)
@@ -202,18 +189,6 @@ const stepsParsed = computed(() =>
     temperatureUnit.value,
   ),
 );
-// "+X g" next to each pour-to, from whatever has been typed so far (even if
-// another field in that row still has an error).
-const amounts = computed(() =>
-  pourAmounts(
-    steps.value.map((d) => {
-      if (stepRules(d.stepType, kind.value).water === 'none') return { targetWaterGrams: null };
-      const w = parseDecimal(d.water, grams);
-      return { targetWaterGrams: w.ok ? w.value : null };
-    }),
-  ),
-);
-
 const grindErrors = computed(() =>
   grindRows.value.map((row, i) => {
     if (!row.grinderId) return 'Choose a grinder';
@@ -620,97 +595,6 @@ function addGrindRow(): void {
   grindRows.value.push(row);
 }
 
-// New steps at the end. Pour over: a 30 s bloom first (2-3x the dose in
-// water), then 30 s pours to the running total. Espresso: full pressure until
-// first drop first, then a 10 s soak.
-function addStep(): void {
-  const key = newStepKey();
-  const first = !steps.value.some((d) => !isPrep(d));
-  if (espresso.value) {
-    steps.value.push(
-      first
-        ? stepDraft(key, { stepType: 'pressure', pressureBar: 9, advance: 'first_drop', durationSec: null })
-        : stepDraft(key, { stepType: 'soak', durationSec: 10 }),
-    );
-    return;
-  }
-  const lastWater = [...stepsParsed.value.steps].reverse().find((s) => s.targetWaterGrams !== null)?.targetWaterGrams ?? null;
-  const doseValue = parsed.value.dose.ok ? parsed.value.dose.value : null;
-  steps.value.push(
-    first
-      ? stepDraft(key, { stepType: 'bloom', durationSec: 30, targetWaterGrams: doseValue ? Math.round(doseValue * 3) : null })
-      : stepDraft(key, { stepType: 'pour', durationSec: 30, targetWaterGrams: lastWater }),
-  );
-}
-
-// A prep step (before the timer starts) goes after the other prep steps, at the top.
-async function addPrepStep(): Promise<void> {
-  const at = steps.value.findIndex((d) => !isPrep(d));
-  const index = at < 0 ? steps.value.length : at;
-  steps.value.splice(index, 0, stepDraft(newStepKey(), { stepType: 'prep' }));
-  await nextTick();
-  document.getElementById(`step-label-${index}`)?.focus();
-}
-
-// The rows' times as typed so far: when each starts and ends, and where the
-// steps end against the target finish window (docs/api/recipes.md §5).
-const timed = computed(() =>
-  steps.value.map((d) => {
-    const t = d.duration.trim() ? parseTime(d.duration) : null;
-    return { stepType: d.stepType, durationSec: t?.ok ? t.value : null, advance: d.advance };
-  }),
-);
-const stepsTotal = computed(() =>
-  longStyle.value ? null : stepsTotalLine(timed.value, parsed.value.finish.ok ? parsed.value.finish.value : null),
-);
-// The time field means a length, a guide for steps that wait, or a prep countdown.
-function timeLabel(step: StepDraft): string {
-  if (isPrep(step)) return 'Countdown';
-  return step.advance === 'tap' || step.advance === 'first_drop' ? 'About' : 'Time';
-}
-// A step's time is needed unless it's a guide (tap, first drop), the last
-// auto step ("until done") or a prep step.
-function timeRequired(step: StepDraft, i: number): boolean {
-  return !(isPrep(step) || step.advance === 'tap' || step.advance === 'first_drop' || (step.advance === 'auto' && i === steps.value.length - 1));
-}
-
-// "+ Add step here" between steps (nothing needs re-timing: steps run back to back).
-async function insertAfter(index: number): Promise<void> {
-  const result = insertStepAfter(steps.value, index, newStepKey(), kind.value);
-  if (result.index < 0) return;
-  steps.value = result.steps;
-  moveAnnouncement.value = `Step added at position ${result.index + 1} of ${steps.value.length}`;
-  await nextTick();
-  document.getElementById(`step-type-${result.index}`)?.focus();
-}
-
-function removeStep(index: number): void {
-  steps.value.splice(index, 1);
-}
-
-// Drag and drop (touch-friendly, via SortableJS) and keyboard both go through
-// moveStep (steps run back to back, so only the order changes).
-function onDragUpdate(event: { oldIndex?: number; newIndex?: number }): void {
-  if (event.oldIndex === undefined || event.newIndex === undefined) return;
-  steps.value = moveStep(steps.value, event.oldIndex, event.newIndex);
-}
-// A text field that still has focus stops SortableJS from picking a step up
-// on touch screens (found in testing: type a time, then try to drag). Pressing
-// the handle releases the field first, which also hides the phone keyboard.
-function releaseFocus(): void {
-  const active = document.activeElement;
-  if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement) active.blur();
-}
-const moveAnnouncement = ref('');
-async function moveByKey(index: number, delta: -1 | 1): Promise<void> {
-  const to = index + delta;
-  if (to < 0 || to >= steps.value.length) return;
-  steps.value = moveStep(steps.value, index, to);
-  moveAnnouncement.value = `Step moved to position ${to + 1} of ${steps.value.length}`;
-  await nextTick();
-  (document.querySelector(`[data-handle-index="${to}"]`) as HTMLElement | null)?.focus();
-}
-
 // What the finish window will be saved as, when only one end is typed.
 const finishHint = computed(() => {
   const w = parsed.value.finish;
@@ -1062,155 +946,7 @@ async function save(): Promise<void> {
           <input v-model="stepTempsFollow" type="checkbox" />
           Step temps follow the brew’s water temp
         </label>
-        <p v-if="steps.length === 0" class="muted">
-          {{ espresso ? 'No steps: the shot timer just times the shot and records the first drop.' : 'No steps: the timer works as a stopwatch.' }}
-        </p>
-        <p v-if="steps.length > 1" class="muted small">Drag ⠿ to reorder.</p>
-        <span class="visually-hidden" aria-live="polite">{{ moveAnnouncement }}</span>
-        <VueDraggable
-          v-if="steps.length"
-          :model-value="steps"
-          tag="ol"
-          class="steps"
-          handle=".drag-handle"
-          :animation="150"
-          ghost-class="drag-ghost"
-          :custom-update="onDragUpdate"
-        >
-          <li v-for="(step, i) in steps" :key="step.key" class="step">
-            <div class="step-side">
-              <span class="num" aria-hidden="true">{{ i + 1 }}</span>
-              <button
-                class="drag-handle"
-                type="button"
-                :data-handle-index="i"
-                @pointerdown="releaseFocus"
-                :aria-label="`Move step ${i + 1}. Use the up and down arrow keys.`"
-                @keydown.up.prevent="moveByKey(i, -1)"
-                @keydown.down.prevent="moveByKey(i, 1)"
-              >⠿</button>
-            </div>
-            <div class="step-fields">
-              <div class="field full">
-                <label :for="`step-type-${i}`">Type<span class="req" aria-hidden="true">*</span></label>
-                <select :id="`step-type-${i}`" aria-required="true" v-model="step.stepType" @change="step.scalesWithBatch = scalesByDefault(step.stepType)">
-                  <option v-for="t in stepTypesFor(kind)" :key="t" :value="t">{{ STEP_TYPES[t].label }}</option>
-                  <option v-if="!stepTypesFor(kind).includes(step.stepType)" :value="step.stepType" disabled>{{ STEP_TYPES[step.stepType].label }}</option>
-                </select>
-              </div>
-              <div v-if="show('recipe.stepNotes')" class="field full">
-                <label :for="`step-before-${i}`">Before</label>
-                <input :id="`step-before-${i}`" v-model="step.noteBefore" maxlength="255" placeholder="e.g. Open switch" />
-              </div>
-              <div v-if="!longStyle || isPrep(step)" class="field">
-                <label :for="`step-time-${i}`">{{ timeLabel(step) }}<span v-if="timeRequired(step, i)" class="req" aria-hidden="true">*</span></label>
-                <TimeInput
-                  :id="`step-time-${i}`"
-                  :aria-required="timeRequired(step, i)"
-                  v-model="step.duration"
-                  :placeholder="isPrep(step) ? 'none' : step.advance === 'auto' && i === steps.length - 1 ? 'until done' : 'm:ss'"
-                />
-              </div>
-              <div v-if="!longStyle && !isPrep(step)" class="field">
-                <label :for="`step-advance-${i}`">Moves on</label>
-                <select :id="`step-advance-${i}`" v-model="step.advance">
-                  <option v-for="a in advancesFor(kind)" :key="a" :value="a">{{ ADVANCE[a].label }}</option>
-                </select>
-              </div>
-              <p v-if="isPrep(step)" class="step-when muted full">Before the timer starts: shown on the timer page before Start. A countdown is optional</p>
-              <p v-else-if="!longStyle" class="step-when muted full">
-                <template v-for="(part, k) in stepTimeParts(timed, i)" :key="k"><span v-if="k" class="time-dot"> · </span>{{ part }}</template>
-                · {{ ADVANCE[step.advance].hint }}
-              </p>
-              <div v-if="stepRules(step.stepType, kind).water !== 'none'" class="field">
-                <label :for="`step-water-${i}`">
-                  Pour to (g)<span v-if="stepRules(step.stepType, kind).water === 'required'" class="req" aria-hidden="true">*</span>
-                </label>
-                <input :id="`step-water-${i}`" :aria-required="stepRules(step.stepType, kind).water === 'required'" v-model="step.water" inputmode="decimal" />
-                <p v-if="amounts[i] != null" class="amount" :aria-label="`adds ${amounts[i]} grams`">+{{ formatGrams(amounts[i]!) }} g</p>
-              </div>
-              <template v-if="stepRules(step.stepType, kind).pressure !== 'none'">
-                <div class="field">
-                  <label :for="`step-pressure-${i}`">Pressure (bar)<span v-if="stepRules(step.stepType, kind).pressure === 'required'" class="req" aria-hidden="true">*</span></label>
-                  <input :id="`step-pressure-${i}`" :aria-required="stepRules(step.stepType, kind).pressure === 'required'" v-model="step.pressure" inputmode="decimal" placeholder="e.g. 9" />
-                </div>
-                <div class="field">
-                  <label :for="`step-pressure-end-${i}`">Ramp to</label>
-                  <input :id="`step-pressure-end-${i}`" v-model="step.pressureEnd" inputmode="decimal" placeholder="e.g. 6" />
-                </div>
-              </template>
-              <template v-if="stepRules(step.stepType, kind).flow !== 'none'">
-                <div class="field">
-                  <label :for="`step-flow-${i}`">Flow ({{ FLOW_UNITS[flowUnit] }})<span v-if="stepRules(step.stepType, kind).flow === 'required'" class="req" aria-hidden="true">*</span></label>
-                  <input :id="`step-flow-${i}`" :aria-required="stepRules(step.stepType, kind).flow === 'required'" v-model="step.flow" inputmode="decimal" placeholder="e.g. 4" />
-                </div>
-                <div class="field">
-                  <label :for="`step-flow-end-${i}`">Ramp to</label>
-                  <input :id="`step-flow-end-${i}`" v-model="step.flowEnd" inputmode="decimal" placeholder="e.g. 2" />
-                </div>
-              </template>
-              <div class="field">
-                <label :for="`step-label-${i}`">{{ isPrep(step) ? 'What to do' : 'Label' }}<span v-if="isPrep(step)" class="req" aria-hidden="true">*</span></label>
-                <input
-                  :id="`step-label-${i}`"
-                  v-model="step.label"
-                  maxlength="255"
-                  :aria-required="isPrep(step)"
-                  :placeholder="isPrep(step) ? 'e.g. Rinse the filter' : STEP_TYPES[step.stepType].label"
-                />
-              </div>
-              <div v-if="show('recipe.stepTemp') && !isPrep(step)" class="field">
-                <label :for="`step-temp-${i}`">Pour temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
-                <input :id="`step-temp-${i}`" v-model="step.temp" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? 'e.g. 199' : 'e.g. 93'" />
-              </div>
-              <div v-if="show('recipe.stepKettleSet') && kind !== 'espresso'" class="field">
-                <label :for="`step-kettle-${i}`">Set kettle to ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
-                <input :id="`step-kettle-${i}`" v-model="step.kettle" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? 'e.g. 198' : 'e.g. 92'" />
-              </div>
-              <template v-if="show('recipe.pourStyle') && isWaterStep(step.stepType)">
-                <div class="field">
-                  <label :for="`step-pour-style-${i}`">Pour style</label>
-                  <select :id="`step-pour-style-${i}`" v-model="step.pourStyle">
-                    <option value="">—</option>
-                    <option v-for="(name, key) in POUR_STYLES" :key="key" :value="key">{{ name }}</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label :for="`step-pour-rate-${i}`">Pour rate (g/s)</label>
-                  <input :id="`step-pour-rate-${i}`" v-model="step.pourRate" inputmode="decimal" placeholder="e.g. 3" />
-                </div>
-              </template>
-              <label v-if="timesScale && !isPrep(step)" class="checkbox full">
-                <input v-model="step.scalesWithBatch" type="checkbox" />
-                Scales with the batch
-              </label>
-              <div v-if="show('recipe.stepNotes')" class="field full">
-                <label :for="`step-after-${i}`">After</label>
-                <input :id="`step-after-${i}`" v-model="step.noteAfter" maxlength="255" placeholder="e.g. Close switch" />
-              </div>
-              <span v-if="stepsParsed.errors[i]" class="field-error full">{{ stepsParsed.errors[i] }}</span>
-            </div>
-            <button class="btn-link danger" type="button" :aria-label="`Remove step ${i + 1}`" @click="removeStep(i)">✕</button>
-            <!-- Inside the row (not a list item of its own) so drag indexes stay right. -->
-            <button
-              v-if="i < steps.length - 1"
-              class="insert-here"
-              type="button"
-              :disabled="steps.length >= 20"
-              :aria-label="`Add a step between steps ${i + 1} and ${i + 2}`"
-              @click="insertAfter(i)"
-            >
-              <span>+ Add step here</span>
-            </button>
-          </li>
-        </VueDraggable>
-        <p v-if="stepsTotal" class="steps-total" :class="{ outside: stepsTotal.outside }" aria-live="polite">
-          <template v-for="(part, k) in stepsTotal.parts" :key="k"><span v-if="k" class="time-dot"> · </span>{{ part }}</template>
-        </p>
-        <div class="add-steps">
-          <button class="btn btn-secondary" type="button" :disabled="steps.length >= 20" @click="addStep">Add step</button>
-          <button class="btn btn-secondary" type="button" :disabled="steps.length >= 20" @click="addPrepStep">Add prep step</button>
-        </div>
+        <RecipeStepFields v-model="steps" :parsed="stepsParsed" :kind="kind" :flow-unit="flowUnit" :long-style="longStyle" :times-scale="timesScale" :dose="parsed.dose.ok ? parsed.dose.value : null" :finish="parsed.finish.ok ? parsed.finish.value : null" :show="show" />
         <!-- Under the steps, by the line comparing them, so a mismatch is fixed here (docs/api/recipes.md §5). -->
         <fieldset v-if="show('recipe.finishWindow') && !longStyle" class="finish">
           <legend>{{ espresso ? 'Target shot time' : 'Target finish' }}</legend>
@@ -1320,112 +1056,12 @@ p {
   flex-direction: column;
   gap: var(--space-1);
 }
-.steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-.step {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--space-2);
-}
-.step-side {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-1);
-  margin-top: 1.6rem;
-}
-.drag-handle {
-  width: var(--tap);
-  height: var(--tap);
-  border: none;
-  background: none;
-  color: var(--text-muted);
-  font-size: 1.4rem;
-  line-height: 1;
-  cursor: grab;
-  /* Stop the browser scrolling instead of dragging on touch screens. */
-  touch-action: none;
-}
-.drag-handle:active {
-  cursor: grabbing;
-}
-.insert-here {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--tap);
-  margin-bottom: calc(-1 * var(--space-3));
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.step-when {
-  margin: calc(-1 * var(--space-1)) 0 0;
-  font-size: 0.8rem;
-}
-/* The dot between a step's start and end (and in the steps' total), a little
-   bigger than the text's. */
-.time-dot {
-  font-size: 1.4em;
-  line-height: 0;
-  vertical-align: -0.08em;
-}
-.steps-total {
-  margin: 0;
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-.steps-total.outside {
-  color: var(--warning);
-}
-.add-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
 .full {
   grid-column: 1 / -1;
 }
 .flow-unit,
 .time-scaling input {
   max-width: 14rem;
-}
-/* A dashed rule on each side of the label, like a divider between steps. */
-.insert-here::before,
-.insert-here::after {
-  content: '';
-  flex: 1;
-  border-top: 1px dashed var(--border);
-}
-.insert-here:hover:not(:disabled),
-.insert-here:focus-visible {
-  color: var(--brand);
-}
-.insert-here:hover:not(:disabled)::before,
-.insert-here:hover:not(:disabled)::after {
-  border-top-color: var(--brand);
-}
-.insert-here:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.drag-ghost {
-  opacity: 0.4;
-  background: var(--brand-tint);
-  border-radius: var(--radius);
 }
 .finish-offset input {
   max-width: 8rem;
@@ -1453,37 +1089,6 @@ p {
 .dash {
   padding-bottom: 0.6rem;
   color: var(--text-muted);
-}
-.num {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 50%;
-  background: var(--brand);
-  color: var(--on-brand);
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-/* Right column a bit wider: "Moves on" options like "First drop" fit on a phone. */
-.step-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
-  gap: var(--space-2);
-}
-.step-fields label {
-  font-size: 0.8rem;
-}
-.pour-to {
-  grid-column: 1 / -1;
-}
-.amount {
-  margin: 0;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--brand);
-  font-variant-numeric: tabular-nums;
 }
 .warnings {
   margin: 0;
