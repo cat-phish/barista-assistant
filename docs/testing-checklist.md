@@ -453,6 +453,7 @@ to try on the test server.
 - [ ] Edit a filter recipe: an empty Pour rate on a pour step reads "≈ 3.3" in grey for +100 g in 0:30, and changes with the weight and the time. Type 3: the line under it says it's too slow and needs at least 3.3 g/s, and the recipe still saves. Type 5: no line. A step of +45 g in 0:40 says "Looks like this time includes waiting". (69bd4c9, 2026-12-28)
 - [ ] The step type Bloom is called Bloom pour in the recipe form, the recipe list and the timer, and the form says "Just the pour. Add a Wait step for the rest of the bloom." under its time. Your saved recipes still open and brew as before. (69bd4c9, 2026-12-28)
 - [ ] Live numbers, with the scale connected: are whole grams and 0.5 g/s steps right for filter, or is a setting needed? Espresso, the scale bar and the prep cards still show tenths, and the water after Finish & Save is right. (2d2d64e, 2026-12-28)
+  - The weight should show tenths. Fixed in 885e4c5; see the retest item in its section.
 - [ ] The bigger readout on a filter pour: how it looks and reads on the brewing tablet and on a phone. The numbers are larger on the tablet. On a phone the page is no longer than before. Lift the brewer (start trigger Weight drops or Either) or switch the scale off: "Lifted" or "–" takes the numbers' place and the card doesn't jump. (2d2d64e, 2026-12-28)
 - [ ] Rate colours on a step with a target rate: do 20% (green) and 40% (yellow, then red) feel right, and does the colour flicker? There's none in the pauses of a pulse pour, once the weight is reached, or while the brewer is lifted. (2d2d64e, 2026-12-28)
 - [ ] In Settings → Brew setup → Bluetooth scale, the colour setting is called Colour the weight and pour rate and is still on or off as you left it. Off: neither number changes colour on the timer. (2d2d64e, 2026-12-28)
@@ -473,3 +474,9 @@ to try on the test server.
 - [ ] With °F in Settings, type -6 in a step, save and open the recipe again: it still says −6. (933300c, 2026-12-29)
 - [ ] In AI chat, attach a recipe with a following bloom and ask for a cooler version. Open the proposal: the bloom still has a sign, and the temperature under it is the proposed one. (933300c, 2026-12-29)
 - [ ] Restore a backup made before the update, or import its recipes By list: the steps look the same as in the updated workspace. (933300c, 2026-12-29)
+
+## 2026-12-29: `885e4c5`
+
+- [ ] Retest: with the scale connected, brew a filter recipe. The weight shows tenths ("142.3 / 150 g"), the pour rate still goes in steps of 0.5 g/s, and the weight turns red only once it is a gram over. The water after Finish & Save is right. (885e4c5, 2026-12-29)
+- [ ] In the same brew, pour a second or two past the end of a pour step: the big weight and that pour's target stay on screen through the wait, until the next pour brings its own, and through the drawdown after the last step. (885e4c5, 2026-12-29)
+- [ ] On the brewing tablet and on a phone, watch the weight while the steps change: it stays in the same place. The Previous card is one line, with long text cut off by "…", and a step's "before" note is under the numbers. (885e4c5, 2026-12-29)
