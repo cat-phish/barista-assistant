@@ -69,6 +69,8 @@ The live rate's colour
   target" is renamed **Colour the weight and pour rate**, and keeps its saved
   value. The weight's colours stay: yellow near the target, red over it
   (BT-SCALE-22), worked out from the weight as shown.
+  (Amended 2026-12-29: worked out in whole grams for all but espresso, although the
+  weight shows tenths, so 150.1 of 150 g isn't red.)
 - POUR-RATE-11: The numbers always show, so colour is never the only signal.
 
 Precision
@@ -76,6 +78,8 @@ Precision
   0.5 g/s, the target rate too: "142 / 150 g · 4.5 / 3.5 g/s". Espresso keeps
   tenths for both. There is no setting for it. The scale bar and the prep cards
   keep tenths.
+  (Amended 2026-12-29: the live weight shows tenths in every brew again,
+  "142.3 / 150 g". Targets stay in whole grams and rates in steps of 0.5 g/s.)
 - POUR-RATE-13: Rounding is for the screen only. The weight filled in at Finish &
   Save isn't affected.
 
@@ -92,6 +96,8 @@ The bigger readout
   ```
 
   Without a target rate the second line is "4.5 g/s".
+  (Amended 2026-12-29: the first line is "142.3 / 150 g", and a step's note before
+  goes under the numbers, above the instruction, POUR-RATE-21.)
 - POUR-RATE-15: The numbers are larger still on a tablet, including the user's
   Galaxy Tab A held upright.
 - POUR-RATE-16: While lifted, "Lifted" takes the place of both numbers. While the
@@ -99,6 +105,8 @@ The bigger readout
   The card's height stays the same in both cases.
 - POUR-RATE-17: Steps without a pour, espresso, and brews without a scale keep
   today's layout.
+  (Amended 2026-12-29: of the steps without a pour, only those before the first
+  pour, POUR-RATE-20.)
 - POUR-RATE-18: Without a scale, a typed rate shows as today ("~3 g/s"), raised
   if the batch needs it (POUR-RATE-5), and a
   worked-out one doesn't show, so no step gets an extra line. With the bigger
@@ -109,6 +117,14 @@ The bigger readout
   (Amended 2026-12-28: "Bloom pour" is longer than "Bloom" and wrapped the
   Previous line for a bloom of 100 g or more. So on the Previous and Up next lines
   the first pour leaves out its "(+100)", which equals its pour-to.)
+- POUR-RATE-20: Once a filter brew with a scale has had a pour, every later step
+  without a pour-to weight, and "All steps done", keep the bigger readout with the
+  latest pour's target: "148.9 / 150 g". The next pour brings its own. You can then
+  finish a pour that runs a second or two late. The rate has no target and no
+  colour on these steps. (Added 2026-12-29.)
+- POUR-RATE-21: The weight stays in the same place from step to step. On a filter
+  brew with a scale, the Previous card is always one line and cuts longer text off
+  with "…". (Added 2026-12-29.)
 
 ## Interfaces
 

@@ -154,6 +154,8 @@ On the timer
   brews show whole grams and rates in steps of 0.5 g/s, averaged over a second,
   POUR-RATE-7, 12. On a filter pour they are the biggest text on the card, with
   the target rate, POUR-RATE-14.)
+  (Amended 2026-12-29: every brew shows the weight in tenths. On a filter brew the
+  latest pour's target stays after that pour, POUR-RATE-12, 20.)
 - BT-SCALE-22: With the colour setting on, the weight changes colour when it
   comes near the step's target, and again once it is above it. There is no
   sound. "Near" starts at 10 g or 10% of the target below it, whichever is
@@ -162,6 +164,8 @@ On the timer
   (Amended 2026-12-28 by F-POUR-RATE: it is worked out from the weight as shown,
   so in whole grams on all but an espresso. The pour rate has colours of its own,
   POUR-RATE-8, 9.)
+  (Amended 2026-12-29: still in whole grams on all but an espresso, although the
+  weight shows tenths, POUR-RATE-10.)
 - BT-SCALE-23: Steps never move on because of the weight.
 
 Finish

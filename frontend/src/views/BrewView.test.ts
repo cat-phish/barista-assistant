@@ -242,7 +242,7 @@ it('POUR-RATE-5: the target rate on the timer follows the batch', async () => {
   await press('Done');
   await press('Start');
   await hold(40, 0.5);
-  expect(page.get('.current .weight').text()).toBe('40 / 125 g');
+  expect(page.get('.current .weight').text()).toBe('40.0 / 125 g');
   expect(page.get('.current .rate').text()).toBe('4.5 / 2.0 g/s'); // 2.1, and still a target
 });
 

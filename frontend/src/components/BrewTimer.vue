@@ -26,6 +26,7 @@ import { startDelayFor } from '../lib/startDelay';
 import { includesLift, TRIGGER_WAITS } from '../lib/startTrigger';
 import type { PrepWeights } from '../lib/prepSteps';
 import { firstDropVerdict, formatMark, heldSec, withMark } from '../lib/marks';
+import { latestTarget } from '../lib/pourRate';
 import {
   brewSchedule,
   finishStatus,
@@ -111,8 +112,14 @@ function pourLine(index: number, withRate = true): string | null {
   const { pourStyle, pourRateGs } = props.steps[index]!;
   return pourStyleLine({ pourStyle, pourRateGs: withRate && pourRateGs !== null ? round1(rateTarget(index) ?? pourRateGs) : null });
 }
-// The current step's bigger readout (F-POUR-RATE): filter pours with a scale.
-const readout = computed(() => props.methodKind === 'filter' && scale.attached && phase.value.kind === 'step' && phase.value.step.targetWaterGrams !== null);
+// The bigger readout (F-POUR-RATE), for filter brews with a scale: its target, the
+// latest pour's, which stays after that pour so a late one can still be finished.
+const weighed = computed(() => props.methodKind === 'filter' && scale.attached);
+const readout = computed(() => {
+  const p = phase.value;
+  if (!weighed.value || p.kind === 'idle') return null;
+  return latestTarget(props.steps, p.kind === 'step' ? p.index : props.steps.length - 1);
+});
 const progress = computed(() => {
   const p = phase.value;
   if (p.kind === 'idle') return 0;
@@ -164,7 +171,7 @@ const currentLine = computed(() => {
     small: line ? stepTitle(p.step) : '',
     tempShown: p.step.targetWaterGrams !== null,
     kettle: instruction !== null ? kettle : null, // its own row, under the big line
-    pour: pourLine(p.index, !readout.value),
+    pour: pourLine(p.index, readout.value === null),
   };
 });
 // Up next's callout. A recipe that ever changes temperature keeps its space,
@@ -285,7 +292,7 @@ onUnmounted(() => {
     <!-- Prep steps before Start, in the same cards as the brew steps. -->
     <TimerPrep v-if="prep.length && !started" v-model:done="prepDone" :steps="prep" :skipped="prepSkipped" :first-step="firstSide" :weights="prepWeights ?? null" @weighed="(records, text) => emit('prepWeight', records, text)" />
     <template v-else-if="!countingDown && phase.kind !== 'idle'">
-      <div class="step-card side" aria-label="Previous step">
+      <div class="step-card side" :class="{ 'one-line': weighed }" aria-label="Previous step">
         <span class="label">Previous</span>
         <span class="side-text" :class="{ none: prevIndex === null }">
           <template v-if="prevIndex !== null && prevSide">
@@ -307,18 +314,19 @@ onUnmounted(() => {
           </span>
           <!-- What to do is the big line; the step's name is the small one under it.
                With a scale, its weight goes there and the name in the label above; on
-               a filter pour the weight and rate are big and what to do goes under
-               them. The card gets no taller. The notes go above and below: "Open switch" /
-               pour / "Close switch". -->
-          <p v-if="phase.step.noteBefore" class="step-note before">{{ phase.step.noteBefore }}</p>
-          <template v-if="readout">
+               a filter brew, from the first pour on, the weight and rate are big and
+               what to do goes under them. The card gets no taller. The notes go above and
+               below what to do: "Open switch" / pour / "Close switch". -->
+          <p v-if="phase.step.noteBefore && readout === null" class="step-note before">{{ phase.step.noteBefore }}</p>
+          <template v-if="readout !== null">
             <div class="main-row readout">
-              <TimerWeight big whole :target="phase.step.targetWaterGrams" :rate-target="rateTarget(phase.index)" :lifts="lifts" />
+              <TimerWeight big whole :target="readout" :rate-target="rateTarget(phase.index)" :lifts="lifts" />
               <span class="time-left">
                 <span class="count" :class="{ text: !/^\d/.test(countdown.big) }" aria-live="off">{{ countdown.big }}</span>
                 <span>{{ countdown.small }}</span>
               </span>
             </div>
+            <p v-if="phase.step.noteBefore" class="step-note before">{{ phase.step.noteBefore }}</p>
             <h3 class="instruction" aria-live="polite">{{ currentLine?.big }}</h3>
           </template>
           <template v-else>
@@ -351,12 +359,13 @@ onUnmounted(() => {
         </template>
         <template v-else>
           <span class="label">All steps done</span>
-          <h3 aria-live="polite">{{ espresso ? 'Finishing the shot' : 'Drawdown / finishing' }}</h3>
+          <div v-if="readout !== null" class="main-row readout"><TimerWeight big whole :target="readout" :lifts="lifts" /></div>
+          <h3 :class="{ instruction: readout !== null }" aria-live="polite">{{ espresso ? 'Finishing the shot' : 'Drawdown / finishing' }}</h3>
           <div class="step-metrics">
             <span class="value">Last step ended {{ formatTime(Math.round(phase.from)) }}</span>
             <span class="value right">{{ formatFinishWindow(expectedFinishMinSec, expectedFinishMaxSec) ?? '' }}</span>
           </div>
-          <div v-if="scale.attached" class="value"><TimerWeight :whole="!espresso" :target="plannedShotGrams" :lifts="lifts" /></div>
+          <div v-if="scale.attached && readout === null" class="value"><TimerWeight :whole="!espresso" :target="plannedShotGrams" :lifts="lifts" /></div>
         </template>
         <div class="progress" aria-hidden="true"><span :style="{ width: `${progress * 100}%` }" /></div>
       </div>
@@ -509,36 +518,6 @@ onUnmounted(() => {
 }
 .started .current .sub-row {
   font-size: 1.15rem;
-}
-/* The countdown and its small line beside the bigger readout. */
-.time-left {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  text-align: right;
-  color: var(--text-muted);
-  font-size: 1.05rem;
-}
-.time-left .count {
-  color: var(--text);
-}
-.started .current .time-left .count {
-  font-size: 2rem;
-}
-.started .current .time-left .count.text {
-  font-size: 1.25rem;
-}
-.step-card .instruction {
-  font-size: 1.15rem;
-  line-height: 1.3;
-}
-@media (min-width: 560px) {
-  .started .current .time-left .count:not(.text) {
-    font-size: 2.6rem;
-  }
-  .step-card .instruction {
-    font-size: 1.4rem;
-  }
 }
 .current.waiting {
   background: var(--surface);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StepFields } from '../api/types';
-import { halfGrams, pourRateNote, pourTargets, rateColour, workedOutRate } from './pourRate';
+import { halfGrams, latestTarget, pourRateNote, pourTargets, rateColour, workedOutRate } from './pourRate';
 import { isWaterStep, pourAmounts } from './steps';
 
 // Read as text: the image's build type-checks this without the backend's files.
@@ -114,4 +114,9 @@ it('POUR-RATE-3: on the starter recipes, 2.0 g/s or slower gets no target and 3.
   const having = (target: boolean) => [...rates].filter(([, t]) => t === target).map(([rate]) => rate);
   expect(Math.max(...having(false))).toBeLessThanOrEqual(2);
   expect(Math.min(...having(true))).toBeGreaterThanOrEqual(3.1);
+});
+
+it('POUR-RATE-20: the latest pour-to weight up to a step, null before the first pour', () => {
+  const steps = [step({ stepType: 'wait' }), step({ targetWaterGrams: 50 }), step({ stepType: 'wait' }), step({ targetWaterGrams: 150 })];
+  expect(steps.map((_, i) => latestTarget(steps, i))).toEqual([null, 50, 50, 150]);
 });

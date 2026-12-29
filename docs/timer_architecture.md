@@ -175,10 +175,10 @@ export default defineConfig({
 *   **Header** (before Start): the recipe, the bean and the amounts, one line each; a long name is cut off with "…". The amounts (`timerAmounts` in `lib/format.ts`) are "15 g → 250 g · 1:16.7", flash chilled "15 g → 150 g + 100 g ice · 1:16.7" (the ratio counts the ice), espresso "18 g → 36 g · 1:2". An amount the brew doesn't have is left out, with the ratio. They change when a prep step's Grounds out sets the dose. The three lines are as tall as the two they replaced (55 px at 390×844), so keep them that small.
 *   **Cards:** **Previous** → **Current** → **Up next**, the same structure for every step so the layout doesn't jump. Current shows a label line ("Step 2 of 4 · Pour", with the step's temperature when the big line doesn't say it), a big line, a small line and a progress bar:
     *   Big, left: the instruction ("Pour to 150 g (+100) at 93 °C", "9 bar", "9 → 6 bar", "4 → 2 g/s", "Pump off"); a step with a kettle setting (`kettleSetC`) and nothing else to do, "Set kettle to 92 °C"; or the step's name when it has neither. The name goes on the small line under it.
-    *   A filter step that pours, with a scale connected, has a bigger readout instead (§4): the live weight and pour rate are the big lines, and the instruction is a line under them.
-    *   Around the big line (`docs/api/recipes.md` §5): the step's `noteBefore` above it ("Open switch"); under the small line, a highlighted "Set kettle to 92 °C" row when the step pours and also sets the kettle, the pour style row ("Laminar · ~3 g/s"), then "Then: Close switch" (`noteAfter`). Prep cards show their notes and kettle setting the same way. The kettle setting is not the pour temp: a kettle lags, so it's set ahead of the pours, and it can follow the brew's water temp like a pour temp.
+    *   A filter brew with a scale connected has a bigger readout instead, from its first pour on (§4): the live weight and pour rate are the big lines, and the instruction is a line under them.
+    *   Around the big line (`docs/api/recipes.md` §5): the step's `noteBefore` above it ("Open switch"; in the bigger readout too, so under the numbers); under the small line, a highlighted "Set kettle to 92 °C" row when the step pours and also sets the kettle, the pour style row ("Laminar · ~3 g/s"), then "Then: Close switch" (`noteAfter`). Prep cards show their notes and kettle setting the same way. The kettle setting is not the pour temp: a kettle lags, so it's set ahead of the pours, and it can follow the brew's water temp like a pour temp.
     *   Big, right: a countdown ("0:20", small "left"; for a tap step's guide "left (guide)", then "Tap Next"), or "At first drop" / "Until done".
-    *   Previous / Up next are one line each with the instruction in bold, the first pour without its "(+50)" because that equals its pour-to, and the pour style after it ("Pour · **Pour to 210 g (+150) at 93 °C · Laminar** · 0:30 · at 1:23"); Up next starts with the step's note before ("Open switch → Pour · …").
+    *   Previous / Up next are one line each with the instruction in bold, the first pour without its "(+50)" because that equals its pour-to, and the pour style after it ("Pour · **Pour to 210 g (+150) at 93 °C · Laminar** · 0:30 · at 1:23"); Up next starts with the step's note before ("Open switch → Pour · …"). On a filter brew with a scale connected, Previous never wraps: long text is cut off with "…", so the weight below it doesn't move.
     *   When the next step has a temperature that differs from the one in force (the latest step's, else the brew's), Up next adds a highlighted "Next step 93 °C (now 85 °C)"; when the next step sets the kettle, "Next: set kettle to 92 °C" (both joined with " · "). A recipe with any such change or kettle setting keeps that space on every step, so the cards don't jump.
     *   Progress runs from the step's start to its planned end (the guide for tap steps, the first-drop window's end for first-drop steps).
     *   Steps you're doing get the warm brand-tint background; waiting steps (`wait`, `soak`) are plain white.
@@ -454,7 +454,7 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     Do inventory, and in Quick entry on the water, yield and grinder weights
     steps, because the dialog covers the page's own bar. On the timer it sits in the Cancel brew row instead (`plain`),
     so it adds no height there.
-*   **`TimerWeight.vue`:** on the timer, "142 / 150 g · 4.5 g/s": the weight,
+*   **`TimerWeight.vue`:** on the timer, "142.3 / 150 g · 4.5 g/s": the weight,
     the current step's target and the flow (never below 0). An espresso step
     without a target uses the brew's planned shot weight; any other step without
     one, and a prep step, shows the weight and flow only, except a prep step that
@@ -465,14 +465,18 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     The weight turns `--warning` from 10 g or 10% below the target, whichever is
     smaller, and `--danger` above it (`nearTarget` in `lib/btScale/steady.ts`).
     The weight never moves a step on.
-*   **Precision on the timer:** whole grams and rates in steps of 0.5 g/s
-    (`whole`), except for espresso and the prep cards, which show tenths like the
-    scale bar. This is for the screen only: the weight filled in at Finish &
+*   **Precision on the timer:** the live weight shows tenths, like the scale bar.
+    Targets and the weight's colours are in whole grams and rates in steps of
+    0.5 g/s (`whole`), except for espresso and the prep cards, which use tenths
+    for those too. This is for the screen only: the weight filled in at Finish &
     Save comes from the scale's own readings.
 *   **The bigger readout** (`TimerWeight big`, `docs/specs/features/F-POUR-RATE.md`):
-    on a filter step with a pour-to weight, "142 / 150 g" and "4.5 / 3.5 g/s" are
+    on a filter step with a pour-to weight, "142.3 / 150 g" and "4.5 / 3.5 g/s" are
     the biggest text on the current card, with the countdown beside them and the
-    instruction under them. They are larger still from 560 px wide, which covers
+    instruction under them. Later steps without one, and "All steps done", keep it
+    with the latest pour's target (`latestTarget` in `lib/pourRate.ts`), so a pour
+    that runs late can still be finished. The weight is always the first line under
+    the label, so it stays in the same place. They are larger still from 560 px wide, which covers
     a Galaxy Tab A 8.0 held upright (about 601 px, from
     another owner's report, not measured on ours). "Lifted"
     takes the place of both numbers; while reconnecting the weight is "–" and the

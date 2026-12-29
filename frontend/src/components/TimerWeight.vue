@@ -1,26 +1,28 @@
 <script setup lang="ts">
 // The connected scale's weight on the timer (docs/specs/features/F-BT-SCALE.md,
-// BT-SCALE-21, 22): "142 / 150 g · 4.5 g/s", coloured near and over the
+// BT-SCALE-21, 22): "142.3 / 150 g · 4.5 g/s", coloured near and over the
 // target; "Lifted" while the brewer is off the scale (SCALE-START-23); without a
-// scale, the slot. big: the current step's readout, on two lines, with the
+// scale, the slot. big: a filter brew's readout, on two lines, with the
 // pour rate's target and colour (docs/specs/features/F-POUR-RATE.md). Its own
 // component, so a new reading doesn't redraw the whole timer.
 import { computed } from 'vue';
 import { formatGrams } from '../lib/format';
 import { nearTarget } from '../lib/btScale/steady';
 import { halfGrams, rateColour } from '../lib/pourRate';
+import { round1 } from '../lib/units';
 import { useScaleStore } from '../stores/scale';
 
 const props = defineProps<{
   target: number | null;
   lifts?: boolean; // this brew's start trigger includes a lift
-  whole?: boolean; // whole grams and 0.5 g/s steps; else tenths (espresso, prep)
+  whole?: boolean; // target and colours in whole grams, rate in 0.5 g/s steps; else tenths (espresso, prep)
   big?: boolean;
   rateTarget?: number | null; // g/s, unrounded; big only
 }>();
 const scale = useScaleStore();
-const round = (g: number) => (props.whole ? Math.round(g) : Math.round(g * 10) / 10);
-const grams = computed(() => (scale.reading ? round(scale.reading.weightG) : null));
+const shown = computed(() => (scale.reading ? round1(scale.reading.weightG).toFixed(1) : '–'));
+// What the colours compare: whole grams, so 150.1 of 150 g isn't over (POUR-RATE-12).
+const grams = computed(() => (scale.reading ? (props.whole ? Math.round(scale.reading.weightG) : round1(scale.reading.weightG)) : null));
 const goal = computed(() => (props.target !== null && props.whole ? Math.round(props.target) : props.target));
 const near = computed(() => (scale.colour && grams.value !== null && goal.value !== null ? nearTarget(grams.value, goal.value) : null));
 const isLifted = computed(() => !!props.lifts && scale.lifted);
@@ -40,7 +42,7 @@ const rateClass = computed(() => {
   <span v-if="big && scale.attached" class="timer-weight big">
     <span class="weight" :class="{ long: (goal ?? 0) >= 1000 }">
       <span v-if="isLifted" class="live">Lifted</span>
-      <template v-else><span class="live" :class="near">{{ grams?.toFixed(whole ? 0 : 1) ?? '–' }}</span><span class="of"> / {{ formatGrams(goal ?? 0) }} g</span></template>
+      <template v-else><span class="live" :class="near">{{ shown }}</span><span class="of"> / {{ formatGrams(goal ?? 0) }} g</span></template>
     </span>
     <!-- Kept when empty, so the card doesn't jump. -->
     <span class="rate">
@@ -49,7 +51,7 @@ const rateClass = computed(() => {
   </span>
   <span v-else-if="isLifted" class="timer-weight"><span class="live">Lifted</span></span>
   <span v-else-if="scale.attached" class="timer-weight">
-    <span class="live" :class="near">{{ grams?.toFixed(whole ? 0 : 1) ?? '–' }}</span><template v-if="goal !== null"> / {{ formatGrams(goal) }}</template> g<template v-if="rate !== null"> · {{ rate }} g/s</template>
+    <span class="live" :class="near">{{ shown }}</span><template v-if="goal !== null"> / {{ formatGrams(goal) }}</template> g<template v-if="rate !== null"> · {{ rate }} g/s</template>
   </span>
   <slot v-else />
 </template>
@@ -77,12 +79,16 @@ const rateClass = computed(() => {
 .big .of {
   font-size: 0.55em;
 }
+/* Fits "142.3 / 150 g" beside "Until done" at 390 px. */
+.big .weight .of {
+  font-size: 0.45em;
+}
 .weight {
   font-size: 3rem;
   line-height: 1;
 }
-.weight.long .of {
-  font-size: 0.45em;
+.weight.long {
+  font-size: 2.4rem;
 }
 .rate {
   height: 1.1em;
@@ -93,6 +99,9 @@ const rateClass = computed(() => {
 @media (min-width: 560px) {
   .weight {
     font-size: 4.5rem;
+  }
+  .weight.long {
+    font-size: 3.6rem;
   }
   .rate {
     font-size: 3.2rem;

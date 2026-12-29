@@ -41,6 +41,11 @@ export function pourTargets(own: readonly PourStep[], brew: readonly PourStep[])
   });
 }
 
+// The weight to pour to that the timer keeps showing: the latest at or before a
+// step (POUR-RATE-20); null before the first pour.
+export const latestTarget = (steps: ReadonlyArray<Pick<StepFields, 'targetWaterGrams'>>, index: number): number | null =>
+  steps.slice(0, index + 1).reduce<number | null>((latest, s) => s.targetWaterGrams ?? latest, null);
+
 const STILL_GS = 0.5; // below this nothing is being poured
 export type RateColour = 'good' | 'off' | 'wrong';
 // The live rate against its target, too fast or too slow alike: within 20%,

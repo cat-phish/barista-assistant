@@ -55,12 +55,12 @@ describe('the weight on the timer (F-BT-SCALE)', () => {
   it("BT-SCALE-21: shows the weight, the step's target and the flow", async () => {
     const timer = open();
     await weigh(142);
-    expect(timer.get('.current .timer-weight').text()).toBe('142 / 150 g4.5 g/s'); // two lines
+    expect(timer.get('.current .timer-weight').text()).toBe('142.0 / 150 g4.5 g/s'); // two lines
   });
   it('BT-SCALE-21: a step without a target shows the weight and flow only', async () => {
     const timer = open({ steps: [step({ stepType: 'wait' })] });
     await weigh(142);
-    expect(timer.get('.current .timer-weight').text()).toBe('142 g · 4.5 g/s');
+    expect(timer.get('.current .timer-weight').text()).toBe('142.0 g · 4.5 g/s');
   });
   it('BT-SCALE-21: takes the place of the step name, which goes in the label', async () => {
     const timer = open({ steps: [step({ label: 'Main pour', targetWaterGrams: 150 })] });
@@ -100,7 +100,7 @@ describe('the weight on the timer (F-BT-SCALE)', () => {
     scale.gatt.connect.mockImplementation(back);
     await seconds(3);
     await weigh(80);
-    expect(timer.get('.timer-weight').text()).toContain('80 / 150 g');
+    expect(timer.get('.timer-weight').text()).toContain('80.0 / 150 g');
   });
   it('SCALE-START-6: dropping out while the clock runs keeps its place', async () => {
     const timer = open();
@@ -117,7 +117,7 @@ describe('the weight on the timer (F-BT-SCALE)', () => {
     expect(classes()).toEqual(['live']);
     await weigh(140);
     expect(classes()).toContain('near');
-    await weigh(150.4); // 150 as shown
+    await weigh(150.4); // compared in whole grams
     expect(classes()).toContain('near');
     await weigh(151);
     expect(classes()).toContain('over');
@@ -140,9 +140,9 @@ describe('the live pour rate and the bigger readout (F-POUR-RATE)', () => {
 
   it('POUR-RATE-12, 14: shows the weight, the rate and its target big, with the instruction under them', async () => {
     const timer = open({ steps: [POUR], pourTargets: [10 / 3] });
-    await weigh(142);
+    await weigh(142.34);
     expect(timer.get('.current .label').text()).toBe('Step 1 of 1 · Second pour');
-    expect(timer.get('.readout .weight').text()).toBe('142 / 150 g');
+    expect(timer.get('.readout .weight').text()).toBe('142.3 / 150 g');
     expect(rate(timer)).toBe('4.5 / 3.5 g/s');
     expect(timer.get('.readout').text()).toContain('0:30');
     expect(timer.get('.instruction').text()).toBe('Pour to 150 g (+150) at 89 °C');
@@ -174,7 +174,7 @@ describe('the live pour rate and the bigger readout (F-POUR-RATE)', () => {
       expect(colour(timer)).toEqual(colours);
     }
     await seconds(1);
-    await weigh(149.6, 5); // reached, as shown
+    await weigh(149.6, 5); // reached, in whole grams
     expect(colour(timer)).toEqual([]);
     await weigh(100, 5);
     expect(colour(timer)).toEqual(['good']);
@@ -207,7 +207,7 @@ describe('the live pour rate and the bigger readout (F-POUR-RATE)', () => {
     const timer = open(props as unknown as Parameters<typeof open>[0]);
     await weigh(14.24);
     expect(timer.find('.readout').exists()).toBe(false);
-    expect(timer.get('.sub-row .timer-weight').text()).toMatch(_name === 'espresso' ? /^14\.2 g · 4\.3 g\/s$/ : /^14( \/ 150)? g · 4\.5 g\/s$/);
+    expect(timer.get('.sub-row .timer-weight').text()).toMatch(_name === 'espresso' ? /^14\.2 g · 4\.3 g\/s$/ : /^14\.2( \/ 150)? g · 4\.5 g\/s$/);
   });
   it('POUR-RATE-17: without a scale the instruction is the big line', () => {
     useScaleStore().setSwitch(false);
@@ -225,6 +225,37 @@ describe('the live pour rate and the bigger readout (F-POUR-RATE)', () => {
     useScaleStore().setSwitch(false);
     await seconds(0);
     expect(timer.get('.pour-row').text()).toBe('Laminar · ~6.7 g/s');
+  });
+  it('POUR-RATE-20: after a pour, the readout keeps its target until the next pour, and after the last step', async () => {
+    const timer = open({ steps: [step({ targetWaterGrams: 50 }), step({ stepType: 'wait' }), POUR, step({ stepType: 'swirl' })], pourTargets: [5, null, 5, null] });
+    await timer.get('.btn.primary').trigger('click');
+    const shown = () => [timer.get('.current .label').text().slice(0, 9), timer.get('.readout .weight').text(), rate(timer), timer.get('.instruction').text()];
+    await weigh(48.2);
+    expect(shown()).toEqual(['Step 1 of', '48.2 / 50 g', '4.5 / 5.0 g/s', 'Pour to 50 g (+50)']);
+    await seconds(30);
+    await weigh(48.2);
+    expect(shown()).toEqual(['Step 2 of', '48.2 / 50 g', '4.5 g/s', 'Wait / drawdown']);
+    expect(colour(timer)).toEqual([]);
+    await seconds(30);
+    await weigh(60);
+    expect(shown().slice(0, 2)).toEqual(['Step 3 of', '60.0 / 150 g']);
+    await seconds(30);
+    await weigh(148.9);
+    expect(shown()).toEqual(['Step 4 of', '148.9 / 150 g', '4.5 g/s', 'Swirl']);
+    await seconds(30);
+    await weigh(149);
+    expect(shown()).toEqual(['All steps', '149.0 / 150 g', '4.5 g/s', 'Drawdown / finishing']);
+  });
+  it('POUR-RATE-21: nothing of a varying height is above the weight', () => {
+    const steps = [step({ targetWaterGrams: 150, noteBefore: 'Open switch' })];
+    const timer = open({ steps });
+    expect(timer.get('.current').element.children[1]!.className).toContain('readout');
+    expect(timer.get('.current .step-note.before').text()).toBe('Open switch');
+    const oneLine = (t: ReturnType<typeof open>) => t.get('[aria-label="Previous step"]').classes().includes('one-line');
+    expect(oneLine(timer)).toBe(true);
+    expect(oneLine(open({ steps, methodKind: 'stovetop' }))).toBe(false);
+    useScaleStore().setSwitch(false);
+    expect(oneLine(open({ steps }))).toBe(false);
   });
 });
 
@@ -471,7 +502,7 @@ describe('tare and wait for the first pour (F-SCALE-START)', () => {
     await weigh(-412);
     expect(timer.get('.timer-weight').text()).toBe('Lifted');
     await weigh(125);
-    expect(timer.get('.timer-weight').text()).toBe('125 / 150 g4.5 g/s');
+    expect(timer.get('.timer-weight').text()).toBe('125.0 / 150 g4.5 g/s');
     await weigh(-287);
     expect(timer.get('.timer-weight').text()).toBe('Lifted');
     scale.drop();
@@ -483,7 +514,7 @@ describe('tare and wait for the first pour (F-SCALE-START)', () => {
     await tapAndTare(timer);
     await main(timer).trigger('click'); // Start now
     await weigh(-412);
-    expect(timer.get('.timer-weight').text()).toBe('-412 / 150 g4.5 g/s');
+    expect(timer.get('.timer-weight').text()).toBe('-412.0 / 150 g4.5 g/s');
   });
   it.each(['espresso', 'stovetop', 'other', null] as const)('SCALE-START-10: never for %s', async (methodKind) => {
     const timer = openPour({ methodKind, espresso: methodKind === 'espresso' });
