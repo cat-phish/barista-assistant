@@ -8,9 +8,8 @@
 //    "Log it" and holds become marks, emitted with the time on Finish & Save.
 //  - Previous / Current / Up next cards with the same structure for every
 //    step, so the layout doesn't jump. No steps = plain stopwatch.
-//  - Prep steps (docs/api/recipes.md §5) come first, before Start, in the same
-//    cards: Done moves on, a timed one has a countdown started by a tap. The
-//    brew clock stays at 0:00 and nothing about them is saved.
+//  - Prep steps (docs/api/recipes.md §5) come first, in the same cards
+//    (TimerPrep.vue). The clock can't start until they're done or skipped.
 import { computed, onUnmounted, ref, watch } from 'vue';
 import type { FlowUnit, MachineCapabilities, Mark, MethodKind, StepFields } from '../api/types';
 import { formatTime } from '../lib/format';
@@ -21,6 +20,7 @@ import { useStartCue } from '../composables/useStartCue';
 import { useStartDelay } from '../composables/useStartDelay';
 import { useWakeLock } from '../composables/useWakeLock';
 import { useScaleStore } from '../stores/scale';
+import TimerPrep from './TimerPrep.vue';
 import TimerWeight from './TimerWeight.vue';
 import { startDelayFor } from '../lib/startDelay';
 import { firstDropVerdict, formatMark, heldSec, withMark } from '../lib/marks';
@@ -31,10 +31,8 @@ import {
   machineNote,
   nextTempChange,
   pourAmounts,
-  prepCountdown,
   kettleLine,
   pourStyleLine,
-  prepSide,
   stepInstruction,
   stepTitle,
   STEP_TYPES,
@@ -83,38 +81,15 @@ const startDelay = useStartDelay((at) => {
 const countingDown = computed(() => startDelay.remaining.value > 0);
 const configuredDelay = computed(() => startDelayFor(prefs.value, props.methodKind));
 
-// ---- Prep steps, before Start ----------------------------------------------
-const prep = computed(() => props.prepSteps ?? []);
-const prepIndex = ref(0); // how many are done; prep.length = all done
-const prepStartedAt = ref<number | null>(null); // the current one's countdown
-const prepNow = ref(Date.now());
-let prepInterval: ReturnType<typeof setInterval> | null = null;
 // Counting down or brewing: the header gives its room to the current step.
 const started = computed(() => isRunning.value || countingDown.value || elapsedMs.value > 0);
-const showPrep = computed(() => prep.value.length > 0 && !isRunning.value && !countingDown.value && elapsedMs.value === 0);
-const prepStep = computed(() => prep.value[prepIndex.value] ?? null);
-const prepCount = computed(() => (prepStep.value ? prepCountdown(prepStep.value, prepStartedAt.value, prepNow.value) : null));
-function stopPrepCountdown(): void {
-  if (prepInterval) clearInterval(prepInterval);
-  prepInterval = null;
-  prepStartedAt.value = null;
-}
-function prepDone(): void {
-  stopPrepCountdown();
-  prepIndex.value = Math.min(prepIndex.value + 1, prep.value.length);
-}
-function startPrepCountdown(): void {
-  cue.unlock();
-  wakeLock.hold();
-  prepNow.value = Date.now();
-  prepStartedAt.value = prepNow.value;
-  prepInterval = setInterval(() => {
-    prepNow.value = Date.now();
-    if (prepCount.value?.left === 0) {
-      cue.play();
-      prepDone();
-    }
-  }, 250);
+const prep = computed(() => props.prepSteps ?? []);
+const prepDone = ref(0); // prep.length = all done
+const prepSkipped = ref(false);
+const prepLeft = computed(() => prepDone.value < prep.value.length);
+function skipPrep(): void {
+  prepSkipped.value = true;
+  prepDone.value = prep.value.length;
 }
 
 const elapsedSec = computed(() => elapsedMs.value / 1000);
@@ -232,7 +207,6 @@ const tick = () => {
 
 const startTimer = () => {
   if (isRunning.value) return;
-  stopPrepCountdown(); // Start skips any prep left
   if (!countingDown.value) {
     delayedStart = configuredDelay.value !== 0;
     // Unlock audio in the user's tap, rather than the countdown callback.
@@ -246,9 +220,9 @@ const startTimer = () => {
   startDelay.start(configuredDelay.value);
 };
 
-// The first pour on the scale: no start delay, and any prep left is skipped.
+// The first pour on the scale: no start delay.
 function startByPour(): void {
-  stopPrepCountdown();
+  if (prepLeft.value) return;
   delayedStart = false;
   cue.close();
   startDelay.start(0);
@@ -256,7 +230,7 @@ function startByPour(): void {
 // Nobody touches the screen while waiting for that pour.
 watch(() => scale.armed, (armed) => {
   if (armed) wakeLock.hold();
-  else if (!started.value && prepStartedAt.value === null) void wakeLock.release();
+  else if (!started.value) void wakeLock.release();
 });
 
 const finishBrew = async () => {
@@ -271,7 +245,6 @@ const finishBrew = async () => {
 };
 
 onUnmounted(() => {
-  stopPrepCountdown();
   startDelay.cancel();
   scale.stopTimer();
   if (animationFrameId) cancelAnimationFrame(animationFrameId);
@@ -287,58 +260,7 @@ onUnmounted(() => {
     </header>
 
     <!-- Prep steps before Start, in the same cards as the brew steps. -->
-    <template v-if="showPrep">
-      <div class="step-card side" aria-label="Previous step">
-        <span class="label">Previous</span>
-        <span class="side-text" :class="{ none: prepIndex === 0 }">
-          <template v-if="prepIndex > 0">{{ prepSide(prep[prepIndex - 1]!) }} · done</template>
-          <template v-else>None</template>
-        </span>
-      </div>
-
-      <div class="step-card current" :class="{ 'phase-done': !prepStep }" aria-label="Current step">
-        <template v-if="prepStep">
-          <span class="label">Prep {{ prepIndex + 1 }} of {{ prep.length }} · before the brew</span>
-          <p v-if="prepStep.noteBefore" class="step-note before">{{ prepStep.noteBefore }}</p>
-          <div class="main-row">
-            <h3 :class="{ long: stepTitle(prepStep).length > 22 }" aria-live="polite">{{ stepTitle(prepStep) }}</h3>
-            <span class="count" aria-live="off">{{ prepCount?.big }}</span>
-          </div>
-          <div class="sub-row">
-            <TimerWeight :target="null"><span>The brew clock starts with Start</span></TimerWeight>
-            <span>{{ prepCount?.small }}</span>
-          </div>
-          <p v-if="prepStep.kettleSetC !== null" class="kettle-row">{{ kettleLine(prepStep, temperatureUnit) }}</p>
-          <p v-if="prepStep.noteAfter" class="step-note after">Then: {{ prepStep.noteAfter }}</p>
-          <div class="step-actions">
-            <button v-if="prepStep.durationSec && prepStartedAt === null" class="btn tap due" type="button" @click="startPrepCountdown">
-              Start {{ formatTime(prepStep.durationSec) }}
-            </button>
-            <button class="btn tap" type="button" @click="prepDone">Done</button>
-          </div>
-        </template>
-        <template v-else>
-          <span class="label">Prep done</span>
-          <h3 aria-live="polite">Ready</h3>
-          <div class="step-metrics">
-            <span class="value">Start the brew when you're ready</span>
-          </div>
-          <div v-if="scale.attached" class="value"><TimerWeight :target="null" /></div>
-        </template>
-        <div class="progress" aria-hidden="true"><span :style="{ width: `${(prepStep ? (prepCount?.progress ?? 0) : 1) * 100}%` }" /></div>
-      </div>
-
-      <div class="step-card side" aria-label="Next step">
-        <span class="label">Up next</span>
-        <span class="side-text" :class="{ none: !prep[prepIndex + 1] && !steps.length }">
-          <template v-if="prep[prepIndex + 1]">{{ prepSide(prep[prepIndex + 1]!) }}</template>
-          <template v-else-if="firstSide">
-            <template v-if="firstSide.before">{{ firstSide.before }} → </template>{{ firstSide.title }}<template v-if="firstSide.instruction"> · <strong>{{ firstSide.instruction }}</strong></template> · {{ firstSide.how }}
-          </template>
-          <template v-else>None</template>
-        </span>
-      </div>
-    </template>
+    <TimerPrep v-if="prep.length && !started" v-model:done="prepDone" :steps="prep" :skipped="prepSkipped" :first-step="firstSide" />
     <template v-else-if="!countingDown && phase.kind !== 'idle'">
       <div class="step-card side" aria-label="Previous step">
         <span class="label">Previous</span>
@@ -423,7 +345,11 @@ onUnmounted(() => {
     <!-- Steps first (they say what to do), then the buttons, then the clock. -->
     <div class="controls">
       <p v-if="scale.timerStuck" class="machine-note" role="status">Switch the scale to timing mode to run its timer.</p>
-      <button v-if="!isRunning && elapsedMs === 0" @click="startTimer" class="btn primary">{{ countingDown ? 'Start now' : espresso ? 'Start shot' : 'Start brew' }}</button>
+      <div v-if="prepLeft" class="step-actions">
+        <button class="btn primary" type="button" disabled>Prep {{ prepDone }}/{{ prep.length }} done</button>
+        <button class="btn tap" type="button" @click="skipPrep">Skip all</button>
+      </div>
+      <button v-else-if="!isRunning && elapsedMs === 0" @click="startTimer" class="btn primary">{{ countingDown ? 'Start now' : espresso ? 'Start shot' : 'Start brew' }}</button>
       <!-- The offset in the label, not a line of its own, so nothing moves (§3 layout). -->
       <button v-else-if="isRunning" @click="finishBrew" class="btn success">Finish & Save<span v-if="finishOffsetSec" class="offset"> · {{ formatFinishOffset(finishOffsetSec) }}</span></button>
       <template v-if="espresso">
@@ -446,6 +372,7 @@ onUnmounted(() => {
   </div>
 </template>
 
+<style scoped src="./timerCards.css"></style>
 <style scoped>
 .timer-container {
   display: flex;
@@ -500,36 +427,9 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 0.5rem;
 }
-.controls > button,
-.tap {
-  width: 100%;
-  padding: 0.85rem;
-  font-size: 1.15rem;
-  border-radius: 8px;
-  border: none;
-  font-weight: bold;
-  cursor: pointer;
-  touch-action: manipulation;
-  min-height: var(--tap);
-}
-.btn.primary {
-  background: var(--brand);
-  color: var(--on-brand);
-}
 .btn.success {
   background: var(--success);
   color: var(--on-success);
-}
-/* Big, easy targets for a thumb while watching the cup. Two classes, so it
-   beats ".controls > button" (which removes borders). */
-.btn.tap {
-  background: var(--surface);
-  color: var(--brand);
-  border: 2px solid var(--brand);
-}
-.btn.tap.due {
-  background: var(--brand);
-  color: var(--on-brand);
 }
 .offset {
   font-weight: 400;
@@ -542,26 +442,6 @@ onUnmounted(() => {
 }
 .drop-line.muted {
   font-weight: 400;
-}
-.step-card {
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-.step-card h3 {
-  margin: 0;
-  font-size: 1.5rem;
-}
-/* Current step: something to do = warm tint; waiting (wait, soak) = white. */
-.current {
-  min-height: 9.25rem;
-  background: var(--brand-tint);
-  border-color: var(--brand-line);
-  border-left: 4px solid var(--brand);
 }
 /* Started: the header's room goes to the current card. */
 .started .current {
@@ -590,42 +470,6 @@ onUnmounted(() => {
 .current.due .right {
   color: var(--brand);
 }
-.current.phase-done {
-  background: var(--surface);
-  border-color: var(--border);
-  border-left-color: var(--success);
-}
-.side {
-  font-size: 1.05rem;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.5rem;
-  min-height: 2.75rem;
-  background: var(--bg);
-}
-/* The step's notes, kettle setting and pour style (docs/timer_architecture.md §3). */
-.step-note {
-  margin: 0;
-  font-size: 1.15rem;
-  font-weight: 600;
-}
-.step-note.after {
-  color: var(--text-muted);
-}
-.kettle-row,
-.pour-row {
-  margin: 0;
-  padding: 0.3rem 0.6rem;
-  border-radius: 6px;
-  font-size: 1.1rem;
-  font-weight: 700;
-}
-.kettle-row {
-  border: 1px solid var(--brand-line);
-  background: var(--surface);
-  color: var(--brand);
-}
 .pour-row {
   border: 1px solid var(--border);
   background: var(--surface);
@@ -645,65 +489,11 @@ onUnmounted(() => {
 .temp-change.off {
   visibility: hidden;
 }
-.side .label {
-  flex-shrink: 0;
-  min-width: 4.5rem;
-}
-.side-text.none {
-  color: var(--text-muted);
-  font-style: italic;
-}
-.main-row,
-.sub-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
-}
-.main-row h3 {
-  font-size: 1.8rem;
-  line-height: 1.2;
-}
-/* A pour with its temperature, so it stays on two lines on a phone. */
-.main-row h3.long {
-  font-size: 1.4rem;
-}
-.count {
-  font-size: 2rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .count.text {
   font-size: 1.25rem;
 }
-.sub-row {
-  color: var(--text-muted);
-  font-size: 1.05rem;
-  margin-bottom: 0.4rem;
-}
 .current.due .count {
   color: var(--brand);
-}
-.side-text strong {
-  font-weight: 700;
-  color: var(--text);
-}
-.step-metrics {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: 0.4rem 0 0.4rem;
-}
-.label {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-.value {
-  font-size: 1.15rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 .right {
   text-align: right;
@@ -714,16 +504,6 @@ onUnmounted(() => {
   font-size: 0.85rem;
   color: var(--text-muted);
 }
-.current .tap {
-  margin: 0.25rem 0;
-}
-.step-actions {
-  display: flex;
-  gap: 0.5rem;
-}
-.step-actions .tap {
-  flex: 1;
-}
 /* Hold is the lesser action next to Log it, and on its own it shouldn't
    pull the eye from the countdown. */
 .btn.tap.hold {
@@ -732,18 +512,6 @@ onUnmounted(() => {
 }
 .current.holding .count {
   color: var(--text-muted);
-}
-.progress {
-  margin-top: auto;
-  height: 6px;
-  border-radius: 3px;
-  overflow: hidden;
-  background: var(--brand-line);
-}
-.progress span {
-  display: block;
-  height: 100%;
-  background: var(--brand);
 }
 .waiting .progress span {
   background: var(--brand-soft);

@@ -71,10 +71,15 @@ Connecting
   up and counts as failed, for the first connection too.)
   (Amended 2026-12-28: a connection that brings no packets within 2 seconds is
   ended and tried again after 1 second, by itself; Connect does this up to 10
-  times before BT-SCALE-9's message. Once the tries are 10 seconds apart, the
-  bar also says to check that the scale and Bluetooth are on.)
+  times before BT-SCALE-9's message.)
+  (Amended 2026-12-28 by F-SCALE-START: 8 seconds after the drop the bar says
+  "Waiting for scale…" instead, and it says to check the scale and Bluetooth
+  only while the brew clock runs too, SCALE-START-1, 2.)
 - BT-SCALE-11: While disconnected, no weight is shown and the buttons that use
   the weight are disabled. The last reading is never shown as if it were live.
+  (Amended 2026-12-28 by F-SCALE-START: if the scale was already off when the
+  clock started, the weight and those buttons are hidden until it is back,
+  SCALE-START-4 to 6.)
 - BT-SCALE-12: While an Ultra is connected, the app sends the keep-awake
   command (`0x25`) every 60 seconds. Firmware before 4.0.1
   doesn't have the command and sleeps on its own schedule.

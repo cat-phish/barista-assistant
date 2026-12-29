@@ -22,13 +22,15 @@ const weight = computed(() => (scale.reading ? (Math.round(scale.reading.weightG
         <button class="btn-link" type="button" :disabled="scale.taring" @click="scale.tare()">Tare</button>
       </template>
       <template v-else>
-        <span class="muted">{{ scale.status === 'reconnecting' ? 'Reconnecting…' : 'No scale' }}</span>
+        <span class="muted">{{ scale.overdue ? 'Waiting for scale…' : scale.status === 'reconnecting' ? 'Reconnecting…' : 'No scale' }}</span>
         <button class="btn-link" type="button" :disabled="scale.status === 'connecting'" @click="scale.connect()">
           {{ scale.status === 'connecting' ? 'Connecting…' : 'Connect' }}
         </button>
       </template>
     </div>
     <p v-if="scale.error" class="form-error" role="alert">{{ scale.error }}</p>
+    <!-- A page can't tell that Bluetooth is off, so it can only say to check. -->
+    <p v-else-if="scale.advise" class="muted advice">Check that the scale and Bluetooth are on: some phones turn Bluetooth off by themselves.</p>
   </section>
 </template>
 
@@ -65,6 +67,14 @@ const weight = computed(() => (scale.reading ? (Math.round(scale.reading.weightG
 }
 .battery {
   font-size: 0.85rem;
+}
+.advice {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: 0.85rem;
+}
+.plain .advice {
+  padding: 0;
 }
 .btn-link:disabled {
   opacity: 0.6;

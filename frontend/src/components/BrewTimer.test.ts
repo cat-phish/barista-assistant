@@ -94,6 +94,26 @@ describe('the weight on the timer (F-BT-SCALE)', () => {
     await seconds(0);
     expect(timer.get('.timer-weight').text()).toBe('– / 150 g');
   });
+  it('SCALE-START-4, 5: off when the clock starts, there is no weight until it is back', async () => {
+    const back = scale.gatt.connect.getMockImplementation()!;
+    scale.gatt.connect.mockRejectedValue(new Error('off'));
+    const timer = open();
+    scale.drop();
+    await timer.get('.btn.primary').trigger('click');
+    expect(timer.find('.timer-weight').exists()).toBe(false);
+    scale.gatt.connect.mockImplementation(back);
+    await seconds(3);
+    await weigh(80);
+    expect(timer.get('.timer-weight').text()).toContain('80.0 / 150 g');
+  });
+  it('SCALE-START-6: dropping out while the clock runs keeps its place', async () => {
+    const timer = open();
+    await timer.get('.btn.primary').trigger('click');
+    await weigh(80);
+    scale.drop();
+    await seconds(0);
+    expect(timer.get('.timer-weight').text()).toBe('– / 150 g');
+  });
   it('BT-SCALE-22: changes colour near and over the target, unless the setting is off', async () => {
     const timer = open();
     const classes = () => timer.get('.timer-weight .live').classes();
@@ -180,6 +200,45 @@ describe("the scale's own timer (F-BT-SCALE)", () => {
   });
 });
 
+describe('prep steps before the clock (F-SCALE-START)', () => {
+  const prepSteps = [step({ stepType: 'prep', label: 'Rinse', durationSec: 60 }), step({ stepType: 'prep', label: 'Grind', durationSec: null }), step({ stepType: 'prep', label: 'Boil', durationSec: null })];
+  const main = (timer: ReturnType<typeof open>) => timer.get('.controls .btn.primary');
+  const press = (timer: ReturnType<typeof open>, label: string) => timer.findAll('button').find((b) => b.text() === label)!.trigger('click');
+
+  it.each(['filter', 'espresso', 'stovetop', 'other', null] as const)('SCALE-START-19: they hold back the clock and are counted, %s', async (methodKind) => {
+    const espresso = methodKind === 'espresso';
+    const timer = open({ prepSteps, methodKind, espresso });
+    for (const count of ['Prep 0/3 done', 'Prep 1/3 done', 'Prep 2/3 done']) {
+      expect(main(timer).text()).toBe(count);
+      expect(main(timer).attributes('disabled')).toBeDefined();
+      await press(timer, 'Done');
+    }
+    expect(main(timer).text()).toBe(espresso ? 'Start shot' : 'Start brew');
+    expect(main(timer).attributes('disabled')).toBeUndefined();
+    expect(timer.text()).not.toContain('Skip all');
+    await main(timer).trigger('click');
+    expect(timer.find('.btn.success').exists()).toBe(true);
+  });
+  it('SCALE-START-20: Skip all skips the rest, a countdown that is running too', async () => {
+    const vibrate = vi.fn();
+    Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
+    const timer = open({ prepSteps });
+    await press(timer, 'Start 1:00');
+    await seconds(10);
+    await press(timer, 'Skip all');
+    expect(timer.get('[aria-label="Previous step"]').text()).toContain('Boil · skipped');
+    expect(main(timer).text()).toBe('Start brew');
+    await seconds(60);
+    expect(vibrate).not.toHaveBeenCalled();
+    Reflect.deleteProperty(navigator, 'vibrate');
+  });
+  it('SCALE-START-21: without prep steps there is no count and no Skip all', () => {
+    const timer = open();
+    expect(main(timer).text()).toBe('Start brew');
+    expect(timer.text()).not.toMatch(/Prep|Skip all/);
+  });
+});
+
 describe('start on first pour (F-BT-SCALE)', () => {
   const WAITING = 'Waiting for the first pour';
   const lock = { request: vi.fn(), release: vi.fn(async () => undefined) };
@@ -206,12 +265,17 @@ describe('start on first pour (F-BT-SCALE)', () => {
     expect(timer.find('.btn.success').exists()).toBe(true);
     expect(lock.release).not.toHaveBeenCalled();
   });
-  it('BT-SCALE-32: pouring skips the start delay and any prep left', async () => {
-    useAuthStore().user = { preferences: { ...DEFAULT_PREFERENCES, startDelays: { filter: 5 } } } as never;
-    const timer = open({ prepSteps: [step({ stepType: 'wait', durationSec: 60 }), step({ stepType: 'wait' })] });
+  it('SCALE-START-19: a pour never starts the clock while prep steps are left', async () => {
+    const timer = open({ prepSteps: [step({ stepType: 'prep' })] });
     await tare();
     await weigh(3);
-    expect(timer.text()).toContain('Step 1 of 2');
+    expect(timer.find('.btn.success').exists()).toBe(false);
+  });
+  it('BT-SCALE-32: pouring skips the start delay', async () => {
+    useAuthStore().user = { preferences: { ...DEFAULT_PREFERENCES, startDelays: { filter: 5 } } } as never;
+    const timer = open();
+    await tare();
+    await weigh(3);
     expect(timer.find('.btn.success').exists()).toBe(true);
   });
   it('BT-SCALE-32: Start still works, and pouring during its countdown starts the clock at once', async () => {

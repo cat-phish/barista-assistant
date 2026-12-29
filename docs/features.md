@@ -233,7 +233,8 @@ fails.
   countdown. They sit above the other steps and don't count toward the brew
   time. The timer page walks through them before Start, one card each with
   **Done**; a timed one has its own countdown that beeps at 0 and doesn't
-  start the brew clock.
+  start the brew clock. Start works once they're all done; **Skip all** skips
+  the ones left.
 - **Grind starting points** per grinder, and an optional **default grinder**
   that's selected for you when you brew the recipe (otherwise the last
   grinder you used).

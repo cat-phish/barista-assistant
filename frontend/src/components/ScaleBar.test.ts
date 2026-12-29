@@ -35,6 +35,34 @@ it('BT-SCALE-5: Connect, then the live weight, Tare, battery and "untested" for 
   expect(bar.text()).not.toContain('152.4');
 });
 
+it('SCALE-START-1, 2: a lost scale is never an alert, and the advice shows only while the clock runs', async () => {
+  vi.useFakeTimers();
+  const scale = fakeScale();
+  Object.defineProperty(navigator, 'bluetooth', { value: fakeBluetooth(scale), configurable: true });
+  const store = useScaleStore();
+  store.setSwitch(true);
+  await store.connect();
+  const bar = mount(ScaleBar);
+  scale.gatt.connect.mockRejectedValue(new Error('out of range'));
+  scale.drop();
+  const shows = (text: string) => {
+    expect(bar.text()).toContain(text);
+    expect(bar.get('button').text()).toBe('Connect');
+    expect(bar.get('button').attributes('disabled')).toBeUndefined();
+    expect(bar.find('[role="alert"], .form-error').exists()).toBe(false);
+  };
+  await vi.advanceTimersByTimeAsync(7900);
+  shows('Reconnecting…');
+  await vi.advanceTimersByTimeAsync(100);
+  shows('Waiting for scale…');
+  expect(bar.text()).not.toContain('Bluetooth are on');
+  void store.startTimer();
+  await vi.advanceTimersByTimeAsync(0);
+  shows('Bluetooth are on');
+  store.setSwitch(false);
+  vi.useRealTimers();
+});
+
 it('BT-SCALE-16: Tare waits for zero, and can be tapped again after', async () => {
   const scale = fakeScale();
   Object.defineProperty(navigator, 'bluetooth', { value: fakeBluetooth(scale), configurable: true });

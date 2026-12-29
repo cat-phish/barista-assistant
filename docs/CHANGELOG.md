@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+- (2026-12-28) On the timer, the clock can't start while prep steps are left: the main button is greyed out and counts them ("Prep 2/5 done"). **Skip all** beside it skips the rest. Before, Start skipped them without asking.
+- (2026-12-28) When a Bluetooth scale is switched off or out of range, the scale bar says "Reconnecting…" for 8 seconds, then "Waiting for scale…", in grey instead of a red warning. If the scale is off when you start the clock, the timer and the log form look as they do without a scale until it's back.
 - (2026-12-28) In Quick entry, **Grounds out** now also sets the dose, typed or filled in with **Use weight**, as it does on brew setup and the log form. Before, the brew was saved with the old dose.
 - (2026-12-28) In Quick entry, pressing Enter on a button (such as Back or Full form) now presses that button. Before, it moved to the next step, or saved the brew on the last one.
 - (2026-12-28) You can connect a Bluetooth scale: the Bookoo Themis Ultra, or the Themis Mini (untested). Turn it on for each device in **Settings → Brew setup → Bluetooth scale**; it needs Chrome or a similar browser on Android or a computer, not an iPhone or Firefox. The Brew page, Do inventory and the weighed steps of Quick entry then show the live weight, the battery and a **Tare** button, and **Use weight** fills in a weight box. The timer shows the weight and flow next to the step's target. **Finish & Save** fills in the water of a filter brew or the shot weight of an espresso, marked "From scale". **Start on first pour** (off by default) starts a filter brew's clock when you pour, after a Tare on the timer.

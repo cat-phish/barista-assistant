@@ -354,22 +354,61 @@ describe('reconnecting (F-BT-SCALE)', () => {
     scale.gatt.disconnect.mockClear();
     await seconds(2);
     expect(scale.gatt.disconnect).toHaveBeenCalledOnce();
-    expect(store.error).toBe(''); // the scale and Bluetooth are clearly on
     await seconds(1);
     expect(tries).toHaveBeenCalledTimes(2);
     await seconds(3);
     expect(tries).toHaveBeenCalledTimes(3);
     expect(store).toMatchObject({ status: 'connected', error: '' });
   });
-  it('BT-SCALE-10: after the quick tries it says to check the scale and Bluetooth, until it connects', async () => {
-    const { store, inRange } = await dropped();
+  it('SCALE-START-1: is overdue 8 seconds after the drop, until it connects, and never an error', async () => {
+    const { scale, store, inRange } = await dropped();
     await seconds(7.9);
-    expect(store.error).toBe('');
+    expect(store.overdue).toBe(false);
     await seconds(0.1);
-    expect(store).toMatchObject({ status: 'reconnecting', error: expect.stringMatching(/scale and Bluetooth are on/) });
+    expect(store).toMatchObject({ status: 'reconnecting', overdue: true, error: '' });
     inRange();
     await seconds(10);
-    expect(store).toMatchObject({ status: 'connected', error: '' });
+    expect(store).toMatchObject({ status: 'connected', overdue: false, error: '' });
+    scale.gatt.connect.mockRejectedValue(new Error('out of range'));
+    scale.drop();
+    await seconds(7.9);
+    expect(store.overdue).toBe(false); // each drop gets its own 8 seconds
+    await seconds(0.1);
+    expect(store.overdue).toBe(true);
+  });
+  it('SCALE-START-1: the 8 seconds count from the drop, however long a try takes', async () => {
+    const { store, tries } = await dropped();
+    tries.mockImplementation(() => new Promise(() => undefined));
+    await seconds(8);
+    expect(tries).toHaveBeenCalledOnce();
+    expect(store.overdue).toBe(true);
+  });
+  it('SCALE-START-2: advises to check it only when overdue and while the clock runs', async () => {
+    const { store, inRange } = await dropped();
+    await seconds(8);
+    expect(store.advise).toBe(false);
+    void store.startTimer();
+    expect(store.advise).toBe(true);
+    store.stopTimer();
+    expect(store.advise).toBe(false);
+    void store.startTimer();
+    inRange();
+    await seconds(10);
+    expect(store.advise).toBe(false);
+  });
+  it('SCALE-START-4 to 6: off when the clock starts, it counts as no scale until it is back', async () => {
+    const { scale, store, inRange } = await dropped();
+    expect(store.attached).toBe(true); // before the clock its place is kept
+    void store.startTimer();
+    expect(store.attached).toBe(false);
+    store.stopTimer();
+    expect(store.attached).toBe(false); // the log form too
+    inRange();
+    await seconds(10);
+    expect(store.attached).toBe(true);
+    void store.startTimer();
+    scale.drop();
+    expect(store).toMatchObject({ status: 'reconnecting', attached: true });
   });
   it('BT-SCALE-10: picking another scale ends the tries', async () => {
     const { store, bluetooth, tries } = await dropped();

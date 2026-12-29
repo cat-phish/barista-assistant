@@ -115,11 +115,14 @@ export default defineConfig({
 
 > **Prep steps** (`prep`, docs/api/recipes.md §5) aren't timed with the
 > brew. The timer page shows them before Start in the same Previous /
-> Current / Up next cards (`BrewTimer.vue`, `prepSteps`): "Prep 1 of 2",
+> Current / Up next cards (`TimerPrep.vue`): "Prep 1 of 2",
 > the label, and **Done**; a timed one also has **Start 2:00**, a countdown
 > that beeps and vibrates at 0 (the start delay's cue) and moves on. After
-> the last, Current says "Ready" and Up next is the first brew step. Start
-> skips any prep left; the clock stays 0:00 and nothing is saved. The brew
+> the last, Current says "Ready" and Up next is the first brew step. While
+> any are left, on every brew type, the main button is greyed out and counts
+> them ("Prep 2/5 done"), so the clock can't start. **Skip all** beside it
+> marks the rest as skipped, stops a countdown that is running and brings
+> the main button back. The clock stays 0:00 and nothing is saved. The brew
 > clock gets only the steps after
 > them (with step time scaling and step temps applied to those only), and
 > its step marks are shifted past them (`afterPrep`,
@@ -401,10 +404,12 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     weight on screen changes at most once per animation frame, and is
     cleared as soon as the connection ends, so an old reading never looks live.
 *   **Reconnecting:** when the connection drops, the store tries again after
-    1, 2 and 5 seconds, then every 10 seconds, and from then on the bar also says
-    to check that the scale and Bluetooth are on. A page can't see that Bluetooth
-    is off, and GrapheneOS can turn it off by itself while no device is
-    connected. A try gets 15 seconds, then it's disconnected and the next one
+    1, 2 and 5 seconds, then every 10 seconds. The bar says "Reconnecting…" for
+    the first 8 seconds after the drop, then "Waiting for scale…" (`overdue`),
+    both in grey and never as an alert. While it's waiting and the brew clock
+    runs (`advise`), a grey line also says to check that the scale and Bluetooth
+    are on. A page can't see that Bluetooth is off, and GrapheneOS can turn it
+    off by itself while no device is connected. A try gets 15 seconds, then it's disconnected and the next one
     follows, because Chrome on Android can leave one hanging for good. The
     first connection has the same limit. The
     10-second tries wait while the app is hidden, and one runs as soon as it's
@@ -440,6 +445,11 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     The weight turns `--warning` from 10 g or 10% below the target, whichever is
     smaller, and `--danger` above it (`nearTarget` in `lib/btScale/steady.ts`).
     The weight never moves a step on.
+*   **Brewing with the scale off:** `scale.attached` decides whether the weight
+    and the **Use weight** buttons show. It stays true while reconnecting, so
+    nothing moves when a scale drops out: the weight reads "–". But if the scale
+    wasn't connected when the brew clock started, `attached` is false until it
+    is back, so the timer and the log form look as they do without a scale.
 *   **The scale's own timer:** when the brew clock starts, after any start delay,
     the store sends stop, reset, start (`scale.startTimer()`). Finish & Save and
     leaving the timer send one stop (`scale.stopTimer()`). The app's clock is the
@@ -479,7 +489,8 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     on brew setup (Beans in, Grounds out, Dose), the log form, Quick entry,
     Do inventory (On the scale), and two places with no scale bar: Weigh… on one
     bean and the journal entry's edit form. It shows only while
-    a scale is connected or reconnecting. It's disabled at 0 g or less, while
+    `scale.attached` is true (connected, or reconnecting and not off since the
+    brew clock started). It's disabled at 0 g or less, while
     there's no live weight, and for a bean marked Matches or Skip, whose box is
     disabled too. Dose has it only when the grinder weights
     are hidden (Settings → Fields), because Grounds out sets the dose. In

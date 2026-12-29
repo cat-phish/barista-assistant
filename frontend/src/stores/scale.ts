@@ -15,6 +15,7 @@ const RETRY_LATER_MS = 10_000;
 const TRY_MS = 15_000; // how long one try to connect gets
 const SILENT_RETRY_MS = 1000; // after a connection without packets: the scale is there, so soon
 const SILENT_TRIES = 10; // for Connect: on a phone where 4 in 5 were silent, about 9 in 10 get through
+const OVERDUE_MS = 8000; // after a drop: from here it's waiting for the scale, not reconnecting
 const KEEP_AWAKE_MS = 60_000;
 const TARE_MS = 2000; // how long the scale gets to reach zero
 const ZERO_G = 0.5; // this close to zero counts as zero
@@ -51,8 +52,11 @@ export const useScaleStore = defineStore('btScale', () => {
   const colour = ref(savedSetting(COLOUR_KEY, true)); // the weight near and over the timer's target
   const firstPour = ref(savedSetting(FIRST_POUR_KEY, false)); // a tare on the timer lets pouring start the clock
   const status = ref<'disconnected' | 'connecting' | 'connected' | 'reconnecting'>('disconnected');
+  const missing = ref(false); // off when the brew clock started, and not back since
   // While reconnecting too, so what shows with a scale stays and nothing moves.
-  const attached = computed(() => status.value === 'connected' || status.value === 'reconnecting');
+  const attached = computed(() => status.value === 'connected' || (status.value === 'reconnecting' && !missing.value));
+  const dropIsOld = ref(false); // the last drop was over 8 seconds ago
+  const overdue = computed(() => status.value === 'reconnecting' && dropIsOld.value);
   const untested = ref(false); // a scale nobody has tried with the app yet
   const reading = shallowRef<ScaleReading | null>(null); // null whenever it isn't live
   const error = ref('');
@@ -63,7 +67,10 @@ export const useScaleStore = defineStore('btScale', () => {
   let link: ScaleLink | null = null; // set while connected
   let zeroed: (() => void) | null = null; // a tare waiting for zero
   let session: AbortController | null = null; // the connection, or the try at one
-  let timerRun: { moved: boolean } | null = null; // the brew clock's run, timed on the scale too
+  const timerRun = shallowRef<{ moved: boolean } | null>(null); // the brew clock's run, timed on the scale too
+  // To check that the scale is on: only worth the space during a brew.
+  const advise = computed(() => overdue.value && timerRun.value !== null);
+  let dropTimer: ReturnType<typeof setTimeout> | undefined;
   let timerMs = Number.POSITIVE_INFINITY; // the scale's timer in the last packet
   let latest: ScaleReading | null = null; // the packet to draw in the next frame
   let zeroSeen = false; // at zero on the timer page before the clock, or tared while it ran
@@ -123,10 +130,10 @@ export const useScaleStore = defineStore('btScale', () => {
       armed.value = false;
       onFirstPour?.();
     }
-    if (timerRun) peak.add(packet.weightG, performance.now());
+    if (timerRun.value) peak.add(packet.weightG, performance.now());
     else if (atZero) zeroSeen = true;
     if (packet.timerMs > timerMs) {
-      if (timerRun) timerRun.moved = true;
+      if (timerRun.value) timerRun.value.moved = true;
       timerStuck.value = false;
     }
     timerMs = packet.timerMs;
@@ -141,6 +148,7 @@ export const useScaleStore = defineStore('btScale', () => {
     link = opened;
     untested.value = !isUltra(device.name);
     status.value = 'connected';
+    missing.value = false;
     if (untested.value) return; // the Mini's keep-awake hasn't been tried
     const timer = setInterval(() => void opened.write(KEEP_AWAKE).catch(() => undefined), KEEP_AWAKE_MS);
     signal.addEventListener('abort', () => clearInterval(timer), { once: true });
@@ -148,17 +156,16 @@ export const useScaleStore = defineStore('btScale', () => {
 
   async function reconnect(device: ScaleDevice): Promise<void> {
     let silent = false;
+    dropIsOld.value = false;
+    clearTimeout(dropTimer);
+    dropTimer = setTimeout(() => (dropIsOld.value = true), OVERDUE_MS);
     for (let tries = 0; ; tries++) {
       const signal = begin('reconnecting');
-      // A page can't tell that Bluetooth is off, so it can only say to check.
-      if (tries >= RETRY_MS.length && !silent) error.value = 'Still trying. Check that the scale and Bluetooth are on: some phones turn Bluetooth off by themselves.';
       await pause(silent ? SILENT_RETRY_MS : (RETRY_MS[tries] ?? RETRY_LATER_MS));
       if (tries >= RETRY_MS.length) await onScreen(signal);
       if (signal.aborted) return;
       try {
-        await open(device, signal);
-        if (!signal.aborted) error.value = '';
-        return;
+        return await open(device, signal);
       } catch (err) {
         if (signal.aborted) return;
         silent = err instanceof SilentScaleError;
@@ -183,7 +190,7 @@ export const useScaleStore = defineStore('btScale', () => {
     if (tared) {
       zeroSeen = true;
       peak.restart();
-      armed.value = firstPour.value && onFirstPour !== null && !timerRun;
+      armed.value = firstPour.value && onFirstPour !== null && !timerRun.value;
     }
     if (!tared && !signal.aborted) error.value = 'The scale didn’t tare. It can’t while its automatic mode is running or done.';
     return tared;
@@ -199,7 +206,8 @@ export const useScaleStore = defineStore('btScale', () => {
   // at that: the clock that counts is the app's.
   async function startTimer(): Promise<void> {
     const run = { moved: false };
-    timerRun = run;
+    timerRun.value = run;
+    missing.value = status.value !== 'connected';
     armed.value = false;
     peak.restart();
     timerStuck.value = false;
@@ -210,15 +218,15 @@ export const useScaleStore = defineStore('btScale', () => {
     await Promise.all(sent);
     run.moved = false; // it may have been running before the stop
     await pause(TIMER_MS);
-    if (timerRun === run && !signal.aborted) timerStuck.value = !run.moved;
+    if (timerRun.value === run && !signal.aborted) timerStuck.value = !run.moved;
   }
   // Once per run, though both Finish & Save and leaving the timer call it.
   // Gives the brew's final weight to 0.1 g (BT-SCALE-24, 27), or null without one.
   function stopTimer(): number | null {
     onFirstPour = null;
     armed.value = false;
-    if (!timerRun) return null;
-    timerRun = null;
+    if (!timerRun.value) return null;
+    timerRun.value = null;
     timerStuck.value = false;
     link?.write(STOP_TIMER).catch(() => undefined);
     return zeroSeen && peak.highest() > ZERO_G ? Math.round(peak.highest() * 10) / 10 : null;
@@ -253,5 +261,5 @@ export const useScaleStore = defineStore('btScale', () => {
     }
   }
 
-  return { supported, enabled, colour, firstPour, status, attached, untested, reading, error, taring, timerStuck, armed, setSwitch, setColour, setFirstPour, connect, tare, openTimer, startTimer, stopTimer };
+  return { supported, enabled, colour, firstPour, status, attached, overdue, advise, untested, reading, error, taring, timerStuck, armed, setSwitch, setColour, setFirstPour, connect, tare, openTimer, startTimer, stopTimer };
 });

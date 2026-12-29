@@ -1,0 +1,162 @@
+/* The timer's step cards and big buttons (docs/timer_architecture.md §3), shared
+   by BrewTimer.vue and TimerPrep.vue. */
+.controls > button,
+.step-actions > button,
+.tap {
+  width: 100%;
+  padding: 0.85rem;
+  font-size: 1.15rem;
+  border-radius: 8px;
+  border: none;
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: manipulation;
+  min-height: var(--tap);
+}
+.btn.primary {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+/* Big, easy targets for a thumb while watching the cup. Two classes, so it
+   beats ".controls > button" (which removes borders). */
+.btn.tap {
+  background: var(--surface);
+  color: var(--brand);
+  border: 2px solid var(--brand);
+}
+.btn.tap.due {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.step-card {
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.step-card h3 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+/* Current step: something to do = warm tint; waiting (wait, soak) = white. */
+.current {
+  min-height: 9.25rem;
+  background: var(--brand-tint);
+  border-color: var(--brand-line);
+  border-left: 4px solid var(--brand);
+}
+.current.phase-done {
+  background: var(--surface);
+  border-color: var(--border);
+  border-left-color: var(--success);
+}
+.side {
+  font-size: 1.05rem;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  background: var(--bg);
+}
+/* The step's notes, kettle setting and pour style (docs/timer_architecture.md §3). */
+.step-note {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.step-note.after {
+  color: var(--text-muted);
+}
+.kettle-row,
+.pour-row {
+  margin: 0;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.kettle-row {
+  border: 1px solid var(--brand-line);
+  background: var(--surface);
+  color: var(--brand);
+}
+.side .label {
+  flex-shrink: 0;
+  min-width: 4.5rem;
+}
+.side-text.none {
+  color: var(--text-muted);
+  font-style: italic;
+}
+.main-row,
+.sub-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+.main-row h3 {
+  font-size: 1.8rem;
+  line-height: 1.2;
+}
+/* A pour with its temperature, so it stays on two lines on a phone. */
+.main-row h3.long {
+  font-size: 1.4rem;
+}
+.count {
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sub-row {
+  color: var(--text-muted);
+  font-size: 1.05rem;
+  margin-bottom: 0.4rem;
+}
+.side-text strong {
+  font-weight: 700;
+  color: var(--text);
+}
+.step-metrics {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.4rem 0 0.4rem;
+}
+.label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+.value {
+  font-size: 1.15rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.current .tap {
+  margin: 0.25rem 0;
+}
+.step-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.step-actions > button {
+  flex: 1;
+}
+.progress {
+  margin-top: auto;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--brand-line);
+}
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+}
