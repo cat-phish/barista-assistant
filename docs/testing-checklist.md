@@ -394,6 +394,7 @@ to try on the test server.
 - [ ] After Tare, switch the scale off: the waiting line goes away. Once it's back, pouring doesn't start the clock until you tap Tare again. Pull a shot with the setting on: only Start shot starts it. (5a131cc, 2026-12-28)
       Changed by 8070ef4: use the main button, **Tare & wait for first pour**, instead of Tare. See that section below.
 - [ ] Try the scale on both the Galaxy Tab A (Chrome 111 or later) and the Pixel 7 Pro: connect, brew with Start on first pour, and check that the water filled in at Finish & Save matches the settled weight on the scale's own display. If it comes out too low or stays empty, the steady numbers (1 second within 0.3 g) need tuning. (5a131cc, 2026-12-28)
+      Changed by 6fa9d71: Water is a whole number now, and its readings may differ by 0.5 g. See the section for that commit below.
 
 ## 2026-12-28: `4697411`
 
@@ -420,3 +421,12 @@ to try on the test server.
 - [ ] On the OXO with Either, tap Tare & wait to start and lift the brewer: the clock starts at once and the timer shows Lifted. Pour the first half in the air and set the brewer down: the timer shows the weight you poured. Lift it again later in the brew: Lifted shows again. After Finish & Save, Water is the settled weight. (fc0c7c3, 2026-12-28)
 - [ ] Check the 20 g lift threshold with the OXO: pressing or touching the brewer, swirling it and pouring never show Lifted or start the clock early, and every real lift does. Note the weights if one goes wrong. (fc0c7c3, 2026-12-28)
 - [ ] Open the recipe form and edit its steps: add, insert, drag, move with the arrow keys and remove them, then save. It works as before, on a phone too (the step editor moved to its own file). (fc0c7c3, 2026-12-28)
+
+## 2026-12-28: `6fa9d71..f1fba78`
+
+- [ ] With the scale connected, put beans on and tap Use weight at once, while the number still moves: the button says Waiting for a steady weight…, then the box fills in. Tap it again with the scale still: it fills in at once. Keep nudging the scale after a tap: after 5 seconds a line says the weight isn't steady, and the box keeps its value. Type in the box while it waits: the waiting stops. (6fa9d71, 2026-12-28)
+- [ ] Check the two tolerances with the floor movement the Bookoo picks up, walking around as you normally would: 0.5 g for Water and a filter yield, 0.3 g for the other boxes. Use weight should rarely have to give up. Note which box if it does. (6fa9d71, 2026-12-28)
+- [ ] Finish & Save a filter brew: Water is a whole number. Pull a shot: Shot weight still has one decimal. On a filter yield with a vessel chosen, tap Use weight: the yield under the box is a whole number. (6fa9d71, 2026-12-28)
+- [ ] On the log form of a filter brew with a vessel chosen, tap Weigh under the yield. Take everything off: the scale zeroes by itself and it asks for the vessel by name. Put it back with the coffee in it: the total and the yield fill in. Tap Weigh again, clear the scale before tapping it and use It's empty. Done closes it. (f1fba78, 2026-12-28)
+- [ ] Tick Yield in Settings → Brew setup → Quick entry and do the same there with Weighed on Directly: put an empty mug on, pour, pause for a few seconds, and pour on. The box follows, and Next keeps the last weight. On a phone, the prompts and buttons fit without hiding Next. (f1fba78, 2026-12-28)
+- [ ] During Weigh, switch the scale off: the steps close, the box keeps its value, and they don't start again when the scale is back. An espresso and the edit form of a journal entry have no Weigh button. (f1fba78, 2026-12-28)
