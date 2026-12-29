@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { StepFields } from '../api/types';
-import starter from '../../../backend/src/starter/starter.json';
 import { halfGrams, pourRateNote, pourTargets, rateColour, workedOutRate } from './pourRate';
 import { isWaterStep, pourAmounts } from './steps';
 
+// Read as text: the image's build type-checks this without the backend's files.
+const starterText = Object.values(import.meta.glob('../../../backend/src/starter/starter.json', { query: '?raw', import: 'default', eager: true }))[0] as string;
+interface Starter {
+  recipes: { id: string }[];
+  recipe_steps: { recipeId: string; stepOrder: number; stepType: StepFields['stepType']; durationSec?: number; targetWaterGrams?: number }[];
+}
 const step = (s: Partial<StepFields>) => ({ stepType: 'pour' as const, durationSec: 30, targetWaterGrams: null, pourRateGs: null, ...s });
 
 describe('the worked-out rate in the form (F-POUR-RATE)', () => {
@@ -94,11 +99,12 @@ describe('the live rate (F-POUR-RATE)', () => {
 
 it('POUR-RATE-3: on the starter recipes, 2.0 g/s or slower gets no target and 3.1 or faster does', () => {
   const rates = new Map<number, boolean>(); // rounded rate → has a target
-  for (const recipe of starter.tables.recipes) {
-    const steps = starter.tables.recipe_steps
+  const { tables } = JSON.parse(starterText) as { tables: Starter };
+  for (const recipe of tables.recipes) {
+    const steps = tables.recipe_steps
       .filter((s) => s.recipeId === recipe.id)
       .sort((a, b) => a.stepOrder - b.stepOrder)
-      .map((s) => step({ stepType: s.stepType as StepFields['stepType'], durationSec: s.durationSec ?? null, targetWaterGrams: s.targetWaterGrams ?? null }));
+      .map((s) => step({ stepType: s.stepType, durationSec: s.durationSec ?? null, targetWaterGrams: s.targetWaterGrams ?? null }));
     const targets = pourTargets(steps, steps);
     pourAmounts(steps).forEach((added, i) => {
       const rate = workedOutRate(added, steps[i]!.durationSec);
