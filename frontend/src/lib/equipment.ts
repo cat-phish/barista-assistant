@@ -1,6 +1,6 @@
 // Labels and one-line summaries for equipment (docs/api/README.md §3, §3b).
 import type { BrewerInput } from '../api/brewers';
-import type { Brewer, BurrType, Grinder, GrinderAdjustment, GrinderDetails, GrinderPower, GrinderStartingPoint, MachineCapabilities, MethodKind, Preinfusion, ProfileControl, RecipeStyle } from '../api/types';
+import type { Brewer, BurrType, Grinder, GrinderAdjustment, GrinderDetails, GrinderPower, GrinderStartingPoint, MachineCapabilities, MethodKind, Preinfusion, ProfileControl, RecipeStyle, StartTrigger } from '../api/types';
 import { formatGrams, parseDecimal } from './format';
 import { parseFinishOffset } from './finishOffset';
 
@@ -214,6 +214,7 @@ export interface BrewerForm extends MachineCapabilities {
   kind: MethodKind; // follows the method's behaviour (BrewerFields keeps it in step)
   notes: string;
   finishOffset: string; // seconds, blank = none (lib/finishOffset.ts)
+  startTrigger: StartTrigger | ''; // '' = this device's setting
   groundsRetention: string; // g/g, blank = learned (parseGroundsRetention)
   defaultVesselId: string; // '' = none
 }
@@ -232,6 +233,7 @@ export function brewerForm(m?: Brewer): BrewerForm {
     kind: m?.kind ?? 'filter',
     notes: m?.notes ?? '',
     finishOffset: m?.finishOffsetSec == null ? '' : String(m.finishOffsetSec),
+    startTrigger: m?.startTrigger ?? '',
     groundsRetention: m?.groundsRetention == null ? '' : formatGrams(m.groundsRetention),
     defaultVesselId: m?.defaultVesselId ?? '',
     preinfusion: m?.preinfusion ?? 'none',
@@ -250,6 +252,7 @@ export function brewerInput(f: BrewerForm): BrewerInput & { name: string } {
     ...(f.methodId ? { methodId: f.methodId } : { kind: f.kind }),
     notes: f.notes.trim() || null,
     finishOffsetSec: offset.ok ? offset.value : null,
+    startTrigger: f.kind === 'filter' ? f.startTrigger || null : null, // only filter brews wait for the scale
     // Espresso's yield is the shot weight, measured: no estimate to feed.
     groundsRetention: !espresso && retention.ok ? retention.value : null,
     defaultVesselId: f.defaultVesselId || null,

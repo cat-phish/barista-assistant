@@ -4,7 +4,8 @@ All core entities belong to a `workspace` (similar to Bar Assistant's "bars"). U
 
 Implement the following schema in `/shared/src/schema.ts` (the
 `@barista/shared` workspace, imported by both backend and worker as
-`@barista/shared/schema`). Migrations are generated and owned by the backend
+`@barista/shared/schema`). The fixed lists for brewers, grinders and recipe
+styles are in `/shared/src/equipment.ts`, which `schema.ts` re-exports. Migrations are generated and owned by the backend
 (`backend/drizzle/`, `npm run db:generate` / `db:migrate` in `/backend`).
 
 ```typescript
@@ -427,6 +428,9 @@ export const GRINDER_POWER = ["manual", "electric"] as const;
 // Machine capabilities: who controls pre-infusion, flow and pressure.
 export const PREINFUSION_MODES = ["none", "automatic", "manual"] as const;
 export const PROFILE_CONTROLS = ["none", "manual", "programmable"] as const;
+// What starts a filter brew's clock (docs/api/brewers.md §3).
+export const START_TRIGGERS = ["button", "pour", "lift", "either"] as const;
+export type StartTrigger = (typeof START_TRIGGERS)[number];
 export type GrinderAdjustment = (typeof GRINDER_ADJUSTMENTS)[number];
 export type BurrType = (typeof BURR_TYPES)[number];
 export type GrinderPower = (typeof GRINDER_POWER)[number];
@@ -516,6 +520,8 @@ export const brewers = mysqlTable(
     // the hiss); negative adds them, for tapping early. Null = none. A recipe
     // can set its own (docs/api/brewers.md §3).
     finishOffsetSec: int("finish_offset_sec"),
+    // START_TRIGGERS; null = the device's setting. A recipe can set its own (docs/api/brewers.md §3).
+    startTrigger: varchar("start_trigger", { length: 20 }).$type<StartTrigger>(),
     // Water the spent grounds keep, g per g of coffee, for the yield estimate:
     // a pressed brewer (OXO, AeroPress) keeps about 1, a drip cone 2+. Null =
     // learned from measured brews with it (docs/api/brewers.md §3).
@@ -979,6 +985,8 @@ export const recipes = mysqlTable("recipes", {
   // The brewer's finishOffsetSec for this recipe: null = the brewer's, 0 =
   // none. Null for long cold styles, which have no timer (docs/api/recipes.md §5).
   finishOffsetSec: int("finish_offset_sec"),
+  // START_TRIGGERS; null = the brewer's (docs/api/recipes.md §5).
+  startTrigger: varchar("start_trigger", { length: 20 }).$type<StartTrigger>(),
   // Unit for espresso flow steps: g/s (a scale) or ml/s (a machine's flow meter).
   flowUnit: varchar("flow_unit", { length: 10 }).$type<FlowUnit>().default("g_s").notNull(),
   // Filter only: pour and wait steps take time × (batch factor)^this when the

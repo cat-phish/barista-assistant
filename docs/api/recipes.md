@@ -165,6 +165,7 @@ A prep step's `scalesWithBatch` is always `false`.
   "firstDropMinSec": null,
   "firstDropMaxSec": null,
   "finishOffsetSec": null,
+  "startTrigger": null,
   "flowUnit": "g_s",
   "stepTimeScaling": null,
   "stepTempsFollowBrew": false,
@@ -266,6 +267,12 @@ Creates a recipe, its grind starting points and its steps in one transaction.
     overriding the brewer's (§3).
     `null` = the brewer's; `0` = none for this recipe. The client sends
     `null` for long cold styles, which have no timer.
+  - `startTrigger` (optional, nullable): what starts a filter brew's clock with
+    a Bluetooth scale: `button`, `pour`, `lift` or `either`, overriding the
+    brewer's (§3, which says what each one does). `null` = the brewer's. Any
+    other value is a `400`. The client sends `null` unless the brewer is a
+    filter one and the style isn't a long cold one. Not sent to the AI, and not
+    in a brew's recipe copy.
   - `grindSettings` (default `[]`): each `grinderId` must be a grinder in this
     workspace (archived allowed), at most once; `setting` is the number on
     the grinder's dial, 0 ≤ x < 10000 with at most 2 decimals (like the

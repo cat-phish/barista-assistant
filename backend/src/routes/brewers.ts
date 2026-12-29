@@ -16,6 +16,7 @@ import {
   PREINFUSION_MODES,
   PROFILE_CONTROLS,
   recipes,
+  START_TRIGGERS,
   type Brewer,
   type MethodKind,
 } from "@barista/shared/schema";
@@ -55,6 +56,8 @@ const brewerFields = {
   pressureControl: z.enum(PROFILE_CONTROLS),
   // Seconds taken off the brew time at Finish & Save (docs/api/brewers.md §3).
   finishOffsetSec: z.number().int().min(-60).max(60).nullable(),
+  // What starts the clock; any kind may have one, only filter brews use it (docs/api/brewers.md §3).
+  startTrigger: z.enum(START_TRIGGERS).nullable(),
   // Water the grounds keep, g/g, for the yield estimate (docs/api/brewers.md §3).
   groundsRetention: decimalSchema({ min: 0.3, max: 3.5, scale: 2 }).nullable(),
   // Weighed in for a new brew with it; a recipe's own wins (docs/api/brewers.md §3).
@@ -69,6 +72,7 @@ const createBrewerSchema = z.object({
   flowControl: brewerFields.flowControl.default("none"),
   pressureControl: brewerFields.pressureControl.default("none"),
   finishOffsetSec: brewerFields.finishOffsetSec.default(null),
+  startTrigger: brewerFields.startTrigger.default(null),
   groundsRetention: brewerFields.groundsRetention.default(null),
   defaultVesselId: brewerFields.defaultVesselId.default(null),
 })
@@ -88,6 +92,7 @@ const summary = {
   flowControl: brewers.flowControl,
   pressureControl: brewers.pressureControl,
   finishOffsetSec: brewers.finishOffsetSec,
+  startTrigger: brewers.startTrigger,
   groundsRetention: brewers.groundsRetention,
   defaultVesselId: brewers.defaultVesselId,
   archivedAt: brewers.archivedAt,

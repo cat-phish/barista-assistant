@@ -2,13 +2,14 @@
 // A brewer's fields (docs/api/brewers.md §3): name and brew method (which also
 // groups it when brewing); for espresso, what the machine lets you control;
 // for the rest, the water its grounds keep (the yield estimate); a finish
-// offset; a default vessel; notes. How it shows on the public menu is set in Bar setup → Menu.
+// offset; for filter, a start trigger; a default vessel; notes. How it shows on the public menu is set in Bar setup → Menu.
 import { computed, watch } from 'vue';
 import type { BrewerMethod, Vessel } from '../api/types';
 import { vesselChoices } from '../lib/vessels';
 import { METHOD_KINDS, parseGroundsRetention, PREINFUSION_MODES, PROFILE_CONTROLS, type BrewerForm } from '../lib/equipment';
 import { formatGrams } from '../lib/format';
 import { parseFinishOffset } from '../lib/finishOffset';
+import { START_TRIGGERS } from '../lib/startTrigger';
 
 const form = defineModel<BrewerForm>({ required: true });
 // learned: what its measured brews say (docs/api/brewers.md §3), editing only.
@@ -99,6 +100,14 @@ watch(
       <input :id="`${idPrefix}-finish-offset`" v-model="form.finishOffset" maxlength="3" placeholder="e.g. 4" :aria-invalid="!offset.ok" />
       <span v-if="!offset.ok" class="field-error">{{ offset.error }}</span>
       <span v-else class="hint">Seconds between the brew ending and you tapping Finish &amp; Save, e.g. pressing an OXO until the hiss. They're taken off the brew time; a negative number adds them, if you tap early. A recipe can set its own.</span>
+    </div>
+    <div v-if="form.kind === 'filter'" class="field">
+      <label :for="`${idPrefix}-start-trigger`">Start trigger</label>
+      <select :id="`${idPrefix}-start-trigger`" v-model="form.startTrigger">
+        <option value="">Use default</option>
+        <option v-for="(label, key) in START_TRIGGERS" :key="key" :value="key">{{ label }}</option>
+      </select>
+      <span class="hint">With a Bluetooth scale, what starts the timer's clock: the weight rises when you pour, and drops when you lift the brewer off the scale. Use default follows Settings → Brew setup on each device. A recipe can set its own.</span>
     </div>
     <div v-if="vessels?.length" class="field">
       <label :for="`${idPrefix}-vessel`">Default vessel</label>

@@ -6,8 +6,7 @@ Milestone: none
 Backlog: B-009 (more brands are B-105, the weight curve and moving on by
 weight are B-106, the refractometer is B-104).
 
-Changed by F-SCALE-START on 2026-12-28: BT-SCALE-4, 10, 11 and 31 to 33 (the
-start trigger per brewer and recipe isn't built yet).
+Changed by F-SCALE-START on 2026-12-28: BT-SCALE-4, 10, 11, 21 and 31 to 33.
 
 Planned changes, not built yet: F-SCALE-WEIGH (BT-SCALE-19, 24, 25) and
 F-POUR-RATE (BT-SCALE-4, 21, 22). This spec describes the app as it is until
@@ -47,7 +46,9 @@ Setting
   on: **Colour the weight near the target** (BT-SCALE-22), on by default, and
   **Start on first pour** (BT-SCALE-31), off by default.
   (Amended 2026-12-28 by F-SCALE-START: Start on first pour changes the timer's
-  main button, and no longer what Tare does, SCALE-START-11, 15.)
+  main button, and no longer what Tare does, SCALE-START-11, 15. It is the
+  default for brewers and recipes without a start trigger of their own,
+  SCALE-START-9.)
 
 Connecting
 - BT-SCALE-5: With the switch on, a scale bar shows on every stage of the Brew
@@ -141,6 +142,9 @@ On the timer
   without scrolling.
   (Amended 2026-12-28: known limit, a step with a lot to show, such as notes
   and a temperature change, needs scrolling with or without a scale. B-109.)
+  (Amended 2026-12-28 by F-SCALE-START: in a brew whose start trigger includes a
+  lift, "Lifted" shows in place of both while the brewer is off the scale,
+  SCALE-START-23.)
 - BT-SCALE-22: With the colour setting on, the weight changes colour when it
   comes near the step's target, and again once it is above it. There is no
   sound. "Near" starts at 10 g or 10% of the target below it, whichever is
@@ -191,8 +195,9 @@ The scale's own timer
 
 Start on first pour
 
-(Replaced 2026-12-28 by F-SCALE-START, SCALE-START-10 to 19: the main button
-**Tare & wait for first pour** tares and waits, Tare in the scale bar only tares,
+(Replaced 2026-12-28 by F-SCALE-START, SCALE-START-7 to 19: each brewer and
+recipe can choose what starts the clock, the main button (**Tare & wait for first
+pour**, for a pour) tares and waits, Tare in the scale bar only tares,
 and prep steps are never skipped by a pour. The three behaviors below are kept
 for their history.)
 - BT-SCALE-31: With the option on, a filter brew's clock can start by itself.

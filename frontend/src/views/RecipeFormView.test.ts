@@ -9,7 +9,7 @@ import { useWorkspaceStore } from '../stores/workspace';
 import RecipeFormView from './RecipeFormView.vue';
 
 // The whole recipe form with a fake server: what it shows and what it saves.
-const brewer = (kind: MethodKind, fields: Partial<Brewer> = {}) => ({ id: kind, name: kind, kind, archivedAt: null, finishOffsetSec: null, groundsRetention: null, ...fields }) as Brewer;
+const brewer = (kind: MethodKind, fields: Partial<Brewer> = {}) => ({ id: kind, name: kind, kind, archivedAt: null, finishOffsetSec: null, startTrigger: null, groundsRetention: null, ...fields }) as Brewer;
 const step = (fields: Partial<StepFields>): StepFields => ({
   stepType: 'pour', label: null, durationSec: 30, advance: 'auto', targetWaterGrams: null, targetTempC: null,
   pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, scalesWithBatch: false,
@@ -24,7 +24,7 @@ const recipe = (fields: Partial<Recipe> = {}) =>
   ({
     id: 'r1', name: 'House', brewer: brewer('filter'), parent: null, variants: [], style: null, steps: STEPS as RecipeStep[], prepToolIds: [], grindSettings: [], archivedAt: null,
     targetDoseGrams: 15, targetWaterGrams: 250, targetIceGrams: null, targetTempC: 94, expectedYieldGrams: 220, expectedFinishMinSec: null, expectedFinishMaxSec: null,
-    firstDropMinSec: null, firstDropMaxSec: null, finishOffsetSec: null, steepMinHours: null, steepMaxHours: null, steepTemp: null, dilutionRatio: null, dilutionWith: null,
+    firstDropMinSec: null, firstDropMaxSec: null, finishOffsetSec: null, startTrigger: null, steepMinHours: null, steepMaxHours: null, steepTemp: null, dilutionRatio: null, dilutionWith: null,
     flowUnit: 'g_s', stepTimeScaling: null, stepTempsFollowBrew: false, defaultGrinderId: null, defaultVesselId: null, ...fields,
   }) as Recipe;
 
@@ -111,6 +111,48 @@ it('recipe steps: the first one of a new recipe is a bloom of 3 times the dose, 
     await press('Add step');
     await save();
     expect(saved?.steps, kind).toMatchObject([first]);
+    page.unmount();
+  }
+});
+
+it('SCALE-START-7: the start trigger is saved, and "Use default" as null', async () => {
+  const { page, save } = await open('/recipes/r1', [recipe({ startTrigger: 'lift' })]);
+  const select = page.get('#start-trigger');
+  expect((select.element as HTMLSelectElement).value).toBe('lift');
+  expect(select.findAll('option').map((o) => o.text())).toEqual(['Use default', 'Start button', 'Weight rises', 'Weight drops', 'Either']);
+  await select.setValue('either');
+  await save();
+  expect(saved?.startTrigger).toBe('either');
+  page.unmount();
+  const again = await open('/recipes/r1', [recipe({ startTrigger: 'lift' })]);
+  await again.page.get('#start-trigger').setValue('');
+  await again.save();
+  expect(saved?.startTrigger).toBeNull();
+});
+
+it('SCALE-START-7: a duplicate, a variant of its original, keeps the start trigger', async () => {
+  const { save } = await open('/recipes/new?from=r1', [recipe({ startTrigger: 'lift' })]);
+  await save();
+  expect(saved).toMatchObject({ name: 'House (copy)', parentRecipeId: 'r1', startTrigger: 'lift' });
+});
+
+it('SCALE-START-10: only filter recipes that use the timer have a start trigger', async () => {
+  const { page, save } = await open('/recipes/r1', [recipe({ startTrigger: 'lift' })]);
+  await page.get('#method').setValue('espresso');
+  expect(page.find('#start-trigger').exists()).toBe(false);
+  await page.get('#method').setValue('filter');
+  expect(page.find('#start-trigger').exists()).toBe(true);
+  await page.get('#style').setValue('cold');
+  expect(page.find('#start-trigger').exists()).toBe(false);
+  await save();
+  expect(saved?.startTrigger).toBeNull();
+});
+
+it('the start trigger can be hidden, but shows on a recipe that has one', async () => {
+  useWorkspaceStore().workspaces[0]!.settings = { ...DEFAULT_WORKSPACE_SETTINGS, hiddenFields: ['recipe.startTrigger'] };
+  for (const [startTrigger, shows] of [[null, false], ['button', true]] as const) {
+    const { page } = await open('/recipes/r1', [recipe({ startTrigger })]);
+    expect(page.find('#start-trigger').exists(), `${startTrigger}`).toBe(shows);
     page.unmount();
   }
 });

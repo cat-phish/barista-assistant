@@ -40,6 +40,12 @@ it('BT-SCALE-1, 4: the switch is off to start, shows the two other settings, and
   expect([SWITCH, COLOUR, FIRST_POUR].map(later.ticked)).toEqual([false, undefined, undefined]);
 });
 
+it('SCALE-START-9: Start on first pour says it is only the default', async () => {
+  const { card, box } = open();
+  await box(SWITCH)!.setValue(true);
+  expect(card.text()).toContain("the default for brewers and recipes without a start trigger of their own; it doesn't turn their choices on or off");
+});
+
 it('BT-SCALE-2: without Web Bluetooth the switch is off and greyed out, even if saved as on', async () => {
   await open().box(SWITCH)!.setValue(true);
   Reflect.deleteProperty(navigator, 'bluetooth');

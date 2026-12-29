@@ -11,12 +11,14 @@ import BrewView from './BrewView.vue';
 
 // The whole Brew page with a fake server and scale: Use weight on setup, what
 // Finish & Save fills in and what's saved with it.
-const brewer = (kind: 'filter' | 'espresso') => ({ id: kind, name: kind, kind, method: kind, archivedAt: null }) as unknown as Brewer;
+let brewerTrigger: Brewer['startTrigger'];
+let recipeTrigger: Recipe['startTrigger'];
+const brewer = (kind: 'filter' | 'espresso') => ({ id: kind, name: kind, kind, method: kind, archivedAt: null, startTrigger: brewerTrigger }) as unknown as Brewer;
 const recipe = (kind: 'filter' | 'espresso') =>
   ({
     id: 'r1', name: 'House', brewer: brewer(kind), style: null, steps: [], prepToolIds: [], grindSettings: [], archivedAt: null, targetDoseGrams: 18,
     targetWaterGrams: kind === 'filter' ? 250 : null, targetIceGrams: null, targetTempC: 94, expectedYieldGrams: kind === 'espresso' ? 36 : null,
-    expectedFinishMinSec: null, expectedFinishMaxSec: null, dilutionRatio: null, flowUnit: 'g_s',
+    expectedFinishMinSec: null, expectedFinishMaxSec: null, dilutionRatio: null, flowUnit: 'g_s', startTrigger: recipeTrigger,
   }) as unknown as Recipe;
 
 const scale = fakeScale();
@@ -25,6 +27,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   localStorage.clear();
   saved = null;
+  brewerTrigger = recipeTrigger = null;
   setActivePinia(createPinia());
   Object.defineProperty(navigator, 'bluetooth', { value: fakeBluetooth(scale), configurable: true });
   useScaleStore().setSwitch(true);
@@ -159,4 +162,42 @@ it('BT-SCALE-18: on setup, Dose has Use weight when the grinder weights are hidd
     expect(value('#batch-dose'), kind).toBe('17.9');
     page.unmount();
   }
+});
+
+it.each([
+  [null, null, false, 'Start brew'],
+  [null, null, true, 'Tare & wait for first pour'],
+  [null, 'lift', false, 'Tare & wait for lift'],
+  ['either', 'lift', true, 'Tare & wait to start'],
+  ['button', 'lift', true, 'Start brew'],
+] as const)('SCALE-START-8, 9, 11: recipe %s, brewer %s, device setting %s: %s', async (ofRecipe, ofBrewer, firstPour, label) => {
+  recipeTrigger = ofRecipe;
+  brewerTrigger = ofBrewer;
+  useScaleStore().setFirstPour(firstPour);
+  const { page, press } = await start('filter');
+  await press('Open');
+  expect(page.get('.controls .btn.primary').text()).toBe(label);
+});
+
+it('SCALE-START-10: an espresso never waits', async () => {
+  brewerTrigger = 'lift';
+  const { page, press } = await start('espresso');
+  await press('Open');
+  expect(page.get('.controls .btn.primary').text()).toBe('Start shot');
+});
+
+it('SCALE-START-22 to 25: lifted, poured in the air and set down: the water filled in is the highest steady weight', async () => {
+  recipeTrigger = 'either';
+  const { page, press, value } = await start('filter');
+  await press('Open');
+  await press('Tare & wait to start');
+  await hold(0, 0.5);
+  await hold(-412);
+  expect(page.get('.timer-weight').text()).toBe('Lifted');
+  await hold(125);
+  await hold(-287);
+  await hold(251.2);
+  await hold(-161);
+  await press('Finish');
+  expect(value('#brew-water')).toBe('251.2');
 });

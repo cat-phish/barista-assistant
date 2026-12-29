@@ -1065,6 +1065,13 @@
       "when": 1797307306639,
       "tag": "0151_bean_last_counted",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "5",
+      "when": 1798515174062,
+      "tag": "0152_start_trigger",
+      "breakpoints": true
     }
   ]
 }

@@ -45,6 +45,24 @@ describe("finish offset (docs/api/recipes.md §5)", () => {
   });
 });
 
+describe("start trigger (docs/api/recipes.md §5)", () => {
+  it("SCALE-START-7: one of the four, nullable; null = the brewer's", async () => {
+    const { owner, base, recipe } = await setup();
+    expect((await owner.agent.post(base).send(recipe)).body.recipe.startTrigger).toBeNull();
+    const created = await owner.agent.post(base).send({ ...recipe, startTrigger: "either" });
+    expect(created.body.recipe.startTrigger).toBe("either");
+    const url = `${base}/${created.body.recipe.id}`;
+    for (const startTrigger of ["button", "pour", null, "lift"]) {
+      expect((await owner.agent.patch(url).send({ startTrigger })).body.recipe.startTrigger, `${startTrigger}`).toBe(startTrigger);
+    }
+    expect((await owner.agent.get(base)).body.recipes.find((r: { id: string }) => r.id === created.body.recipe.id).startTrigger).toBe("lift");
+    for (const bad of ["drop", "", 1, true]) {
+      expect((await owner.agent.post(base).send({ ...recipe, startTrigger: bad })).status, JSON.stringify(bad)).toBe(400);
+      expect((await owner.agent.patch(url).send({ startTrigger: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+});
+
 describe("date added", () => {
   it("is set on create, returned in the list, and can't be sent", async () => {
     const { owner, base, recipe } = await setup();

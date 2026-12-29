@@ -1,6 +1,6 @@
 import { api } from './client';
 import type { Usage } from '../lib/deleting';
-import type { ColdFields, FlowUnit, Recipe, StepFields } from './types';
+import type { ColdFields, FlowUnit, Recipe, StartTrigger, StepFields } from './types';
 
 // Request body for create/update (docs/api/recipes.md §5).
 export interface RecipeInput extends ColdFields {
@@ -16,6 +16,7 @@ export interface RecipeInput extends ColdFields {
   firstDropMinSec: number | null; // espresso only
   firstDropMaxSec: number | null;
   finishOffsetSec: number | null; // null = the brewer's, 0 = none
+  startTrigger: StartTrigger | null; // null = the brewer's
   targetTempC: number | null;
   defaultGrinderId: string | null;
   defaultVesselId: string | null;

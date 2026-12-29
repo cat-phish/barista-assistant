@@ -355,6 +355,9 @@ export interface RecipeStyleItem {
 // A recipe's style, as recipes and brew logs carry it.
 export type StyleRef = Pick<RecipeStyleItem, 'id' | 'name' | 'brewsLike'>;
 
+// What starts a filter brew's clock (docs/api/brewers.md §3): the Start button,
+// the weight rising, dropping, or either of the two.
+export type StartTrigger = 'button' | 'pour' | 'lift' | 'either';
 // docs/api/brewers.md §3: what makes the coffee (V60, AeroPress, an espresso
 // machine). Capabilities apply to espresso brewers only ("none" otherwise).
 export interface Brewer extends MachineCapabilities {
@@ -364,6 +367,7 @@ export interface Brewer extends MachineCapabilities {
   methodId: string | null; // the workspace's method it's grouped under (docs/api/brewer-methods.md §3e)
   notes: string | null;
   finishOffsetSec: number | null; // seconds off the time at Finish & Save; null = none (§3)
+  startTrigger: StartTrigger | null; // what starts the clock; null = this device's setting (§3)
   groundsRetention: number | null; // water the grounds keep, g/g, for the yield estimate; null = learned (§3)
   defaultVesselId: string | null; // a new brew with it is weighed in this; a recipe's own wins (§3)
   archivedAt: string | null; // set = archived (hidden from pickers, kept in history)
@@ -382,63 +386,7 @@ export interface BrewerMethod {
 // How recipes, drinks and brew logs refer to their brewer.
 export type BrewerRef = Pick<Brewer, 'id' | 'name' | 'kind'>;
 
-// docs/api/grinders.md §3b
-// docs/api/grinders.md §3b: details are optional (null when unknown).
-export type GrinderAdjustment = 'stepped' | 'stepless';
-export type BurrType = 'conical' | 'flat';
-export type GrinderPower = 'manual' | 'electric';
-export interface GrinderDetails {
-  notes: string | null;
-  adjustment: GrinderAdjustment | null;
-  settingMin: number | null; // dial range: both or neither
-  settingMax: number | null;
-  stepSize: number | null;
-  usualAdjustment: number | null; // how far it's usually moved when dialing in (dial units)
-  burrType: BurrType | null;
-  burrSizeMm: number | null;
-  power: GrinderPower | null;
-  variableSpeed: boolean; // brews record grindRpm
-  rpmMin: number | null; // speed range: both or neither, only when variableSpeed
-  rpmMax: number | null;
-  // Starting points (§3b "Starting points"): pre-fill a recipe's grind. A
-  // style's row beats its method's, which beats startingSetting.
-  startingSetting: number | null;
-  startingPoints: GrinderStartingPoint[] | null;
-  unavailableMethods: MethodKind[] | null; // hidden from these methods' pickers
-}
-// style null = every style of the method; never 'other'.
-export interface GrinderStartingPoint {
-  method: MethodKind;
-  style: RecipeStyle | null;
-  setting: number;
-}
-export interface Grinder extends GrinderDetails {
-  id: string;
-  name: string;
-  archivedAt: string | null; // set = archived (hidden from pickers, kept in history)
-  createdAt: string; // date added (ISO)
-}
-
-// docs/api/roasting-machines.md §3f: what a home roaster roasts on.
-export interface RoastingMachine {
-  id: string;
-  name: string;
-  notes: string | null;
-  capacityGrams: number | null; // the largest batch of green coffee
-  archivedAt: string | null; // set = archived (hidden from pickers, kept in history)
-  createdAt: string;
-}
-export type RoastingMachineInput = Pick<RoastingMachine, 'name' | 'notes' | 'capacityGrams'>;
-
-// docs/api/vessels.md §3g: a carafe, mug or cup a yield is weighed in.
-export interface Vessel {
-  id: string;
-  name: string;
-  weightGrams: number;
-  archivedAt: string | null; // set = archived (hidden from pickers, kept in history)
-  createdAt: string;
-}
-export type VesselInput = Pick<Vessel, 'name' | 'weightGrams'>;
+export * from './equipmentTypes'; // grinders, roasting machines, vessels
 
 // docs/api/guests.md §2d: someone a workspace brews for besides whoever logs it.
 export interface Guest {
@@ -754,6 +702,7 @@ export interface Recipe extends ColdFields {
   firstDropMinSec: number | null; // espresso only (both or neither)
   firstDropMaxSec: number | null;
   finishOffsetSec: number | null; // seconds off the time at Finish & Save; null = the brewer's, 0 = none (§5)
+  startTrigger: StartTrigger | null; // what starts the clock; null = the brewer's (§5)
   flowUnit: FlowUnit;
   // Filter: pour and wait times × batch factor^this; null = they stay (§5).
   stepTimeScaling: number | null;

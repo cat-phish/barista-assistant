@@ -23,6 +23,7 @@ async function source() {
       styleId: await styleId(owner, ws.id, "filter", "pour_over"),
       targetDoseGrams: 15,
       targetWaterGrams: 250,
+      startTrigger: "lift",
       defaultGrinderId: c40,
       grindSettings: [{ grinderId: c40, setting: 20 }, { grinderId: ode, setting: 4 }],
       prepToolIds: [rdt],
@@ -119,7 +120,7 @@ describe("import by list", () => {
     expect(done.status).toBe(200);
     expect({ tables: done.body.tables, details: done.body.details }).toEqual({ tables: preview.body.tables, details: preview.body.details });
     const [recipe] = (await other.agent.get(`${tbase}/recipes`)).body.recipes;
-    expect(recipe).toMatchObject({ name: "House V60", brewer: { name: "V60" }, defaultGrinderId: theirC40, style: { brewsLike: "pour_over" } });
+    expect(recipe).toMatchObject({ name: "House V60", startTrigger: "lift", brewer: { name: "V60" }, defaultGrinderId: theirC40, style: { brewsLike: "pour_over" } });
     expect(recipe.grindSettings.map((g: { grinderName: string }) => g.grinderName).sort()).toEqual(["Ode", "c40"]);
     expect(recipe.steps).toHaveLength(1);
     const theirRdt = (await other.agent.get(`${tbase}/prep-tools`)).body.tools.find((t: { name: string }) => t.name === "RDT").id;

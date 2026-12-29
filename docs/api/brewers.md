@@ -51,6 +51,21 @@ offset adds the seconds instead, for someone who taps early. A recipe can set it
 `null` = none. The log form says how much came off (or was added) and can undo it until the
 brew is saved; the time as tapped isn't stored.
 
+**Start trigger** (`startTrigger`, optional, nullable): what starts the timer's
+clock when a Bluetooth scale is connected.
+
+| Value | The clock starts when |
+|---|---|
+| `null` | the device's own setting decides (Settings → Brew setup → Start on first pour) |
+| `button` | Start is tapped |
+| `pour` | the weight goes above 2 g |
+| `lift` | the weight goes below −20 g (the brewer is lifted off the scale) |
+| `either` | whichever of the two comes first |
+
+Any other value is a `400`. A recipe can set its own (§5). Every brewer kind
+accepts it, because a brewer can change kind, but only filter brews use it.
+How the timer behaves: `docs/timer_architecture.md` §4. Not sent to the AI.
+
 **Grounds retention** (`groundsRetention`, optional, nullable, g per g of
 coffee, 0.3–3.5 with ≤ 2 decimals): how much water the spent grounds keep,
 for the brew page's and recipe form's yield estimate (`water − retention ×
@@ -85,6 +100,7 @@ past brews keep showing them. `createdAt` (read-only) is when the brewer was add
   "flowControl": "manual",
   "pressureControl": "none",
   "finishOffsetSec": null,
+  "startTrigger": null,
   "groundsRetention": null,
   "defaultVesselId": null,
   "archivedAt": null,
@@ -106,7 +122,7 @@ past brews keep showing them. `createdAt` (read-only) is when the brewer was add
   brewer's `kind` is its behaviour. Older clients may send `kind` instead
   (that kind's built-in method; default `filter`); a `kind` sent with a
   `methodId` must match its behaviour (`400`). Optional: `notes`
-  (≤ 255), `finishOffsetSec`, `groundsRetention` and `defaultVesselId` (default `null`) and the capabilities
+  (≤ 255), `finishOffsetSec`, `startTrigger`, `groundsRetention` and `defaultVesselId` (default `null`) and the capabilities
   (default `none`). Blank text becomes `null`.
   Unknown fields are rejected, including the removed `categoryId`,
   `menuName`, `description` and `showOnPublicMenu`.

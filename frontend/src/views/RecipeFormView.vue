@@ -16,13 +16,14 @@ import { prepToolsApi } from '../api/prepTools';
 import type { ChatProposalRecipe } from '../api/chats';
 import { recipesApi, type RecipeInput } from '../api/recipes';
 import { nestVariants, selfAndDescendants } from '../lib/variants';
-import type { Brewer, DilutionWith, FlowUnit, Grinder, MethodKind, PrepTool, Recipe, RecipeStyleItem, SteepTemp, Vessel } from '../api/types';
+import type { Brewer, DilutionWith, FlowUnit, Grinder, MethodKind, PrepTool, Recipe, RecipeStyleItem, StartTrigger, SteepTemp, Vessel } from '../api/types';
 import { DILUTION_WITH, isColdStyle, isLongStyle, STEEP_TEMPS } from '../lib/coldBrew';
 import AppHeader from '../components/AppHeader.vue';
 import QuickEntryListDialog from '../components/QuickEntryListDialog.vue';
 import DeleteSection from '../components/DeleteSection.vue';
 import { formatGrams, formatGrind, formatRatio, formatTime, GRIND_SETTING, parseDecimal, type Parsed } from '../lib/format';
 import { parseFinishOffset } from '../lib/finishOffset';
+import { START_TRIGGERS } from '../lib/startTrigger';
 import {
   FIRST_DROP_DEFAULT_SPREAD_SEC,
   finishSpread,
@@ -98,6 +99,7 @@ const finishTo = ref('');
 const firstDropFrom = ref(''); // espresso only
 const firstDropTo = ref('');
 const finishOffset = ref(''); // seconds off (negative: added) at Finish & Save; blank = the brewer's (lib/finishOffset.ts)
+const startTrigger = ref<StartTrigger | ''>(''); // '' = the brewer's (lib/startTrigger.ts)
 const flowUnit = ref<FlowUnit>('g_s'); // espresso flow steps
 // Filter: the times of the steps ticked to scale follow the batch (lib/scale.ts
 // scaleStepTimes), × factor^timeScaling; unticked, they all stay.
@@ -136,6 +138,7 @@ const submitted = ref(false);
 const kind = computed<MethodKind | null>(() => methods.value.find((m) => m.id === brewerId.value)?.kind ?? null);
 const brewerOffset = computed(() => methods.value.find((m) => m.id === brewerId.value)?.finishOffsetSec ?? null);
 const espresso = computed(() => kind.value === 'espresso');
+const triggerable = computed(() => kind.value === 'filter' && !longStyle.value); // a long steep has no timer
 // The workspace's styles for the brewer's method: the visible ones, plus the
 // recipe's own if it's hidden. A style that no longer fits is cleared.
 const styleChoices = computed(() => styles.value.filter((s) => s.kind === kind.value && (!s.hidden || s.id === style.value)));
@@ -355,6 +358,7 @@ function fill(recipe: Recipe): void {
   firstDropFrom.value = recipe.firstDropMinSec === null ? '' : formatTime(recipe.firstDropMinSec);
   firstDropTo.value = recipe.firstDropMaxSec === null ? '' : formatTime(recipe.firstDropMaxSec);
   finishOffset.value = recipe.finishOffsetSec === null ? '' : String(recipe.finishOffsetSec);
+  startTrigger.value = recipe.startTrigger ?? '';
   temp.value = tempText(recipe.targetTempC, temperatureUnit.value);
   defaultGrinderId.value = recipe.defaultGrinderId ?? '';
   defaultVesselId.value = recipe.defaultVesselId ?? '';
@@ -380,6 +384,7 @@ function fill(recipe: Recipe): void {
     'recipe.finishWindow': recipe.expectedFinishMinSec,
     'recipe.firstDropWindow': recipe.firstDropMinSec,
     'recipe.finishOffset': recipe.finishOffsetSec,
+    'recipe.startTrigger': recipe.startTrigger,
     'recipe.defaultGrinder': recipe.defaultGrinderId,
     'recipe.defaultVessel': recipe.defaultVesselId,
     'recipe.grindSettings': recipe.grindSettings,
@@ -451,6 +456,7 @@ function resetFormFields(): void {
   firstDropFrom.value = '';
   firstDropTo.value = '';
   finishOffset.value = '';
+  startTrigger.value = '';
   flowUnit.value = 'g_s';
   scaleTimes.value = false;
   timeScaling.value = '';
@@ -628,6 +634,7 @@ async function save(): Promise<void> {
     firstDropMaxSec: p.firstDrop.ok ? (p.firstDrop.value?.max ?? null) : null,
     // No timer for a long steep, so no offset (parsed as null there).
     finishOffsetSec: p.finishOffset.ok ? p.finishOffset.value : null,
+    startTrigger: triggerable.value ? startTrigger.value || null : null,
     // A long steep has no water temperature or finish in minutes, but a window in hours.
     ...(longStyle.value ? { targetTempC: null, expectedFinishMinSec: null, expectedFinishMaxSec: null } : { targetTempC: p.temp?.ok ? p.temp.value : null }),
     steepMinHours: longStyle.value && p.steepMin?.ok ? p.steepMin.value : null,
@@ -843,6 +850,14 @@ async function save(): Promise<void> {
           <input id="finish-offset" v-model="finishOffset" maxlength="3" :placeholder="brewerOffset !== null ? `Brewer's: ${brewerOffset}` : 'e.g. 4'" :aria-invalid="!!fieldErrors.finishOffset" />
           <span v-if="fieldErrors.finishOffset" class="field-error">{{ fieldErrors.finishOffset }}</span>
           <span v-else class="hint">Seconds taken off the time when you tap Finish &amp; Save, for a brew that ends while your hands are busy; a negative number adds them. Blank uses the brewer's; 0 turns it off for this recipe.</span>
+        </div>
+        <div v-if="show('recipe.startTrigger') && triggerable" class="field">
+          <label for="start-trigger">Start trigger</label>
+          <select id="start-trigger" v-model="startTrigger">
+            <option value="">Use default</option>
+            <option v-for="(label, key) in START_TRIGGERS" :key="key" :value="key">{{ label }}</option>
+          </select>
+          <span class="hint">With a Bluetooth scale, what starts the timer's clock: the weight rises when you pour, and drops when you lift the brewer off the scale. Use default follows the brewer's choice.</span>
         </div>
       </section>
 

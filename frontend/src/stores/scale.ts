@@ -5,7 +5,7 @@ import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 import { isUltra, KEEP_AWAKE, RESET_TIMER, readWeightPacket, type ScaleReading, START_TIMER, STOP_TIMER, TARE } from '../lib/btScale/bookoo';
 import { bluetoothSupported, chooseScale, openScale, type ScaleDevice, type ScaleLink, SilentScaleError, UnsupportedScaleError, within } from '../lib/btScale/connection';
-import { steadyPeak } from '../lib/btScale/steady';
+import { liftWatch, steadyPeak } from '../lib/btScale/steady';
 
 const SWITCH_KEY = 'barista.btScale';
 const COLOUR_KEY = 'barista.btScaleColour';
@@ -50,7 +50,7 @@ export const useScaleStore = defineStore('btScale', () => {
   const switchedOn = ref(savedSetting(SWITCH_KEY, false));
   const enabled = computed(() => supported && switchedOn.value);
   const colour = ref(savedSetting(COLOUR_KEY, true)); // the weight near and over the timer's target
-  const firstPour = ref(savedSetting(FIRST_POUR_KEY, false)); // a pour can start a filter brew's clock
+  const firstPour = ref(savedSetting(FIRST_POUR_KEY, false)); // the start trigger of brewers and recipes without their own
   const status = ref<'disconnected' | 'connecting' | 'connected' | 'reconnecting'>('disconnected');
   const missing = ref(false); // off when the brew clock started, and not back since
   // While reconnecting too, so what shows with a scale stays and nothing moves.
@@ -77,6 +77,8 @@ export const useScaleStore = defineStore('btScale', () => {
   let zeroSeen = false; // at zero on the timer page before the clock, or tared while it ran
   let trigger: { meets: (weightG: number) => boolean; start: () => void } | null = null; // set while taring for it too
   const peak = steadyPeak(); // the highest steady weight while the clock runs
+  const lift = liftWatch();
+  const lifted = ref(false); // the brewer is off the scale while the clock runs
 
   function endWait(): void {
     trigger = null;
@@ -90,6 +92,8 @@ export const useScaleStore = defineStore('btScale', () => {
     status.value = 'disconnected';
     latest = null;
     peak.gap();
+    lift.gap(timerRun.value !== null);
+    lifted.value = false;
     reading.value = null;
     error.value = '';
     timerMs = Number.POSITIVE_INFINITY;
@@ -137,6 +141,7 @@ export const useScaleStore = defineStore('btScale', () => {
       endWait();
       start();
     }
+    lifted.value = lift.add(packet.weightG, performance.now(), timerRun.value !== null);
     if (timerRun.value) peak.add(packet.weightG, performance.now());
     else if (atZero) zeroSeen = true;
     if (packet.timerMs > timerMs) {
@@ -198,6 +203,8 @@ export const useScaleStore = defineStore('btScale', () => {
     if (tared) {
       zeroSeen = true;
       peak.restart();
+      lift.restart();
+      lifted.value = false;
       tareFailed.value = false;
     }
     if (!tared && !signal.aborted) {
@@ -251,6 +258,7 @@ export const useScaleStore = defineStore('btScale', () => {
     if (!timerRun.value) return null;
     timerRun.value = null;
     timerStuck.value = false;
+    lifted.value = false;
     link?.write(STOP_TIMER).catch(() => undefined);
     return zeroSeen && peak.highest() > ZERO_G ? Math.round(peak.highest() * 10) / 10 : null;
   }
@@ -284,5 +292,5 @@ export const useScaleStore = defineStore('btScale', () => {
     }
   }
 
-  return { supported, enabled, colour, firstPour, status, attached, overdue, advise, untested, reading, error, taring, timerStuck, tareFailed, waiting, setSwitch, setColour, setFirstPour, connect, tare, tareAndWait, openTimer, startTimer, stopTimer };
+  return { supported, enabled, colour, firstPour, status, attached, overdue, advise, untested, reading, error, taring, timerStuck, tareFailed, waiting, lifted, setSwitch, setColour, setFirstPour, connect, tare, tareAndWait, openTimer, startTimer, stopTimer };
 });

@@ -50,6 +50,7 @@ describe("brewers", () => {
       flowControl: "none",
       pressureControl: "none",
       finishOffsetSec: null,
+      startTrigger: null,
       groundsRetention: null,
       defaultVesselId: null,
       archivedAt: null,
@@ -81,6 +82,23 @@ describe("brewers", () => {
     for (const bad of [61, -61, 2.5, "4"]) {
       expect((await owner.agent.post(base).send({ name: `Bad ${bad}`, finishOffsetSec: bad })).status, JSON.stringify(bad)).toBe(400);
       expect((await owner.agent.patch(url).send({ finishOffsetSec: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
+  it("SCALE-START-7: start trigger: one of the four, nullable, kept when the kind changes", async () => {
+    const { owner, ws } = await setup();
+    const base = `/api/workspaces/${ws.id}/brewers`;
+    const oxo = await owner.agent.post(base).send({ name: "OXO", startTrigger: "lift" });
+    expect(oxo.status).toBe(201);
+    expect(oxo.body.brewer.startTrigger).toBe("lift");
+    const url = `${base}/${oxo.body.brewer.id}`;
+    for (const startTrigger of ["button", "pour", "either", null, "lift"]) {
+      expect((await owner.agent.patch(url).send({ startTrigger })).body.brewer.startTrigger, `${startTrigger}`).toBe(startTrigger);
+    }
+    expect((await owner.agent.patch(url).send({ kind: "espresso" })).body.brewer).toMatchObject({ kind: "espresso", startTrigger: "lift" });
+    for (const bad of ["drop", "", 1, true]) {
+      expect((await owner.agent.post(base).send({ name: `Bad ${bad}`, startTrigger: bad })).status, JSON.stringify(bad)).toBe(400);
+      expect((await owner.agent.patch(url).send({ startTrigger: bad })).status, JSON.stringify(bad)).toBe(400);
     }
   });
 

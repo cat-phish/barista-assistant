@@ -5,7 +5,7 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { beansApi } from '../api/beans';
-import { analysisApi, brewLogsApi, suggestionsApi } from '../api/brews';
+import { analysisApi, brewLogsApi, suggestionsApi, type BrewLogInput, type Reminder } from '../api/brews';
 import { ApiError, errorMessage } from '../api/client';
 import { recipesApi } from '../api/recipes';
 import { workspacesApi } from '../api/workspaces';
@@ -79,11 +79,9 @@ import { formatClock } from '../lib/analysisStatus';
 import { emptyDraft, parseBrewDraft, setGroundOut, setVessel } from '../lib/brewDraft';
 import { firstActiveVessel } from '../lib/vessels';
 import { hoursText, isColdStyle, isLongStyle, parseSteepWindow, STEEP_TEMPS, steepWindowText } from '../lib/coldBrew';
-import type { BrewLogInput, Reminder } from '../api/brews';
 import { notificationsApi } from '../api/notifications';
 import { canRemind, formatDelay } from '../lib/notifications';
 import { useAuthStore } from '../stores/auth';
-import { DEFAULT_PREFERENCES } from '../composables/usePreferences';
 import { grinderRetentionText } from '../lib/grinderRetention';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { batchSuffix, beanLabel as pickerLabel, inBrewPicker, restReady, restingUntil, roastAgeDays } from '../lib/beans';
@@ -91,17 +89,20 @@ import { formatDay, formatDoseLine, formatGrams, formatGrind, formatListDay, for
 import { ALTERNATIVE_LABELS, BEAN_FILTER_LABELS, CONFIDENCE_LABELS, chooseGrind, filtersSummary, filtersToSource, findingTitles, heldForRatio, matchesSummary, METHOD_FILTER_LABELS, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, type SuggestFilters, startingParameters, suggestionFitsGrinder, withRoute, type GrindSource, type RouteValues, type StartingParameters, keptOverSuggestion } from '../lib/suggest';
 import { useParameterSuggestion } from '../composables/useParameterSuggestion';
 import { useAiAvailable } from '../composables/useAiAvailable';
+import { startTriggerFor } from '../lib/startTrigger';
+import { useScaleStore } from '../stores/scale';
 import { useWorkspaceStore } from '../stores/workspace';
 import { useChatProposalStore } from '../stores/chatProposal';
 import type { ChatBrewProposal } from '../api/chats';
 import { brewerRetention, brewRetention, estimateYield, factorText, linkRatio, ratioText as formatRatio, ratioWater, ROAST_LEVELS, SCALE_SLIDER, scaleBatch, scaleShot, scaleSteps, scaleStepTimes, shiftStepTemps, shiftWindow, sliderDose, sliderPosition, waterShare, yieldMismatch, type MeasuredBrew, type ScaleField } from '../lib/scale';
 import { loadBrewerMeasured, toMeasured } from '../lib/brewerRetention';
 import { formatTemp, formatTempChange, parseTemp, tempText, TEMPERATURE_LABELS, VOLUME_LABELS, volumeUnits } from '../lib/units';
-import { usePreferences } from '../composables/usePreferences';
+import { DEFAULT_PREFERENCES, usePreferences } from '../composables/usePreferences';
 import TimeInput from '../components/TimeInput.vue';
 import UseWeightButton from '../components/UseWeightButton.vue';
 
 const workspaces = useWorkspaceStore();
+const btScale = useScaleStore();
 const aiAvailable = useAiAvailable();
 const route = useRoute();
 const router = useRouter();
@@ -1053,8 +1054,9 @@ const firstDropWindow = computed(() => {
   return r && r.firstDropMinSec !== null && r.firstDropMaxSec !== null ? { min: r.firstDropMinSec, max: r.firstDropMaxSec } : null;
 });
 const marks = ref<Mark[]>([]);
+const timerBrewer = computed(() => brewers.value.find((b) => b.id === (recipe.value?.brewer.id ?? brewerId.value)) ?? null);
 // Finish offset (lib/finishOffset.ts): the recipe's, else its brewer's.
-const finishOffset = computed(() => finishOffsetFor(recipe.value, brewers.value.find((b) => b.id === (recipe.value?.brewer.id ?? brewerId.value)) ?? null));
+const finishOffset = computed(() => finishOffsetFor(recipe.value, timerBrewer.value));
 // The Finish tap before the offset came off, for the log form's Undo. Kept
 // only until the brew is saved or left; never sent.
 const finishTap = ref<{ seconds: number; marks: Mark[]; adjusted: number; takenOff: number } | null>(null);
@@ -2130,6 +2132,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :water-temp-c="timerWaterTemp"
         :planned-shot-grams="espresso ? expectedYield : null"
         :finish-offset-sec="finishOffset"
+        :start-trigger="startTriggerFor(recipe, timerBrewer, btScale.firstPour)"
         @complete="onTimerComplete"
       />
     </template>

@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-28) Brewers and recipes for filter coffee have a **Start trigger**: with a Bluetooth scale connected, the clock can start when you pour (Weight rises), when you lift the brewer off the scale (Weight drops), on either, or only with the Start button. A recipe's choice wins over its brewer's, and "Use default" on both follows this device's **Start on first pour** setting. With Weight drops or Either, the timer shows "Lifted" while the brewer is off the scale, then the weight with what you poured in the air. The recipe field can be hidden under Settings → Fields.
 - (2026-12-28) With **Start on first pour** on, the timer's main button for a filter brew is now **Tare & wait for first pour**: it tares the scale, then the clock starts when you pour. While it waits, the button is **Start now**. **Tare** in the scale bar only tares and never leads to an automatic start. If the scale doesn't tare or the connection drops, the button is **Start brew**.
 - (2026-12-28) On the timer, the clock can't start while prep steps are left: the main button is greyed out and counts them ("Prep 2/5 done"). **Skip all** beside it skips the rest. Before, Start skipped them without asking.
 - (2026-12-28) When a Bluetooth scale is switched off or out of range, the scale bar says "Reconnecting…" for 8 seconds, then "Waiting for scale…", in grey instead of a red warning. If the scale is off when you start the clock, the timer and the log form look as they do without a scale until it's back.

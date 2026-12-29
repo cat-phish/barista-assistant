@@ -16,6 +16,9 @@ import {
   date,
   type AnyMySqlColumn,
 } from "drizzle-orm/mysql-core";
+import type {
+  BurrType, DilutionWith, GrinderAdjustment, GrinderPower, GrinderStartingPoint, MethodKind, Preinfusion, ProfileControl, RecipeStyle, StartTrigger, SteepTemp,
+} from "./equipment.js";
 import type { AiDetail } from "./aiDetails.js";
 import { DEFAULT_BEAN_CARRY, type BeanCarryKey } from "./beanCarry.js";
 import type { AiPrompt } from "./aiPrompt.js";
@@ -25,6 +28,8 @@ import type { LexiconFlavor } from "./flavors.js";
 import type { RecipeCopy } from "./recipeCopy.js";
 import type { FrozenYear } from "./yearInCoffee.js";
 import type { ExperimentMode, ExperimentOption, ExperimentStatus, ExperimentVariable } from "./experiments.js";
+
+export * from "./equipment.js";
 
 // A JSON column read back as a value: MariaDB stores JSON as text, so the
 // driver returns a string that drizzle's json() would leave unparsed.
@@ -821,69 +826,6 @@ export const beanPhotos = mysqlTable("bean_photos", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const GRINDER_ADJUSTMENTS = ["stepped", "stepless"] as const;
-export const BURR_TYPES = ["conical", "flat"] as const;
-export const GRINDER_POWER = ["manual", "electric"] as const;
-// Machine capabilities: who controls pre-infusion, flow and pressure.
-export const PREINFUSION_MODES = ["none", "automatic", "manual"] as const;
-export const PROFILE_CONTROLS = ["none", "manual", "programmable"] as const;
-export type GrinderAdjustment = (typeof GRINDER_ADJUSTMENTS)[number];
-export type BurrType = (typeof BURR_TYPES)[number];
-export type GrinderPower = (typeof GRINDER_POWER)[number];
-// A grinder's starting point for a method (style null = all its styles) or
-// one of that method's styles (never "other").
-export interface GrinderStartingPoint {
-  method: MethodKind;
-  style: RecipeStyle | null;
-  setting: number;
-}
-export type Preinfusion = (typeof PREINFUSION_MODES)[number];
-export type ProfileControl = (typeof PROFILE_CONTROLS)[number];
-
-// 5. Brewers (Per-Workspace Equipment That Makes the Coffee)
-// A V60, French press, AeroPress, OXO Rapid Brewer or an espresso machine.
-// Owners and baristas can add brewers. Recipes belong to a brewer.
-// - `kind`, the brew method (METHOD_KINDS), is how brewers are grouped (they
-//   have no category) and decides which recipe fields apply, the steps and
-//   the timer (docs/api/README.md §3, §5), and which drinks the brewer can make
-//   (a drink needs a method, 7d). Espresso has its own fields; filter,
-//   stovetop (moka pot, ibrik) and other all use filter's (dose + water).
-// How a cup is brewed (pour over, immersion, soup shot, moka…) is the recipe's
-// `style`, not the brewer's: one brewer can do several.
-// Espresso brewers also record what the barista controls (pre-infusion, flow,
-// pressure); the shot timer and the AI use it. The public menu places brewers
-// through the menu builder (7e). Archived like grinders once brews used it.
-export const METHOD_KINDS = ["filter", "espresso", "stovetop", "other"] as const;
-export type MethodKind = (typeof METHOD_KINDS)[number];
-// A recipe's style, by its brewer's method: how the cup is brewed. Descriptive
-// (lists, the AI); it changes no fields or timer behaviour.
-export const FILTER_STYLES = ["pour_over", "immersion", "hybrid", "cold_brew", "rapid_cold", "kyoto_drip", "other"] as const;
-export const ESPRESSO_STYLES = ["standard", "soup", "other"] as const;
-export const STOVETOP_STYLES = ["moka", "ibrik", "other"] as const;
-export const OTHER_STYLES = ["other"] as const;
-export const RECIPE_STYLES = ["pour_over", "immersion", "hybrid", "cold_brew", "rapid_cold", "kyoto_drip", "standard", "soup", "moka", "ibrik", "other"] as const;
-export type RecipeStyle = (typeof RECIPE_STYLES)[number];
-// Cold styles (docs/api/recipe-styles.md §5e), by what a style brews like:
-// long ones steep or drip for hours (Start steep, then Finish later; no
-// timer), rapid cold runs the timer in minutes. All three can be served
-// diluted. Kyoto drip is percolation; cold brew and rapid cold (an OXO Rapid
-// Brewer) are immersion for extraction yield.
-export const LONG_STYLES: readonly RecipeStyle[] = ["cold_brew", "kyoto_drip"];
-// A long style's finished brew is a batch servings are taken from
-// (docs/api/brew-servings.md §6c).
-export const isBatchStyle = (brewsLike: RecipeStyle | null | undefined): boolean => !!brewsLike && LONG_STYLES.includes(brewsLike);
-export const COLD_STYLES: readonly RecipeStyle[] = ["cold_brew", "kyoto_drip", "rapid_cold"];
-export const STEEP_TEMPS = ["fridge", "room"] as const;
-export type SteepTemp = (typeof STEEP_TEMPS)[number];
-export const DILUTION_WITH = ["water", "milk", "ice", "other"] as const;
-export type DilutionWith = (typeof DILUTION_WITH)[number];
-export const STYLES_BY_KIND: Record<MethodKind, readonly RecipeStyle[]> = {
-  filter: FILTER_STYLES,
-  espresso: ESPRESSO_STYLES,
-  stovetop: STOVETOP_STYLES,
-  other: OTHER_STYLES,
-};
-
 // 5f. Brewer methods (docs/api/brewer-methods.md §3e): how the workspace
 // groups its brewers, seeded with the built-in methods. A method behaves like
 // one of METHOD_KINDS (behaviour): itself for a built-in, the one chosen for a
@@ -911,6 +853,19 @@ export const brewerMethods = mysqlTable(
 );
 export type BrewerMethodRow = typeof brewerMethods.$inferSelect;
 
+// 5. Brewers (Per-Workspace Equipment That Makes the Coffee)
+// A V60, French press, AeroPress, OXO Rapid Brewer or an espresso machine.
+// Owners and baristas can add brewers. Recipes belong to a brewer.
+// - `kind`, the brew method (METHOD_KINDS), is how brewers are grouped (they
+//   have no category) and decides which recipe fields apply, the steps and
+//   the timer (docs/api/README.md §3, §5), and which drinks the brewer can make
+//   (a drink needs a method, 7d). Espresso has its own fields; filter,
+//   stovetop (moka pot, ibrik) and other all use filter's (dose + water).
+// How a cup is brewed (pour over, immersion, soup shot, moka…) is the recipe's
+// `style`, not the brewer's: one brewer can do several.
+// Espresso brewers also record what the barista controls (pre-infusion, flow,
+// pressure); the shot timer and the AI use it. The public menu places brewers
+// through the menu builder (7e). Archived like grinders once brews used it.
 export const brewers = mysqlTable(
   "brewers",
   {
@@ -933,6 +888,8 @@ export const brewers = mysqlTable(
     // the hiss); negative adds them, for tapping early. Null = none. A recipe
     // can set its own (docs/api/brewers.md §3).
     finishOffsetSec: int("finish_offset_sec"),
+    // START_TRIGGERS; null = the device's setting. A recipe can set its own (docs/api/brewers.md §3).
+    startTrigger: varchar("start_trigger", { length: 20 }).$type<StartTrigger>(),
     // Water the spent grounds keep, g per g of coffee, for the yield estimate:
     // a pressed brewer (OXO, AeroPress) keeps about 1, a drip cone 2+. Null =
     // learned from measured brews with it (docs/api/brewers.md §3).
@@ -1435,6 +1392,8 @@ export const recipes = mysqlTable("recipes", {
   // The brewer's finishOffsetSec for this recipe: null = the brewer's, 0 =
   // none. Null for long cold styles, which have no timer (docs/api/recipes.md §5).
   finishOffsetSec: int("finish_offset_sec"),
+  // START_TRIGGERS; null = the brewer's (docs/api/recipes.md §5).
+  startTrigger: varchar("start_trigger", { length: 20 }).$type<StartTrigger>(),
   // Unit for espresso flow steps: g/s (a scale) or ml/s (a machine's flow meter).
   flowUnit: varchar("flow_unit", { length: 10 }).$type<FlowUnit>().default("g_s").notNull(),
   // Filter only: pour and wait steps take time × (batch factor)^this when the

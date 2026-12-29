@@ -16,6 +16,7 @@ import {
   DILUTION_WITH,
   FLOW_UNITS,
   POUR_STYLES,
+  START_TRIGGERS,
   STEEP_TEMPS,
   grinders,
   prepTools,
@@ -34,6 +35,7 @@ import {
   type RecipeStyle,
 } from "@barista/shared/schema";
 import { archiveUpdate } from "../archive.js";
+import { MAX_SEC, recipeWindows } from "../recipeWindows.js";
 import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from "../validation.js";
 
 // docs/api/recipes.md §5
@@ -63,7 +65,6 @@ interface WorkspaceParams {
   workspaceId: string;
 }
 
-const MAX_SEC = 24 * 60 * 60;
 const seconds = z.number().int().min(0).max(MAX_SEC);
 const waterGrams = decimalSchema({ min: 0, max: 10000, scale: 2, exclusiveMin: true, exclusiveMax: true });
 const isWaterType = (t: string) => (WATER_STEP_TYPES as readonly string[]).includes(t);
@@ -205,6 +206,8 @@ const recipeFields = {
   firstDropMaxSec: seconds.nullable().optional(),
   // Seconds off the time at Finish & Save; null = the brewer's (docs/api/recipes.md §5).
   finishOffsetSec: z.number().int().min(-60).max(60).nullable().optional(),
+  // What starts a filter brew's clock; null = the brewer's (docs/api/recipes.md §5).
+  startTrigger: z.enum(START_TRIGGERS).nullable().optional(),
   flowUnit: z.enum(FLOW_UNITS),
   // Filter only (kindError): pour and wait times × batch factor^this
   // (docs/api/recipes.md §5); null = step times stay the same.
@@ -248,62 +251,6 @@ interface RecipeParams extends WorkspaceParams {
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-const FINISH_DEFAULT_SPREAD_SEC = 15;
-const ESPRESSO_FINISH_DEFAULT_SPREAD_SEC = 3; // a shot's window is closer
-const FIRST_DROP_DEFAULT_SPREAD_SEC = 3;
-
-// Time windows are pairs (docs/api/recipes.md §5): one end alone gets the other
-// at ±spread; null on either clears both; both must be in order. Returns
-// undefined when neither end was sent (leave unchanged).
-function timeWindow(
-  min: number | null | undefined,
-  max: number | null | undefined,
-  spread: number,
-  names: { min: string; max: string }
-): { min: number | null; max: number | null } | { error: string } | undefined {
-  if (min === undefined && max === undefined) return undefined;
-  if (min === null || max === null) return { min: null, max: null };
-  if (min !== undefined && max !== undefined) {
-    if (min > max) return { error: `${names.min}: must not be after ${names.max}` };
-    return { min, max };
-  }
-  if (min !== undefined) return { min, max: Math.min(MAX_SEC, min + spread) };
-  const end = max as number;
-  return { min: Math.max(0, end - spread), max: end };
-}
-
-type WindowFields = Partial<
-  Pick<Recipe, "expectedFinishMinSec" | "expectedFinishMaxSec" | "firstDropMinSec" | "firstDropMaxSec">
->;
-
-// Both windows from a request body, as recipe columns, or the first error.
-// The finish window's default spread depends on the brewer's kind (§5).
-function windows(
-  body: {
-    expectedFinishMinSec?: number | null;
-    expectedFinishMaxSec?: number | null;
-    firstDropMinSec?: number | null;
-    firstDropMaxSec?: number | null;
-  },
-  kind: MethodKind
-): WindowFields | { error: string } {
-  const spread = kind === "espresso" ? ESPRESSO_FINISH_DEFAULT_SPREAD_SEC : FINISH_DEFAULT_SPREAD_SEC;
-  const finish = timeWindow(body.expectedFinishMinSec, body.expectedFinishMaxSec, spread, {
-    min: "expectedFinishMinSec",
-    max: "expectedFinishMaxSec",
-  });
-  if (finish && "error" in finish) return finish;
-  const drop = timeWindow(body.firstDropMinSec, body.firstDropMaxSec, FIRST_DROP_DEFAULT_SPREAD_SEC, {
-    min: "firstDropMinSec",
-    max: "firstDropMaxSec",
-  });
-  if (drop && "error" in drop) return drop;
-  return {
-    ...(finish ? { expectedFinishMinSec: finish.min, expectedFinishMaxSec: finish.max } : {}),
-    ...(drop ? { firstDropMinSec: drop.min, firstDropMaxSec: drop.max } : {}),
-  };
-}
 
 // A recipe's style must be one of the workspace's styles for its brewer's
 // method (docs/api/recipe-styles.md §5e): pour over, immersion… for filter.
@@ -479,6 +426,7 @@ async function loadRecipes(workspaceId: string, recipeId?: string): Promise<Reci
       firstDropMinSec: recipes.firstDropMinSec,
       firstDropMaxSec: recipes.firstDropMaxSec,
       finishOffsetSec: recipes.finishOffsetSec,
+      startTrigger: recipes.startTrigger,
       flowUnit: recipes.flowUnit,
       stepTimeScaling: recipes.stepTimeScaling,
       stepTempsFollowBrew: recipes.stepTempsFollowBrew,
@@ -574,7 +522,7 @@ recipesRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Reci
   const error = await db.transaction(async (tx) => {
     const kind = await methodKindInWorkspace(tx, body.brewerId, workspaceId);
     if (!kind) return "brewerId: not a brewer in this workspace";
-    const window = windows(body, kind);
+    const window = recipeWindows(body, kind);
     if ("error" in window) return window.error;
     const recipeFields = { ...rest, ...window };
     const wrongForKind = kindError(kind, {
@@ -661,7 +609,7 @@ recipesRouter.patch("/:recipeId", async (req: Request<RecipeParams>, res: Respon
 
     const kind = await methodKindInWorkspace(tx, rest.brewerId ?? existing.brewerId, workspaceId);
     if (!kind) return { status: 400, error: "brewerId: not a brewer in this workspace" } as const;
-    const window = windows(body, kind);
+    const window = recipeWindows(body, kind);
     if ("error" in window) return { status: 400, error: window.error } as const;
     const recipeFields = { ...rest, ...window };
     // Kind rules apply to the recipe as it will be after this change (fields

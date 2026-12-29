@@ -92,7 +92,7 @@ describe('recipe styles', () => {
 describe('brewer form', () => {
   it('the finish offset goes to text and back; blank is none', () => {
     const oxo: Brewer = {
-      id: 'b', name: 'OXO', kind: 'filter', methodId: 'm', notes: null, finishOffsetSec: 4, groundsRetention: null,
+      id: 'b', name: 'OXO', kind: 'filter', methodId: 'm', notes: null, finishOffsetSec: 4, startTrigger: null, groundsRetention: null,
       preinfusion: 'none', flowControl: 'none', pressureControl: 'none', defaultVesselId: null, archivedAt: null, createdAt: '2026-11-08T00:00:00.000Z',
     };
     const form = brewerForm(oxo);
@@ -100,6 +100,13 @@ describe('brewer form', () => {
     expect(brewerInput(form).finishOffsetSec).toBe(4);
     expect(brewerInput({ ...form, finishOffset: ' ' }).finishOffsetSec).toBeNull();
     expect(brewerForm().finishOffset).toBe('');
+  });
+
+  it('SCALE-START-7, 10: the start trigger: blank is the default, and only filter brewers keep one', () => {
+    expect(brewerInput(brewerForm()).startTrigger).toBeNull();
+    const form = { ...brewerForm(), startTrigger: 'lift' as const };
+    expect(brewerInput(form).startTrigger).toBe('lift');
+    expect(brewerInput({ ...form, kind: 'espresso' }).startTrigger).toBeNull();
   });
 
   it('the default vessel: blank is none', () => {
@@ -110,7 +117,7 @@ describe('brewer form', () => {
 
   it('the grounds retention: blank is learned, decimals to 2, espresso keeps none', () => {
     const oxo: Brewer = {
-      id: 'b', name: 'OXO', kind: 'filter', methodId: 'm', notes: null, finishOffsetSec: null, groundsRetention: 1.1,
+      id: 'b', name: 'OXO', kind: 'filter', methodId: 'm', notes: null, finishOffsetSec: null, startTrigger: null, groundsRetention: 1.1,
       preinfusion: 'none', flowControl: 'none', pressureControl: 'none', defaultVesselId: null, archivedAt: null, createdAt: '2026-11-08T00:00:00.000Z',
     };
     const form = brewerForm(oxo);

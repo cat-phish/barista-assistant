@@ -12,46 +12,24 @@ import { startingPointsSchema, unavailableMethodsSchema } from "./grinderStart.j
 import type { RecipeCopy } from "@barista/shared/recipeCopy";
 import { FLAVORS, parseLexicon, type FlavorLexicon } from "@barista/shared/flavors";
 import type { ResearchSettings } from "@barista/shared/researchSettings";
-import { BUILT_IN_TEMPLATES, EXPERIMENT_MODES, EXPERIMENT_STATUSES, EXPERIMENT_VARIABLES, OPTION_KEYS } from "@barista/shared/experiments";
+import { OPTION_KEYS } from "@barista/shared/experiments";
 import { workspaceLexicon } from "./flavorLexicon.js";
 import {
-  ANALYSIS_CONFIDENCE,
   SUGGEST_ALTERNATIVES,
   SUGGEST_MATCHES,
   MAX_FEEDBACK_REASON,
   MAX_SUGGESTED_ROUTES,
-  SUGGEST_SOURCES,
-  SUGGESTION_STATUSES,
   SUGGESTION_VOTES,
   BEAN_MENU_FIELDS,
-  BEAN_PROCESSES,
-  BLEND_TYPES,
-  BURR_TYPES,
   COFFEE_SPECIES,
   DEFAULT_CONTAINER_STATES,
-  DETAILED_ROAST_LEVELS,
   DILUTION_WITH,
   FLOW_UNITS,
-  GRINDER_ADJUSTMENTS,
-  GRINDER_POWER,
-  INGREDIENT_TYPES,
-  MARK_KINDS,
-  MENU_ITEM_TYPES,
   MAX_MENU_LOGOS,
   MAX_MENU_SIZES,
-  BEAN_BATCH_MODES,
   METHOD_KINDS,
-  ORIGIN_AREAS,
-  PREINFUSION_MODES,
-  PROFILE_CONTROLS,
   RECIPE_STEP_TYPES,
-  RECAP_ROW_KINDS,
-  RECAP_SCOPES,
-  RECAP_SUMMARY_STATUSES,
   RECIPE_STYLES,
-  ROAST_LEVELS,
-  ROAST_TYPES,
-  SERVING_UNITS,
   STEEP_TEMPS,
   STEP_ADVANCE,
   POUR_STYLES,
@@ -119,6 +97,7 @@ import {
 import { db } from "./db.js";
 import { containerInputSchema, noteBlocksSchema, workspaceSettingsObject } from "./validation.js";
 import { checkMembers, restoredMember, type BackupMember } from "./backupMembers.js";
+import { BACKUP_ENUMS } from "./backupEnums.js";
 import { UPGRADES } from "./backupUpgrades.js";
 import { checkStoredResearch } from "./research.js";
 import { checkStoredPhoto, removeWorkspacePhotos, writePhotoFile } from "./photos.js";
@@ -189,63 +168,6 @@ export const BACKUP_TABLES: ReadonlyArray<{ table: MySqlTable; scope: "workspace
 // person (docs/api/chat.md §12), and whoever has a backup could read them.
 export const NOT_BACKED_UP: readonly MySqlTable[] = [users, notificationChannels, pushSubscriptions, workspaces, workspaceMembers, workspaceInvites, emailTokens, serverSettings, analysisRequests, flavorLexicons, workspaceAiConfigs, aiChats, aiChatMessages, aiChatPhotos];
 
-// Columns that only hold one of a list (varchar in the database).
-const ENUMS: Record<string, readonly string[]> = {
-  "bean_processes.builtin": BEAN_PROCESSES,
-  "brewer_methods.builtin": METHOD_KINDS,
-  "brewer_methods.behaviour": METHOD_KINDS,
-  "recipe_styles.kind": METHOD_KINDS,
-  "recipe_styles.builtin": RECIPE_STYLES,
-  "recipe_styles.brewsLike": RECIPE_STYLES,
-  "brewers.kind": METHOD_KINDS,
-  "brewers.preinfusion": PREINFUSION_MODES,
-  "brewers.flowControl": PROFILE_CONTROLS,
-  "brewers.pressureControl": PROFILE_CONTROLS,
-  "grinders.adjustment": GRINDER_ADJUSTMENTS,
-  "grinders.burrType": BURR_TYPES,
-  "grinders.power": GRINDER_POWER,
-  "beans.roastLevel": ROAST_LEVELS,
-  "beans.roastType": ROAST_TYPES,
-  "beans.detailedRoastLevel": DETAILED_ROAST_LEVELS,
-  "beans.blendType": BLEND_TYPES,
-  "beans.originArea": ORIGIN_AREAS,
-  "green_coffees.originArea": ORIGIN_AREAS,
-  "roasts.roastType": ROAST_TYPES,
-  "roasts.detailedRoastLevel": DETAILED_ROAST_LEVELS,
-  "roasts.roastLevel": ROAST_LEVELS,
-  "recipes.flowUnit": FLOW_UNITS,
-  "recipes.steepTemp": STEEP_TEMPS,
-  "recipes.dilutionWith": DILUTION_WITH,
-  "recipe_steps.stepType": RECIPE_STEP_TYPES,
-  "recipe_steps.advance": STEP_ADVANCE,
-  "recipe_steps.pourStyle": POUR_STYLES,
-  "ingredients.ingredientType": INGREDIENT_TYPES,
-  "drinks.kind": METHOD_KINDS,
-  "drinks.servingUnit": SERVING_UNITS,
-  "menu_items.itemType": MENU_ITEM_TYPES,
-  "menu_items.beanBatches": BEAN_BATCH_MODES,
-  "brew_logs.servingUnit": SERVING_UNITS,
-  "brew_logs.steepTemp": STEEP_TEMPS,
-  "brew_logs.dilutedWith": DILUTION_WITH,
-  "brew_logs.experimentOption": OPTION_KEYS,
-  "experiment_templates.variable": EXPERIMENT_VARIABLES,
-  "experiments.variable": EXPERIMENT_VARIABLES,
-  "experiments.mode": EXPERIMENT_MODES,
-  "experiments.status": EXPERIMENT_STATUSES,
-  "experiments.templateKey": BUILT_IN_TEMPLATES.map((t) => t.key),
-  "experiments.preferredOption": OPTION_KEYS,
-  "experiment_options.key": OPTION_KEYS,
-  "brew_log_marks.kind": MARK_KINDS,
-  "brew_servings.dilutedWith": DILUTION_WITH,
-  "llm_analyses.suggestedGrindDelta": ["much_finer", "finer", "no_change", "coarser", "much_coarser"],
-  "llm_analyses.confidence": ANALYSIS_CONFIDENCE,
-  "parameter_suggestions.source": SUGGEST_SOURCES,
-  "parameter_suggestions.status": SUGGESTION_STATUSES,
-  "parameter_suggestions.confidence": ANALYSIS_CONFIDENCE,
-  "recaps.kind": RECAP_ROW_KINDS,
-  "recaps.scope": RECAP_SCOPES,
-  "recaps.status": RECAP_SUMMARY_STATUSES,
-};
 // JSON columns, checked by what the API accepts.
 const suggestionVote = z.object({ vote: z.enum(SUGGESTION_VOTES), reason: z.string().max(MAX_FEEDBACK_REASON).nullable() }).strict();
 // A brew's copy of its recipe (docs/api/brew-logs.md §6, "Recipe copy"):
@@ -557,7 +479,7 @@ function columnValue(t: TableInfo, key: string, col: Column, value: unknown): { 
       if (typeof value !== "string") return { error: "must be text" };
       const length = (col as Column & { length?: number }).length;
       if (length !== undefined && value.length > length) return { error: `must be at most ${length} characters` };
-      const allowed = ENUMS[`${t.name}.${key}`];
+      const allowed = BACKUP_ENUMS[`${t.name}.${key}`];
       if (allowed && !allowed.includes(value)) return { error: `must be one of ${allowed.join(", ")}` };
       return { value };
     }

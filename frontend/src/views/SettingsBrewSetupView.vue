@@ -131,7 +131,7 @@ function toggleQuickNudge(key: NudgeKey, on: boolean): Promise<void> {
         <input type="checkbox" :checked="scale.firstPour" @change="scale.setFirstPour(($event.target as HTMLInputElement).checked)" />
         <span>
           Start on first pour
-          <span class="muted small hint">Filter brews: the timer's button becomes Tare & wait for first pour, and the clock starts when you pour. Tap it with everything on the scale, since anything added after it starts the clock too.</span>
+          <span class="muted small hint">Filter brews: the timer's button becomes Tare & wait for first pour, and the clock starts when you pour. Tap it with everything on the scale, since anything added after it starts the clock too. This is the default for brewers and recipes without a start trigger of their own; it doesn't turn their choices on or off.</span>
         </span>
       </label>
     </section>

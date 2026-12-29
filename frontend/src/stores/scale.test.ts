@@ -701,6 +701,68 @@ describe('the final weight (F-BT-SCALE)', () => {
   });
 });
 
+describe('lifting the brewer (F-SCALE-START)', () => {
+  it('SCALE-START-22, 25: lifted only while the clock runs, and the highest steady weight goes on', async () => {
+    const scale = fakeScale();
+    const { store } = setup(scale);
+    await store.connect();
+    const hold = async (grams: number) => {
+      for (let i = 0; i < 20; i++) {
+        scale.send(weighing(grams));
+        await vi.advanceTimersByTimeAsync(100);
+      }
+    };
+    store.openTimer();
+    await hold(412);
+    await hold(0);
+    expect(store.lifted).toBe(false);
+    void store.startTimer();
+    scale.send(weighing(-412));
+    expect(store.lifted).toBe(true);
+    await hold(-412);
+    await hold(125);
+    expect(store.lifted).toBe(false);
+    await hold(-287);
+    expect(store.lifted).toBe(true);
+    await hold(110); // set down lighter: the 125 g before the lift still counts
+    expect(store.lifted).toBe(false);
+    await hold(-287);
+    expect(store.stopTimer()).toBe(125);
+    expect(store.lifted).toBe(false);
+  });
+  it('SCALE-START-22: a tare while lifted starts over from zero', async () => {
+    const scale = fakeScale();
+    const { store } = setup(scale);
+    await store.connect();
+    void store.startTimer();
+    for (let i = 0; i < 20; i++) {
+      scale.send(weighing(150));
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    scale.send(weighing(-262));
+    expect(store.lifted).toBe(true);
+    const going = store.tare();
+    scale.send(weighing(0));
+    await going;
+    expect(store.lifted).toBe(false);
+    scale.send(weighing(0));
+    expect(store.lifted).toBe(false);
+  });
+  it('SCALE-START-6, 22: a lost connection is not a lift', async () => {
+    const scale = fakeScale();
+    const { store } = setup(scale);
+    await store.connect();
+    scale.send(weighing(0));
+    await vi.advanceTimersByTimeAsync(1000);
+    scale.send(weighing(0));
+    void store.startTimer();
+    scale.send(weighing(-412));
+    expect(store.lifted).toBe(true);
+    scale.drop();
+    expect(store.lifted).toBe(false);
+  });
+});
+
 describe('tare and wait (F-SCALE-START)', () => {
   async function onTimerPage() {
     const scale = fakeScale();

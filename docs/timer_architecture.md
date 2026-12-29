@@ -169,6 +169,7 @@ export default defineConfig({
 *   **Espresso** adds a **First drop** button under Finish & Save while running (whether or not a step waits for it). After the tap it shows the time and "early / in the window / late" against the recipe's window, with a way to re-record. With no steps the shot timer is just the clock and this button.
 *   **Target finish window** (the brew's, set on setup: the recipe's `expectedFinishMinSec`–`expectedFinishMaxSec` for the batch unless changed, docs/api/brew-logs.md §6) under the clock: "Target 2:45–3:15 · in 0:40" before the window, "· in the window" inside it, "· 0:12 over" after it. Espresso headers show "18 g → 36 g".
 *   **Finish & Save** is available from the start. It emits the elapsed seconds and the marks; with a **Quick entry** list for the brew (`docs/api/auth.md` §1 `quickEntry`), `QuickEntryDialog.vue` opens over the log form and asks for those fields one at a time, ending in Save brew or Full form; the log form has a **First drop** field (espresso), filled from the tap or typed in afterwards, and blank = not recorded.
+*   **Start trigger** (the recipe's `startTrigger`, else its brewer's, else this device's setting): with a Bluetooth scale, a pour or lifting the brewer can start a filter brew's clock (§4).
 *   **Finish offset** (the recipe's `finishOffsetSec`, else its brewer's; `docs/api/brewers.md` §3): for brews that end while your hands are busy (an OXO pressed until the hiss). The button reads "Finish & Save · −4 s" (or "· +3 s" for a negative offset, which adds time for someone who taps early). The timer still emits the time as tapped, and `BrewView` takes the offset off it (`lib/finishOffset.ts`), never going back past the last mark or below 0. Under Total time the log form then says "−4 s offset" ("+3 s" for a negative one) with Undo beside it until the time is changed by hand. Undo puts back the tapped time. The tapped time is kept only until the brew is saved or left.
 *   **Scaled batches:** brew setup can scale the recipe (dose, water or yield; `docs/roadmap.md` phase 1). The timer receives the scaled steps: pour targets × (batch water / recipe water), rounded to whole grams; durations unchanged unless the recipe has `stepTimeScaling` (steps with `scalesWithBatch` then follow the batch, `docs/api/recipes.md` §5). With **Step temps follow** ticked, it also receives step temps moved by the brew's change of water temp. The header shows the batch dose.
 *   **Layout:** **Cancel brew** (in `BrewView`) → recipe header (only before Start: once the countdown or the brew starts it goes, and the current card takes its room, with a bigger big line and countdown) → clock with the target-finish note → **Start / Finish & Save** (→ **First drop** for espresso) → Previous → Current → Up next. Everything should stay on screen on a phone (390×844) without scrolling. Known limit: a step with a lot to show, such as notes and a temperature change, still needs scrolling (B-109).
@@ -387,7 +388,8 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     kept in this device's `localStorage` (`barista.btScale`). While it's on,
     **Colour the weight near the target** shows under it (on by default,
     `barista.btScaleColour`), and so does **Start on first pour** (off by
-    default, `barista.btScaleFirstPour`). Without Web
+    default, `barista.btScaleFirstPour`), the start trigger for brewers and
+    recipes that don't choose their own. Without Web
     Bluetooth (Firefox, any iPhone browser) it's off and greyed out, and the
     rest of the scale controls are hidden. Turning it off disconnects.
 *   **`lib/btScale/bookoo.ts`:** the scale adapter for the Bookoo Themis Ultra
@@ -467,12 +469,18 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     scale read within 0.5 g of zero on the timer page before the clock started,
     or was tared in the app while it ran, and none if the highest is 0.5 g or
     less.
-*   **Tare & wait** (`docs/specs/features/F-SCALE-START.md`): with **Start on
-    first pour** on, a filter brew's main button reads **Tare & wait for first
-    pour** while a scale is connected and no prep steps are left. Tapping it
+*   **Start trigger** (`docs/specs/features/F-SCALE-START.md`): what starts a
+    filter brew's clock. `startTriggerFor` in `lib/startTrigger.ts` picks the
+    recipe's `startTrigger`, else its brewer's, else this device's **Start on
+    first pour** (on = `pour`, off = `button`). `BrewView` passes it to the timer.
+*   **Tare & wait:** with any trigger but `button`, the main button tares and
+    waits while a scale is connected and no prep steps are left. It reads
+    **Tare & wait for first pour** (`pour`), **Tare & wait for lift** (`lift`) or
+    **Tare & wait to start** (`either`); the labels, the lines under the clock and
+    the weight checks are in `TRIGGER_WAITS` (`lib/startTrigger.ts`). Tapping it
     calls `scale.tareAndWait(meets, start)`: it tares, and once the weight is
     within 0.5 g of zero, `scale.waiting` is true. The first packet for which
-    `meets` is true (`isFirstPour` in `lib/btScale/steady.ts`: above 2 g) then
+    `meets` is true (above 2 g for a pour, below −20 g for a lift) then
     calls `start`, which starts the clock without the start delay, beep or
     vibration. While waiting, the line under the clock says so, the screen stays
     awake, and the button reads **Start now**, which starts the clock at once.
@@ -483,6 +491,16 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     brew** until a Tare works or the timer is opened again. Anything put on the
     scale after the tare counts as a pour. Other brew types, and brews without
     one, always use the Start button.
+*   **Lifted:** in a brew whose trigger includes a lift, the timer shows
+    "Lifted" in place of the weight and g/s while the brewer is off the scale
+    (`scale.lifted`, from `liftWatch` in `lib/btScale/steady.ts`). The brewer
+    counts as off when the weight is more than 20 g below the last steady weight,
+    until it's back within 20 g of that weight or above it. Example: the scale
+    reads 125 g, the brewer is lifted (−287 g, "Lifted"), 60 g is poured in the
+    air, and it's set down: 185 g. A tare starts over from zero. A lift doesn't
+    change the final weight. Known limit: a scale switched off and on during a
+    brew zeroes itself, so the timer can say "Lifted" until enough is poured or
+    the scale is tared.
 *   **`useScaleFill.ts`:** puts the final weight in the log form's draft: Water
     for a filter brew, Shot weight for an espresso, which also sets Weighed to
     Directly. Other brew types, and brews without a recipe, aren't filled in.

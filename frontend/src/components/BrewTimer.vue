@@ -11,7 +11,7 @@
 //  - Prep steps (docs/api/recipes.md §5) come first, in the same cards
 //    (TimerPrep.vue). The clock can't start until they're done or skipped.
 import { computed, onUnmounted, ref, watch } from 'vue';
-import type { FlowUnit, MachineCapabilities, Mark, MethodKind, StepFields } from '../api/types';
+import type { FlowUnit, MachineCapabilities, Mark, MethodKind, StartTrigger, StepFields } from '../api/types';
 import { formatTime } from '../lib/format';
 import { formatFinishOffset } from '../lib/finishOffset';
 import { formatTemp } from '../lib/units';
@@ -22,8 +22,8 @@ import { useWakeLock } from '../composables/useWakeLock';
 import { useScaleStore } from '../stores/scale';
 import TimerPrep from './TimerPrep.vue';
 import TimerWeight from './TimerWeight.vue';
-import { isFirstPour } from '../lib/btScale/steady';
 import { startDelayFor } from '../lib/startDelay';
+import { includesLift, TRIGGER_WAITS } from '../lib/startTrigger';
 import { firstDropVerdict, formatMark, heldSec, withMark } from '../lib/marks';
 import {
   brewSchedule,
@@ -56,6 +56,7 @@ const props = defineProps<{
   plannedShotGrams: number | null; // espresso: the weight to reach when a step has none
   prepSteps?: StepFields[]; // done before Start, off the brew clock
   finishOffsetSec?: number; // taken off (negative: added to) the time by the brew page at Finish & Save (lib/finishOffset.ts)
+  startTrigger?: StartTrigger; // the recipe's, its brewer's or this device's (lib/startTrigger.ts); filter brews only
 }>();
 
 const emit = defineEmits<{
@@ -209,7 +210,7 @@ const tick = () => {
 const startTimer = () => {
   if (isRunning.value) return;
   if (countingDown.value || scale.waiting) return startNow();
-  if (canWait.value) return void scale.tareAndWait(isFirstPour, startNow);
+  if (wait.value) return void scale.tareAndWait(wait.value.meets, startNow);
   delayedStart = configuredDelay.value !== 0;
   // Unlock audio in the user's tap, rather than the countdown callback.
   if (delayedStart) cue.unlock();
@@ -217,21 +218,23 @@ const startTimer = () => {
   startDelay.start(configuredDelay.value);
 };
 
-// Start now, or the pour the scale waited for: that is the cue, so no delay,
-// beep or vibration.
+// Start now, or the pour or lift the scale waited for: that is the cue, so no
+// delay, beep or vibration.
 function startNow(): void {
   delayedStart = false;
   cue.close();
   startDelay.start(0);
 }
-// The main button tares and waits for the pour (F-SCALE-START), instead of Start.
-const canWait = computed(() => scale.firstPour && props.methodKind === 'filter' && scale.status === 'connected' && !scale.tareFailed);
+// The main button tares and waits for the trigger (F-SCALE-START), instead of Start.
+const trigger = computed(() => (props.methodKind === 'filter' ? (props.startTrigger ?? 'button') : 'button'));
+const wait = computed(() => (trigger.value !== 'button' && scale.status === 'connected' && !scale.tareFailed ? TRIGGER_WAITS[trigger.value] : null));
+const lifts = computed(() => includesLift(trigger.value));
 const mainLabel = computed(() => {
   if (countingDown.value || scale.waiting) return 'Start now';
-  if (canWait.value) return 'Tare & wait for first pour';
+  if (wait.value) return wait.value.button;
   return props.espresso ? 'Start shot' : 'Start brew';
 });
-// Nobody touches the screen while waiting for that pour.
+// Nobody touches the screen while waiting.
 watch(() => scale.waiting, (waiting) => {
   if (waiting) wakeLock.hold();
   else if (!started.value) void wakeLock.release();
@@ -296,7 +299,7 @@ onUnmounted(() => {
             <span class="count" :class="{ text: !/^\d/.test(countdown.big) }" aria-live="off">{{ countdown.big }}</span>
           </div>
           <div class="sub-row">
-            <TimerWeight :target="phase.step.targetWaterGrams ?? plannedShotGrams"><span>{{ currentLine?.small }}</span></TimerWeight>
+            <TimerWeight :target="phase.step.targetWaterGrams ?? plannedShotGrams" :lifts="lifts"><span>{{ currentLine?.small }}</span></TimerWeight>
             <span>{{ countdown.small }}</span>
           </div>
           <p v-if="currentLine?.kettle" class="kettle-row">{{ currentLine.kettle }}</p>
@@ -324,7 +327,7 @@ onUnmounted(() => {
             <span class="value">Last step ended {{ formatTime(Math.round(phase.from)) }}</span>
             <span class="value right">{{ formatFinishWindow(expectedFinishMinSec, expectedFinishMaxSec) ?? '' }}</span>
           </div>
-          <div v-if="scale.attached" class="value"><TimerWeight :target="plannedShotGrams" /></div>
+          <div v-if="scale.attached" class="value"><TimerWeight :target="plannedShotGrams" :lifts="lifts" /></div>
         </template>
         <div class="progress" aria-hidden="true"><span :style="{ width: `${progress * 100}%` }" /></div>
       </div>
@@ -345,7 +348,7 @@ onUnmounted(() => {
       </div>
     </template>
     <!-- No step card (no steps, or the start countdown): the weight on its own. -->
-    <div v-else-if="scale.attached" class="value alone"><TimerWeight :target="plannedShotGrams" /></div>
+    <div v-else-if="scale.attached" class="value alone"><TimerWeight :target="plannedShotGrams" :lifts="lifts" /></div>
     <!-- Steps first (they say what to do), then the buttons, then the clock. -->
     <div class="controls">
       <p v-if="scale.timerStuck" class="machine-note" role="status">Switch the scale to timing mode to run its timer.</p>
@@ -353,7 +356,7 @@ onUnmounted(() => {
         <button class="btn primary" type="button" disabled>Prep {{ prepDone }}/{{ prep.length }} done</button>
         <button class="btn tap" type="button" @click="skipPrep">Skip all</button>
       </div>
-      <button v-else-if="!isRunning && elapsedMs === 0" @click="startTimer" class="btn primary" :disabled="canWait && !countingDown && scale.taring">{{ mainLabel }}</button>
+      <button v-else-if="!isRunning && elapsedMs === 0" @click="startTimer" class="btn primary" :disabled="!!wait && !countingDown && scale.taring">{{ mainLabel }}</button>
       <!-- The offset in the label, not a line of its own, so nothing moves (§3 layout). -->
       <button v-else-if="isRunning" @click="finishBrew" class="btn success">Finish & Save<span v-if="finishOffsetSec" class="offset"> · {{ formatFinishOffset(finishOffsetSec) }}</span></button>
       <template v-if="espresso">
@@ -370,7 +373,7 @@ onUnmounted(() => {
       <span v-if="countingDown" class="time" role="status" aria-live="polite">{{ startDelay.remaining.value }}</span>
       <span v-else class="time">{{ formattedTime }}</span>
       <p v-if="countingDown" class="finish-note">Get ready · tap Start now to skip the countdown.</p>
-      <p v-else-if="scale.waiting" class="finish-note" role="status">Waiting for the first pour: it starts the clock.</p>
+      <p v-else-if="scale.waiting" class="finish-note" role="status">{{ wait?.line }}</p>
       <p v-else-if="finishNote" class="finish-note" :class="{ late: finishLate }">{{ finishNote }}</p>
     </div>
   </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isFirstPour, nearTarget, steadyPeak } from './steady';
+import { isFirstPour, isLift, liftWatch, nearTarget, steadyPeak } from './steady';
 
 describe('near and over the target (F-BT-SCALE)', () => {
   it.each([
@@ -84,6 +84,68 @@ describe('the highest steady weight (F-BT-SCALE)', () => {
     expect(peak.highest()).toBe(150);
     hold(200, 0.5);
     expect(peak.highest()).toBe(200);
+  });
+});
+
+describe('lifting the brewer (F-SCALE-START)', () => {
+  it.each([
+    [-412, true],
+    [-20.01, true],
+    [-20, false],
+    [0, false],
+  ])('SCALE-START-7: %s g after a tare is a lift: %s', (weight, lift) => {
+    expect(isLift(weight)).toBe(lift);
+  });
+
+  function scale() {
+    const lift = liftWatch();
+    let at = 0;
+    const read = (grams: number, brewing = true) => lift.add(grams, (at += 100), brewing);
+    const hold = (grams: number, brewing = true) => {
+      let lifted = false;
+      for (let i = 0; i < 20; i++) lifted = read(grams, brewing);
+      return lifted;
+    };
+    return { lift, read, hold };
+  }
+
+  it('SCALE-START-22: lifted from more than 20 g below the last steady weight, until back within 20 g of it', () => {
+    const { read, hold } = scale();
+    hold(150.3);
+    expect(read(130.3)).toBe(false);
+    expect(read(130.29)).toBe(true);
+    expect(hold(-262)).toBe(true); // a steady weight in the air isn't one to come back to
+    expect(read(130.29)).toBe(true);
+    expect(read(130.3)).toBe(false);
+  });
+  it('SCALE-START-22: back above it with what was poured in the air, and a later lift counts', () => {
+    const { lift, read, hold } = scale();
+    lift.restart(); // the tare
+    expect(read(-412)).toBe(true);
+    expect(hold(-412)).toBe(true);
+    expect(hold(125)).toBe(false);
+    expect(read(-287)).toBe(true);
+    expect(read(180)).toBe(false);
+  });
+  it('SCALE-START-22: a slow loss is not a lift', () => {
+    const { hold } = scale();
+    for (const grams of [150, 135, 120, 105]) expect(hold(grams)).toBe(false);
+  });
+  it('SCALE-START-22: only while brewing: before it, the weight to compare with follows along', () => {
+    const { read, hold } = scale();
+    hold(412, false);
+    expect(hold(0, false)).toBe(false);
+    expect(read(0)).toBe(false);
+    expect(read(-21)).toBe(true);
+  });
+  it('SCALE-START-5, 22: a connection lost before the brew forgets the weight, one lost during it does not', () => {
+    const { lift, read, hold } = scale();
+    hold(412, false);
+    lift.gap(false);
+    expect(read(0)).toBe(false); // the scale was switched off and on
+    hold(150);
+    lift.gap(true);
+    expect(read(-262)).toBe(true);
   });
 });
 

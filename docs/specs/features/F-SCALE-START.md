@@ -1,13 +1,13 @@
 # F-SCALE-START: Scale status and start trigger
 
-Status: Approved
+Status: Implemented
 Milestone: none
 
 Backlog: none (moving on by weight is B-106, reconnecting after a restart is
 B-088, the timer's height on a phone is B-109).
 
-Changes F-BT-SCALE once built: BT-SCALE-4, 10 and 11 in part, and BT-SCALE-31
-to 33 as a whole.
+Changes F-BT-SCALE: BT-SCALE-4, 10, 11 and 21 in part, and BT-SCALE-31 to 33 as
+a whole.
 
 ## Context
 
@@ -210,12 +210,12 @@ in `.loc-baseline.json`, so move code out of them in the PR that adds to them.
 - [x] Status and brewing with the scale off, with store and `ScaleBar` tests
   (SCALE-START-1 to 6).
 - [x] Prep steps block Start, and Skip all (SCALE-START-19 to 21).
-- [ ] The `startTrigger` column, API, both forms and the Settings text
+- [x] The `startTrigger` column, API, both forms and the Settings text
   (SCALE-START-7 to 10).
-- [ ] The main button, waiting and lifting, with unit tests for pour and lift
+- [x] The main button, waiting and lifting, with unit tests for pour and lift
   detection (SCALE-START-11 to 18, 22 to 25).
-- [ ] In the PR that changes each part: `docs/timer_architecture.md` §3 and §4,
+- [x] In the PR that changes each part: `docs/timer_architecture.md` §3 and §4,
   `docs/glossary.md` (Start trigger is no longer planned), and the changed
   behaviors in F-BT-SCALE.
-- [ ] Add to `docs/testing-checklist.md` when it goes to `testing`: the 20 g lift
+- [x] Add to `docs/testing-checklist.md` when it goes to `testing`: the 20 g lift
   threshold with the OXO.

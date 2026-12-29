@@ -243,7 +243,6 @@ describe('tare and wait for the first pour (F-SCALE-START)', () => {
   const WAITING = 'Waiting for the first pour: it starts the clock.';
   const lock = { request: vi.fn(), release: vi.fn(async () => undefined) };
   beforeEach(() => {
-    useScaleStore().setFirstPour(true);
     lock.release.mockClear();
     lock.request.mockReset().mockImplementation(async () => Object.assign(new EventTarget(), { release: lock.release }));
     Object.defineProperty(navigator, 'wakeLock', { value: { request: lock.request }, configurable: true });
@@ -251,6 +250,7 @@ describe('tare and wait for the first pour (F-SCALE-START)', () => {
   });
   afterEach(() => Reflect.deleteProperty(navigator, 'wakeLock'));
   const main = (timer: ReturnType<typeof open>) => timer.get('.controls .btn.primary');
+  const openPour = (props: Parameters<typeof open>[0] = {}) => open({ startTrigger: 'pour', ...props });
   const running = (timer: ReturnType<typeof open>) => timer.find('.btn.success').exists();
   // Taps the main button; the scale then reads that weight.
   async function tapAndTare(timer: ReturnType<typeof open>, grams = 0): Promise<void> {
@@ -261,7 +261,7 @@ describe('tare and wait for the first pour (F-SCALE-START)', () => {
   it('SCALE-START-11 to 13: tares, waits with the screen awake, then a pour starts the clock without the delay or a beep', async () => {
     const vibrate = vi.fn();
     Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
-    const timer = open();
+    const timer = openPour();
     expect(main(timer).text()).toBe('Tare & wait for first pour');
     await main(timer).trigger('click');
     expect(main(timer).attributes('disabled')).toBeDefined(); // until the scale has tared
@@ -279,7 +279,7 @@ describe('tare and wait for the first pour (F-SCALE-START)', () => {
     Reflect.deleteProperty(navigator, 'vibrate');
   });
   it('SCALE-START-14: Start now starts the clock at once, once', async () => {
-    const timer = open();
+    const timer = openPour();
     await tapAndTare(timer);
     await main(timer).trigger('click');
     expect(running(timer)).toBe(true);
@@ -291,7 +291,7 @@ describe('tare and wait for the first pour (F-SCALE-START)', () => {
     expect(timer.emitted('complete')?.[0]?.[0]).toBe(10);
   });
   it('SCALE-START-15: Tare in the bar ends the waiting and lets the screen sleep', async () => {
-    const timer = open();
+    const timer = openPour();
     await tapAndTare(timer);
     void useScaleStore().tare();
     await weigh(0);
@@ -301,7 +301,7 @@ describe('tare and wait for the first pour (F-SCALE-START)', () => {
     expect(running(timer)).toBe(false);
   });
   it('SCALE-START-16: after a failed tare it is a plain Start brew, until a Tare works', async () => {
-    const timer = open();
+    const timer = openPour();
     await tapAndTare(timer, 312.5);
     await seconds(2);
     expect(main(timer).text()).toBe('Start brew');
@@ -314,7 +314,7 @@ describe('tare and wait for the first pour (F-SCALE-START)', () => {
     expect(timer.text()).toContain('Get ready'); // with the start delay
   });
   it('SCALE-START-17: a lost connection ends the waiting, and coming back does not bring it back', async () => {
-    const timer = open();
+    const timer = openPour();
     await tapAndTare(timer);
     scale.drop();
     await seconds(0);
@@ -327,7 +327,7 @@ describe('tare and wait for the first pour (F-SCALE-START)', () => {
     expect(running(timer)).toBe(false);
   });
   it('SCALE-START-17: the scale coming back during the start delay leaves Start now as it is', async () => {
-    const timer = open();
+    const timer = openPour();
     scale.drop();
     await seconds(0);
     await main(timer).trigger('click');
@@ -338,13 +338,13 @@ describe('tare and wait for the first pour (F-SCALE-START)', () => {
     expect(running(timer)).toBe(true);
   });
   it('SCALE-START-18: leaving the timer page ends it', async () => {
-    const timer = open();
+    const timer = openPour();
     await tapAndTare(timer);
     timer.unmount();
     expect(useScaleStore().waiting).toBe(false);
   });
   it('SCALE-START-11, 19: a pour never starts the clock while prep steps are left', async () => {
-    const timer = open({ prepSteps: [step({ stepType: 'prep' })] });
+    const timer = openPour({ prepSteps: [step({ stepType: 'prep' })] });
     void useScaleStore().tare();
     await weigh(0);
     expect(main(timer).text()).toBe('Prep 0/1 done');
@@ -353,12 +353,47 @@ describe('tare and wait for the first pour (F-SCALE-START)', () => {
     await timer.findAll('button').find((b) => b.text() === 'Skip all')!.trigger('click');
     expect(main(timer).text()).toBe('Tare & wait for first pour');
   });
-  it('SCALE-START-9, 11: a plain Start brew with the setting off', () => {
-    useScaleStore().setFirstPour(false);
-    expect(main(open()).text()).toBe('Start brew');
+  it('SCALE-START-11: a plain Start brew with the trigger Start button', () => {
+    expect(main(open({ startTrigger: 'button' })).text()).toBe('Start brew');
+  });
+  it.each([
+    ['lift', 'Tare & wait for lift', 'Waiting for the lift: it starts the clock.', -412, 3],
+    ['either', 'Tare & wait to start', 'Waiting for a pour or a lift: it starts the clock.', -412, -19],
+    ['either', 'Tare & wait to start', 'Waiting for a pour or a lift: it starts the clock.', 3, 1],
+  ] as const)('SCALE-START-7, 11 to 13: %s: "%s", then %4$s g starts the clock', async (startTrigger, label, line, starts, waits) => {
+    const timer = open({ startTrigger });
+    expect(main(timer).text()).toBe(label);
+    await tapAndTare(timer);
+    expect(timer.text()).toContain(line);
+    expect(main(timer).text()).toBe('Start now');
+    await weigh(waits);
+    expect(running(timer)).toBe(false);
+    await weigh(starts);
+    expect(running(timer)).toBe(true);
+    expect(timer.text()).not.toContain(line);
+  });
+  it('SCALE-START-22, 23: shows Lifted in place of the weight while the brewer is off, then what was poured in the air', async () => {
+    const timer = open({ startTrigger: 'either' });
+    await tapAndTare(timer);
+    await weigh(-412);
+    expect(timer.get('.timer-weight').text()).toBe('Lifted');
+    await weigh(125);
+    expect(timer.get('.timer-weight').text()).toBe('125.0 / 150 g · 4.3 g/s');
+    await weigh(-287);
+    expect(timer.get('.timer-weight').text()).toBe('Lifted');
+    scale.drop();
+    await seconds(0);
+    expect(timer.get('.timer-weight').text()).toBe('– / 150 g');
+  });
+  it.each(['pour', 'button'] as const)('SCALE-START-22: with the trigger %s a lifted brewer shows its negative weight', async (startTrigger) => {
+    const timer = open({ startTrigger });
+    await tapAndTare(timer);
+    await main(timer).trigger('click'); // Start now
+    await weigh(-412);
+    expect(timer.get('.timer-weight').text()).toBe('-412.0 / 150 g · 4.3 g/s');
   });
   it.each(['espresso', 'stovetop', 'other', null] as const)('SCALE-START-10: never for %s', async (methodKind) => {
-    const timer = open({ methodKind, espresso: methodKind === 'espresso' });
+    const timer = openPour({ methodKind, espresso: methodKind === 'espresso' });
     expect(main(timer).text()).toBe(methodKind === 'espresso' ? 'Start shot' : 'Start brew');
     void useScaleStore().tare();
     await weigh(0);

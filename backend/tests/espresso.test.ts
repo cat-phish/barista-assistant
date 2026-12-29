@@ -74,6 +74,7 @@ describe("method kinds", () => {
       flowControl: "none",
       pressureControl: "none",
       finishOffsetSec: null,
+      startTrigger: null,
       groundsRetention: null,
       defaultVesselId: null,
       archivedAt: null,

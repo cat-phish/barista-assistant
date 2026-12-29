@@ -35,6 +35,7 @@ async function populated() {
   await post("containers", { name: "Atmos", weightGrams: 386.25 });
   const sam = (await post("guests", { name: "Sam", notes: "oat milk" })).guest.id as string;
   const v60 = await newBrewer(owner, ws.id, "V60");
+  await owner.agent.patch(`${base}/brewers/${v60}`).send({ startTrigger: "lift" });
   const stalled = (await post("brew-problems", { name: "Paper taste", methodKinds: ["espresso"], brewerIds: [v60] })).problem.id as string;
   const note = (
     await post("notes", {
@@ -54,6 +55,7 @@ async function populated() {
       styleId: await styleId(owner, ws.id, "filter", "pour_over"),
       targetDoseGrams: 15,
       targetWaterGrams: 250,
+      startTrigger: "either",
       defaultGrinderId: c40,
       grindSettings: [{ grinderId: c40, setting: 20 }],
       prepToolIds: [wdt],
@@ -175,6 +177,8 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect(paper.brewerIds).toEqual([await brewerId(owner, copyId, "V60")]);
     const copyRecipe = (await owner.agent.get(`/api/workspaces/${copyId}/recipes`)).body.recipes.find((r: { name: string }) => r.name !== "Fridge");
     expect(copyRecipe.prepToolIds).toEqual([needle.id]);
+    expect(copyRecipe.startTrigger).toBe("either");
+    expect((await owner.agent.get(`/api/workspaces/${copyId}/brewers`)).body.brewers.find((b: { name: string }) => b.name === "V60").startTrigger).toBe("lift");
     const copy = await workspaceOf(owner, copyId);
     expect(copy).toMatchObject({ name: "Copy", slug: `copy-${ws.slug}`, isPublicMenuEnabled: false });
     // New IDs throughout: nothing in the copy points into the original.
@@ -404,6 +408,17 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect(after.tables.brew_logs.every((r: { stepTempShiftC: number | null }) => r.stepTempShiftC === null)).toBe(true);
   });
 
+  it("restores a file from before start triggers as none, with the same version", async () => {
+    const { owner, base } = await populated();
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    const without = (rows: Array<Record<string, unknown>>) => rows.map(({ startTrigger: _gone, ...r }) => r);
+    const old = { ...backup, tables: { ...backup.tables, brewers: without(backup.tables.brewers), recipes: without(backup.tables.recipes) } };
+    const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Old", slug: `old-${randomUUID().slice(0, 8)}`, backup: old });
+    expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+    const after = (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/backup`)).body;
+    expect([...after.tables.brewers, ...after.tables.recipes].every((r: { startTrigger: string | null }) => r.startTrigger === null)).toBe(true);
+  });
+
   it("restores brews from a file before brews kept their style with their recipe's", async () => {
     const { owner, base } = await populated();
     const backup = (await owner.agent.get(`${base}/backup`)).body;
@@ -581,6 +596,8 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
       [{ ...backup, tables: { ...backup.tables, robots: [] } }, /tables\.robots/],
       [changed("grinders", { colour: "red" }), /tables\.grinders\[0\]\.colour/],
       [changed("brewers", { kind: "teapot" }), /tables\.brewers\[0\]\.kind: must be one of/],
+      [changed("brewers", { startTrigger: "drop" }), /tables\.brewers\[0\]\.startTrigger: must be one of/],
+      [changed("recipes", { startTrigger: "drop" }), /tables\.recipes\[0\]\.startTrigger: must be one of/],
       [changed("recipes", { brewerId: randomUUID() }), /tables\.recipes\[0\]\.brewerId: not in the file/],
       [changed("brew_logs", { actualDoseGrams: "lots" }), /actualDoseGrams: must be a number/],
       [changed("bean_freezes", { frozenOn: "yesterday" }), /frozenOn: must be a date/],

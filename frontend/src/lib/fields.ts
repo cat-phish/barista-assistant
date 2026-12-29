@@ -82,6 +82,7 @@ export const FIELDS = [
   recipe('finishWindow', 'Target finish / shot time'),
   recipe('firstDropWindow', 'First drop window (espresso)'),
   recipe('finishOffset', 'Finish offset', 'Seconds taken off (negative: added to) the time at Finish & Save; blank uses the brewer’s'),
+  recipe('startTrigger', 'Start trigger (filter)', 'With a Bluetooth scale, whether a pour or lifting the brewer starts the clock; the default uses the brewer’s'),
   recipe('defaultGrinder', 'Default grinder'),
   recipe('defaultVessel', 'Default vessel', 'What a new brew of it is weighed in, over the brewer’s'),
   recipe('grindSettings', 'Grind starting points'),
