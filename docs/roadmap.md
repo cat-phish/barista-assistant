@@ -1773,7 +1773,8 @@ Backlog item "Statistics and graphs", branches `stats-foundation`,
   plus a grey "Other"; scatters colour at most three groups.
 - **Explore:** any number against any other (results: rating, drink
   rating, EY, TDS, volume; brew & bean: dose, water, ratio, temperature,
-  grind setting on one grinder, brew time, roast age, altitude), never a
+  grind setting on one grinder, grinder retention, brew time, roast age,
+  altitude), never a
   field against itself, with a ⇅ swap. Groups (process, roast level,
   country, origin, species, roaster, method, brewer, recipe, style,
   grinder, prep tool, problem, weekday) go on the Compare side only. Two

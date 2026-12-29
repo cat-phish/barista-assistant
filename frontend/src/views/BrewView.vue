@@ -85,7 +85,7 @@ import { useAuthStore } from '../stores/auth';
 import { grinderRetentionText } from '../lib/grinderRetention';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { batchSuffix, beanLabel as pickerLabel, inBrewPicker, restReady, restingUntil, roastAgeDays } from '../lib/beans';
-import { amount, formatDay, formatDoseLine, formatGrams, formatGrind, formatListDay, formatTime, formatWhen, num } from '../lib/format';
+import { amount, formatDay, formatDoseLine, formatGrams, formatGrind, formatListDay, formatTime, formatWhen, num, timerAmounts } from '../lib/format';
 import { ALTERNATIVE_LABELS, BEAN_FILTER_LABELS, CONFIDENCE_LABELS, chooseGrind, filtersSummary, filtersToSource, findingTitles, heldForRatio, matchesSummary, METHOD_FILTER_LABELS, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, type SuggestFilters, startingParameters, suggestionFitsGrinder, withRoute, type GrindSource, type RouteValues, type StartingParameters, keptOverSuggestion } from '../lib/suggest';
 import { useParameterSuggestion } from '../composables/useParameterSuggestion';
 import { useAiAvailable } from '../composables/useAiAvailable';
@@ -886,7 +886,7 @@ async function loadPreview() {
   const body = suggestBody();
   return ws && body ? (await suggestionsApi.preview(ws, body)).request : null;
 }
-// The batch as it stands: the barista's choice, which the AI keeps.
+// The batch as it stands: the barista's choice, which the AI keeps and the timer's header shows.
 function plannedBatch(): SuggestionBatch {
   if (shotRecipe.value) return { doseGrams: shot.value?.dose ?? null, waterGrams: null, iceGrams: null, yieldGrams: shot.value?.yield ?? null };
   if (filterRecipe.value) return { doseGrams: batch.value?.dose ?? null, waterGrams: batch.value?.water ?? null, iceGrams: batch.value?.ice ?? null, yieldGrams: null };
@@ -1033,13 +1033,8 @@ const timerDose = computed(() => (espresso.value ? shot.value?.dose : batch.valu
 const expectedYield = computed(() => (espresso.value ? shot.value?.yield : batch.value?.yield) ?? recipe.value?.expectedYieldGrams ?? null);
 
 // The timer: the espresso brewer's controls (for "can't set pressure" notes),
-// the header line, the first-drop window, and the marks it records.
+// the first-drop window, and the marks it records.
 const machine = computed(() => (espresso.value ? (brewers.value.find((x) => x.id === recipe.value?.brewer.id) ?? null) : null));
-const timerSubtitle = computed(() =>
-  espresso.value && shot.value
-    ? `${beanLabel.value} • ${formatGrams(shot.value.dose)} g → ${formatGrams(shot.value.yield)} g`
-    : `${beanLabel.value} • ${formatGrams(timerDose.value)}g dose`,
-);
 const firstDropWindow = computed(() => {
   const r = recipe.value;
   return r && r.firstDropMinSec !== null && r.firstDropMaxSec !== null ? { min: r.firstDropMinSec, max: r.firstDropMaxSec } : null;
@@ -2110,7 +2105,8 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       </div>
       <BrewTimer
         :recipe-name="recipe?.name ?? 'Brew'"
-        :subtitle="timerSubtitle"
+        :bean-name="beanLabel"
+        :amounts-line="timerAmounts(plannedBatch())"
         :steps="timerSteps"
         :prep-steps="recipeSteps.prep"
         :prep-weights="show('brew.grinderWeights') ? { beanIn: draft.beanIn, groundOut: draft.groundOut, doseGrams: timerDose } : null"

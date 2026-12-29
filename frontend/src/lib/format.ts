@@ -153,3 +153,14 @@ export function formatDoseLine(dose: number, water: number | null, out: number |
   if (out !== null) return `${formatGrams(dose)} g → ${formatGrams(out)} g (${formatRatio(dose, out)})`;
   return `${formatGrams(dose)} g`;
 }
+
+// The timer header's line (docs/timer_architecture.md §3): "15 g → 250 g · 1:16.7",
+// "15 g → 150 g + 100 g ice · 1:16.7", "18 g → 36 g · 1:2". What isn't there is
+// left out, and the ratio with it.
+export function timerAmounts(b: { doseGrams: number | null; waterGrams: number | null; iceGrams: number | null; yieldGrams: number | null }): string {
+  const out = b.waterGrams || b.yieldGrams;
+  const ice = b.waterGrams ? b.iceGrams : null;
+  const parts = [b.doseGrams ? `${formatGrams(b.doseGrams)} g` : '', out ? `${formatGrams(out)} g${ice ? ` + ${formatGrams(ice)} g ice` : ''}` : ''];
+  const ratio = b.doseGrams && out ? ` · ${formatRatio(b.doseGrams, ratioWater(out, ice))}` : '';
+  return parts.filter(Boolean).join(' → ') + ratio;
+}

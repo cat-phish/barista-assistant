@@ -4,6 +4,7 @@
 import type { CoffeeSpecies, OriginArea, RoastLevel, StatsBean, StatsBrew } from '../api/types';
 import { myShare } from './shares';
 import { COFFEE_SPECIES } from './beans';
+import { brewGrinderRetention } from './grinderRetention';
 import { ORIGIN_AREAS } from './origins';
 import { ROAST_LEVELS } from './scale';
 import { brewEY, brewRoastAge, localWeekday, splitCountries, type VolumeSource } from './stats';
@@ -89,6 +90,7 @@ export const NUMBERS: readonly NumberField[] = [
   },
   { key: 'temp', label: 'Water temperature (°C)', kind: 'number', group: 'brew', value: (b) => b.tempC, hiddenBy: 'brew.temp' },
   { key: 'grind', label: 'Grind setting', kind: 'number', group: 'brew', value: (b) => b.grindSetting, hiddenBy: 'brew.grind' },
+  { key: 'grinderRetention', label: 'Grinder retention (g)', kind: 'number', group: 'brew', value: (b) => brewGrinderRetention(b)?.grams ?? null, hiddenBy: 'brew.grinderWeights', decimals: 2 },
   { key: 'time', label: 'Brew time (s)', kind: 'number', group: 'brew', value: (b) => (b.timeSec > 0 ? b.timeSec : null) },
   { key: 'roastAge', label: 'Roast age (days)', kind: 'number', group: 'brew', value: (b, ctx) => brewRoastAge(b, bean(b, ctx)) },
   { key: 'altitude', label: 'Altitude (masl)', kind: 'number', group: 'brew', value: (b, ctx) => bean(b, ctx)?.altitudeMasl ?? null },

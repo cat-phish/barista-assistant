@@ -6,7 +6,7 @@ const brew = (fields: Partial<StatsBrew> = {}): StatsBrew => ({
   id: 'b', timestamp: '2026-10-20T15:00:00.000Z', utcOffsetMinutes: null, userId: 'u', beanId: 'bean', recipeId: null, brewerId: null,
   methodId: null, styleId: null, brewsLike: null, grinderId: null, drinkId: null, toolIds: [], problemIds: [], doseGrams: 15,
   waterGrams: 250, iceGrams: null, yieldGrams: null, servingSize: null, servingUnit: null, drinkServingSize: null, drinkServingUnit: null,
-  dilutionRatio: null, timeSec: 150, expectedFinishMinSec: null, expectedFinishMaxSec: null, grindSetting: null, tempC: null,
+  dilutionRatio: null, timeSec: 150, expectedFinishMinSec: null, expectedFinishMaxSec: null, grindSetting: null, beanWeightInGrams: null, groundWeightOutGrams: null, tempC: null,
   tdsPercent: null, rating: null, drinkRating: null, forMe: true, guestIds: [], unnamedGuests: 0, servings: [], flavors: [], ...fields,
 });
 const bean = { id: 'bean', roasterName: ' Onyx ', country: 'Kenya, Rwanda', processId: 'p1', roastLevel: 'light', altitudeMasl: 1800, roastDate: '2026-10-10T00:00:00.000Z', freezes: [] } as unknown as StatsBean;
@@ -36,6 +36,13 @@ describe('explore fields', () => {
     expect(result('ey').value(brew({ tdsPercent: 1.4, yieldGrams: 220 }), ctx)).toBe(20.5);
     expect(result('volume').value(b, ctx)).toBe(300);
     expect(result('time').value(brew({ timeSec: 0 }), ctx)).toBeNull();
+  });
+  it('PREP-WEIGH-21: grinder retention in grams, hidden with the grinder weights', () => {
+    const retention = input('grinderRetention');
+    expect(fieldLabel(retention, ctx)).toBe('Grinder retention (g)');
+    expect(retention.value(brew({ beanWeightInGrams: 18.2, groundWeightOutGrams: 17.9 }), ctx)).toBe(0.3);
+    expect(retention.value(brew({ beanWeightInGrams: 18.2 }), ctx)).toBeNull();
+    expect(visible(NUMBERS, new Set(['brew.grinderWeights'])).map((f) => f.key)).not.toContain('grinderRetention');
   });
   it('leaves out fields the workspace hides, and multi-valued ones from colour by', () => {
     const keys = visible(NUMBERS, new Set(['brew.tds'])).map((f) => f.key);

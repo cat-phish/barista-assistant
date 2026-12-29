@@ -58,7 +58,7 @@ const weightButtons = (page: VueWrapper) => page.findAll('button[aria-label^="Us
 
 async function start(kind: 'filter' | 'espresso', withRecipe = true) {
   const lists = {
-    beans: [{ id: 'b1', name: 'Kenya', roasterName: 'Onyx', archivedAt: null, restingUntil: null }], recipes: withRecipe ? [recipe(kind)] : [], grinders: [], brewers: [brewer(kind)],
+    beans: [{ id: 'b1', beanName: 'Kenya', roasterName: 'Onyx', archivedAt: null, restingUntil: null }], recipes: withRecipe ? [recipe(kind)] : [], grinders: [], brewers: [brewer(kind)],
     drinks: [], categories: [], waterProfiles: [], tools: [], methods: [], problems: [], vessels: [], guests: [], brewLogs: [], channels: [], pushDevices: [],
   };
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
@@ -247,9 +247,9 @@ it('PREP-WEIGH-3, 4, 6, 10: prep steps weigh the beans and the grounds, which se
   await hold(0, 0.5);
   await hold(17.94);
   expect(page.text()).toContain('Grinder retention 0.4 g (2.2%)');
-  expect(page.get('.subtitle').text()).toContain('18g dose'); // not before Done
+  expect(page.get('.timer-header .amounts').text()).toBe('18 g → 250 g · 1:13.9'); // not before Done
   await press('Done');
-  expect(page.get('.subtitle').text()).toContain('17.9g dose');
+  expect(page.get('.timer-header .amounts').text()).toBe('17.9 g → 250 g · 1:14');
   expect(page.get('[aria-label="Next step"]').text()).toContain('Pour to 250 g');
   await press('Start');
   await press('Finish');
@@ -264,7 +264,7 @@ it('PREP-WEIGH-10: on an espresso, Grounds out sets the dose too', async () => {
   await press('Done');
   await page.get('#prep-weight').setValue('17.5');
   await press('Done');
-  expect(page.get('.subtitle').text()).toContain('17.5 g →');
+  expect(page.get('.timer-header .amounts').text()).toBe('17.5 g → 35 g · 1:2');
   await press('Start');
   await press('Finish');
   expect(value('#brew-dose')).toBe('17.5');
@@ -302,4 +302,11 @@ it('PREP-WEIGH-14: a long cold brew has them in its checklist, without boxes', a
   await press('Start steep');
   expect(page.findAll('.checkbox').map((c) => c.text())).toEqual(['Weigh the beans', 'Grind']);
   expect(page.find('#prep-weight').exists()).toBe(false);
+});
+
+it("PREP-WEIGH-15: the timer header has the recipe, the bean and this brew's amounts, each on its own line", async () => {
+  const { page, press } = await start('filter');
+  await page.get('#batch-water').setValue('300');
+  await press('Open');
+  expect(page.findAll('.timer-header > *').map((line) => line.text())).toEqual(['House', 'Onyx Kenya', '18 g → 300 g · 1:16.7']);
 });

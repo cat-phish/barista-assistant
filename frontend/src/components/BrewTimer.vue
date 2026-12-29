@@ -44,7 +44,8 @@ const { temperatureUnit, prefs } = usePreferences();
 const scale = useScaleStore();
 const props = defineProps<{
   recipeName: string;
-  subtitle: string; // "Bean • 15 g dose", or "Bean • 18 g → 36 g"
+  beanName: string;
+  amountsLine: string; // "15 g → 250 g · 1:16.7" (lib/format.ts timerAmounts)
   steps: StepFields[];
   espresso: boolean;
   methodKind: MethodKind | null;
@@ -266,7 +267,8 @@ onUnmounted(() => {
     <!-- Gone once the brew starts: the current step gets the room (§3 layout). -->
     <header v-if="!started" class="timer-header">
       <h2>{{ recipeName }}</h2>
-      <p class="subtitle">{{ subtitle }}</p>
+      <p>{{ beanName }}</p>
+      <p v-if="amountsLine" class="amounts">{{ amountsLine }}</p>
     </header>
 
     <!-- Prep steps before Start, in the same cards as the brew steps. -->
@@ -394,12 +396,25 @@ onUnmounted(() => {
   max-width: 500px;
   margin: 0 auto;
 }
-.timer-header h2 {
-  font-size: 1.4rem;
+/* Three lines in the height two had, so the steps keep their room on a phone (§3). */
+.timer-header > * {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
 }
-.subtitle {
-  margin: 0.25rem 0 0;
+.timer-header h2 {
+  font-size: 1.1rem;
+}
+.timer-header p {
+  font-size: 0.85rem;
   color: var(--text-muted);
+}
+.timer-header .amounts {
+  font-size: 0.9rem;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 .alone {
   text-align: center;

@@ -20,7 +20,7 @@ const step = (fields: Partial<StepFields>): StepFields => ({
 const open = (props: Partial<InstanceType<typeof BrewTimer>['$props']> = {}) =>
   mount(BrewTimer, {
     props: {
-      recipeName: 'V60', subtitle: '', steps: [step({ targetWaterGrams: 150 }), step({ stepType: 'wait' })], espresso: false, methodKind: 'filter', flowUnit: 'g_s',
+      recipeName: 'V60', beanName: 'Kenya', amountsLine: '', steps: [step({ targetWaterGrams: 150 }), step({ stepType: 'wait' })], espresso: false, methodKind: 'filter', flowUnit: 'g_s',
       expectedFinishMinSec: null, expectedFinishMaxSec: null, firstDropWindow: null, machine: null, waterTempC: null, plannedShotGrams: null, ...props,
     },
   });

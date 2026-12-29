@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDoseLine, formatListDay, formatRatio, formatTime, localDateInput, maskTime, nudgeGrams, parseDecimal, parseTime, toDateInput } from './format';
+import { formatDoseLine, formatListDay, formatRatio, formatTime, localDateInput, maskTime, nudgeGrams, parseDecimal, parseTime, timerAmounts, toDateInput } from './format';
 
 describe('parseDecimal', () => {
   const dose = { scale: 2, min: 0, max: 1000, exclusiveMin: true, exclusiveMax: true };
@@ -71,6 +71,20 @@ describe('dates and ratios', () => {
     expect(formatDoseLine(15, 250, 220, null)).toBe('15 g : 250 g (1:16.7)');
     expect(formatDoseLine(15, 150, 225, 100)).toBe('15 g : 250 g (150 g water + 100 g ice · 1:16.7)');
     expect(formatDoseLine(18, null, 36, null)).toBe('18 g → 36 g (1:2)');
+  });
+});
+
+describe('timerAmounts (PREP-WEIGH-15)', () => {
+  const none = { doseGrams: null, waterGrams: null, iceGrams: null, yieldGrams: null };
+  it.each([
+    ['filter, stovetop, other', { doseGrams: 15, waterGrams: 250 }, '15 g → 250 g · 1:16.7'],
+    ['flash chilled, counting the ice', { doseGrams: 15, waterGrams: 150, iceGrams: 100 }, '15 g → 150 g + 100 g ice · 1:16.7'],
+    ['espresso', { doseGrams: 18, yieldGrams: 36 }, '18 g → 36 g · 1:2'],
+    ['no water', { doseGrams: 15 }, '15 g'],
+    ['no dose', { waterGrams: 250 }, '250 g'],
+    ['no amounts', {}, ''],
+  ])('%s', (_brew, amounts, line) => {
+    expect(timerAmounts({ ...none, ...amounts })).toBe(line);
   });
 });
 

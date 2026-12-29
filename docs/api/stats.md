@@ -53,6 +53,8 @@ out to keep the reply small.
       "expectedFinishMinSec": 150,
       "expectedFinishMaxSec": 180,
       "grindSetting": 22,
+      "beanWeightInGrams": 15.3,
+      "groundWeightOutGrams": 15,
       "tempC": 94,
       "tdsPercent": 1.38,
       "rating": 4,
@@ -180,6 +182,12 @@ Recorded here because the numbers aren't stored anywhere:
     drinker's brews, volume and caffeine.
   - Brews, ratings, best brew and coffee used stay whole, with whoever
     logged it.
+- **Grinder retention** (`frontend/src/lib/grinderRetention.ts`), beans in
+  minus grounds out: each grinder's average counts the brews with a grinder
+  and both weights, where grounds out isn't above beans in. Each brew counts
+  once, whatever its dose, and the percentage is the average of the brews'
+  percentages. Brews keeping 0.2, 0.3 and 0.4 g show as 0.3 g (3). Hidden with
+  `brew.grinderWeights`.
 - **Coffee used:** the sum of `doseGrams`. Logging a brew doesn't change a
   bean's stock (§6).
 - **Caffeine** (`frontend/src/lib/caffeine.ts`), also shown on a brew's

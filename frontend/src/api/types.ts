@@ -1216,6 +1216,8 @@ export interface StatsBrew {
   expectedFinishMinSec: number | null;
   expectedFinishMaxSec: number | null;
   grindSetting: number | null;
+  beanWeightInGrams: number | null;
+  groundWeightOutGrams: number | null;
   tempC: number | null;
   tdsPercent: number | null;
   rating: number | null;

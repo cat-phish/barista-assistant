@@ -1,6 +1,6 @@
 # F-PREP-WEIGH: Weighing in prep steps and average grinder retention
 
-Status: Approved
+Status: Implemented
 Milestone: none
 
 Backlog: none. B-108 (Grounds out in Quick entry doesn't set the dose) is the
@@ -176,7 +176,7 @@ move code out of them in the PR that adds to them.
   (PREP-WEIGH-1, 2).
 - [x] The prep card's box and live weight (PREP-WEIGH-3 to 14), after F-SCALE-WEIGH
   and F-SCALE-START's prep changes.
-- [ ] The timer header, measured at 390×844 before and after (PREP-WEIGH-15, 16).
-- [ ] Stats rows, both charts and Explore (PREP-WEIGH-17 to 21).
-- [ ] In the PR that changes each part: `docs/timer_architecture.md` §3,
+- [x] The timer header, measured at 390×844 before and after (PREP-WEIGH-15, 16).
+- [x] Stats rows, both charts and Explore (PREP-WEIGH-17 to 21).
+- [x] In the PR that changes each part: `docs/timer_architecture.md` §3,
   `docs/features.md`, and `docs/testing-checklist.md` when it goes to `testing`.

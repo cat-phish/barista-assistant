@@ -82,6 +82,8 @@ export interface StatsBrew {
   expectedFinishMinSec: number | null;
   expectedFinishMaxSec: number | null;
   grindSetting: number | null;
+  beanWeightInGrams: number | null;
+  groundWeightOutGrams: number | null;
   tempC: number | null;
   tdsPercent: number | null;
   rating: number | null;
@@ -219,6 +221,8 @@ async function loadBrews(db: Database, workspaceId: string, callerId: string, q:
       expectedFinishMinSec: brewLogs.expectedFinishMinSec,
       expectedFinishMaxSec: brewLogs.expectedFinishMaxSec,
       grindSetting: brewLogs.actualGrindSetting,
+      beanWeightInGrams: brewLogs.beanWeightInGrams,
+      groundWeightOutGrams: brewLogs.groundWeightOutGrams,
       tempC: brewLogs.actualTempC,
       tdsPercent: brewLogs.tdsPercent,
       rating: brewLogs.rating,

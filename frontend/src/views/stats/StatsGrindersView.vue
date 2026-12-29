@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Insights → Grinders (§3b): brews and coffee ground per grinder, over time,
-// how each rates, and grind setting against rating.
+// how each rates, what each keeps, and grind setting against rating and retention.
 import { computed } from 'vue';
 import ChartCard from '../../components/charts/ChartCard.vue';
 import PinnedCharts from '../../components/charts/PinnedCharts.vue';
@@ -8,6 +8,7 @@ import ChartPeriod from '../../components/charts/ChartPeriod.vue';
 import StatsChart from '../../components/charts/StatsChart.vue';
 import { useStats, type ChartView } from '../../composables/useStats';
 import { useChartKind } from '../../lib/chartKind';
+import { brewGrinderRetention, retentionByGrinder } from '../../lib/grinderRetention';
 import { countBy, meanBy, OTHER, seriesByKey } from '../../lib/stats';
 import { barsHeight, meansOf, pieOf, seriesTable } from './charts';
 
@@ -34,15 +35,23 @@ const rating = computed(() => meansOf(meanBy(brews.value, (b) => b.grinderId, (b
 // A grind setting only means something on its own grinder: one series each,
 // the three most used (more colours than that blur together on a scatter).
 const showGrind = computed(() => !stats.hidden.value.has('brew.grind'));
-const grind = computed(() =>
+const grindAgainst = (value: (b: (typeof brews.value)[number]) => number | null) =>
   countBy(withGrinder.value, (b) => b.grinderId)
     .slice(0, 3)
     .map((c) => ({
       label: nameOf(c.key),
-      data: withGrinder.value.flatMap((b) => (b.grinderId === c.key && b.grindSetting !== null && b.rating !== null ? [{ x: b.grindSetting, y: b.rating }] : [])),
+      data: withGrinder.value.flatMap((b) => {
+        const y = value(b);
+        return b.grinderId === c.key && b.grindSetting !== null && y !== null ? [{ x: b.grindSetting, y }] : [];
+      }),
     }))
-    .filter((s) => s.data.length > 0),
-);
+    .filter((s) => s.data.length > 0);
+const grind = computed(() => grindAgainst((b) => b.rating));
+
+// Beans in minus grounds out (PREP-WEIGH-17 to 20), not the water the grounds hold.
+const showRetention = computed(() => !stats.hidden.value.has('brew.grinderWeights'));
+const retention = computed(() => retentionByGrinder(brews.value));
+const grindRetention = computed(() => grindAgainst((b) => brewGrinderRetention(b)?.grams ?? null));
 const noGrinderNote = computed(() => (without.value ? `; ${without.value} brew${without.value === 1 ? '' : 's'} without a grinder left out` : ''));
 </script>
 
@@ -75,6 +84,36 @@ const noGrinderNote = computed(() => (without.value ? `; ${without.value} brew${
       :table="{ head: ['Grinder', 'Setting', 'Rating'], rows: grind.flatMap((s) => s.data.map((p) => [s.label, p.x, p.y])) }"
     >
       <StatsChart kind="scatter" label="Grind setting against rating" :points="grind" x-title="Grind setting" y-title="Rating" :y-min="0" :y-max="5.5" :height="280" />
+    </ChartCard>
+
+    <ChartCard chart-id="grinders.retention"
+      v-if="showRetention"
+      title="Grinder retention"
+      note="Average coffee left in the grinder (beans in minus grounds out); weighed brews in brackets"
+      :empty="retention.length === 0"
+      empty-text="No brews with a grinder, beans in and grounds out yet."
+      :table="{ head: ['', 'Average (g)', 'Average (% of beans in)', 'Brews'], rows: retention.map((r) => [nameOf(r.key), r.grams, r.percent, r.n]) }"
+    >
+      <StatsChart
+        kind="bar"
+        horizontal
+        label="Average grinder retention by grinder"
+        :labels="retention.map((r) => `${nameOf(r.key)} (${r.n})`)"
+        :series="[{ label: 'Average retention', data: retention.map((r) => r.grams) }]"
+        :format="(n) => `${Math.round(n * 100) / 100} g`"
+        :height="barsHeight(retention.length)"
+      />
+    </ChartCard>
+
+    <ChartCard chart-id="grinders.grindRetention"
+      v-if="showRetention && showGrind"
+      title="Grind setting against retention"
+      note="The three most used grinders"
+      :empty="grindRetention.length === 0"
+      empty-text="No brews with a grind setting, beans in and grounds out on these grinders yet."
+      :table="{ head: ['Grinder', 'Setting', 'Retention (g)'], rows: grindRetention.flatMap((s) => s.data.map((p) => [s.label, p.x, p.y])) }"
+    >
+      <StatsChart kind="scatter" label="Grind setting against grinder retention" :points="grindRetention" x-title="Grind setting" y-title="Retention (g)" :y-min="0" :height="280" />
     </ChartCard>
     <PinnedCharts tab="grinders" />
   </div>

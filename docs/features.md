@@ -237,7 +237,8 @@ fails.
   the ones left. A prep step can record a weight (**Records**: Beans in or
   Grounds out, each once per recipe): its card then has a box for it, which a
   connected Bluetooth scale fills in after you tare your cup. **Done** keeps the
-  weight, and Grounds out also sets the dose. Records is a field you can hide
+  weight, and Grounds out also sets the dose. Above the cards are the recipe,
+  the bean and this brew's amounts ("15 g → 250 g · 1:16.7"). Records is a field you can hide
   (Settings → Fields).
 - **Grind starting points** per grinder, and an optional **default grinder**
   that's selected for you when you brew the recipe (otherwise the last
@@ -478,6 +479,12 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
 ## Journal & AI
 - **Journal:** every brew, newest first, filterable by bean; entries can be
   edited or deleted.
+- **Grinder retention (Insights):** the Grinders tab shows how much coffee each
+  grinder keeps on average (beans in minus grounds out), with the number of
+  brews and, in the table, the percentage of the beans. **Grind setting
+  against retention** plots it for the three most used grinders, and Explore
+  has it as a number. Only brews with both weights count. Hidden with Beans in
+  / grounds out (Settings → Fields).
 - **Who drank it (Insights):** a brew's volume and caffeine are split
   among who it was for, equally, or by the concentrate poured when a cold
   brew batch has logged servings (only logged servings count). Volume
