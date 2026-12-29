@@ -21,6 +21,7 @@ import {
   type parseSteps,
   POUR_STYLES,
   pourAmounts,
+  STEP_RECORDS,
   STEP_TYPES,
   type StepDraft,
   stepDraft,
@@ -246,6 +247,13 @@ async function moveByKey(index: number, delta: -1 | 1): Promise<void> {
             :aria-required="isPrep(step)"
             :placeholder="isPrep(step) ? 'e.g. Rinse the filter' : STEP_TYPES[step.stepType].label"
           />
+        </div>
+        <div v-if="show('recipe.stepRecords') && isPrep(step)" class="field">
+          <label :for="`step-records-${i}`">Records</label>
+          <select :id="`step-records-${i}`" v-model="step.records">
+            <option value="">Nothing</option>
+            <option v-for="(info, key) in STEP_RECORDS" :key="key" :value="key">{{ info.label }}</option>
+          </select>
         </div>
         <div v-if="show('recipe.stepTemp') && !isPrep(step)" class="field">
           <label :for="`step-temp-${i}`">Pour temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>

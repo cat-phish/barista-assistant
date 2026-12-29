@@ -1072,10 +1072,10 @@ export const recipePrepTools = mysqlTable(
 export const RECIPE_STEP_TYPES = [
   "bloom", "pour", "swirl", "stir", "wait", "press", // filter
   "preinfusion", "soak", "pressure", "flow", // espresso
-  "other", // any
+  "other", "prep", // any
 ] as const;
 export const WATER_STEP_TYPES = ["bloom", "pour"] as const;
-export const ESPRESSO_STEP_TYPES = ["preinfusion", "soak", "pressure", "flow", "other"] as const;
+export const ESPRESSO_STEP_TYPES = ["preinfusion", "soak", "pressure", "flow", "other", "prep"] as const;
 // auto: moves on after durationSec. auto_log: the same, plus a button to log
 // when you really did it. tap: waits for a tap (durationSec is a guide).
 // first_drop: espresso only; ends when First drop is tapped.
@@ -1086,6 +1086,9 @@ export type StepAdvance = (typeof STEP_ADVANCE)[number];
 // stir the bed (high_flow).
 export const POUR_STYLES = ["center", "spiral", "pulse", "laminar", "high_flow"] as const;
 export type PourStyle = (typeof POUR_STYLES)[number];
+// The weight a prep step records on the timer page (docs/api/recipes.md §5).
+export const STEP_RECORDS = ["beans_in", "grounds_out"] as const;
+export type StepRecords = (typeof STEP_RECORDS)[number];
 export const FLOW_UNITS = ["g_s", "ml_s"] as const;
 export type FlowUnit = (typeof FLOW_UNITS)[number];
 
@@ -1125,6 +1128,8 @@ export const recipeSteps = mysqlTable("recipe_steps", {
   // Filter: this step's time follows the batch when the recipe has
   // stepTimeScaling (docs/api/recipes.md §5).
   scalesWithBatch: boolean("scales_with_batch").default(false).notNull(),
+  // Prep steps only: STEP_RECORDS; null = nothing. Each once per recipe.
+  records: varchar("records", { length: 20 }).$type<StepRecords>(),
 });
 
 // 7b. Ingredients (Reusable Preps)

@@ -143,7 +143,7 @@ describe('shiftStepTemps', () => {
 });
 
 describe('scaleSteps', () => {
-  const base = { label: null, advance: 'auto', targetTempC: null, kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, scalesWithBatch: true } as const;
+  const base = { label: null, advance: 'auto', targetTempC: null, kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, scalesWithBatch: true } as const;
   const steps: RecipeStep[] = [
     { ...base, id: 'a', stepOrder: 1, stepType: 'bloom', durationSec: 45, targetWaterGrams: 50 },
     { ...base, id: 'b', stepOrder: 2, stepType: 'swirl', durationSec: 0, targetWaterGrams: null },

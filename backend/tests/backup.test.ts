@@ -60,6 +60,7 @@ async function populated() {
       grindSettings: [{ grinderId: c40, setting: 20 }],
       prepToolIds: [wdt],
       steps: [
+        { stepType: "prep", label: "Weigh the beans", records: "beans_in" },
         { stepType: "bloom", durationSec: 30, targetWaterGrams: 45 },
         { stepType: "pour", durationSec: 60, targetWaterGrams: 250 },
       ],
@@ -178,6 +179,7 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     const copyRecipe = (await owner.agent.get(`/api/workspaces/${copyId}/recipes`)).body.recipes.find((r: { name: string }) => r.name !== "Fridge");
     expect(copyRecipe.prepToolIds).toEqual([needle.id]);
     expect(copyRecipe.startTrigger).toBe("either");
+    expect(copyRecipe.steps[0].records).toBe("beans_in");
     expect((await owner.agent.get(`/api/workspaces/${copyId}/brewers`)).body.brewers.find((b: { name: string }) => b.name === "V60").startTrigger).toBe("lift");
     const copy = await workspaceOf(owner, copyId);
     expect(copy).toMatchObject({ name: "Copy", slug: `copy-${ws.slug}`, isPublicMenuEnabled: false });
@@ -419,6 +421,17 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect([...after.tables.brewers, ...after.tables.recipes].every((r: { startTrigger: string | null }) => r.startTrigger === null)).toBe(true);
   });
 
+  it("restores a file from before steps recorded a weight as none, with the same version", async () => {
+    const { owner, base } = await populated();
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    const steps = backup.tables.recipe_steps.map(({ records: _gone, ...s }: Record<string, unknown>) => s);
+    const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Old", slug: `old-${randomUUID().slice(0, 8)}`, backup: { ...backup, tables: { ...backup.tables, recipe_steps: steps } } });
+    expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+    const after = (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/backup`)).body;
+    expect(after.tables.recipe_steps).toHaveLength(steps.length);
+    expect(after.tables.recipe_steps.every((s: { records: string | null }) => s.records === null)).toBe(true);
+  });
+
   it("restores brews from a file before brews kept their style with their recipe's", async () => {
     const { owner, base } = await populated();
     const backup = (await owner.agent.get(`${base}/backup`)).body;
@@ -598,6 +611,7 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
       [changed("brewers", { kind: "teapot" }), /tables\.brewers\[0\]\.kind: must be one of/],
       [changed("brewers", { startTrigger: "drop" }), /tables\.brewers\[0\]\.startTrigger: must be one of/],
       [changed("recipes", { startTrigger: "drop" }), /tables\.recipes\[0\]\.startTrigger: must be one of/],
+      [changed("recipe_steps", { records: "water" }), /tables\.recipe_steps\[0\]\.records: must be one of/],
       [changed("recipes", { brewerId: randomUUID() }), /tables\.recipes\[0\]\.brewerId: not in the file/],
       [changed("brew_logs", { actualDoseGrams: "lots" }), /actualDoseGrams: must be a number/],
       [changed("bean_freezes", { frozenOn: "yesterday" }), /frozenOn: must be a date/],

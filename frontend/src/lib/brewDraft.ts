@@ -69,6 +69,19 @@ export function setGroundOut(d: Pick<BrewDraft, 'groundOut' | 'dose'>, text: str
   if (Number.isFinite(grams) && grams > 0) setDose(text);
 }
 
+// Beans in and grounds out: each null when it isn't weighed, or isn't valid
+// (errors says why).
+export function parseGrinderWeights(d: Pick<BrewDraft, 'beanIn' | 'groundOut'>): { beanIn: number | null; groundOut: number | null; errors: Pick<BrewDraftErrors, 'beanIn' | 'groundOut'> } {
+  const weight = { scale: 2, min: 0, max: 1000, exclusiveMin: true, exclusiveMax: true };
+  const beanIn = d.beanIn.trim() ? parseDecimal(d.beanIn, weight) : null;
+  const groundOut = d.groundOut.trim() ? parseDecimal(d.groundOut, weight) : null;
+  const errors: Pick<BrewDraftErrors, 'beanIn' | 'groundOut'> = {};
+  if (beanIn && !beanIn.ok) errors.beanIn = beanIn.error;
+  if (groundOut && !groundOut.ok) errors.groundOut = groundOut.error;
+  else if (groundOut?.ok && beanIn?.ok && groundOut.value > beanIn.value) errors.groundOut = 'More than the beans weighed in';
+  return { beanIn: beanIn?.ok ? beanIn.value : null, groundOut: groundOut?.ok ? groundOut.value : null, errors };
+}
+
 export type BrewValues = Omit<BrewLogInput, 'beanId' | 'recipeId'>;
 export type BrewDraftErrors = Partial<Record<'dose' | 'water' | 'ice' | 'yieldGrams' | 'tds' | 'temp' | 'time' | 'firstDrop' | 'rpm' | 'beanIn' | 'groundOut' | 'grind' | 'dilution' | 'jarWater' | 'forWho', string>>;
 
@@ -158,9 +171,7 @@ export function parseBrewDraft(
   const firstDrop = espresso ? parseMark(d.firstDrop) : null;
   const grind = d.grind.trim() ? parseDecimal(d.grind, GRIND_SETTING) : null;
   const dilution = d.dilution.trim() ? parseDecimal(d.dilution, { scale: 1, min: 0, max: 10, exclusiveMin: true }) : null;
-  const weight = { scale: 2, min: 0, max: 1000, exclusiveMin: true, exclusiveMax: true };
-  const beanIn = d.beanIn.trim() ? parseDecimal(d.beanIn, weight) : null;
-  const groundOut = d.groundOut.trim() ? parseDecimal(d.groundOut, weight) : null;
+  const ground = parseGrinderWeights(d);
   const rpm = grinder?.variableSpeed && d.rpm.trim() ? parseDecimal(d.rpm, { scale: 0, min: 50, max: 5000 }) : null;
 
   const errors: BrewDraftErrors = {};
@@ -178,16 +189,14 @@ export function parseBrewDraft(
   if (dilution && !dilution.ok) errors.dilution = dilution.error;
   const jarWater = d.jarWater.trim() ? parseDecimal(d.jarWater, { scale: 1, min: 0, max: 10000, exclusiveMax: true }) : null;
   if (jarWater && !jarWater.ok) errors.jarWater = jarWater.error;
-  if (beanIn && !beanIn.ok) errors.beanIn = beanIn.error;
-  if (groundOut && !groundOut.ok) errors.groundOut = groundOut.error;
-  else if (groundOut?.ok && beanIn?.ok && groundOut.value > beanIn.value) errors.groundOut = 'More than the beans weighed in';
+  Object.assign(errors, ground.errors);
   if (rpm && !rpm.ok) errors.rpm = rpm.error;
   const forOthers = d.forGuests ? d.guestIds.length + d.unnamedGuests : 0;
   if (d.forGuests && !d.forMe && forOthers === 0) errors.forWho = 'Pick who it was for';
   else if (rpm?.ok && grinder?.rpmMin != null && grinder.rpmMax != null && (rpm.value < grinder.rpmMin || rpm.value > grinder.rpmMax)) {
     errors.rpm = `Outside the grinder's range (${grinder.rpmMin}–${grinder.rpmMax})`;
   }
-  if (Object.keys(errors).length > 0 || !dose.ok || !water.ok || (ice && !ice.ok) || (yieldGrams && !yieldGrams.ok) || !time.ok || (tds && !tds.ok) || (temp && !temp.ok) || (rpm && !rpm.ok) || (beanIn && !beanIn.ok) || (groundOut && !groundOut.ok) || (grind && !grind.ok) || (dilution && !dilution.ok) || (jarWater && !jarWater.ok)) {
+  if (Object.keys(errors).length > 0 || !dose.ok || !water.ok || (ice && !ice.ok) || (yieldGrams && !yieldGrams.ok) || !time.ok || (tds && !tds.ok) || (temp && !temp.ok) || (rpm && !rpm.ok) || (grind && !grind.ok) || (dilution && !dilution.ok) || (jarWater && !jarWater.ok)) {
     return { errors, values: null, firstDropSec: null };
   }
 
@@ -214,8 +223,8 @@ export function parseBrewDraft(
       ...d.attributes,
       actualGrindSetting: grind?.ok ? grind.value : null,
       grindRpm: rpm?.ok ? rpm.value : null,
-      beanWeightInGrams: beanIn?.ok ? beanIn.value : null,
-      groundWeightOutGrams: groundOut?.ok ? groundOut.value : null,
+      beanWeightInGrams: ground.beanIn,
+      groundWeightOutGrams: ground.groundOut,
       steepTemp: d.steepTemp || null,
       dilutionRatio: dilution?.ok ? dilution.value : null,
       dilutedWith: dilution?.ok ? d.dilutedWith || null : null,

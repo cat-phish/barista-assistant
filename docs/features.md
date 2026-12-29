@@ -234,7 +234,11 @@ fails.
   time. The timer page walks through them before Start, one card each with
   **Done**; a timed one has its own countdown that beeps at 0 and doesn't
   start the brew clock. Start works once they're all done; **Skip all** skips
-  the ones left.
+  the ones left. A prep step can record a weight (**Records**: Beans in or
+  Grounds out, each once per recipe): its card then has a box for it, which a
+  connected Bluetooth scale fills in after you tare your cup. **Done** keeps the
+  weight, and Grounds out also sets the dose. Records is a field you can hide
+  (Settings → Fields).
 - **Grind starting points** per grinder, and an optional **default grinder**
   that's selected for you when you brew the recipe (otherwise the last
   grinder you used).

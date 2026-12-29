@@ -13,7 +13,7 @@ const brewer = (kind: MethodKind, fields: Partial<Brewer> = {}) => ({ id: kind, 
 const step = (fields: Partial<StepFields>): StepFields => ({
   stepType: 'pour', label: null, durationSec: 30, advance: 'auto', targetWaterGrams: null, targetTempC: null,
   pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, scalesWithBatch: false,
-  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, ...fields,
+  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, ...fields,
 });
 const STEPS = [
   step({ stepType: 'prep', label: 'Rinse', durationSec: null }),
@@ -99,6 +99,31 @@ it('recipe steps: adds, inserts, moves and removes them', async () => {
   await save();
   expect(kinds()).toEqual(['prep', 'prep', 'bloom', 'wait', 'pour']);
   expect(saved?.steps[0]?.label).toBe('Preheat');
+});
+
+it('PREP-WEIGH-1, 2: a prep step can record Beans in or Grounds out, each once, and a duplicate keeps it', async () => {
+  const weighed = [step({ stepType: 'prep', label: 'Weigh', records: 'beans_in' }), ...STEPS];
+  const { page, save } = await open('/recipes/new?from=r1', [recipe({ steps: weighed as RecipeStep[] })]);
+  const select = page.get('#step-records-0');
+  expect((select.element as HTMLSelectElement).value).toBe('beans_in');
+  expect(select.findAll('option').map((o) => o.text())).toEqual(['Nothing', 'Beans in', 'Grounds out']);
+  expect(page.find('#step-records-2').exists()).toBe(false); // the bloom
+  await page.get('#step-records-1').setValue('beans_in');
+  expect(page.findAll('.step')[1]!.text()).toContain('Only one step can record Beans in');
+  await save();
+  expect(saved).toBeNull();
+  await page.get('#step-records-1').setValue('grounds_out');
+  await save();
+  expect(saved?.steps.map((s) => s.records)).toEqual(['beans_in', 'grounds_out', null, null]);
+});
+
+it('PREP-WEIGH-1: Records can be hidden, but shows on a recipe that uses it', async () => {
+  useWorkspaceStore().workspaces[0]!.settings = { ...DEFAULT_WORKSPACE_SETTINGS, hiddenFields: ['recipe.stepRecords'] };
+  for (const [records, shows] of [[null, false], ['grounds_out', true]] as const) {
+    const { page } = await open('/recipes/r1', [recipe({ steps: [step({ stepType: 'prep', label: 'Weigh', records })] as RecipeStep[] })]);
+    expect(page.find('#step-records-0').exists(), `${records}`).toBe(shows);
+    page.unmount();
+  }
 });
 
 it('recipe steps: the first one of a new recipe is a bloom of 3 times the dose, or full pressure for espresso', async () => {

@@ -25,6 +25,17 @@ export function parseDecimal(
   return { ok: true, value };
 }
 
+// A positive decimal while it's typed, so a trailing "." is fine: NaN, or null
+// from num, when it isn't one.
+export function amount(text: string): number {
+  const t = text.trim().replace(',', '.');
+  return t && /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : Number.NaN;
+}
+export function num(text: string): number | null {
+  const n = amount(text);
+  return Number.isFinite(n) ? n : null;
+}
+
 // 150 -> "2:30"
 // "2:30", and from an hour on "16:00:00" (a long cold brew's steep).
 export function formatTime(totalSeconds: number): string {

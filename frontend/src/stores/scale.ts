@@ -5,7 +5,7 @@ import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 import { isUltra, KEEP_AWAKE, RESET_TIMER, readWeightPacket, type ScaleReading, START_TIMER, STOP_TIMER, TARE } from '../lib/btScale/bookoo';
 import { bluetoothSupported, chooseScale, openScale, type ScaleDevice, type ScaleLink, SilentScaleError, UnsupportedScaleError, within } from '../lib/btScale/connection';
-import { liftWatch, type RoundTo, roundWeight, steadyPeak, steadyWindow, toleranceG } from '../lib/btScale/steady';
+import { liftWatch, type RoundTo, roundWeight, steadyPeak, steadyWindow, toleranceG, ZERO_G } from '../lib/btScale/steady';
 
 const SWITCH_KEY = 'barista.btScale';
 const COLOUR_KEY = 'barista.btScaleColour';
@@ -18,7 +18,6 @@ const SILENT_TRIES = 10; // for Connect: on a phone where 4 in 5 were silent, ab
 const OVERDUE_MS = 8000; // after a drop: from here it's waiting for the scale, not reconnecting
 const KEEP_AWAKE_MS = 60_000;
 const TARE_MS = 2000; // how long the scale gets to reach zero
-const ZERO_G = 0.5; // this close to zero counts as zero
 const QUIET_MS = 1000; // a scale sends about 10 packets a second: after this its last one is old
 const TIMER_MS = 2000; // how long the scale's own timer gets to start moving
 

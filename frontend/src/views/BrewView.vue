@@ -85,7 +85,7 @@ import { useAuthStore } from '../stores/auth';
 import { grinderRetentionText } from '../lib/grinderRetention';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { batchSuffix, beanLabel as pickerLabel, inBrewPicker, restReady, restingUntil, roastAgeDays } from '../lib/beans';
-import { formatDay, formatDoseLine, formatGrams, formatGrind, formatListDay, formatTime, formatWhen } from '../lib/format';
+import { amount, formatDay, formatDoseLine, formatGrams, formatGrind, formatListDay, formatTime, formatWhen, num } from '../lib/format';
 import { ALTERNATIVE_LABELS, BEAN_FILTER_LABELS, CONFIDENCE_LABELS, chooseGrind, filtersSummary, filtersToSource, findingTitles, heldForRatio, matchesSummary, METHOD_FILTER_LABELS, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, type SuggestFilters, startingParameters, suggestionFitsGrinder, withRoute, type GrindSource, type RouteValues, type StartingParameters, keptOverSuggestion } from '../lib/suggest';
 import { useParameterSuggestion } from '../composables/useParameterSuggestion';
 import { useAiAvailable } from '../composables/useAiAvailable';
@@ -455,11 +455,7 @@ function setScale(event: Event): void {
   if (!espresso.value) adoptTypedSplit();
   lead.value = { field: 'dose', text: formatGrams(sliderDose(Number((event.target as HTMLInputElement).value), d0)) };
 }
-const num = (text: string): number | null => {
-  const n = amount(text);
-  return Number.isFinite(n) ? n : null;
-};
-// Weighed before the timer: the grounds out fill in the batch's dose (as a
+// Weighed on setup or in a prep step: the grounds out fill in the batch's dose (as a
 // typed dose: the water stays and the ratio changes). Without a recipe
 // there's no batch, so the dose is set directly.
 function setupGroundOut(text: string): void {
@@ -474,11 +470,6 @@ const setupTools = computed(() => (show('brew.prepTools') ? toolsFor(prepTools.v
 // Shown while typing, except mid-number ("2.").
 const setupGrindError = computed(() => (draft.grind.trim().endsWith('.') ? '' : (parsed.value.errors.grind ?? '')));
 const setupRetention = computed(() => grinderRetentionText(num(draft.beanIn), num(draft.groundOut)));
-// A positive decimal, allowing a trailing "." while typing.
-function amount(text: string): number {
-  const t = text.trim().replace(',', '.');
-  return t && /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : Number.NaN;
-}
 
 // Your measured yields for this bean + recipe give the best retention figure.
 const measured = ref<MeasuredBrew[]>([]);
@@ -2122,6 +2113,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :subtitle="timerSubtitle"
         :steps="timerSteps"
         :prep-steps="recipeSteps.prep"
+        :prep-weights="show('brew.grinderWeights') ? { beanIn: draft.beanIn, groundOut: draft.groundOut, doseGrams: timerDose } : null"
         :espresso="espresso"
         :method-kind="recipe?.brewer.kind ?? itemKind"
         :flow-unit="recipe?.flowUnit ?? 'g_s'"
@@ -2133,6 +2125,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :planned-shot-grams="espresso ? expectedYield : null"
         :finish-offset-sec="finishOffset"
         :start-trigger="startTriggerFor(recipe, timerBrewer, btScale.firstPour)"
+        @prep-weight="(records, text) => (records === 'beans_in' ? (draft.beanIn = text) : setupGroundOut(text))"
         @complete="onTimerComplete"
       />
     </template>

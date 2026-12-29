@@ -1494,6 +1494,9 @@ export type StepAdvance = (typeof STEP_ADVANCE)[number];
 // stir the bed (high_flow).
 export const POUR_STYLES = ["center", "spiral", "pulse", "laminar", "high_flow"] as const;
 export type PourStyle = (typeof POUR_STYLES)[number];
+// The weight a prep step records on the timer page (docs/api/recipes.md §5).
+export const STEP_RECORDS = ["beans_in", "grounds_out"] as const;
+export type StepRecords = (typeof STEP_RECORDS)[number];
 export const FLOW_UNITS = ["g_s", "ml_s"] as const;
 export type FlowUnit = (typeof FLOW_UNITS)[number];
 
@@ -1533,6 +1536,8 @@ export const recipeSteps = mysqlTable("recipe_steps", {
   // Filter: this step's time follows the batch when the recipe has
   // stepTimeScaling (docs/api/recipes.md §5).
   scalesWithBatch: boolean("scales_with_batch").default(false).notNull(),
+  // Prep steps only: STEP_RECORDS; null = nothing. Each once per recipe.
+  records: varchar("records", { length: 20 }).$type<StepRecords>(),
 });
 
 // 7b. Ingredients (Reusable Preps)

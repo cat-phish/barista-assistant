@@ -392,6 +392,7 @@ function fill(recipe: Recipe): void {
     'recipe.flowUnit': recipe.flowUnit !== 'g_s',
     'recipe.stepTimeScaling': recipe.stepTimeScaling,
     'recipe.stepTemp': recipe.steps.some((s) => s.targetTempC !== null),
+    'recipe.stepRecords': recipe.steps.some((s) => s.records !== null),
     'recipe.stepTempsFollowBrew': recipe.stepTempsFollowBrew,
     'recipe.steepWindow': recipe.steepMinHours,
     'recipe.steepTemp': recipe.steepTemp,
@@ -407,7 +408,7 @@ const chatProposals = useChatProposalStore();
 // "Try as an experiment", which goes on to start one after saving.
 const trial = computed(() => (typeof route.query.trial === 'string' ? route.query.trial : null));
 const fromChat = ref<{ title: string; note: string } | null>(null);
-// Returns the steps that kept the recipe's kettle settings, pour style or notes.
+// Returns the steps that kept the recipe's kettle settings, pour style, notes or recorded weight.
 function applyProposal(v: ChatProposalRecipe): number[] {
   const grams = (n: number | null | undefined) => (n == null ? '' : formatGrams(n));
   if (v.name !== undefined) name.value = v.name;
@@ -517,7 +518,7 @@ async function load(): Promise<void> {
         if (mine !== loadSeq) return;
         const kept = applyProposal(change.changes);
         // Matched by type and order: worth a look when steps were added or removed.
-        const keptNote = kept.length ? ` Step${kept.length > 1 ? 's' : ''} ${kept.join(', ')} kept ${kept.length > 1 ? 'their' : 'its'} kettle setting, pour style or notes from the recipe: check they're on the right steps.` : '';
+        const keptNote = kept.length ? ` Step${kept.length > 1 ? 's' : ''} ${kept.join(', ')} kept ${kept.length > 1 ? 'their' : 'its'} kettle setting, pour style, notes or recorded weight from the recipe: check they're on the right steps.` : '';
         fromChat.value = { title: change.title, note: `Only what it changes is filled in; the rest is the recipe as saved.${keptNote}` };
       }
       return;

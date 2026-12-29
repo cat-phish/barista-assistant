@@ -63,6 +63,37 @@ describe("start trigger (docs/api/recipes.md §5)", () => {
   });
 });
 
+describe("a prep step that records a weight (docs/api/recipes.md §5)", () => {
+  const prep = (fields: Record<string, unknown> = {}) => ({ stepType: "prep", label: "Weigh", ...fields });
+  const bloom = { stepType: "bloom", durationSec: 30, targetWaterGrams: 45 };
+
+  it("PREP-WEIGH-1: Beans in, Grounds out, or null for nothing", async () => {
+    const { owner, base, recipe } = await setup();
+    const steps = [prep({ records: "beans_in" }), prep({ records: "grounds_out" }), prep({ records: null }), prep(), bloom];
+    const created = await owner.agent.post(base).send({ ...recipe, steps });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const records = (r: { steps: Array<{ records: string | null }> }) => r.steps.map((s) => s.records);
+    expect(records(created.body.recipe)).toEqual(["beans_in", "grounds_out", null, null, null]);
+    expect(records((await owner.agent.get(base)).body.recipes[0])).toEqual(["beans_in", "grounds_out", null, null, null]);
+    const url = `${base}/${created.body.recipe.id}`;
+    expect(records((await owner.agent.patch(url).send({ steps: [prep({ records: "grounds_out" }), bloom] })).body.recipe)).toEqual(["grounds_out", null]);
+    expect(records((await owner.agent.patch(url).send({ targetTempC: 93 })).body.recipe)).toEqual(["grounds_out", null]);
+  });
+
+  it.each([
+    ["another value", [prep({ records: "water" })], /records/],
+    ["a step that isn't prep", [{ ...bloom, records: "beans_in" }], /records: isn't allowed for a bloom step/],
+    ["the same weight twice", [prep({ records: "beans_in" }), prep({ records: "beans_in" })], /steps\.1\.records: only one step can record beans_in/],
+  ])("PREP-WEIGH-1, 2: rejects %s", async (_label, steps, error) => {
+    const { owner, base, recipe } = await setup();
+    const { id } = (await owner.agent.post(base).send(recipe)).body.recipe;
+    for (const res of [await owner.agent.post(base).send({ ...recipe, steps }), await owner.agent.patch(`${base}/${id}`).send({ steps })]) {
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(error);
+    }
+  });
+});
+
 describe("date added", () => {
   it("is set on create, returned in the list, and can't be sent", async () => {
     const { owner, base, recipe } = await setup();

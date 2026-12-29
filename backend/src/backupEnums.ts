@@ -29,6 +29,7 @@ import {
   START_TRIGGERS,
   STEEP_TEMPS,
   STEP_ADVANCE,
+  STEP_RECORDS,
   SUGGESTION_STATUSES,
   SUGGEST_SOURCES,
 } from "@barista/shared/schema";
@@ -65,6 +66,7 @@ export const BACKUP_ENUMS: Record<string, readonly string[]> = {
   "recipe_steps.stepType": RECIPE_STEP_TYPES,
   "recipe_steps.advance": STEP_ADVANCE,
   "recipe_steps.pourStyle": POUR_STYLES,
+  "recipe_steps.records": STEP_RECORDS,
   "ingredients.ingredientType": INGREDIENT_TYPES,
   "drinks.kind": METHOD_KINDS,
   "drinks.servingUnit": SERVING_UNITS,

@@ -1,7 +1,7 @@
 // Recipe steps: the types, editor validation (mirrors the API, docs/api/README.md
 // §5), what each step's card says, and the timer's schedule. Steps run back to
 // back: each starts when the previous one actually ended. Tested in steps.test.ts.
-import type { FlowUnit, MachineCapabilities, Mark, MethodKind, PourStyle, StepAdvance, StepFields, StepType, TemperatureUnit } from '../api/types';
+import type { FlowUnit, MachineCapabilities, Mark, MethodKind, PourStyle, StepAdvance, StepFields, StepRecords, StepType, TemperatureUnit } from '../api/types';
 import { formatGrams, formatTime, parseDecimal, parseTime, type Parsed } from './format';
 import { holdsOf } from './marks';
 import { scalesByDefault } from './scale';
@@ -55,6 +55,11 @@ export function advancesFor(kind: MethodKind | null): StepAdvance[] {
   return kind === 'espresso' ? ['auto', 'auto_log', 'tap', 'first_drop'] : ['auto', 'auto_log', 'tap'];
 }
 
+// What a prep step can record (docs/api/recipes.md §5), and where the brew keeps it.
+export const STEP_RECORDS: Record<StepRecords, { label: string; field: 'beanIn' | 'groundOut' }> = {
+  beans_in: { label: 'Beans in', field: 'beanIn' },
+  grounds_out: { label: 'Grounds out', field: 'groundOut' },
+};
 export const FLOW_UNITS: Record<FlowUnit, string> = { g_s: 'g/s', ml_s: 'ml/s' };
 
 export function stepTitle(step: { stepType: StepType; label: string | null }): string {
@@ -198,31 +203,6 @@ export function stepsTotalLine(steps: readonly Timed[], finish: { min: number; m
   return { parts, outside: !!(end && finish && (end.at < finish.min || end.at > finish.max)) };
 }
 
-// A prep step's countdown: whole seconds left (0 = done).
-export function prepLeft(startedAtMs: number, durationSec: number, nowMs: number): number {
-  return Math.max(0, Math.ceil(durationSec - (nowMs - startedAtMs) / 1000));
-}
-
-// The timer page's prep cards, before Start (docs/timer_architecture.md §3).
-// Previous / Up next: "Preheat · 2:00", or the label alone when untimed.
-export function prepSide(step: { stepType: StepType; label: string | null; durationSec: number | null }): string {
-  return step.durationSec ? `${stepTitle(step)} · ${formatTime(step.durationSec)}` : stepTitle(step);
-}
-// The current prep card's right side: nothing untimed; the full time before
-// its countdown starts; then the time left (left: seconds, 0 = done) and how
-// far along it is (0..1).
-export function prepCountdown(
-  step: { durationSec: number | null },
-  startedAtMs: number | null,
-  nowMs: number,
-): { big: string; small: string; left: number | null; progress: number } {
-  const sec = step.durationSec;
-  if (!sec) return { big: '', small: '', left: null, progress: 0 };
-  if (startedAtMs === null) return { big: formatTime(sec), small: 'countdown', left: sec, progress: 0 };
-  const left = prepLeft(startedAtMs, sec, nowMs);
-  return { big: formatTime(left), small: 'left', left, progress: Math.min(1, Math.max(0, (nowMs - startedAtMs) / 1000 / sec)) };
-}
-
 // ---- Editor -----------------------------------------------------------------
 
 export interface StepDraft {
@@ -243,6 +223,7 @@ export interface StepDraft {
   pourRate: string; // g/s
   noteBefore: string;
   noteAfter: string;
+  records: StepRecords | ''; // prep steps: the weight it records
 }
 
 export function stepDraft(key: string, s?: Partial<StepFields>, tempUnit: TemperatureUnit = 'c'): StepDraft {
@@ -266,12 +247,13 @@ export function stepDraft(key: string, s?: Partial<StepFields>, tempUnit: Temper
     pourRate: text(s?.pourRateGs),
     noteBefore: s?.noteBefore ?? '',
     noteAfter: s?.noteAfter ?? '',
+    records: s?.records ?? '',
   };
 }
 
 // A chat proposal's steps over the form's (docs/api/chat.md §12): a kettle
-// setting, pour style or rate, or note it leaves out keeps the matching old
-// step's; null clears it. Steps are matched in order and only to one of the
+// setting, pour style or rate, note or recorded weight it leaves out keeps the
+// matching old step's; null clears it. Steps are matched in order and only to one of the
 // same type, preferring the same label, weight and time, so a step added or
 // removed doesn't move them onto the wrong step. kept: the step numbers
 // (1-based) that kept something, for the form to point out.
@@ -281,6 +263,7 @@ const KEPT = [
   ['pourRateGs', 'pourRate'],
   ['noteBefore', 'noteBefore'],
   ['noteAfter', 'noteAfter'],
+  ['records', 'records'],
 ] as const;
 // How alike two steps of the same type are; 0 for different types.
 function likeness(a: StepDraft, b: StepDraft): number {
@@ -349,6 +332,7 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
   let lastWater: number | null = null;
   let firstDrops = 0;
   let brewing = false; // past the prep steps
+  const recorded = new Set<StepRecords>();
   const optional = (text: string, opts: Parameters<typeof parseDecimal>[1]) => (text.trim() ? parseDecimal(text, opts) : null);
   const profile = { scale: 1, min: 0, max: 20 };
 
@@ -366,6 +350,7 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
       pourRateGs: pourRate?.ok ? pourRate.value : null,
       noteBefore: d.noteBefore.trim() || null,
       noteAfter: d.noteAfter.trim() || null,
+      records: null, // prep steps only
     };
     const extrasError = kettle && !kettle.ok ? `Set kettle to: ${kettle.error}` : pourRate && !pourRate.ok ? `Pour rate: ${pourRate.error}` : '';
     // Prep: what to do before the timer starts, with an optional countdown.
@@ -376,7 +361,8 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
           ? 'Say what to do (the label)'
           : duration && !duration.ok
             ? `Countdown: ${duration.error}`
-            : extrasError;
+            : extrasError || (d.records && recorded.has(d.records) ? `Only one step can record ${STEP_RECORDS[d.records].label}` : '');
+      if (d.records) recorded.add(d.records);
       if (error) errors[i] = error;
       else {
         steps.push({
@@ -384,6 +370,7 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
           targetWaterGrams: null, targetTempC: null, pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null,
           scalesWithBatch: false, // off the clock: never scales
           ...extras,
+          records: d.records || null,
         });
       }
       return;

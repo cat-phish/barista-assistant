@@ -27,7 +27,7 @@ async function source() {
       defaultGrinderId: c40,
       grindSettings: [{ grinderId: c40, setting: 20 }, { grinderId: ode, setting: 4 }],
       prepToolIds: [rdt],
-      steps: [{ stepType: "bloom", durationSec: 30, targetWaterGrams: 45 }],
+      steps: [{ stepType: "prep", label: "Weigh the grounds", records: "grounds_out" }, { stepType: "bloom", durationSec: 30, targetWaterGrams: 45 }],
     })
   ).recipe.id as string;
   const syrup = (await post("ingredients", { name: "Vanilla syrup", ingredientType: "syrup" })).ingredient.id as string;
@@ -52,7 +52,7 @@ describe("export by list (docs/api/backup.md §2b)", () => {
     expect(names(file.tables.recipes)).toEqual(["House V60"]);
     expect(names(file.tables.brewers)).toEqual(["V60"]);
     expect(names(file.tables.grinders)).toEqual(["C40", "Ode"]);
-    expect(file.tables.recipe_steps).toHaveLength(1);
+    expect(file.tables.recipe_steps).toHaveLength(2);
     expect(file.tables.recipe_grind_settings).toHaveLength(2);
     expect(names(file.tables.prep_tools)).toEqual(["RDT"]);
     expect(file.tables.recipe_prep_tools).toHaveLength(1);
@@ -113,7 +113,7 @@ describe("import by list", () => {
     expect(byTable.grinders).toEqual({ table: "grinders", added: ["Ode"], matched: [{ name: "C40", existing: "c40" }] });
     expect(byTable.brewers).toEqual({ table: "brewers", added: [], matched: [{ name: "V60", existing: "V60" }] });
     expect(byTable.prep_tools).toEqual({ table: "prep_tools", added: [], matched: [{ name: "RDT", existing: "RDT" }] });
-    expect(preview.body.details).toEqual({ recipe_steps: 1, recipe_grind_settings: 2, recipe_prep_tools: 1 });
+    expect(preview.body.details).toEqual({ recipe_steps: 2, recipe_grind_settings: 2, recipe_prep_tools: 1 });
     expect((await other.agent.get(`${tbase}/recipes`)).body.recipes).toEqual([]); // nothing written yet
 
     const done = await other.agent.post(`${tbase}/import`).send({ file });
@@ -122,7 +122,7 @@ describe("import by list", () => {
     const [recipe] = (await other.agent.get(`${tbase}/recipes`)).body.recipes;
     expect(recipe).toMatchObject({ name: "House V60", startTrigger: "lift", brewer: { name: "V60" }, defaultGrinderId: theirC40, style: { brewsLike: "pour_over" } });
     expect(recipe.grindSettings.map((g: { grinderName: string }) => g.grinderName).sort()).toEqual(["Ode", "c40"]);
-    expect(recipe.steps).toHaveLength(1);
+    expect(recipe.steps.map((s: { records: string | null }) => s.records)).toEqual(["grounds_out", null]);
     const theirRdt = (await other.agent.get(`${tbase}/prep-tools`)).body.tools.find((t: { name: string }) => t.name === "RDT").id;
     expect(recipe.prepToolIds).toEqual([theirRdt]);
 

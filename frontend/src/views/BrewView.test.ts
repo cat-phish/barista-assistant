@@ -2,7 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
-import type { Brewer, Recipe } from '../api/types';
+import type { Brewer, Recipe, RecipeStep } from '../api/types';
 import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
 import { fakeBluetooth, fakeScale, weighing } from '../lib/btScale/fakeScale.testing';
 import { useScaleStore } from '../stores/scale';
@@ -13,10 +13,12 @@ import BrewView from './BrewView.vue';
 // Finish & Save fills in and what's saved with it.
 let brewerTrigger: Brewer['startTrigger'];
 let recipeTrigger: Recipe['startTrigger'];
+let recipeSteps: RecipeStep[];
+let recipeStyle: Recipe['style'];
 const brewer = (kind: 'filter' | 'espresso') => ({ id: kind, name: kind, kind, method: kind, archivedAt: null, startTrigger: brewerTrigger }) as unknown as Brewer;
 const recipe = (kind: 'filter' | 'espresso') =>
   ({
-    id: 'r1', name: 'House', brewer: brewer(kind), style: null, steps: [], prepToolIds: [], grindSettings: [], archivedAt: null, targetDoseGrams: 18,
+    id: 'r1', name: 'House', brewer: brewer(kind), style: recipeStyle, steps: recipeSteps, prepToolIds: [], grindSettings: [], archivedAt: null, targetDoseGrams: 18,
     targetWaterGrams: kind === 'filter' ? 250 : null, targetIceGrams: null, targetTempC: 94, expectedYieldGrams: kind === 'espresso' ? 36 : null,
     expectedFinishMinSec: null, expectedFinishMaxSec: null, dilutionRatio: null, flowUnit: 'g_s', startTrigger: recipeTrigger,
   }) as unknown as Recipe;
@@ -28,6 +30,8 @@ beforeEach(async () => {
   localStorage.clear();
   saved = null;
   brewerTrigger = recipeTrigger = null;
+  recipeSteps = [];
+  recipeStyle = null;
   setActivePinia(createPinia());
   Object.defineProperty(navigator, 'bluetooth', { value: fakeBluetooth(scale), configurable: true });
   useScaleStore().setSwitch(true);
@@ -220,4 +224,82 @@ it('SCALE-START-22 to 25: lifted, poured in the air and set down: the water fill
   await hold(-161);
   await press('Finish');
   expect(value('#brew-water')).toBe('251');
+});
+
+const step = (fields: Partial<RecipeStep>) =>
+  ({
+    stepType: 'prep', label: null, durationSec: null, advance: 'auto', targetWaterGrams: null, targetTempC: null, pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null,
+    scalesWithBatch: false, kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, ...fields,
+  }) as RecipeStep;
+const WEIGHED_PREP = [step({ label: 'Weigh the beans', records: 'beans_in' }), step({ label: 'Grind', records: 'grounds_out' })];
+const POUR = step({ stepType: 'pour', durationSec: 30, targetWaterGrams: 250 });
+
+it('PREP-WEIGH-3, 4, 6, 10: prep steps weigh the beans and the grounds, which set the dose and leave the pours', async () => {
+  recipeSteps = [...WEIGHED_PREP, POUR];
+  const { page, press, value, save } = await start('filter');
+  await page.get('#setup-bean-in').setValue('18');
+  await press('Open');
+  expect(value('#prep-weight')).toBe('18');
+  expect(page.get('.current .timer-weight').text()).toContain('/ 18 g');
+  await hold(0, 0.5);
+  await hold(18.26);
+  await press('Done');
+  await hold(0, 0.5);
+  await hold(17.94);
+  expect(page.text()).toContain('Grinder retention 0.4 g (2.2%)');
+  expect(page.get('.subtitle').text()).toContain('18g dose'); // not before Done
+  await press('Done');
+  expect(page.get('.subtitle').text()).toContain('17.9g dose');
+  expect(page.get('[aria-label="Next step"]').text()).toContain('Pour to 250 g');
+  await press('Start');
+  await press('Finish');
+  await save();
+  expect(saved).toMatchObject({ beanWeightInGrams: 18.3, groundWeightOutGrams: 17.9, actualDoseGrams: 17.9 });
+});
+
+it('PREP-WEIGH-10: on an espresso, Grounds out sets the dose too', async () => {
+  recipeSteps = WEIGHED_PREP;
+  const { page, press, value } = await start('espresso');
+  await press('Open');
+  await press('Done');
+  await page.get('#prep-weight').setValue('17.5');
+  await press('Done');
+  expect(page.get('.subtitle').text()).toContain('17.5 g →');
+  await press('Start');
+  await press('Finish');
+  expect(value('#brew-dose')).toBe('17.5');
+});
+
+it('PREP-WEIGH-11: Skip all leaves both weights as setup left them', async () => {
+  recipeSteps = [...WEIGHED_PREP, POUR];
+  const { page, press, save } = await start('filter');
+  await page.get('#setup-bean-in').setValue('18');
+  await page.get('#setup-ground-out').setValue('17.8');
+  await press('Open');
+  await page.get('#prep-weight').setValue('nonsense');
+  await press('Done');
+  await press('Skip all');
+  await press('Start');
+  await press('Finish');
+  await save();
+  expect(saved).toMatchObject({ beanWeightInGrams: 18, groundWeightOutGrams: 17.8, actualDoseGrams: 17.8 });
+});
+
+it('PREP-WEIGH-13: with Beans in / grounds out hidden, they are plain prep steps', async () => {
+  useWorkspaceStore().workspaces[0]!.settings = { ...DEFAULT_WORKSPACE_SETTINGS, hiddenFields: ['brew.grinderWeights'] };
+  recipeSteps = [...WEIGHED_PREP, POUR];
+  const { page, press } = await start('filter');
+  await press('Open');
+  expect(page.find('#prep-weight').exists()).toBe(false);
+  await press('Done');
+  expect(page.get('.current').text()).toContain('Prep 2 of 2');
+});
+
+it('PREP-WEIGH-14: a long cold brew has them in its checklist, without boxes', async () => {
+  recipeSteps = WEIGHED_PREP;
+  recipeStyle = { id: 's1', name: 'Cold brew', brewsLike: 'cold_brew' };
+  const { page, press } = await start('filter');
+  await press('Start steep');
+  expect(page.findAll('.checkbox').map((c) => c.text())).toEqual(['Weigh the beans', 'Grind']);
+  expect(page.find('#prep-weight').exists()).toBe(false);
 });

@@ -175,7 +175,8 @@ any of `kettleSetC`, `pourStyle`, `pourRateGs`, `noteBefore`, `noteAfter`), as i
 `recipes.md` §5; the form checks them on saving. Those five are written only
 when the AI gives them: one left out keeps what the matching step of the
 recipe has, so a change to the times or weights doesn't wipe the kettle
-settings and notes; `null` clears one. The form matches the proposed steps to
+settings and notes; `null` clears one. A prep step's `records` is never in a
+proposal, so the matching step always keeps it. The form matches the proposed steps to
 the recipe's in order and only by type, preferring the same label, weight
 and time (`proposedStepDrafts`, `frontend/src/lib/steps.ts`), so a step added
 or removed doesn't move them onto the wrong step, and its note names the

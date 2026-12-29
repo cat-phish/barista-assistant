@@ -15,9 +15,6 @@ import {
   plannedStarts,
   plannedTimes,
   pourAmounts,
-  prepCountdown,
-  prepLeft,
-  prepSide,
   recipeWarnings,
   kettleLine,
   pourStyleLine,
@@ -31,11 +28,12 @@ import {
   stepTitle,
   stepTypesFor,
 } from './steps';
+import { prepCountdown, prepLeft, prepSide } from './prepSteps';
 
 const step = (s: Partial<StepFields>): StepFields => ({
   stepType: 'pour', label: null, durationSec: 10, advance: 'auto', targetWaterGrams: null, targetTempC: null,
   pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, scalesWithBatch: true,
-  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, ...s,
+  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, ...s,
 });
 const draft = (s: Partial<StepFields> & { water?: string }) => ({ ...stepDraft('k', { durationSec: 10, ...s }), ...(s.water !== undefined ? { water: s.water } : {}) });
 const mark = (kind: Mark['kind'], atSec: number, stepOrder: number | null = null): Mark => ({ kind, stepOrder, atSec });
@@ -250,6 +248,20 @@ describe('what a card says', () => {
     expect(parseSteps([{ ...draft({ stepType: 'pressure', pressureBar: 9 }), kettle: '93' }], 'espresso').steps[0]?.kettleSetC).toBeNull();
     // A draft keeps them as written.
     expect(stepDraft('k', { kettleSetC: 92, pourStyle: 'pulse', pourRateGs: 3.5, noteAfter: 'Close switch' })).toMatchObject({ kettle: '92', pourStyle: 'pulse', pourRate: '3.5', noteAfter: 'Close switch' });
+  });
+  it('PREP-WEIGH-1, 2: a prep step records a weight, each once; other step types never do', () => {
+    const prep = (records: 'beans_in' | 'grounds_out' | null) => draft({ stepType: 'prep', label: 'Weigh', records });
+    const { steps, errors } = parseSteps([prep('beans_in'), prep(null), prep('grounds_out'), { ...draft({ stepType: 'wait' }), records: 'beans_in' }], 'filter');
+    expect(errors).toEqual({});
+    expect(steps.map((s) => s.records)).toEqual(['beans_in', null, 'grounds_out', null]);
+    expect(parseSteps([prep('beans_in'), prep('grounds_out'), prep('beans_in')], 'filter').errors).toEqual({ 2: 'Only one step can record Beans in' });
+    expect(parseSteps([prep('grounds_out'), prep('grounds_out')], 'espresso').errors).toEqual({ 1: 'Only one step can record Grounds out' });
+  });
+  it("PREP-WEIGH-1: a chat proposal's steps keep the recorded weight, which it never mentions", () => {
+    const old = [stepDraft('a', { stepType: 'prep', label: 'Weigh', records: 'beans_in' }), stepDraft('b', { stepType: 'pour' })];
+    const { drafts, kept } = proposedStepDrafts([{ stepType: 'prep', label: 'Weigh' }, { stepType: 'pour', durationSec: 20 }], old, 'c', () => 'k');
+    expect(drafts.map((d) => d.records)).toEqual(['beans_in', '']);
+    expect(kept).toEqual([1]);
   });
   it("a chat proposal's steps keep the kettle, pour style and notes it leaves out, from the matching step", () => {
     const ramped = [

@@ -127,6 +127,21 @@ export default defineConfig({
 > them (with step time scaling and step temps applied to those only), and
 > its step marks are shifted past them (`afterPrep`,
 > `lib/marks.ts`) so they keep the recipe's `stepOrder`.
+>
+> **A prep step that records a weight** (`records`: Beans in or Grounds out,
+> `docs/specs/features/F-PREP-WEIGH.md`) has a box for it on its card
+> (`PrepWeight.vue`). The box starts with the weight from brew setup. With a
+> scale, it follows the steady weight once the scale has read within 0.5 g of
+> zero on that card: tare the cup, add the coffee. Typing stops that, clearing
+> the box starts it again, and a lost connection needs a new zero. Only **Done**
+> changes the brew: it keeps the weight, and Grounds out also sets the dose
+> (`setupGroundOut` in `BrewView.vue`; the water and the pour targets stay). It
+> doesn't move on from a weight that isn't valid (`parseGrinderWeights` in
+> `lib/brewDraft.ts`); **Skip all** does, and leaves the weights as they were.
+> Beans in shows the planned dose to aim for ("14.8 / 15 g"), Grounds out the
+> grinder retention. A countdown on such a step beeps at 0 but waits for Done.
+> With **Beans in / grounds out** hidden in Settings → Fields it's a plain prep
+> step.
 *   **Delta-Timestamp Calculation:** Never increment a counter inside `setInterval`. Store `startTime = Date.now() - elapsedMs` and compute `elapsedMs = Date.now() - startTime` inside a `requestAnimationFrame` loop.
 *   **Start delay:** Settings → Brew setup → Timer start sets the person's
     `startDelays` to 0 / 3 / 5 separately for Filter, Espresso, Stovetop
@@ -440,7 +455,8 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
 *   **`TimerWeight.vue`:** on the timer, "142.3 / 150 g · 4.3 g/s": the weight,
     the current step's target and the flow (never below 0). An espresso step
     without a target uses the brew's planned shot weight; any other step without
-    one, and a prep step, shows the weight and flow only. It takes the place of
+    one, and a prep step, shows the weight and flow only, except a prep step that
+    records Beans in, whose target is the planned dose. It takes the place of
     the step's name on the current card's small line, and the name goes in the
     label line above ("Step 1 of 4 · Main pour"), so the card gets no taller.
     With no step card (no steps, or the start countdown) it's a line of its own.

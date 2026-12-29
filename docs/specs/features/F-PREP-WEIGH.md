@@ -47,9 +47,13 @@ Timer page
   starts it again. Without a scale, the weight is typed.
 - PREP-WEIGH-6: **Done** keeps the value and moves on. Until then nothing outside
   the card changes. An empty box is allowed, and clears the weight.
+  (Added 2026-12-28: a countdown on this step beeps at 0 but doesn't move on, so
+  there is time to weigh. Done does.)
 - PREP-WEIGH-7: A value that isn't a valid weight, or Grounds out above Beans in,
   shows the log form's existing message, and Done doesn't move on. Skip all still
-  works.
+  works. (Added 2026-12-28: a Beans in card isn't compared with Grounds out from
+  setup when a later step records Grounds out, because that weight is about to
+  be replaced.)
 - PREP-WEIGH-8: A Beans in card shows the planned dose to aim for: "14.8 / 15 g".
 - PREP-WEIGH-9: A Grounds out card shows "Grinder retention 0.3 g (1.6%)" once
   both weights are there.
@@ -168,9 +172,9 @@ Decided while drafting; say so if one is wrong:
 move code out of them in the PR that adds to them.
 
 - [x] Fix B-108 first, on its own.
-- [ ] `records`: migration, API, recipe form and backups, with tests
+- [x] `records`: migration, API, recipe form and backups, with tests
   (PREP-WEIGH-1, 2).
-- [ ] The prep card's box and live weight (PREP-WEIGH-3 to 14), after F-SCALE-WEIGH
+- [x] The prep card's box and live weight (PREP-WEIGH-3 to 14), after F-SCALE-WEIGH
   and F-SCALE-START's prep changes.
 - [ ] The timer header, measured at 390×844 before and after (PREP-WEIGH-15, 16).
 - [ ] Stats rows, both charts and Explore (PREP-WEIGH-17 to 21).

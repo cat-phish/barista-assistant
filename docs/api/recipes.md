@@ -91,7 +91,7 @@ card. Waiting is an explicit `wait` (pour over) or `soak` (espresso) step.
 | `pressure` | Espresso: hold or ramp pressure | `pressureBar` required, `pressureEndBar` optional (ramp) |
 | `flow` | Espresso: hold or ramp flow | `flowRate` required, `flowEndRate` optional (ramp) |
 | `other` | Anything else; give it a `label` | pour-over: `targetWaterGrams` optional; espresso: pressure or flow optional |
-| `prep` | Done **before the timer starts** (rinse the filter, preheat, warm the cup) | `label` required; `durationSec` optional (a countdown on the brew page, `null` = none); `advance` must be `auto`; no other values |
+| `prep` | Done **before the timer starts** (rinse the filter, preheat, warm the cup) | `label` required; `durationSec` optional (a countdown on the brew page, `null` = none); `records` optional (below); `advance` must be `auto`; no other values |
 
 **Prep steps** come before every other step (a prep step after a brew step
 is `400`). They're off the brew's clock: the timer runs only the steps after
@@ -132,6 +132,12 @@ A prep step's `scalesWithBatch` is always `false`.
 - `noteBefore` / `noteAfter` (any step, optional, up to 255 characters):
   what to do before and after the step's main line, e.g. "Open switch" /
   pour to 145 g / "Close switch". The timer shows them above and below it.
+- `records` (prep steps, optional): the weight the step records on the timer
+  page, `beans_in` or `grounds_out`; `null` (the default) = nothing. The card
+  gets a box for it, which fills in the brew's `beanWeightInGrams` or
+  `groundWeightOutGrams` (`brew-logs.md` §6). `400` for another value, on a
+  step that isn't `prep`, or when two steps of the recipe record the same
+  weight. Not sent to the AI, and not in a brew's recipe copy.
 - **Step temps with the brew** (`stepTempsFollowBrew`, boolean, default
   `false`): the brew page loads it and can change it for one brew. When it's
   on and the brew's water temp differs from the recipe's `targetTempC`, each

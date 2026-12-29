@@ -657,6 +657,8 @@ export interface Mark {
 }
 
 // Steps run back to back; each starts when the previous one actually ended.
+// The weight a prep step records on the timer page (docs/api/recipes.md §5).
+export type StepRecords = 'beans_in' | 'grounds_out';
 export interface StepFields {
   stepType: StepType;
   label: string | null;
@@ -674,6 +676,7 @@ export interface StepFields {
   pourRateGs: number | null; // bloom and pour steps, g/s
   noteBefore: string | null; // shown above the step's main line
   noteAfter: string | null; // and below it
+  records: StepRecords | null; // prep steps, each once per recipe; null = nothing
 }
 export interface RecipeStep extends StepFields {
   id: string;

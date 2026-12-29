@@ -22,6 +22,7 @@ import {
   prepTools,
   RECIPE_STEP_TYPES,
   STEP_ADVANCE,
+  STEP_RECORDS,
   recipeGrindSettings,
   recipePrepTools,
   recipes,
@@ -97,6 +98,8 @@ const stepSchema = z
     noteAfter: optionalText(255),
     // Left out: the default for its type (scalesByDefault).
     scalesWithBatch: z.boolean().optional(),
+    // Prep steps only: the weight it records, each once per recipe (stepsSchema).
+    records: z.enum(STEP_RECORDS).nullable().optional(),
   })
   .superRefine((step, ctx) => {
     const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
@@ -116,6 +119,7 @@ const stepSchema = z
       if (step.pourStyle != null) issue("pourStyle", `isn't allowed for a ${step.stepType} step (bloom and pour only)`);
       if (step.pourRateGs != null) issue("pourRateGs", `isn't allowed for a ${step.stepType} step (bloom and pour only)`);
     }
+    if (step.stepType !== "prep" && step.records != null) issue("records", `isn't allowed for a ${step.stepType} step (prep only)`);
     // Prep: what to do before the timer starts, with an optional countdown.
     if (step.stepType === "prep") {
       if (!step.label) issue("label", "is required for a prep step (what to do)");
@@ -138,6 +142,9 @@ const stepsSchema = z
     steps.forEach((step, i) => {
       if (step.stepType === "prep") {
         if (brewing) ctx.addIssue({ code: "custom", path: [i, "stepType"], message: "prep steps go before the brew steps" });
+        if (step.records && steps.findIndex((s) => s.records === step.records) < i) {
+          ctx.addIssue({ code: "custom", path: [i, "records"], message: `only one step can record ${step.records}` });
+        }
         return;
       }
       brewing = true;
@@ -374,6 +381,7 @@ async function insertSteps(tx: Tx, recipeId: string, steps: z.infer<typeof steps
       noteBefore: step.noteBefore ?? null,
       noteAfter: step.noteAfter ?? null,
       scalesWithBatch: step.stepType === "prep" ? false : (step.scalesWithBatch ?? scalesByDefault(step.stepType)), // prep is off the clock
+      records: step.records ?? null,
     }))
   );
 }

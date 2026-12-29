@@ -15,7 +15,7 @@ const RESET = hex('03 0A 06 00 00 0F');
 const step = (fields: Partial<StepFields>): StepFields => ({
   stepType: 'pour', label: null, durationSec: 30, advance: 'auto', targetWaterGrams: null, targetTempC: null,
   pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, scalesWithBatch: false,
-  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, ...fields,
+  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, ...fields,
 });
 const open = (props: Partial<InstanceType<typeof BrewTimer>['$props']> = {}) =>
   mount(BrewTimer, {

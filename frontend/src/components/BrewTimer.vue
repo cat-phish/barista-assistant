@@ -11,7 +11,7 @@
 //  - Prep steps (docs/api/recipes.md §5) come first, in the same cards
 //    (TimerPrep.vue). The clock can't start until they're done or skipped.
 import { computed, onUnmounted, ref, watch } from 'vue';
-import type { FlowUnit, MachineCapabilities, Mark, MethodKind, StartTrigger, StepFields } from '../api/types';
+import type { FlowUnit, MachineCapabilities, Mark, MethodKind, StartTrigger, StepFields, StepRecords } from '../api/types';
 import { formatTime } from '../lib/format';
 import { formatFinishOffset } from '../lib/finishOffset';
 import { formatTemp } from '../lib/units';
@@ -24,6 +24,7 @@ import TimerPrep from './TimerPrep.vue';
 import TimerWeight from './TimerWeight.vue';
 import { startDelayFor } from '../lib/startDelay';
 import { includesLift, TRIGGER_WAITS } from '../lib/startTrigger';
+import type { PrepWeights } from '../lib/prepSteps';
 import { firstDropVerdict, formatMark, heldSec, withMark } from '../lib/marks';
 import {
   brewSchedule,
@@ -55,12 +56,14 @@ const props = defineProps<{
   waterTempC: number | null; // the brew's, until a step sets one
   plannedShotGrams: number | null; // espresso: the weight to reach when a step has none
   prepSteps?: StepFields[]; // done before Start, off the brew clock
+  prepWeights?: PrepWeights | null; // for the ones that record a weight; null: hidden, so they're plain steps
   finishOffsetSec?: number; // taken off (negative: added to) the time by the brew page at Finish & Save (lib/finishOffset.ts)
   startTrigger?: StartTrigger; // the recipe's, its brewer's or this device's (lib/startTrigger.ts); filter brews only
 }>();
 
 const emit = defineEmits<{
   (e: 'complete', actualTimeSec: number, marks: Mark[], scaleGrams: number | null): void; // scaleGrams: the scale's final weight
+  (e: 'prepWeight', records: StepRecords, text: string): void; // Done on a prep step that records one
 }>();
 
 scale.openTimer();
@@ -267,7 +270,7 @@ onUnmounted(() => {
     </header>
 
     <!-- Prep steps before Start, in the same cards as the brew steps. -->
-    <TimerPrep v-if="prep.length && !started" v-model:done="prepDone" :steps="prep" :skipped="prepSkipped" :first-step="firstSide" />
+    <TimerPrep v-if="prep.length && !started" v-model:done="prepDone" :steps="prep" :skipped="prepSkipped" :first-step="firstSide" :weights="prepWeights ?? null" @weighed="(records, text) => emit('prepWeight', records, text)" />
     <template v-else-if="!countingDown && phase.kind !== 'idle'">
       <div class="step-card side" aria-label="Previous step">
         <span class="label">Previous</span>

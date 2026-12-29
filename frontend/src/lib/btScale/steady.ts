@@ -9,6 +9,7 @@ export function nearTarget(weightG: number, targetG: number): 'near' | 'over' | 
   return weightG >= near ? 'near' : null;
 }
 
+export const ZERO_G = 0.5; // this close to zero counts as zero
 const FIRST_POUR_G = 2;
 
 // Whether the weight since the tare means pouring has begun (BT-SCALE-31).
