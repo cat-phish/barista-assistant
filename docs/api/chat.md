@@ -187,6 +187,12 @@ A step's `targetTempC` on a type that doesn't pour becomes its `kettleSetC`
 when the proposal gives none, and is dropped otherwise and on espresso
 (`recipes.md` §5). The worker does this when it saves a proposal, and the form
 does it again for proposals from before that rule.
+Proposals give real temperatures, never offsets (`recipes.md` §5). When one opens
+in the form, a temperature whose matching step followed the target keeps
+following: its offset is the proposed temperature minus the target after the
+proposal. With a proposed target of 90 °C, a bloom that was −6 and is proposed at
+85 °C becomes −5. The others are fixed. If the proposal removes the target, all
+of them are fixed, at the temperatures they had.
 
 **Warnings:** a `recipeChange` or `newRecipe` can carry `warnings`, plain
 sentences on steps that don't hold up (`@barista/shared/recipeChecks`): water

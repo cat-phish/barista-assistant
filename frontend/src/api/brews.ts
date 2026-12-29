@@ -33,7 +33,7 @@ export interface BrewLogInput {
   vesselWeightGrams?: number | null; // the weight subtracted
   tdsPercent: number | null; // %
   actualTempC: number | null;
-  stepTempShiftC?: number | null; // how far this brew moved the step temps
+  stepTempShiftC?: number | null; // how far this brew moved the step temps that follow its water temp
   actualGrindSetting: number | null; // the dial number
   grindRpm?: number | null; // only with a variable-speed grinder
   beanWeightInGrams?: number | null; // beans weighed before grinding

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { analysisRequests, beanFreezes, beans, brewLogMarks, brewLogs, brewers, ingredients, drinkIngredients, drinks, grinders, llmAnalyses, recipeGrindSettings, recipes, recipeSteps, users, waterProfiles, workspaces, prepTools, brewLogTools, brewProblems, brewLogProblems, brewLogFlavors, flavorLexicons, recipeStyles } from "@barista/shared/schema";
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { extractionYield, loadBrewContext, type BrewContext } from "../src/context.js";
+import { extractionYield, loadBrewContext, loadRecipe, type BrewContext } from "../src/context.js";
 import { db } from "../src/db.js";
 import { analysisSent, analyzeWithLlm, PRIVATE_SHOWN, PROMPT_VERSION } from "../src/llm.js";
 import { CAP_REACHED, failureMessage, processAiPreview, processBrewAnalysis, settleRequest } from "../src/processor.js";
@@ -587,19 +587,30 @@ describe("extractionYield (docs/api/brew-logs.md §6)", () => {
 });
 
 describe("step temps (docs/api/llm-contract.md §9)", () => {
-  it("sends the analyzed brew's step temps, moved by its stepTempShiftC", async () => {
+  it("STEP-TEMPS-19: a brew without a copy moves every step temp of its recipe by its stepTempShiftC", async () => {
     const day8 = logIds.day8!;
     const [{ recipeId }] = await db.select({ recipeId: brewLogs.recipeId }).from(brewLogs).where(eq(brewLogs.id, day8)) as [{ recipeId: string }];
-    expect((await loadBrewContext(day8))!.recipe!.steps.map((s) => s.targetTempC)).toEqual([85, null, null]);
-    await db.update(recipes).set({ stepTempsFollowBrew: true }).where(eq(recipes.id, recipeId));
+    const temps = async () => (await loadBrewContext(day8))!.recipe!.steps.map((s) => [s.targetTempC, s.kettleSetC]);
+    expect(await temps()).toEqual([[85, null], [null, null], [null, null]]);
+    // The recipe has since got a following step: it's read at its target, then moved like the rest.
+    await db.update(recipeSteps).set({ kettleOffsetC: -4 }).where(and(eq(recipeSteps.recipeId, recipeId), eq(recipeSteps.stepOrder, 2)));
     await db.update(brewLogs).set({ stepTempShiftC: 2 }).where(eq(brewLogs.id, day8));
+    expect(await temps()).toEqual([[87, null], [null, 92], [null, null]]);
     const context = (await loadBrewContext(day8))!;
-    expect(context.recipe).toMatchObject({ targetTempC: 94, stepTempsFollowBrew: true });
-    expect(context.recipe!.steps.map((s) => s.targetTempC)).toEqual([87, null, null]);
     expect(context.brew.stepTempShiftC).toBe(2);
+    expect(context.recipe!.steps[1]).toMatchObject({ kettleFollows: true });
+    expect(context.recipe!.steps[1]).not.toHaveProperty("kettleOffsetC");
     // The recipe itself doesn't change.
     const [bloom] = await db.select({ t: recipeSteps.targetTempC }).from(recipeSteps).where(and(eq(recipeSteps.recipeId, recipeId), eq(recipeSteps.stepOrder, 1)));
     expect(bloom?.t).toBe(85);
+  });
+
+  it("STEP-TEMPS-21: a recipe on its own is given at its target", async () => {
+    const [{ recipeId }] = await db.select({ recipeId: brewLogs.recipeId }).from(brewLogs).where(eq(brewLogs.id, logIds.day8!)) as [{ recipeId: string }];
+    await db.update(recipeSteps).set({ targetTempC: null, tempOffsetC: -6 }).where(and(eq(recipeSteps.recipeId, recipeId), eq(recipeSteps.stepOrder, 1)));
+    const [bloom] = (await loadRecipe(recipeId))!.steps;
+    expect(bloom).toMatchObject({ targetTempC: 88, tempFollows: true });
+    expect(bloom).not.toHaveProperty("tempOffsetC");
   });
 });
 
@@ -623,9 +634,14 @@ describe("the brew's recipe copy (docs/api/llm-contract.md §9)", () => {
     expect(context.recipe).toEqual({ ...copy, grindStartingPoints: [{ grinderName: "C40", setting: 22 }] });
     expect(context.brew.recipeName).toBe("House V60 v2"); // the brew still names the live recipe
 
-    // The shift applies to the copy, as to the live recipe.
+    // The shift moves the copy's following temps; on an old copy, every one (STEP-TEMPS-18, 19).
     await db.update(brewLogs).set({ stepTempShiftC: 2 }).where(eq(brewLogs.id, day8));
-    expect((await loadBrewContext(day8))!.recipe!.steps.map((s) => s.targetTempC)).toEqual([87, null, null]);
+    const temps = async () => (await loadBrewContext(day8))!.recipe!.steps.map((s) => [s.targetTempC, s.kettleSetC]);
+    expect(await temps()).toEqual([[85, null], [null, null], [null, null]]);
+    await db.update(brewLogs).set({ recipeCopy: { ...copy, steps: copy.steps.map((s, i) => (i === 1 ? { ...s, kettleOffsetC: 0 } : s)) } }).where(eq(brewLogs.id, day8));
+    expect(await temps()).toEqual([[85, null], [null, 96], [null, null]]);
+    await db.update(brewLogs).set({ recipeCopy: { ...copy, stepTempsFollowBrew: false } }).where(eq(brewLogs.id, day8));
+    expect(await temps()).toEqual([[87, null], [null, null], [null, null]]);
 
     // Deleted: the copy still goes, with its name and style; no starting points.
     await db.delete(recipes).where(eq(recipes.id, recipeId));

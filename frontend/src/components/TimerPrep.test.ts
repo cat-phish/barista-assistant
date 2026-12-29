@@ -10,7 +10,7 @@ import TimerPrep from './TimerPrep.vue';
 const prep = (label: string, records: StepFields['records'], durationSec: number | null = null): StepFields => ({
   stepType: 'prep', label, durationSec, advance: 'auto', targetWaterGrams: null, targetTempC: null,
   pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, scalesWithBatch: false,
-  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records,
+  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records, tempOffsetC: null, kettleOffsetC: null,
 });
 const BEANS = prep('Weigh the beans', 'beans_in');
 const GROUNDS = prep('Grind', 'grounds_out');

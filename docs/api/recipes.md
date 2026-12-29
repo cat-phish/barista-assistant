@@ -128,7 +128,7 @@ A prep step's `scalesWithBatch` is always `false`.
 - `kettleSetC` (filter steps, prep included, optional, 0–100, 1 decimal):
   what to set the kettle to at the step's start. A kettle lags, so the
   setting runs ahead of the pours: set 92 °C after an 86 °C bloom to pour
-  the second bloom at ~89 °C. Moves with the step temps (below). `400` on an
+  the second bloom at ~89 °C. It can follow the target instead (`kettleOffsetC`, below). `400` on an
   espresso recipe. Migration 0135 moved each wait step's `targetTempC`
   (which the timer showed as "Set kettle to") here.
 - `pourStyle` (bloom and pour steps, optional): `center`, `spiral`,
@@ -152,14 +152,29 @@ A prep step's `scalesWithBatch` is always `false`.
   `groundWeightOutGrams` (`brew-logs.md` §6). `400` for another value, on a
   step that isn't `prep`, or when two steps of the recipe record the same
   weight. Not sent to the AI, and not in a brew's recipe copy.
-- **Step temps with the brew** (`stepTempsFollowBrew`, boolean, default
-  `false`): the brew page loads it and can change it for one brew. When it's
-  on and the brew's water temp differs from the recipe's `targetTempC`, each
-  step's temp (and `kettleSetC`) moves by the same degrees, within 0–100: recipe 94 °C with
-  bloom 85 and pour 93, brewed at 96 °C, gives bloom 87 and pour 95. Steps
-  with no temp stay without one. Clients offer it only with a `targetTempC`
-  and a step temp or kettle setting. The brew keeps the shift as `stepTempShiftC`
-  (`brew-logs.md` §6); the recipe doesn't change.
+- **Step temps that follow the target** (`tempOffsetC`, `kettleOffsetC`,
+  optional, −100 to 100, 2 decimals): instead of `targetTempC` and
+  `kettleSetC`, the difference from the recipe's `targetTempC`. A target of
+  92 °C and a bloom with `tempOffsetC` −6 gives 86 °C. Brewed at 94 °C, the
+  bloom is 88 °C, and a step with `targetTempC` 80 stays at 80 °C. `0` is the
+  target itself. The result is rounded to 0.1 °C and kept within 0–100; the
+  offset is stored as sent. `resolveStepTemps` (`shared/src/brew.ts`, copied in
+  `frontend/src/lib/scale.ts`) works it out, and responses give the offset,
+  not the result. In the form a number with a sign is an offset and one without
+  is fixed. Two decimals, because 6 °F is 3.33 °C. `400` for:
+  - an offset together with its fixed value;
+  - an offset when the recipe has no `targetTempC` after the request, also when
+    a `PATCH` clears it while saved steps follow it;
+  - `tempOffsetC` on a step type without a pour temp, and `kettleOffsetC` on an
+    espresso recipe.
+
+  The batch size never changes temperatures. The brew keeps how far its water
+  temp was from the target as `stepTempShiftC` (`brew-logs.md` §6); the recipe
+  doesn't change. Migration 0155 replaced the recipe-wide
+  `stepTempsFollowBrew`: where it was on and the recipe had a target, step temps
+  became offsets, and elsewhere they stayed fixed. A `PATCH` that still sends it
+  gets `400`, as for any unknown field, so an app left open on the old version
+  can't save over offsets it doesn't know.
 - `pressureBar`/`pressureEndBar` (0–20 bar, 1 decimal) and
   `flowRate`/`flowEndRate` (0–20 in the recipe's `flowUnit`, 1 decimal): an end
   value needs a start value and makes a ramp ("9 → 6 bar"). They're
@@ -188,7 +203,6 @@ A prep step's `scalesWithBatch` is always `false`.
   "startTrigger": null,
   "flowUnit": "g_s",
   "stepTimeScaling": null,
-  "stepTempsFollowBrew": false,
   "style": { "id": "uuid", "name": "Pour over", "brewsLike": "pour_over" },
   "targetTempC": 94,
   "defaultGrinderId": "uuid",
@@ -200,9 +214,9 @@ A prep step's `scalesWithBatch` is always `false`.
   ],
   "prepToolIds": ["uuid", "uuid"],
   "steps": [
-    { "id": "uuid", "stepOrder": 1, "stepType": "bloom", "label": null, "durationSec": 45, "advance": "tap", "targetWaterGrams": 45, "targetTempC": 85, "pressureBar": null, "pressureEndBar": null, "flowRate": null, "flowEndRate": null, "scalesWithBatch": true },
-    { "id": "uuid", "stepOrder": 2, "stepType": "pour", "label": "Main pour", "durationSec": 45, "advance": "auto", "targetWaterGrams": 250, "targetTempC": 93, "pressureBar": null, "pressureEndBar": null, "flowRate": null, "flowEndRate": null, "scalesWithBatch": true },
-    { "id": "uuid", "stepOrder": 3, "stepType": "wait", "label": "Drawdown", "durationSec": null, "advance": "auto", "targetWaterGrams": null, "targetTempC": null, "pressureBar": null, "pressureEndBar": null, "flowRate": null, "flowEndRate": null, "scalesWithBatch": true }
+    { "id": "uuid", "stepOrder": 1, "stepType": "bloom", "label": null, "durationSec": 45, "advance": "tap", "targetWaterGrams": 45, "targetTempC": null, "tempOffsetC": -9, "kettleSetC": null, "kettleOffsetC": null, "pressureBar": null, "pressureEndBar": null, "flowRate": null, "flowEndRate": null, "scalesWithBatch": true },
+    { "id": "uuid", "stepOrder": 2, "stepType": "pour", "label": "Main pour", "durationSec": 45, "advance": "auto", "targetWaterGrams": 250, "targetTempC": 93, "tempOffsetC": null, "kettleSetC": null, "kettleOffsetC": null, "pressureBar": null, "pressureEndBar": null, "flowRate": null, "flowEndRate": null, "scalesWithBatch": true },
+    { "id": "uuid", "stepOrder": 3, "stepType": "wait", "label": "Drawdown", "durationSec": null, "advance": "auto", "targetWaterGrams": null, "targetTempC": null, "tempOffsetC": null, "kettleSetC": null, "kettleOffsetC": null, "pressureBar": null, "pressureEndBar": null, "flowRate": null, "flowEndRate": null, "scalesWithBatch": true }
   ]
 }
 ```
@@ -309,7 +323,6 @@ Creates a recipe, its grind starting points and its steps in one transaction.
   - `flowUnit` (optional, default `g_s`): `g_s` or `ml_s`.
   - `stepTimeScaling` (optional, nullable): above 0, at most 1, 2 decimals;
     `400` on an espresso recipe (step times above).
-  - `stepTempsFollowBrew` (optional, default `false`): step temps above.
   - **Cold styles** (§5e), all optional and nullable, accepted on any recipe;
     clients show them for cold styles, and the dilution for any filter
     recipe (a concentrate, above):

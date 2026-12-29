@@ -279,18 +279,24 @@ export function movePourTemp<S extends { stepType: string; targetTempC?: number 
   return espresso || step.stepType === 'soak' ? moved : { ...moved, kettleSetC: step.kettleSetC ?? step.targetTempC };
 }
 
-// Step temps with the brew's water temp (docs/api/recipes.md §5), as in
-// @barista/shared/brew: moved by the same degrees, within 0-100; a step with
-// none stays without. The kettle setting (kettleSetC) moves with them.
-export function shiftStepTemps<S extends { targetTempC: number | null; kettleSetC?: number | null }>(steps: S[], shiftC: number | null): S[] {
-  if (!shiftC) return steps;
-  const move = (c: number) => Math.min(100, Math.max(0, round1(c + shiftC)));
-  return steps.map((s) => {
-    const kettle = s.kettleSetC ?? null;
-    if (s.targetTempC === null && kettle === null) return s;
-    const out = { ...s, targetTempC: s.targetTempC === null ? null : move(s.targetTempC) };
-    return kettle === null ? out : { ...out, kettleSetC: move(kettle) };
-  });
+// Step temps written as an offset from the recipe's target (docs/api/recipes.md
+// §5) as real ones, for this water temp, as in @barista/shared/brew: to 0.1,
+// within 0-100. Fixed ones stay.
+interface StepTemps {
+  targetTempC: number | null;
+  tempOffsetC?: number | null;
+  kettleSetC?: number | null;
+  kettleOffsetC?: number | null;
+}
+const withinTemps = (c: number): number => Math.min(100, Math.max(0, round1(c)));
+export const followsTarget = (s: Pick<StepTemps, 'tempOffsetC' | 'kettleOffsetC'>): boolean => s.tempOffsetC != null || s.kettleOffsetC != null;
+export function resolveStepTemps<S extends StepTemps>(steps: S[], waterTempC: number | null): S[] {
+  if (waterTempC === null || !steps.some(followsTarget)) return steps;
+  return steps.map((s) => ({
+    ...s,
+    ...(s.tempOffsetC == null ? {} : { targetTempC: withinTemps(waterTempC + s.tempOffsetC) }),
+    ...(s.kettleOffsetC == null ? {} : { kettleSetC: withinTemps(waterTempC + s.kettleOffsetC) }),
+  }));
 }
 // A finish window moved by shiftSec, never below 0.
 export function shiftWindow(min: number | null, max: number | null, shiftSec: number): { min: number | null; max: number | null } {

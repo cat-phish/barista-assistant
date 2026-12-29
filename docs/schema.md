@@ -993,9 +993,6 @@ export const recipes = mysqlTable("recipes", {
   // batch is scaled (0.5 = a double batch takes ~1.41× as long, 1 = linear);
   // null = step times stay the same (docs/api/recipes.md §5). Migration 0076.
   stepTimeScaling: decimal("step_time_scaling", { precision: 3, scale: 2, mode: "number" }),
-  // A brew's water temp moves the step temps by the same degrees
-  // (docs/api/recipes.md §5).
-  stepTempsFollowBrew: boolean("step_temps_follow_brew").default(false).notNull(),
   targetTempC: decimal("target_temp_c", { precision: 4, scale: 1, mode: "number" }),
   // Cold styles (docs/api/recipes.md §5): the steep window in hours (both or
   // neither, long styles), fridge or room, and how the concentrate is served:
@@ -1113,6 +1110,11 @@ export const recipeSteps = mysqlTable("recipe_steps", {
   // the pour temps (a kettle lags, so you set 92 to pour the next at ~89).
   // Migration 0135.
   kettleSetC: decimal("kettle_set_c", { precision: 4, scale: 1, mode: "number" }),
+  // Instead of targetTempC / kettleSetC: degrees from the recipe's target_temp_c,
+  // so it follows it (resolveStepTemps; docs/api/recipes.md §5). Two decimals:
+  // 6 °F is 3.33 °C. Migration 0155.
+  tempOffsetC: decimal("temp_offset_c", { precision: 5, scale: 2, mode: "number" }),
+  kettleOffsetC: decimal("kettle_offset_c", { precision: 5, scale: 2, mode: "number" }),
   // Water steps (bloom, pour): how to pour, and at what rate (g/s).
   pourStyle: varchar("pour_style", { length: 20 }).$type<PourStyle>(),
   pourRateGs: decimal("pour_rate_gs", { precision: 4, scale: 1, mode: "number" }),
@@ -1500,7 +1502,8 @@ export const brewLogs = mysqlTable("brew_logs", {
   // (docs/api/brew-logs.md §6).
   tdsPercent: decimal("tds_percent", { precision: 4, scale: 2, mode: "number" }),
   actualTempC: decimal("actual_temp_c", { precision: 4, scale: 1, mode: "number" }),
-  // How far this brew moved the recipe's step temps; null = as written
+  // How far this brew's water temp was from the recipe's target, for the step
+  // temps that follow it; null = none follow, or no difference
   // (docs/api/brew-logs.md §6).
   stepTempShiftC: decimal("step_temp_shift_c", { precision: 4, scale: 1, mode: "number" }),
   // The recipe as it was when the brew was logged (or its recipeId last set),

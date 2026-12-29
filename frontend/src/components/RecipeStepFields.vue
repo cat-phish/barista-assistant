@@ -31,6 +31,7 @@ import {
   stepTimeParts,
   stepTypesFor,
 } from '../lib/steps';
+import { stepTempLine } from '../lib/stepTemps';
 import { TEMPERATURE_LABELS } from '../lib/units';
 import TimeInput from './TimeInput.vue';
 
@@ -43,6 +44,7 @@ const props = defineProps<{
   dose: number | null; // for a first bloom's water
   finish: { min: number; max: number } | null; // the target finish window
   show: (key: FieldKey) => boolean; // the form's, with what it has revealed
+  targetC: number | null; // the recipe's water temp, for the ones that follow it
 }>();
 const steps = defineModel<StepDraft[]>({ required: true });
 const { temperatureUnit } = usePreferences();
@@ -106,6 +108,10 @@ const rateNotes = computed(() =>
     if (d.pourRate.trim() && !typed.ok) return null; // the step's error says so
     return pourRateNote(amounts.value[i] ?? null, props.longStyle ? null : (timed.value[i]?.durationSec ?? null), typed.ok ? typed.value : null);
   }),
+);
+// "= 86 °C" under a temperature that follows the target (STEP-TEMPS-2).
+const tempNotes = computed(() =>
+  steps.value.map((d) => ({ temp: stepTempLine(d.temp, props.targetC, temperatureUnit.value), kettle: stepTempLine(d.kettle, props.targetC, temperatureUnit.value) })),
 );
 const stepsTotal = computed(() =>
   props.longStyle ? null : stepsTotalLine(timed.value, props.finish),
@@ -268,11 +274,14 @@ async function moveByKey(index: number, delta: -1 | 1): Promise<void> {
         </div>
         <div v-if="show('recipe.stepTemp') && takesPourTemp(step.stepType)" class="field">
           <label :for="`step-temp-${i}`">Pour temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
-          <input :id="`step-temp-${i}`" v-model="step.temp" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? 'e.g. 199' : 'e.g. 93'" />
+          <!-- No inputmode: a decimal keyboard has no minus sign. -->
+          <input :id="`step-temp-${i}`" v-model="step.temp" autocomplete="off" :placeholder="temperatureUnit === 'f' ? '199 or −6' : '93 or −3'" :aria-describedby="tempNotes[i]?.temp ? `step-temp-note-${i}` : undefined" />
+          <p v-if="tempNotes[i]?.temp" :id="`step-temp-note-${i}`" class="muted small">{{ tempNotes[i]?.temp }}</p>
         </div>
         <div v-if="show('recipe.stepKettleSet') && kind !== 'espresso'" class="field">
           <label :for="`step-kettle-${i}`">Set kettle to ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
-          <input :id="`step-kettle-${i}`" v-model="step.kettle" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? 'e.g. 198' : 'e.g. 92'" />
+          <input :id="`step-kettle-${i}`" v-model="step.kettle" autocomplete="off" :placeholder="temperatureUnit === 'f' ? '198 or −6' : '92 or −3'" :aria-describedby="tempNotes[i]?.kettle ? `step-kettle-note-${i}` : undefined" />
+          <p v-if="tempNotes[i]?.kettle" :id="`step-kettle-note-${i}`" class="muted small">{{ tempNotes[i]?.kettle }}</p>
         </div>
         <template v-if="show('recipe.pourStyle') && isWaterStep(step.stepType)">
           <div class="field">

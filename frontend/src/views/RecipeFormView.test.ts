@@ -14,7 +14,7 @@ const brewer = (kind: MethodKind, fields: Partial<Brewer> = {}) => ({ id: kind, 
 const step = (fields: Partial<StepFields>): StepFields => ({
   stepType: 'pour', label: null, durationSec: 30, advance: 'auto', targetWaterGrams: null, targetTempC: null,
   pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, scalesWithBatch: false,
-  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, ...fields,
+  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, tempOffsetC: null, kettleOffsetC: null, ...fields,
 });
 const STEPS = [
   step({ stepType: 'prep', label: 'Rinse', durationSec: null }),
@@ -26,7 +26,7 @@ const recipe = (fields: Partial<Recipe> = {}) =>
     id: 'r1', name: 'House', brewer: brewer('filter'), parent: null, variants: [], style: null, steps: STEPS as RecipeStep[], prepToolIds: [], grindSettings: [], archivedAt: null,
     targetDoseGrams: 15, targetWaterGrams: 250, targetIceGrams: null, targetTempC: 94, expectedYieldGrams: 220, expectedFinishMinSec: null, expectedFinishMaxSec: null,
     firstDropMinSec: null, firstDropMaxSec: null, finishOffsetSec: null, startTrigger: null, steepMinHours: null, steepMaxHours: null, steepTemp: null, dilutionRatio: null, dilutionWith: null,
-    flowUnit: 'g_s', stepTimeScaling: null, stepTempsFollowBrew: false, defaultGrinderId: null, defaultVesselId: null, ...fields,
+    flowUnit: 'g_s', stepTimeScaling: null, defaultGrinderId: null, defaultVesselId: null, ...fields,
   }) as Recipe;
 
 let saved: RecipeInput | null;
@@ -215,12 +215,75 @@ it("STEP-TEMPS-14, 16: a step that doesn't pour has no Pour temp, and changing t
   expect(saved?.steps[2]).toMatchObject({ stepType: 'wait', targetTempC: null, kettleSetC: null });
 });
 
-it('STEP-TEMPS-15: step temps still follow the brew when the only one is a kettle setting', async () => {
-  const kettle = [STEPS[1]!, step({ stepType: 'wait', kettleSetC: 90 })] as RecipeStep[];
-  const { page, save } = await open('/recipes/r1', [recipe({ steps: kettle, stepTempsFollowBrew: true })]);
-  expect(page.text()).toContain('Step temps follow the brew’s water temp');
+const FOLLOWING = [step({ stepType: 'bloom', targetWaterGrams: 45, tempOffsetC: -6 }), step({ stepType: 'wait', kettleOffsetC: 0 }), step({ targetWaterGrams: 250, targetTempC: 80 })] as RecipeStep[];
+const valueOf = (page: Awaited<ReturnType<typeof open>>['page'], id: string) => (page.get(id).element as HTMLInputElement).value;
+
+it('STEP-TEMPS-1, 2, 6, 11: signed numbers follow the target, with the result under the box', async () => {
+  const { page, save } = await open('/recipes/r1', [recipe({ targetTempC: 92, steps: FOLLOWING })]);
+  expect([valueOf(page, '#step-temp-0'), valueOf(page, '#step-kettle-1'), valueOf(page, '#step-temp-2')]).toEqual(['−6', '+0', '80']);
+  expect([page.get('#step-temp-note-0').text(), page.get('#step-kettle-note-1').text()]).toEqual(['= 86 °C', '= 92 °C']);
+  expect(page.find('#step-temp-note-2').exists()).toBe(false);
+  expect(page.get('#step-temp-0').attributes('inputmode')).toBeUndefined();
+  expect(page.get('#step-kettle-0').attributes('inputmode')).toBeUndefined();
+  expect(page.text()).not.toContain('Step temps follow');
+  await page.get('#temp').setValue('89');
+  expect(page.get('#step-temp-note-0').text()).toBe('= 83 °C');
+  await page.get('#step-temp-2').setValue('+2');
   await save();
-  expect(saved?.stepTempsFollowBrew).toBe(true);
+  expect(saved).toMatchObject({ targetTempC: 89 });
+  expect(saved).not.toHaveProperty('stepTempsFollowBrew');
+  expect(saved?.steps.map((s) => [s.targetTempC, s.tempOffsetC, s.kettleSetC, s.kettleOffsetC])).toEqual([[null, -6, null, null], [null, null, null, 0], [null, 2, null, null]]);
+});
+
+it('STEP-TEMPS-3: clearing the target while steps follow it is an error, and a hidden target shows', async () => {
+  useWorkspaceStore().workspaces[0]!.settings = { ...DEFAULT_WORKSPACE_SETTINGS, hiddenFields: ['recipe.temp'] };
+  const { page, save } = await open('/recipes/r1', [recipe({ targetTempC: null, steps: [step({ stepType: 'bloom', targetWaterGrams: 45 })] as RecipeStep[] })]);
+  expect(page.find('#temp').exists()).toBe(false);
+  await page.get('#step-temp-0').setValue('-6');
+  expect(page.text()).toContain("Enter the recipe's water temp first");
+  await save();
+  expect(saved).toBeNull();
+  await page.get('#temp').setValue('92');
+  await save();
+  expect(saved).toMatchObject({ targetTempC: 92, steps: [{ targetTempC: null, tempOffsetC: -6 }] });
+});
+
+it('STEP-TEMPS-3: a cold brew style, which has no water temp, asks for a fixed temperature', async () => {
+  const { page, save } = await open('/recipes/r1', [recipe({ steps: FOLLOWING })]);
+  await page.get('#style').setValue('cold');
+  expect(page.find('#temp').exists()).toBe(false);
+  expect(page.text()).toContain('This style has no water temp');
+  await save();
+  expect(saved).toBeNull();
+});
+
+it('STEP-TEMPS-13: the link turns fixed step temps into offsets, and only shows when there are any', async () => {
+  const LINK = 'Make step temps follow the target';
+  const { page, press, save } = await open('/recipes/r1', [recipe({ targetTempC: 94, steps: [step({ stepType: 'bloom', targetWaterGrams: 45, targetTempC: 85 }), step({ stepType: 'wait', kettleSetC: 94 })] as RecipeStep[] })]);
+  await page.get('#temp').setValue('');
+  expect(page.text()).not.toContain(LINK);
+  await page.get('#temp').setValue('94');
+  await press(LINK);
+  expect(saved).toBeNull();
+  expect([valueOf(page, '#step-temp-0'), valueOf(page, '#step-kettle-1')]).toEqual(['−9', '+0']);
+  expect(page.text()).not.toContain(LINK);
+  await save();
+  expect(saved?.steps.map((s) => [s.tempOffsetC, s.kettleOffsetC])).toEqual([[-9, null], [null, 0]]);
+});
+
+it('STEP-TEMPS-23: a proposal keeps following steps following, or fixes them when it removes the target', async () => {
+  const change = (changes: object) => useChatProposalStore().give({ kind: 'recipeChange', title: 'Cooler', why: 'w', state: 'open', recipeId: 'r1', recipeLabel: 'House', changes });
+  const bloom = { stepType: 'bloom' as const, label: null, durationSec: 30, targetWaterGrams: 45, targetTempC: 85, pressureBar: null, flowRate: null };
+  change({ targetTempC: 90, steps: [bloom] });
+  const first = await open('/recipes/r1?proposal', [recipe({ targetTempC: 92, steps: FOLLOWING })]);
+  expect(valueOf(first.page, '#step-temp-0')).toBe('−5');
+  expect(first.page.get('#step-temp-note-0').text()).toBe('= 85 °C');
+  first.page.unmount();
+  change({ targetTempC: null });
+  const { page, save } = await open('/recipes/r1?proposal', [recipe({ targetTempC: 92, steps: FOLLOWING })]);
+  expect([valueOf(page, '#step-temp-0'), valueOf(page, '#step-kettle-1'), valueOf(page, '#step-temp-2')]).toEqual(['86', '92', '80']);
+  await save();
+  expect(saved).toMatchObject({ targetTempC: null, steps: [{ targetTempC: 86, tempOffsetC: null }, { kettleSetC: 92 }, { targetTempC: 80 }] });
 });
 
 it('STEP-TEMPS-15, 24: Set kettle to can be hidden, but shows on a recipe or a proposal that has one', async () => {

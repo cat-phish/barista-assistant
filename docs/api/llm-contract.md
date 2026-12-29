@@ -159,12 +159,16 @@ queue:
      `stepTimeScaling` (recipes.md §5), which also sends each step's
      `scalesWithBatch`, the step durations and the finish
      window are the ones the brew was timed against, scaled to its water
-     (`scaledToBrew`); pour targets stay the recipe's. Step temps are the
-     brew's too: when it moved them (`stepTempShiftC`, `brew-logs.md` §6),
-     `scaledToBrew` moves each step's `targetTempC` by that much, within
-     0–100 (`shiftStepTemps`). The brew sends its `stepTempShiftC` (dropped
-     when `null`), and the recipe sends `stepTempsFollowBrew` only when it's
-     on. Suggest (§9b) sends the recipe's step temps as written, since the
+     (`scaledToBrew`); pour targets stay the recipe's. Step temps are
+     always real temperatures, never offsets (`brewStepTemps`,
+     `worker/src/stepTemps.ts`). An analysis gets the brew's: a step that
+     follows the target (`recipes.md` §5) is worked out at the target plus the
+     brew's `stepTempShiftC` (`brew-logs.md` §6). A brew from before migration
+     0155 has every step temp moved by its shift instead (`shiftStepTemps`).
+     A temperature that follows is marked: `tempFollows` for the step's
+     `targetTempC`, `kettleFollows` for its `kettleSetC`, sent only when true.
+     The brew sends its `stepTempShiftC` (dropped when `null`). Suggest (§9b)
+     and chats send the recipe's step temps at its target, since the
      next brew hasn't set a temp yet; each earlier brew carries its own
      `stepTempShiftC`. Steps typed
      `prep` come first and are done before the timer starts, so their time
@@ -198,7 +202,7 @@ queue:
    | `flavorProfile` | the bean has one | the cup to aim for |
    | `weightLoss` | `roastWeightLossPercent` | how developed the roast is (11–13% light, 14–16% medium, 17%+ dark); more developed is more porous and extracts faster (coarser, cooler); trusted over the roast level |
    | `stepTimes` | the recipe has `stepTimeScaling` | step times and the finish window are already scaled to the batch; a bigger batch taking longer is planned, not a grind problem |
-   | `stepTemps` | a step's temp differs from the recipe's `targetTempC`, or `stepTempsFollowBrew` is on | how the recipe's, the brew's and each step's temps relate, and that a step's `kettleSetC` is the kettle setting, set ahead of the pours; step temps follow the water temp by the same degrees only with `stepTempsFollowBrew`, and `suggestedTempDelta` / `tempC` are for the water temp; a single step's temp problem goes in `nextStep` |
+   | `stepTemps` | a step's temp differs from the recipe's `targetTempC`, or a step has `tempFollows` or a `kettleSetC` | how the recipe's, the brew's and each step's temps relate, and that a step's `kettleSetC` is the kettle setting, set ahead of the pours; step temps follow the water temp by the same degrees only with `stepTempsFollowBrew`, and `suggestedTempDelta` / `tempC` are for the water temp; a single step's temp problem goes in `nextStep` |
    | `heldSteps` | a brew's `marks` include a `step_hold` | the barista held that step because it ran slow; a `step_end` in a hold ended it; later steps moved but the finish window didn't, so a held brew can finish late; say where it ran slow and what that points to |
    | `altitude` | `altitudeMasl` | context only: no study ties it to temperature or grind |
    | `variety` | `varieties` or `species` | the cultivar's typical character (Geisha delicate, SL28/SL34 dense and bright); robusta or liberica in a blend extract more easily and add body and bitterness; context, not a rule |
@@ -354,7 +358,7 @@ keys apply to suggestions (§9b), bean reviews (§9d) and recap summaries
 
 - **The brew:** `tds` (`tdsPercent`, `extractionYieldPercent`), `temp` (the
   brew's, the recipe's and each step's temperature, the brew's
-  `stepTempShiftC` and the recipe's `stepTempsFollowBrew`), `marks`, `prepTools`,
+  `stepTempShiftC` and each step's `tempFollows` and `kettleFollows`), `marks`, `prepTools`,
   `problems`, `grinderWeights` (beans in, grounds out, retention), `rpm`
   (`grindRpm` and the grinders' speed range; no `suggestedRpmDelta` either),
   `drink` (the drink, its ingredients, `drinkRating` /
@@ -366,7 +370,7 @@ keys apply to suggestions (§9b), bean reviews (§9d) and recap summaries
   `detailedRoastLevel`), `weightLoss` (`roastWeightLossPercent`),
   `variety` (`varieties`, `species`),
   `decafBlend` (`decaf`, `blendType`), `batchNumber`.
-- **Recipe and equipment:** `recipeSteps` (with `stepTimeScaling` and each step's `scalesWithBatch`, `pourStyle`, `pourRateGs`, `noteBefore` and `noteAfter`; a step's `kettleSetC` goes with `temp`, like its `targetTempC`), `grindStartingPoints`,
+- **Recipe and equipment:** `recipeSteps` (with `stepTimeScaling` and each step's `scalesWithBatch`, `pourStyle`, `pourRateGs`, `noteBefore` and `noteAfter`; a step's `kettleSetC`, `tempFollows` and `kettleFollows` go with `temp`, like its `targetTempC`), `grindStartingPoints`,
   `grinderDetails` (everything but the grinder's name, usual adjustment
   included), `machine`.
 - **History:** `unratedHistory` leaves earlier brews without a rating out

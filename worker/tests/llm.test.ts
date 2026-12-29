@@ -6,6 +6,7 @@ import { EMPTY_AI_PROMPT, INSTRUCTIONS_INTRO, NOTE_INTRO, PROMPT_SECTION_TEXTS, 
 import { RESEARCH_FINDINGS, RESEARCH_VERSION, researchVersionNumber } from "@barista/shared/research";
 import { DEFAULT_RESEARCH, resolveResearch, type ResearchSettings, type SentFinding } from "@barista/shared/researchSettings";
 import { buildSystemPrompt, compact, OWN_RESEARCH_INTRO, PROMPT_SECTIONS, RESEARCH_PREFIX, promptSections, SUGGEST_SECTIONS, toLlmInput, toSuggestInput } from "../src/prompt.js";
+import { brewStepTemps } from "../src/stepTemps.js";
 import type { SuggestBrew, SuggestContext } from "../src/suggestContext.js";
 
 const reply = (body: unknown) => ({ content: JSON.stringify(body), refusal: null });
@@ -114,7 +115,6 @@ const context = (over: { brew?: Partial<BrewSummary>; bean?: Partial<BrewContext
     firstDropMinSec: null,
     firstDropMaxSec: null,
     targetTempC: 94,
-    stepTempsFollowBrew: false,
     steepMinHours: null,
     steepMaxHours: null,
     steepTemp: null,
@@ -314,25 +314,31 @@ describe("what the workspace keeps from the AI (Settings → AI)", () => {
     expect(promptSections(hidden)).not.toContain("stepTimes");
   });
 
-  it("moves step temps by the brew's shift, with the step times (docs/api/llm-contract.md §9)", () => {
+  it("scales the step times and finish window to the brew's water (docs/api/llm-contract.md §9)", () => {
     const r = context().recipe!;
-    const steps = [
-      { ...r.steps[0]!, targetTempC: 85 },
-      { ...r.steps[0]!, stepOrder: 2, stepType: "pour", targetTempC: null, durationSec: 60 },
-      { ...r.steps[0]!, stepOrder: 3, stepType: "pour", targetTempC: 99, durationSec: 60 },
-    ];
-    const recipe = { ...r, steps };
-    expect(scaledToBrew(recipe, 250, 2).steps.map((s) => s.targetTempC)).toEqual([87, null, 100]); // within 0-100
-    expect(scaledToBrew(recipe, 250, -1.5).steps.map((s) => s.targetTempC)).toEqual([83.5, null, 97.5]);
-    expect(scaledToBrew(recipe, 250, null)).toBe(recipe);
-    expect(scaledToBrew(recipe, 250, 0)).toBe(recipe);
-    // The kettle setting moves too, even on a step with no pour temp.
-    const kettle = { ...r, steps: [{ ...r.steps[0]!, stepType: "wait", targetTempC: null, kettleSetC: 92 }] };
-    expect(scaledToBrew(kettle, 250, -3).steps[0]).toMatchObject({ targetTempC: null, kettleSetC: 89 });
-    // Both at once: a double batch's scaled times, and the shifted temps.
-    const both = scaledToBrew({ ...recipe, stepTimeScaling: 1 }, 500, 2);
-    expect(both.steps.map((s) => [s.durationSec, s.targetTempC])).toEqual([[60, 87], [120, null], [120, 100]]);
-    expect(both.expectedFinishMinSec).toBe(150 + 150);
+    const steps = [r.steps[0]!, { ...r.steps[0]!, stepOrder: 2, stepType: "pour", durationSec: 60 }, { ...r.steps[0]!, stepOrder: 3, stepType: "pour", durationSec: 60 }];
+    expect(scaledToBrew({ ...r, steps }, 500)).toMatchObject({ steps, expectedFinishMinSec: 150 });
+    const double = scaledToBrew({ ...r, steps, stepTimeScaling: 1 }, 500);
+    expect(double.steps.map((s) => s.durationSec)).toEqual([60, 120, 120]);
+    expect(double.expectedFinishMinSec).toBe(150 + 150);
+  });
+
+  it("STEP-TEMPS-18, 19, 21: gives this brew's real step temps, by how its copy says they move", () => {
+    const { steps: [bloom], ...r } = context().recipe!;
+    const step = (over: object) => ({ ...bloom!, targetTempC: null, kettleSetC: null, ...over });
+    const temps = (recipe: Parameters<typeof brewStepTemps>[0], shift: number | null) =>
+      brewStepTemps(recipe, shift).map((s) => [s.targetTempC, s.kettleSetC, s.tempFollows, s.kettleFollows]);
+    // New: the shift moves the following ones only.
+    const now = { ...r, targetTempC: 92, steps: [step({ tempOffsetC: -6 }), step({ targetTempC: 80, kettleOffsetC: 10 }), step({})] };
+    expect(temps(now, null)).toEqual([[86, null, true, undefined], [80, 100, undefined, true], [null, null, undefined, undefined]]);
+    expect(temps(now, 2)).toEqual([[88, null, true, undefined], [80, 100, undefined, true], [null, null, undefined, undefined]]);
+    expect(JSON.stringify(brewStepTemps(now, 2))).not.toContain("Offset");
+    // Old, by its copy's stepTempsFollowBrew: the shift moves every one, within 0-100.
+    const old = { ...r, stepTempsFollowBrew: true, steps: [step({ targetTempC: 85 }), step({ kettleSetC: 92 }), step({ targetTempC: 99 }), step({})] };
+    expect(temps(old, 2)).toEqual([[87, null, true, undefined], [null, 94, undefined, true], [100, null, true, undefined], [null, null, undefined, undefined]]);
+    // Moved by setup's checkbox only: moved, but not marked.
+    expect(temps({ ...old, stepTempsFollowBrew: false }, -1.5)[0]).toEqual([83.5, null, undefined, undefined]);
+    expect(temps(old, null)[0]).toEqual([85, null, true, undefined]);
   });
 
   it("explains step temps when they differ from the water's or follow it", () => {
@@ -344,13 +350,15 @@ describe("what the workspace keeps from the AI (Settings → AI)", () => {
     expect(promptSections(toLlmInput(context()))).not.toContain("stepTemps"); // the step's 94 is the water's 94
     expect(promptSections(toLlmInput(withSteps({}, null)))).not.toContain("stepTemps");
     expect(promptSections(toLlmInput(withSteps({}, 85)))).toContain("stepTemps");
-    const follows = withSteps({ stepTempsFollowBrew: true }, 94);
-    expect(toLlmInput(follows).recipe).toMatchObject({ stepTempsFollowBrew: true });
-    expect(toLlmInput(context()).recipe).not.toHaveProperty("stepTempsFollowBrew"); // only when on
+    const marked = { targetTempC: 94, tempFollows: true, kettleSetC: 94, kettleFollows: true } as const;
+    const follows = { ...base, recipe: base.recipe && { ...base.recipe, steps: base.recipe.steps.map((s) => ({ ...s, ...marked })) } };
+    expect(toLlmInput(follows).recipe).toMatchObject({ steps: [marked] });
+    const pourOnly = { ...base, recipe: base.recipe && { ...base.recipe, steps: base.recipe.steps.map((s) => ({ ...s, tempFollows: true as const })) } };
+    expect(promptSections(toLlmInput(pourOnly))).toContain("stepTemps"); // the same temp as the water's, but it follows
     expect(promptSections(toLlmInput(follows))).toContain("stepTemps");
     for (const off of ["temp", "recipeSteps"] as const) {
       const hidden = toLlmInput(follows, without(off));
-      expect(hidden.recipe, off).not.toHaveProperty("stepTempsFollowBrew");
+      expect(JSON.stringify(hidden.recipe), off).not.toMatch(/Follows/);
       expect(promptSections(hidden), off).not.toContain("stepTemps");
       expect(promptSections(toLlmInput(withSteps({}, 85), without(off))), off).not.toContain("stepTemps");
     }

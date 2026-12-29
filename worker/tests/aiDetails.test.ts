@@ -116,7 +116,6 @@ const RECIPE: Record<keyof Recipe, Sees> = {
   firstDropMinSec: "always",
   firstDropMaxSec: "always",
   targetTempC: "temp",
-  stepTempsFollowBrew: "temp", // sent only when on; also goes with recipeSteps
   steepMinHours: "always",
   steepMaxHours: "always",
   steepTemp: "always",
@@ -143,6 +142,8 @@ const STEP: Record<keyof Step, Sees> = {
   flowEndRate: "always",
   scalesWithBatch: "always", // only on a recipe with stepTimeScaling
   kettleSetC: "temp", // a temperature, like targetTempC
+  tempFollows: "temp", // sent only when true, like kettleFollows
+  kettleFollows: "temp",
   pourStyle: "always",
   pourRateGs: "always",
   noteBefore: "always",
@@ -224,9 +225,9 @@ const full: BrewContext = {
   bean: { roasterName: "Onyx", beanName: "Monarch", batchNumber: "7", process: "Washed", roastLevel: "light", detailedRoastLevel: "city", roastType: "filter", blendType: "blend", decaf: true, roastDate: "2026-10-10", flavorProfile: "Peach", originArea: "africa", country: "Ethiopia", region: "Guji", altitudeMasl: 2000, varieties: ["Heirloom"], species: ["arabica"], roastWeightLossPercent: 15 },
   recipe: {
     name: "House", brewer: "Toddy", style: { name: "Cold brew", brewsLike: "cold_brew" }, methodKind: "filter", targetDoseGrams: 60, targetWaterGrams: 500, targetIceGrams: 100, expectedYieldGrams: 420, expectedFinishMinSec: 100,
-    expectedFinishMaxSec: 200, firstDropMinSec: 5, firstDropMaxSec: 9, targetTempC: 20, stepTempsFollowBrew: true, steepMinHours: 14, steepMaxHours: 20, steepTemp: "fridge", dilutionRatio: 1, dilutionWith: "milk",
+    expectedFinishMaxSec: 200, firstDropMinSec: 5, firstDropMaxSec: 9, targetTempC: 20, steepMinHours: 14, steepMaxHours: 20, steepTemp: "fridge", dilutionRatio: 1, dilutionWith: "milk",
     grindStartingPoints: [{ grinderName: "EK43", setting: 12 }], flowUnit: "ml_s", stepTimeScaling: 0.5,
-    steps: [{ stepOrder: 1, stepType: "pour", label: "Fill", durationSec: 30, advance: "tap", targetWaterGrams: 500, targetTempC: 20, pressureBar: 9, pressureEndBar: 6, flowRate: 2, flowEndRate: 1 , scalesWithBatch: true, kettleSetC: 21, pourStyle: "laminar", pourRateGs: 3, noteBefore: "Open switch", noteAfter: "Close switch"}],
+    steps: [{ stepOrder: 1, stepType: "pour", label: "Fill", durationSec: 30, advance: "tap", targetWaterGrams: 500, targetTempC: 20, pressureBar: 9, pressureEndBar: 6, flowRate: 2, flowEndRate: 1 , scalesWithBatch: true, kettleSetC: 21, tempFollows: true, kettleFollows: true, pourStyle: "laminar", pourRateGs: 3, noteBefore: "Open switch", noteAfter: "Close switch"}],
   },
   brew,
   drink: { name: "Iced latte", servingSize: "12 fl oz", ingredients: [{ name: "Milk", ingredientType: "milk", amount: "200 g", note: null }] },

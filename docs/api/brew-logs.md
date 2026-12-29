@@ -332,10 +332,13 @@ SQL, so only the picked brews are sent.
     `actualWaterGrams` 0–10000, both > 0, max 2 decimals; `actualTempC` 0–100,
     max 1 decimal, nullable).
   - `stepTempShiftC` (optional, nullable, −100 to 100, 1 decimal): how far this
-    brew moved the recipe's step temps (`recipes.md` §5); `null` = as written.
+    brew's water temp was from the recipe's target, for the step temps that
+    follow it (`recipes.md` §5); `null` when none do or there's no difference.
     Clients fix it when the brew leaves setup, so changing the log's
     temperature afterwards doesn't change it. The AI sees the step temps
-    moved by it, and the shift itself (`llm-contract.md` §9).
+    moved by it, and the shift itself (`llm-contract.md` §9). On a brew logged
+    before migration 0155 it moved every step temp: its recipe copy still has
+    `stepTempsFollowBrew`, or it has no copy at all.
   - **Recipe copy** (`recipeCopy`, stored, never sent or returned): the API
     keeps a copy of the recipe on the log when it's created, and again
     when `PATCH` changes `recipeId` to a different recipe (`null` clears
@@ -343,8 +346,8 @@ SQL, so only the picked brews are sent.
     deletion of the recipe all leave it. It holds what
     the AI judges a brew against: name, brewer, style, kind, targets
     (dose, water, ice, temp, expected yield), finish and first-drop windows,
-    cold-style fields, flow unit, step time scaling, `stepTempsFollowBrew`
-    and the steps, all as the recipe wrote them (`RecipeCopy`,
+    cold-style fields, flow unit, step time scaling
+    and the steps with their offsets, all as the recipe wrote them (`RecipeCopy`,
     `@barista/shared/recipeCopy`). It leaves out grind starting points,
     notes and the finish offset. The app's screens and Repeat brew use the
     current recipe; only the AI uses the copy (`llm-contract.md` §9). Logs

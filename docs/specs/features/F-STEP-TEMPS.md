@@ -1,6 +1,6 @@
 # F-STEP-TEMPS: Step temperatures that follow the target
 
-Status: Approved
+Status: Implemented
 Milestone: none
 
 Backlog: none.
@@ -35,7 +35,9 @@ Typing a step temperature
   to 89 °C changes the line to "= 83 °C". A fixed temperature has no line.
 - STEP-TEMPS-3: An offset needs a target temp. Without one, the step says "Enter
   the recipe's water temp first" and the recipe doesn't save. The same goes for
-  clearing the target while steps follow it. If the target's field is hidden in
+  clearing the target while steps follow it. A cold brew style has no water temp
+  field, so there the step says "This style has no water temp: enter a temperature
+  without + or −" (added 2026-12-29). If the target's field is hidden in
   Settings → Fields, it shows while a step has an offset.
 - STEP-TEMPS-4: A resulting temperature stays within 0 to 100 °C, but the offset
   is kept as typed. Example: +5 with a target of 98 °C gives 100 °C; with the
@@ -52,7 +54,8 @@ Brewing
   temperatures, never offsets.
 - STEP-TEMPS-9: Following temperatures also move with the water temp set for one
   brew. Fixed ones don't. The recipe doesn't change. Example: target 92 °C, bloom
-  −6, last pour 80. Brewed at 94 °C: bloom 88 °C, last pour 80 °C.
+  −6, last pour 80. Brewed at 94 °C: bloom 88 °C, last pour 80 °C. This includes a
+  prep step's kettle setting, which the old checkbox left alone (added 2026-12-29).
 - STEP-TEMPS-10: The batch size never changes temperatures.
 - STEP-TEMPS-11: The recipe form's "Step temps follow the brew's water temp" and
   brew setup's "Step temps follow" checkboxes are gone, with their entries in
@@ -210,13 +213,13 @@ Decided while drafting; say so if one is wrong:
 
 - [x] Pour temp only on steps that pour: form, API, migration, older backups, and
   proposals (STEP-TEMPS-14 to 16, 24, and 17 in part).
-- [ ] The shared function, with tests for limits, °F and old brews (STEP-TEMPS-4,
+- [x] The shared function, with tests for limits, °F and old brews (STEP-TEMPS-4,
   5, 18, 19).
-- [ ] Offsets as one change, because dropping the checkbox touches every part:
+- [x] Offsets as one change, because dropping the checkbox touches every part:
   migration, API, backups, recipe copies, form, brew page, timer and the worker's
   context (STEP-TEMPS-1 to 13, 17, 20 to 22). Test the migration on recipes with
   the checkbox on, off, and on without a target.
-- [ ] Proposals (STEP-TEMPS-23).
-- [ ] In the PR that changes each part: `docs/timer_architecture.md` §3,
+- [x] Proposals (STEP-TEMPS-23).
+- [x] In the PR that changes each part: `docs/timer_architecture.md` §3,
   `docs/api/brew-logs.md` §6, `docs/api/backup.md` §2b, `docs/glossary.md`, and
   `docs/testing-checklist.md` when it goes to `testing`.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RecipeStep, StepType } from '../api/types';
 import * as scale from './scale';
 import { STEP_TYPES } from './steps';
-import { brewerRetention, brewRetention, estimateYield, measuredRetention, yieldMismatch, factorText, scaledTime, scalesByDefault, scaleStepTimes, shiftStepTemps, shiftWindow, GRAMS_PER_FL_OZ, linkRatio, ratioText, retentionOf, scaleBatch, scaleShot, scaleSteps, sliderDose, sliderPosition, waterShare } from './scale';
+import { brewerRetention, brewRetention, estimateYield, measuredRetention, yieldMismatch, factorText, scaledTime, scalesByDefault, scaleStepTimes, shiftWindow, GRAMS_PER_FL_OZ, linkRatio, ratioText, retentionOf, scaleBatch, scaleShot, scaleSteps, sliderDose, sliderPosition, waterShare } from './scale';
 
 const recipe = { targetDoseGrams: 15, targetWaterGrams: 250, targetIceGrams: null, expectedYieldGrams: null };
 
@@ -142,28 +142,35 @@ describe('STEP-TEMPS-14, 15: pour temp only on steps that pour', () => {
   });
 });
 
-describe('shiftStepTemps', () => {
-  const steps = [{ targetTempC: 85 }, { targetTempC: null }, { targetTempC: 93 }];
-  it('moves the temps by the same degrees; a step with none stays without', () => {
-    expect(shiftStepTemps(steps, 2).map((s) => s.targetTempC)).toEqual([87, null, 95]);
-    expect(shiftStepTemps(steps, -1.5).map((s) => s.targetTempC)).toEqual([83.5, null, 91.5]);
+describe('STEP-TEMPS-4, 9: resolveStepTemps', () => {
+  const shared = Object.values(import.meta.glob<typeof scale>('../../../shared/src/brew.ts', { eager: true }))[0]!;
+  const step = (targetTempC: number | null, tempOffsetC: number | null = null, kettleSetC: number | null = null, kettleOffsetC: number | null = null) => ({ targetTempC, tempOffsetC, kettleSetC, kettleOffsetC });
+  const cases: Array<[string, ReturnType<typeof step>, number | null, [number | null, number | null]]> = [
+    ['6 below the target', step(null, -6), 92, [86, null]],
+    ['the same brewed hotter', step(null, -6), 94, [88, null]],
+    ['a fixed one stays', step(80), 94, [80, null]],
+    ['+0 is the target', step(null, 0), 92, [92, null]],
+    ['no more than 100', step(null, 5), 98, [100, null]],
+    ['and back with the target', step(null, 5), 92, [97, null]],
+    ['no less than 0', step(null, -90), 85, [0, null]],
+    ['rounded to 0.1', step(null, -3.33), 92.2, [88.9, null]],
+    ['the kettle too', step(null, null, null, -4), 94, [null, 90]],
+    ['each on its own', step(85, null, null, -4), 94, [85, 90]],
+    ['nothing without a water temp', step(null, -6), null, [null, null]],
+  ];
+  it.each(cases)('%s, as the server does', (_name, s, water, temps) => {
+    const [out] = scale.resolveStepTemps([s], water);
+    expect([out!.targetTempC, out!.kettleSetC]).toEqual(temps);
+    expect(shared.resolveStepTemps([s], water)).toEqual([out]);
   });
-  it('moves the kettle setting too, on a step with no pour temp', () => {
-    const ramped = [{ targetTempC: 86 }, { targetTempC: null, kettleSetC: 92 }, { targetTempC: 89 }];
-    expect(shiftStepTemps(ramped, -3)).toEqual([{ targetTempC: 83 }, { targetTempC: null, kettleSetC: 89 }, { targetTempC: 86 }]);
-  });
-  it('stays within 0-100', () => {
-    expect(shiftStepTemps(steps, 10).map((s) => s.targetTempC)).toEqual([95, null, 100]);
-    expect(shiftStepTemps(steps, -90).map((s) => s.targetTempC)).toEqual([0, null, 3]);
-  });
-  it('leaves them alone with no shift', () => {
-    expect(shiftStepTemps(steps, null)).toBe(steps);
-    expect(shiftStepTemps(steps, 0)).toBe(steps);
+  it('leaves a recipe without offsets alone', () => {
+    const steps = [step(85), step(null)];
+    expect(scale.resolveStepTemps(steps, 96)).toBe(steps);
   });
 });
 
 describe('scaleSteps', () => {
-  const base = { label: null, advance: 'auto', targetTempC: null, kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, scalesWithBatch: true } as const;
+  const base = { label: null, advance: 'auto', targetTempC: null, kettleSetC: null, tempOffsetC: null, kettleOffsetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, scalesWithBatch: true } as const;
   const steps: RecipeStep[] = [
     { ...base, id: 'a', stepOrder: 1, stepType: 'bloom', durationSec: 45, targetWaterGrams: 50 },
     { ...base, id: 'b', stepOrder: 2, stepType: 'swirl', durationSec: 0, targetWaterGrams: null },

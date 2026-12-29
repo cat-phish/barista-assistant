@@ -37,6 +37,7 @@ import {
 } from "@barista/shared/schema";
 import { archiveUpdate } from "../archive.js";
 import { MAX_SEC, recipeWindows } from "../recipeWindows.js";
+import { MAX_TEMP_OFFSET_C, stepOffsetError } from "../stepOffsets.js";
 import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from "../validation.js";
 
 // docs/api/recipes.md §5
@@ -74,6 +75,7 @@ const ANY_KIND_TYPES = new Set(["other", "prep"]); // allowed on every method
 // Pressure / flow values allowed per type (docs/api/recipes.md §5); "required" = must have it.
 const PRESSURE: Partial<Record<string, "required" | "optional">> = { pressure: "required", preinfusion: "optional", other: "optional" };
 const FLOW: Partial<Record<string, "required" | "optional">> = { flow: "required", preinfusion: "optional", other: "optional" };
+const offsetC = decimalSchema({ min: -MAX_TEMP_OFFSET_C, max: MAX_TEMP_OFFSET_C, scale: 2 }).nullable().optional();
 const profileValue = decimalSchema({ min: 0, max: 20, scale: 1 }).nullable().optional();
 
 const stepSchema = z
@@ -91,6 +93,9 @@ const stepSchema = z
     flowEndRate: profileValue,
     // Filter: what to set the kettle to at the step's start (docs/api/recipes.md §5).
     kettleSetC: decimalSchema({ min: 0, max: 100, scale: 1 }).nullable().optional(),
+    // Instead of targetTempC / kettleSetC: degrees from the recipe's targetTempC (stepOffsetError).
+    tempOffsetC: offsetC,
+    kettleOffsetC: offsetC,
     // Water steps only: how to pour and how fast (g/s).
     pourStyle: z.enum(POUR_STYLES).nullable().optional(),
     pourRateGs: decimalSchema({ min: 0, max: 50, scale: 1 }).nullable().optional(),
@@ -119,7 +124,9 @@ const stepSchema = z
       if (step.pourStyle != null) issue("pourStyle", `isn't allowed for a ${step.stepType} step (bloom and pour only)`);
       if (step.pourRateGs != null) issue("pourRateGs", `isn't allowed for a ${step.stepType} step (bloom and pour only)`);
     }
-    if (!takesPourTemp(step.stepType) && step.targetTempC != null) issue("targetTempC", `isn't allowed for a ${step.stepType} step`);
+    for (const key of ["targetTempC", "tempOffsetC"] as const) {
+      if (!takesPourTemp(step.stepType) && step[key] != null) issue(key, `isn't allowed for a ${step.stepType} step`);
+    }
     if (step.stepType !== "prep" && step.records != null) issue("records", `isn't allowed for a ${step.stepType} step (prep only)`);
     // Prep: what to do before the timer starts, with an optional countdown.
     if (step.stepType === "prep") {
@@ -219,7 +226,6 @@ const recipeFields = {
   // Filter only (kindError): pour and wait times × batch factor^this
   // (docs/api/recipes.md §5); null = step times stay the same.
   stepTimeScaling: decimalSchema({ min: 0, max: 1, scale: 2, exclusiveMin: true }).nullable().optional(),
-  stepTempsFollowBrew: z.boolean().optional(),
   targetTempC: decimalSchema({ min: 0, max: 100, scale: 1 }).nullable().optional(),
   // Cold styles (docs/api/recipes.md §5): the steep window in hours (a pair,
   // steepPairIssue), fridge or room, and the serving dilution.
@@ -284,16 +290,24 @@ interface KindCheck {
   expectedYieldGrams: number | null;
   firstDropMinSec: number | null;
   stepTimeScaling: number | null;
+  targetTempC: number | null;
   steps: ReadonlyArray<{
     stepType: string;
     advance: string;
     targetWaterGrams?: number | null;
     pressureBar?: number | null;
     flowRate?: number | null;
+    targetTempC?: number | null;
     kettleSetC?: number | null;
+    tempOffsetC?: number | null;
+    kettleOffsetC?: number | null;
   }>;
 }
 function kindError(kind: MethodKind, r: KindCheck): string | null {
+  for (const [i, step] of r.steps.entries()) {
+    const wrongOffset = stepOffsetError(step, r.targetTempC);
+    if (wrongOffset) return `steps.${i}: ${wrongOffset}`;
+  }
   if (kind === "espresso") {
     if (r.targetWaterGrams !== null) return "targetWaterGrams: must be null for an espresso recipe";
     if (r.targetIceGrams !== null) return "targetIceGrams: must be null for an espresso recipe";
@@ -301,8 +315,8 @@ function kindError(kind: MethodKind, r: KindCheck): string | null {
     if (r.expectedYieldGrams === null) return "expectedYieldGrams: is required for an espresso recipe (the target shot weight)";
     const i = r.steps.findIndex((step) => !isEspressoType(step.stepType) || step.targetWaterGrams != null);
     if (i >= 0) return `steps.${i}: espresso steps are pre-infusion, soak, pressure, flow, other or prep, without pour-to targets`;
-    const k = r.steps.findIndex((step) => step.kettleSetC != null);
-    if (k >= 0) return `steps.${k}: kettleSetC is for filter recipes`;
+    const k = r.steps.findIndex((step) => step.kettleSetC != null || step.kettleOffsetC != null);
+    if (k >= 0) return `steps.${k}: kettleSetC and kettleOffsetC are for filter recipes`;
     if (r.steps.filter((step) => step.advance === "first_drop").length > 1) return "steps: at most one step can end at first drop";
     return null;
   }
@@ -376,6 +390,8 @@ async function insertSteps(tx: Tx, recipeId: string, steps: z.infer<typeof steps
       flowRate: step.flowRate ?? null,
       flowEndRate: step.flowEndRate ?? null,
       kettleSetC: step.kettleSetC ?? null,
+      tempOffsetC: step.tempOffsetC ?? null,
+      kettleOffsetC: step.kettleOffsetC ?? null,
       pourStyle: step.pourStyle ?? null,
       pourRateGs: step.pourRateGs ?? null,
       noteBefore: step.noteBefore ?? null,
@@ -437,7 +453,6 @@ async function loadRecipes(workspaceId: string, recipeId?: string): Promise<Reci
       startTrigger: recipes.startTrigger,
       flowUnit: recipes.flowUnit,
       stepTimeScaling: recipes.stepTimeScaling,
-      stepTempsFollowBrew: recipes.stepTempsFollowBrew,
       style: { id: recipeStyles.id, name: recipeStyles.name, brewsLike: recipeStyles.brewsLike },
       targetTempC: recipes.targetTempC,
       steepMinHours: recipes.steepMinHours,
@@ -539,6 +554,7 @@ recipesRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Reci
       expectedYieldGrams: recipeFields.expectedYieldGrams ?? null,
       firstDropMinSec: recipeFields.firstDropMinSec ?? null,
       stepTimeScaling: recipeFields.stepTimeScaling ?? null,
+      targetTempC: recipeFields.targetTempC ?? null,
       steps,
     });
     if (wrongForKind) return wrongForKind;
@@ -608,6 +624,7 @@ recipesRouter.patch("/:recipeId", async (req: Request<RecipeParams>, res: Respon
         expectedYieldGrams: recipes.expectedYieldGrams,
         firstDropMinSec: recipes.firstDropMinSec,
         stepTimeScaling: recipes.stepTimeScaling,
+        targetTempC: recipes.targetTempC,
         styleId: recipes.styleId,
       })
       .from(recipes)
@@ -629,6 +646,7 @@ recipesRouter.patch("/:recipeId", async (req: Request<RecipeParams>, res: Respon
       expectedYieldGrams: after.expectedYieldGrams ?? null,
       firstDropMinSec: after.firstDropMinSec ?? null,
       stepTimeScaling: after.stepTimeScaling ?? null,
+      targetTempC: after.targetTempC ?? null,
       steps:
         steps ??
         (await tx
@@ -638,7 +656,10 @@ recipesRouter.patch("/:recipeId", async (req: Request<RecipeParams>, res: Respon
             targetWaterGrams: recipeSteps.targetWaterGrams,
             pressureBar: recipeSteps.pressureBar,
             flowRate: recipeSteps.flowRate,
+            targetTempC: recipeSteps.targetTempC,
             kettleSetC: recipeSteps.kettleSetC,
+            tempOffsetC: recipeSteps.tempOffsetC,
+            kettleOffsetC: recipeSteps.kettleOffsetC,
           })
           .from(recipeSteps)
           .where(eq(recipeSteps.recipeId, recipeId))),

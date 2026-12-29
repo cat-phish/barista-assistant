@@ -421,16 +421,52 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect(temps("Shot")).toEqual([["preinfusion", 90, null], ["soak", null, null]]);
   });
 
-  it("restores a file from before step temps could follow the brew", async () => {
+  it("STEP-TEMPS-17: an older file's step temps become offsets as migration 0155 did", async () => {
     const { owner, base } = await populated();
     const backup = (await owner.agent.get(`${base}/backup`)).body;
-    const without = (rows: Array<Record<string, unknown>>, column: string) => rows.map(({ [column]: _gone, ...r }) => r);
-    const old = { ...backup, tables: { ...backup.tables, recipes: without(backup.tables.recipes, "stepTempsFollowBrew"), brew_logs: without(backup.tables.brew_logs, "stepTempShiftC") } };
-    const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Old", slug: `old-${randomUUID().slice(0, 8)}`, backup: old });
-    expect(restored.status, JSON.stringify(restored.body)).toBe(201);
-    const after = (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/backup`)).body;
-    expect(after.tables.recipes.every((r: { stepTempsFollowBrew: boolean }) => r.stepTempsFollowBrew === false)).toBe(true);
-    expect(after.tables.brew_logs.every((r: { stepTempShiftC: number | null }) => r.stepTempShiftC === null)).toBe(true);
+    const [house] = backup.tables.recipes.filter((r: { name: string }) => r.name === "House V60");
+    const { tempOffsetC: _t, kettleOffsetC: _k, ...row } = backup.tables.recipe_steps[0];
+    const step = (recipeId: string, stepOrder: number, stepType: string, targetTempC: number | null, kettleSetC: number | null) => ({ ...row, id: randomUUID(), recipeId, stepOrder, stepType, records: null, targetTempC, kettleSetC });
+    const [off, noTarget, before] = [randomUUID(), randomUUID(), randomUUID()];
+    const { parentRecipeId: _p, ...copy } = house;
+    const recipes = [
+      { ...house, targetTempC: 94, stepTempsFollowBrew: true },
+      { ...copy, id: off, name: "Off", targetTempC: 94, stepTempsFollowBrew: false },
+      { ...copy, id: noTarget, name: "No target", targetTempC: null, stepTempsFollowBrew: true },
+      { ...copy, id: before, name: "Before the checkbox", targetTempC: 94 },
+    ];
+    const others = backup.tables.recipes.filter((r: { id: string }) => r.id !== house.id);
+    // Version 7: the wait still has a pour temp, which moves to its kettle setting first (STEP-TEMPS-15).
+    for (const version of [7, 8]) {
+      const [pourTemp, kettle] = version === 7 ? [90, null] : [null, 90];
+      const steps = recipes.flatMap((r) => [step(r.id, 1, "bloom", 85, null), step(r.id, 2, "wait", pourTemp, kettle), step(r.id, 3, "pour", 93, 94)]);
+      const file = { ...backup, version, tables: { ...backup.tables, recipes: [...others, ...recipes], recipe_steps: steps } };
+      const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Old", slug: `old-${randomUUID().slice(0, 8)}`, backup: file });
+      expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+      const after = (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/recipes`)).body.recipes as Array<{ name: string; steps: Array<Record<string, unknown>> }>;
+      const temps = (name: string) => after.find((r) => r.name === name)!.steps.map((s) => [s.targetTempC, s.tempOffsetC, s.kettleSetC, s.kettleOffsetC]);
+      expect(temps("House V60"), `${version}`).toEqual([[null, -9, null, null], [null, null, null, -4], [null, -1, null, 0]]);
+      for (const name of ["Off", "No target", "Before the checkbox"]) expect(temps(name), `${name}, ${version}`).toEqual([[85, null, null, null], [null, null, 90, null], [93, null, 94, null]]);
+    }
+  });
+
+  it("STEP-TEMPS-17: brews' old recipe copies restore as they are, and new ones keep their offsets", async () => {
+    const { owner, base } = await populated();
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    type Log = { recipeCopy: { steps: Array<Record<string, unknown>> } | null };
+    const withCopies = (change: (copy: NonNullable<Log["recipeCopy"]>) => object) => ({
+      ...backup,
+      tables: { ...backup.tables, brew_logs: backup.tables.brew_logs.map((r: Log) => (r.recipeCopy ? { ...r, recipeCopy: change(r.recipeCopy) } : r)) },
+    });
+    const old = withCopies(({ steps, ...copy }) => ({ ...copy, stepTempsFollowBrew: true, steps: steps.map(({ tempOffsetC: _t, kettleOffsetC: _k, ...s }) => s) }));
+    const now = withCopies(({ steps, ...copy }) => ({ ...copy, steps: steps.map((s) => ({ ...s, targetTempC: null, tempOffsetC: -3.33, kettleOffsetC: null })) }));
+    for (const file of [old, now]) {
+      const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Copies", slug: `copies-${randomUUID().slice(0, 8)}`, backup: file });
+      expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+      const after = (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/backup`)).body;
+      const copies = (logs: Log[]) => sorted(logs.map((l) => l.recipeCopy));
+      expect(copies(after.tables.brew_logs)).toEqual(copies(file.tables.brew_logs));
+    }
   });
 
   it("restores a file from before start triggers as none, with the same version", async () => {
@@ -515,7 +551,7 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect((await barista.agent.put("/api/auth/me/research").send(RESEARCH("not for me"))).status).toBe(200);
 
     const backup = (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body;
-    expect(backup.version).toBe(8);
+    expect(backup.version).toBe(9);
     const byEmail = Object.fromEntries((backup.members as Array<{ email: string }>).map((m) => [m.email, m]));
     expect(Object.keys(byEmail).sort()).toEqual([owner.email, barista.email].sort());
     expect(byEmail[owner.email]).toEqual({ email: owner.email, insightCharts: ownerCharts, insightLayout: { overview: { hidden: ["overview.streak"] } }, research: null });
@@ -635,6 +671,9 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
       [changed("brewers", { startTrigger: "drop" }), /tables\.brewers\[0\]\.startTrigger: must be one of/],
       [changed("recipes", { startTrigger: "drop" }), /tables\.recipes\[0\]\.startTrigger: must be one of/],
       [changed("recipe_steps", { records: "water" }), /tables\.recipe_steps\[0\]\.records: must be one of/],
+      [changed("recipe_steps", { targetTempC: 90, tempOffsetC: -2 }), /tables\.recipe_steps\[0\]: tempOffsetC/],
+      [changed("recipe_steps", { kettleSetC: null, kettleOffsetC: -101 }), /tables\.recipe_steps\[0\]: kettleOffsetC/],
+      [{ ...backup, tables: { ...changed("recipe_steps", { kettleSetC: null, kettleOffsetC: 0 }).tables, recipes: backup.tables.recipes.map((r: object) => ({ ...r, targetTempC: null })) } }, /tables\.recipe_steps\[0\]: kettleOffsetC needs/],
       [changed("recipes", { brewerId: randomUUID() }), /tables\.recipes\[0\]\.brewerId: not in the file/],
       [changed("brew_logs", { actualDoseGrams: "lots" }), /actualDoseGrams: must be a number/],
       [changed("bean_freezes", { frozenOn: "yesterday" }), /frozenOn: must be a date/],

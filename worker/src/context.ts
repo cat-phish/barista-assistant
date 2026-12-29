@@ -54,6 +54,7 @@ import type { BrewProfile } from "@barista/shared/brewProfile";
 import { loadPreferences, type PreferencesInput } from "./preferences.js";
 import { loadBrewProfile } from "./brewProfile.js";
 import { experimentCup, experimentResultLines, type ExperimentCupInfo } from "./experiments.js";
+import { brewStepTemps, type AiStep } from "./stepTemps.js";
 
 // The grinder a grind setting refers to, with whatever details are recorded
 // (range and step size let the LLM talk in clicks, the usual adjustment sizes
@@ -114,8 +115,8 @@ export interface BrewSummary {
   tdsPercent: number | null; // refractometer reading
   extractionYieldPercent: number | null; // from TDS (docs/api/brew-logs.md §6)
   actualTempC: number | null;
-  // How far this brew moved the recipe's step temps (stepTempsFollowBrew,
-  // docs/api/recipes.md §5); null = as the recipe wrote them.
+  // How far this brew moved the step temps that follow its water temp
+  // (docs/api/recipes.md §5); null = none, or no difference.
   stepTempShiftC: number | null;
   actualGrindSetting: number | null; // the number on the grinder's dial
   grindRpm: number | null; // grinder speed, variable-speed grinders only
@@ -216,8 +217,8 @@ export interface BrewContext {
   // or the live one for a brew logged before copies; the grind starting
   // points (per grinder; the brew's grinder is in grinderName) are always
   // the live recipe's. For an analysis the steps, step temps and finish
-  // window are already the brew's (scaledToBrew).
-  recipe: (RecipeCopy & { grindStartingPoints: Array<{ grinderName: string; setting: number }> }) | null;
+  // window are already the brew's (scaledToBrew, brewStepTemps).
+  recipe: (Omit<RecipeCopy, "steps" | "stepTempsFollowBrew"> & { steps: AiStep[]; grindStartingPoints: Array<{ grinderName: string; setting: number }> }) | null;
   // Only this brew, no earlier ones (docs/api/llm-contract.md §9).
   brew: BrewSummary;
   drink: DrinkInfo | null; // the brew's drink, if any
@@ -639,7 +640,7 @@ export async function loadBrewContext(brewLogId: string, options: { profile?: Re
 
   return {
     bean: bean.info,
-    recipe: recipe && scaledToBrew(recipe, brew.actualWaterGrams, brew.stepTempShiftC),
+    recipe: recipe && scaledToBrew(recipe, brew.actualWaterGrams),
     brew: summarize(brew, bean.roastDate, bean.freezes, marks, tools, problems, flavors, servings, servedAs, zone),
     drink: brew.drinkId ? await loadDrink(brew.drinkId, { size: brew.servingSize, unit: brew.servingUnit }) : null,
     profile,
@@ -669,32 +670,29 @@ async function profileFor(brew: BrewRow, roastLevel: string | null, hidden: Read
 
 // The steps and finish window the brew was timed against: with
 // stepTimeScaling, steps with scalesWithBatch follow its water ÷ the recipe's,
-// as the brew page's timer does, and step temps move by the brew's
-// stepTempShiftC (docs/api/llm-contract.md §9).
-export function scaledToBrew(
-  recipe: NonNullable<BrewContext["recipe"]>,
-  water: number | null,
-  stepTempShiftC: number | null = null,
-): NonNullable<BrewContext["recipe"]> {
-  let out = recipe;
+// as the brew page's timer does (docs/api/llm-contract.md §9).
+export function scaledToBrew(recipe: NonNullable<BrewContext["recipe"]>, water: number | null): NonNullable<BrewContext["recipe"]> {
   const w0 = recipe.targetWaterGrams;
   if (recipe.stepTimeScaling !== null && water !== null && w0 !== null && w0 > 0) {
     const { steps, shiftSec } = scaleStepTimes(recipe.steps, water / w0, recipe.stepTimeScaling);
     if (steps !== recipe.steps) {
       const window = shiftWindow(recipe.expectedFinishMinSec, recipe.expectedFinishMaxSec, shiftSec);
-      out = { ...recipe, steps, expectedFinishMinSec: window.min, expectedFinishMaxSec: window.max };
+      return { ...recipe, steps, expectedFinishMinSec: window.min, expectedFinishMaxSec: window.max };
     }
   }
-  const steps = shiftStepTemps(out.steps, stepTempShiftC);
-  return steps === out.steps ? out : { ...out, steps };
+  return recipe;
 }
 
 // The recipe the brew was judged against (docs/api/llm-contract.md §9): its
 // copy, with the live recipe's grind starting points while the link lasts;
-// the live recipe for a brew logged before copies.
+// the live recipe for a brew logged before copies, whose shift moved every step temp.
 async function recipeAsBrewed(brew: BrewLog): Promise<BrewContext["recipe"]> {
-  if (!brew.recipeCopy) return brew.recipeId ? loadRecipe(brew.recipeId) : null;
-  return { ...brew.recipeCopy, grindStartingPoints: brew.recipeId ? await grindStartingPointsOf(brew.recipeId) : [] };
+  if (!brew.recipeCopy) {
+    const live = brew.recipeId ? await loadRecipe(brew.recipeId) : null;
+    return live && { ...live, steps: shiftStepTemps(live.steps, brew.stepTempShiftC) };
+  }
+  const { stepTempsFollowBrew: _old, ...copy } = brew.recipeCopy;
+  return { ...copy, steps: brewStepTemps(brew.recipeCopy, brew.stepTempShiftC), grindStartingPoints: brew.recipeId ? await grindStartingPointsOf(brew.recipeId) : [] };
 }
 
 function grindStartingPointsOf(recipeId: string): Promise<Array<{ grinderName: string; setting: number }>> {
@@ -706,6 +704,7 @@ function grindStartingPointsOf(recipeId: string): Promise<Array<{ grinderName: s
     .orderBy(asc(grinders.name));
 }
 
+// Its step temps are the ones at its target (STEP-TEMPS-21).
 export async function loadRecipe(recipeId: string): Promise<BrewContext["recipe"]> {
   const [row] = await db
     .select({
@@ -724,7 +723,6 @@ export async function loadRecipe(recipeId: string): Promise<BrewContext["recipe"
       flowUnit: recipes.flowUnit,
       stepTimeScaling: recipes.stepTimeScaling,
       targetTempC: recipes.targetTempC,
-      stepTempsFollowBrew: recipes.stepTempsFollowBrew,
       steepMinHours: recipes.steepMinHours,
       steepMaxHours: recipes.steepMaxHours,
       steepTemp: recipes.steepTemp,
@@ -754,6 +752,8 @@ export async function loadRecipe(recipeId: string): Promise<BrewContext["recipe"
         flowEndRate: recipeSteps.flowEndRate,
         scalesWithBatch: recipeSteps.scalesWithBatch,
         kettleSetC: recipeSteps.kettleSetC,
+        tempOffsetC: recipeSteps.tempOffsetC,
+        kettleOffsetC: recipeSteps.kettleOffsetC,
         pourStyle: recipeSteps.pourStyle,
         pourRateGs: recipeSteps.pourRateGs,
         noteBefore: recipeSteps.noteBefore,
@@ -765,5 +765,5 @@ export async function loadRecipe(recipeId: string): Promise<BrewContext["recipe"
     grindStartingPointsOf(recipeId),
   ]);
 
-  return { ...row, grindStartingPoints, steps };
+  return { ...row, grindStartingPoints, steps: brewStepTemps({ ...row, steps }, null) };
 }

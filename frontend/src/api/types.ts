@@ -672,6 +672,9 @@ export interface StepFields {
   flowEndRate: number | null;
   scalesWithBatch: boolean; // filter: its time follows the batch, with the recipe's stepTimeScaling
   kettleSetC: number | null; // filter: "Set kettle to" at the step's start, apart from the pour temp
+  // Instead of those two: degrees from the recipe's targetTempC, which they follow (§5).
+  tempOffsetC: number | null;
+  kettleOffsetC: number | null;
   pourStyle: PourStyle | null; // bloom and pour steps
   pourRateGs: number | null; // bloom and pour steps, g/s
   noteBefore: string | null; // shown above the step's main line
@@ -709,7 +712,6 @@ export interface Recipe extends ColdFields {
   flowUnit: FlowUnit;
   // Filter: pour and wait times × batch factor^this; null = they stay (§5).
   stepTimeScaling: number | null;
-  stepTempsFollowBrew: boolean;
   style: StyleRef | null; // one of the workspace's styles for brewer.kind
   targetTempC: number | null;
   defaultGrinderId: string | null; // preselected when brewing this recipe
@@ -832,7 +834,7 @@ export interface BrewLog {
   actualYieldGrams: number | null; // measured beverage weight
   tdsPercent: number | null; // refractometer reading; extraction yield is worked out (lib/extraction.ts)
   actualTempC: number | null;
-  stepTempShiftC: number | null; // how far the step temps moved; null = as the recipe wrote them
+  stepTempShiftC: number | null; // how far the step temps that follow the water temp moved; null = none did
   actualGrindSetting: number | null; // the number on the grinder's dial
   grindRpm: number | null; // grinder speed, variable-speed grinders only
   beanWeightInGrams: number | null; // weighed before grinding; retention = in − out (lib/grinderRetention.ts)

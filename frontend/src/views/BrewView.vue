@@ -95,7 +95,7 @@ import { useScaleStore } from '../stores/scale';
 import { useWorkspaceStore } from '../stores/workspace';
 import { useChatProposalStore } from '../stores/chatProposal';
 import type { ChatBrewProposal } from '../api/chats';
-import { brewerRetention, brewRetention, estimateYield, factorText, linkRatio, ratioText as formatRatio, ratioWater, ROAST_LEVELS, SCALE_SLIDER, scaleBatch, scaleShot, scaleSteps, scaleStepTimes, shiftStepTemps, shiftWindow, sliderDose, sliderPosition, waterShare, yieldMismatch, type MeasuredBrew, type ScaleField } from '../lib/scale';
+import { brewerRetention, brewRetention, estimateYield, factorText, followsTarget, linkRatio, ratioText as formatRatio, ratioWater, ROAST_LEVELS, SCALE_SLIDER, scaleBatch, scaleShot, scaleSteps, scaleStepTimes, resolveStepTemps, shiftWindow, sliderDose, sliderPosition, waterShare, yieldMismatch, type MeasuredBrew, type ScaleField } from '../lib/scale';
 import { loadBrewerMeasured, toMeasured } from '../lib/brewerRetention';
 import { formatTemp, formatTempChange, parseTemp, tempText, TEMPERATURE_LABELS, VOLUME_LABELS, volumeUnits } from '../lib/units';
 import { DEFAULT_PREFERENCES, usePreferences } from '../composables/usePreferences';
@@ -109,7 +109,6 @@ const route = useRoute();
 const router = useRouter();
 const { prefs, settings, temperatureUnit, recipeRoastLevel, aiHidden } = usePreferences();
 const stage = ref<BrewStage>('setup');
-const stepTempsFollow = ref(false);
 const brewTempShift = ref<number | null>(null); // as this brew left setup
 const loading = ref(true);
 const loadError = ref('');
@@ -374,7 +373,6 @@ watch(recipe, (r) => {
   draft.ice = r?.targetIceGrams != null ? formatGrams(r.targetIceGrams) : '';
   draft.yieldGrams = ''; // measured after brewing
   draft.temp = tempText(r?.targetTempC, temperatureUnit.value);
-  stepTempsFollow.value = r?.stepTempsFollowBrew ?? false;
   // Cold styles: where it steeps and how it's served, as the recipe says.
   draft.steepTemp = r?.steepTemp ?? '';
   draft.dilution = r?.dilutionRatio != null ? String(r.dilutionRatio) : '';
@@ -1004,8 +1002,9 @@ function heldText(): string {
 }
 
 // Prep steps come first on the timer page, before Start (docs/api/recipes.md
-// §5); the brew clock runs the brew steps after them.
-const recipeSteps = computed(() => splitPrep(recipe.value?.steps ?? []));
+// §5); the brew clock runs the brew steps after them. Their temperatures are
+// this brew's: those that follow the water temp move with it.
+const recipeSteps = computed(() => splitPrep(resolveStepTemps(recipe.value?.steps ?? [], timerWaterTemp.value)));
 // Pour targets follow the water; with the recipe's stepTimeScaling, the times
 // of steps that scale do too, and the finish window moves by what they gain or lose
 // (docs/api/recipes.md §5).
@@ -1013,18 +1012,16 @@ const timed = computed(() => {
   const factor = batch.value?.factor ?? 1;
   return scaleStepTimes(scaleSteps(recipeSteps.value.brew, factor), factor, espresso.value ? null : (recipe.value?.stepTimeScaling ?? null));
 });
-const timerSteps = computed(() => shiftStepTemps(timed.value.steps, stepTempShift.value));
+const timerSteps = computed(() => timed.value.steps);
 // The temperature set up for this brew, or the recipe's.
 const timerWaterTemp = computed(() => {
   const set = draft.temp.trim() ? parseTemp(draft.temp, temperatureUnit.value) : null;
   return set?.ok ? set.value : (recipe.value?.targetTempC ?? null);
 });
-// A recipe's step temps can follow this brew's water temp, by the same degrees
-// (docs/api/recipes.md §5). Loaded from the recipe; this brew can change it.
-const tempsFollowable = computed(() => !longStyle.value && recipe.value?.targetTempC != null && recipe.value.steps.some((s) => s.targetTempC !== null || s.kettleSetC !== null));
+// How far that moves the step temps that follow it; null = none, or no difference.
 const stepTempShift = computed(() => {
   const target = recipe.value?.targetTempC ?? null;
-  if (!stepTempsFollow.value || !tempsFollowable.value || target === null || timerWaterTemp.value === null) return null;
+  if (target === null || timerWaterTemp.value === null || !recipe.value?.steps.some(followsTarget)) return null;
   return Math.round((timerWaterTemp.value - target) * 10) / 10 || null;
 });
 // "+0:37", "−0:12"
@@ -1561,7 +1558,6 @@ async function applyRepeat(log: BrewLog): Promise<void> {
     if (repeatFrom.value) repeatFrom.value.target = amounts;
   }
   draft.temp = tempText(kept.has('temp') ? log.actualTempC : (recipe.value?.targetTempC ?? null), temperatureUnit.value);
-  stepTempsFollow.value = kept.has('temp') ? log.stepTempShiftC !== null : (recipe.value?.stepTempsFollowBrew ?? false);
   if (kept.has('grinder')) draft.grinderId = plan.grinderId; // else the one setup already has
   // The grind follows only on the brew's own grinder (repeatGrind checks it).
   if (!kept.has('grind')) repeatGrind.value = null;
@@ -1972,10 +1968,6 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
           <div v-if="show('brew.temp')" class="field">
             <label for="setup-temp">Water temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
             <input id="setup-temp" v-model="draft.temp" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? 'e.g. 201' : 'e.g. 94'" />
-            <label v-if="tempsFollowable && show('brew.stepTempsFollow')" class="checkbox">
-              <input v-model="stepTempsFollow" type="checkbox" />
-              Step temps follow
-            </label>
             <span v-if="stepTempShift !== null" class="hint">Step temps {{ formatTempChange(stepTempShift, temperatureUnit) }}</span>
           </div>
           <div v-if="show('brew.grind')" class="field">

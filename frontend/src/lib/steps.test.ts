@@ -33,7 +33,7 @@ import { prepCountdown, prepLeft, prepSide } from './prepSteps';
 const step = (s: Partial<StepFields>): StepFields => ({
   stepType: 'pour', label: null, durationSec: 10, advance: 'auto', targetWaterGrams: null, targetTempC: null,
   pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null, scalesWithBatch: true,
-  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, ...s,
+  kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, tempOffsetC: null, kettleOffsetC: null, ...s,
 });
 const draft = (s: Partial<StepFields> & { water?: string }) => ({ ...stepDraft('k', { durationSec: 10, ...s }), ...(s.water !== undefined ? { water: s.water } : {}) });
 const mark = (kind: Mark['kind'], atSec: number, stepOrder: number | null = null): Mark => ({ kind, stepOrder, atSec });
@@ -262,6 +262,40 @@ describe('what a card says', () => {
     expect(open([{ stepType: 'wait', durationSec: 20, targetTempC: 90, kettleSetC: 91 }])).toEqual([['', '91']]);
     expect(open([{ stepType: 'wait', durationSec: 20, targetTempC: null }])).toEqual([['', '92']]); // kept from the recipe
     expect(open([{ stepType: 'prep', targetTempC: 95 }, { stepType: 'soak', targetTempC: 91 }], true)).toEqual([['', ''], ['', '']]);
+  });
+  it('STEP-TEMPS-1, 3: an offset is saved in its own field, and needs a water temp', () => {
+    const drafts = [
+      draft({ stepType: 'prep', label: 'Boil', kettleOffsetC: 1 }),
+      draft({ stepType: 'bloom', targetWaterGrams: 50, tempOffsetC: -6 }),
+      { ...draft({ stepType: 'wait' }), temp: '-3', kettle: '+0' },
+      draft({ stepType: 'pour', targetWaterGrams: 250, targetTempC: 80, kettleSetC: 90 }),
+    ];
+    expect(drafts.map((d) => [d.temp, d.kettle])).toEqual([['', '+1'], ['−6', ''], ['-3', '+0'], ['80', '90']]);
+    const { steps, errors } = parseSteps(drafts, 'filter', 'c', 92);
+    expect(errors).toEqual({});
+    expect(steps.map((s) => [s.targetTempC, s.tempOffsetC, s.kettleSetC, s.kettleOffsetC])).toEqual([[null, null, null, 1], [null, -6, null, null], [null, null, null, 0], [80, null, 90, null]]);
+    const missing = "Enter the recipe's water temp first";
+    expect(parseSteps(drafts, 'filter').errors).toEqual({ 0: missing, 1: missing, 2: missing });
+    expect(parseSteps(drafts.slice(1, 2), 'filter', 'c', null, true).errors[0]).toMatch(/^This style has no water temp/);
+    // Espresso has no kettle setting, so one left over needs nothing.
+    expect(parseSteps([{ ...draft({ stepType: 'pressure', pressureBar: 9 }), kettle: '-6' }], 'espresso').errors).toEqual({});
+    expect(parseSteps([{ ...draft({ stepType: 'stir' }), kettle: '*0.93' }], 'filter', 'c', 92).errors[0]).toBe('Set kettle to: Enter a number');
+  });
+  it('STEP-TEMPS-23: a proposed temperature keeps following when its matching step did', () => {
+    const old = [
+      stepDraft('a', { stepType: 'bloom', durationSec: 30, tempOffsetC: -6, kettleOffsetC: 2 }),
+      stepDraft('b', { stepType: 'wait', durationSec: 20, kettleOffsetC: -4 }),
+      stepDraft('c', { stepType: 'pour', durationSec: 30, targetTempC: 80 }),
+    ];
+    const proposed = [
+      { stepType: 'bloom' as const, durationSec: 30, targetTempC: 85 },
+      { stepType: 'wait' as const, durationSec: 20, targetTempC: null, kettleSetC: 88 },
+      { stepType: 'pour' as const, durationSec: 30, targetTempC: 82 },
+      { stepType: 'pour' as const, durationSec: 30, targetTempC: 90 },
+    ];
+    const open = (target: string) => proposedStepDrafts(proposed, old, 'c', () => 'k', false, target).drafts.map((d) => [d.temp, d.kettle]);
+    // The bloom's kettle setting is left out, so it stays as it was.
+    expect(open('90')).toEqual([['−5', '+2'], ['', '−2'], ['82', ''], ['90', '']]);
   });
   it('PREP-WEIGH-1, 2: a prep step records a weight, each once; other step types never do', () => {
     const prep = (records: 'beans_in' | 'grounds_out' | null) => draft({ stepType: 'prep', label: 'Weigh', records });

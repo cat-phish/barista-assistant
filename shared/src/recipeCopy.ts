@@ -22,8 +22,9 @@ export interface RecipeCopy {
   firstDropMinSec: number | null;
   firstDropMaxSec: number | null;
   targetTempC: number | null;
-  // Step temps move with the brew's water temp (docs/api/recipes.md §5).
-  stepTempsFollowBrew: boolean;
+  // Only copies from before migration 0155 have it: whether all their step temps
+  // moved with the brew's water temp. Now each step's offsets say so.
+  stepTempsFollowBrew?: boolean;
   // Cold styles (docs/api/recipes.md §5): the steep window in hours, fridge
   // or room, and the serving dilution the recipe intends.
   steepMinHours: number | null;
@@ -53,6 +54,9 @@ export interface RecipeCopy {
     scalesWithBatch: boolean; // sent to the AI only with stepTimeScaling
     // Migration 0135; copies made before it lack them.
     kettleSetC?: number | null; // "set kettle to", apart from the pour temp
+    // Migration 0155: from the recipe's targetTempC, in place of targetTempC / kettleSetC.
+    tempOffsetC?: number | null;
+    kettleOffsetC?: number | null;
     pourStyle?: PourStyle | null;
     pourRateGs?: number | null;
     noteBefore?: string | null;

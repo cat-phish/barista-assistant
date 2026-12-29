@@ -41,6 +41,7 @@ import { useChatProposalStore } from '../stores/chatProposal';
 import { useWorkspaceStore } from '../stores/workspace';
 import { brewerRetention, DEFAULT_STEP_TIME_SCALING, estimateYield, ratioWater, ROAST_LEVELS, scaledTime, STEP_TIME_SCALING, takesPourTemp, yieldMismatch, type MeasuredBrew } from '../lib/scale';
 import { loadBrewerMeasured } from '../lib/brewerRetention';
+import { fixedTempText, followText, isOffsetText } from '../lib/stepTemps';
 import { parseTemp, tempText, TEMPERATURE_LABELS } from '../lib/units';
 import { useAiAvailable } from '../composables/useAiAvailable';
 import { usePreferences } from '../composables/usePreferences';
@@ -158,10 +159,15 @@ const iced = computed(() => !espresso.value && !coldStyle.value && flashChilled.
 // Step times scale on any timed recipe but espresso (a long steep's steps are a checklist).
 const timesScalable = computed(() => kind.value !== null && !espresso.value && !longStyle.value);
 const timesScale = computed(() => timesScalable.value && scaleTimes.value);
-// Step temps can follow the brew's water temp when there's a target to move
-// from and a step temp or kettle setting to move (docs/api/recipes.md §5).
-const stepTempsFollow = ref(false);
-const tempsFollowable = computed(() => !longStyle.value && !!temp.value.trim() && steps.value.some((d) => (takesPourTemp(d.stepType) && d.temp.trim()) || (!espresso.value && d.kettle.trim())));
+// The step temps and kettle settings in use, as typed: a signed one follows the
+// water temp (lib/stepTemps.ts), so that field shows even when hidden.
+const stepTemps = computed(() => steps.value.flatMap((d) => [takesPourTemp(d.stepType) ? d.temp : '', espresso.value ? '' : d.kettle]));
+const showTemp = computed(() => !longStyle.value && (show('recipe.temp') || stepTemps.value.some(isOffsetText)));
+const targetC = computed(() => (!longStyle.value && parsed.value.temp?.ok ? parsed.value.temp.value : null));
+const canFollow = computed(() => targetC.value !== null && stepTemps.value.some((t) => followText(t, temp.value, temperatureUnit.value) !== t));
+function changeStepTemps(change: (text: string) => string): void {
+  steps.value = steps.value.map((d) => ({ ...d, temp: change(d.temp), kettle: change(d.kettle) }));
+}
 
 const grams = { scale: 2, min: 0, max: 10000, exclusiveMin: true, exclusiveMax: true } as const;
 const STEEP_HOURS = { scale: 1, min: 0.5, max: 72 } as const;
@@ -190,6 +196,8 @@ const stepsParsed = computed(() =>
     longStyle.value ? steps.value.map((d) => (isPrep(d) ? d : { ...d, advance: 'tap' as const, duration: '' })) : steps.value,
     kind.value,
     temperatureUnit.value,
+    targetC.value,
+    longStyle.value,
   ),
 );
 const grindErrors = computed(() =>
@@ -367,7 +375,6 @@ function fill(recipe: Recipe): void {
   flowUnit.value = recipe.flowUnit;
   scaleTimes.value = recipe.stepTimeScaling !== null;
   timeScaling.value = recipe.stepTimeScaling === null ? '' : String(recipe.stepTimeScaling);
-  stepTempsFollow.value = recipe.stepTempsFollowBrew;
   style.value = recipe.style?.id ?? '';
   steepFrom.value = recipe.steepMinHours === null ? '' : String(recipe.steepMinHours);
   steepTo.value = recipe.steepMaxHours === null ? '' : String(recipe.steepMaxHours);
@@ -391,10 +398,9 @@ function fill(recipe: Recipe): void {
     'recipe.prepTools': recipe.prepToolIds,
     'recipe.flowUnit': recipe.flowUnit !== 'g_s',
     'recipe.stepTimeScaling': recipe.stepTimeScaling,
-    'recipe.stepTemp': recipe.steps.some((s) => s.targetTempC !== null),
-    'recipe.stepKettleSet': recipe.steps.some((s) => s.kettleSetC !== null),
+    'recipe.stepTemp': recipe.steps.some((s) => s.targetTempC !== null || s.tempOffsetC !== null),
+    'recipe.stepKettleSet': recipe.steps.some((s) => s.kettleSetC !== null || s.kettleOffsetC !== null),
     'recipe.stepRecords': recipe.steps.some((s) => s.records !== null),
-    'recipe.stepTempsFollowBrew': recipe.stepTempsFollowBrew,
     'recipe.steepWindow': recipe.steepMinHours,
     'recipe.steepTemp': recipe.steepTemp,
     'recipe.dilution': recipe.dilutionRatio,
@@ -423,12 +429,13 @@ function applyProposal(v: ChatProposalRecipe): number[] {
     expectedYield.value = grams(v.expectedYieldGrams);
     yieldCustom.value = v.expectedYieldGrams !== null;
   }
+  if (v.targetTempC === null) changeStepTemps((t) => fixedTempText(t, targetC.value, temperatureUnit.value)); // nothing left to follow
   if (v.targetTempC !== undefined) temp.value = tempText(v.targetTempC, temperatureUnit.value);
   if (v.expectedFinishMinSec !== undefined) finishFrom.value = v.expectedFinishMinSec === null ? '' : formatTime(v.expectedFinishMinSec);
   if (v.expectedFinishMaxSec !== undefined) finishTo.value = v.expectedFinishMaxSec === null ? '' : formatTime(v.expectedFinishMaxSec);
   let kept: number[] = [];
   if (v.steps !== undefined) {
-    const merged = proposedStepDrafts(v.steps, steps.value, temperatureUnit.value, newStepKey, espresso.value);
+    const merged = proposedStepDrafts(v.steps, steps.value, temperatureUnit.value, newStepKey, espresso.value, temp.value);
     steps.value = merged.drafts;
     kept = merged.kept;
   }
@@ -474,7 +481,6 @@ function resetFormFields(): void {
   defaultVesselId.value = '';
   grindRows.value = [];
   steps.value = [];
-  stepTempsFollow.value = false;
 }
 
 async function load(): Promise<void> {
@@ -655,7 +661,6 @@ async function save(): Promise<void> {
     }),
     flowUnit: flowUnit.value,
     stepTimeScaling: p.timeScaling?.ok ? p.timeScaling.value : null,
-    stepTempsFollowBrew: tempsFollowable.value && stepTempsFollow.value,
     styleId: style.value || null,
     steps: stepsParsed.value.steps,
   };
@@ -772,7 +777,7 @@ async function save(): Promise<void> {
           <span v-else class="hint">In the server, brewed onto</span>
         </div>
 
-        <div v-if="(!espresso && show('recipe.expectedYield')) || (show('recipe.temp') && !longStyle)" class="form-row">
+        <div v-if="(!espresso && show('recipe.expectedYield')) || showTemp" class="form-row">
           <div v-if="!espresso && show('recipe.expectedYield')" class="field">
             <label for="expected-yield">Expected yield (g)</label>
             <input id="expected-yield" v-model="expectedYield" inputmode="decimal" placeholder="e.g. 220" :aria-invalid="submitted && !!fieldErrors.expectedYield" @input="yieldCustom = true" />
@@ -783,7 +788,7 @@ async function save(): Promise<void> {
               <button class="btn-link small yield-reset" type="button" @click="yieldCustom = false">Use estimate ({{ formatGrams(yieldEstimate) }} g)</button>
             </template>
           </div>
-          <div v-if="show('recipe.temp') && !longStyle" class="field">
+          <div v-if="showTemp" class="field">
             <label for="temp">Water temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
             <input id="temp" v-model="temp" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? '201' : '94'" :aria-invalid="submitted && !!fieldErrors.temp" />
             <span v-if="submitted && fieldErrors.temp" class="field-error">{{ fieldErrors.temp }}</span>
@@ -960,11 +965,8 @@ async function save(): Promise<void> {
             <span v-else id="time-scaling-hint" class="hint">{{ timeScalingHint || 'Above 0, up to 1' }}</span>
           </div>
         </template>
-        <label v-if="tempsFollowable && show('recipe.stepTempsFollowBrew')" class="checkbox">
-          <input v-model="stepTempsFollow" type="checkbox" />
-          Step temps follow the brew’s water temp
-        </label>
-        <RecipeStepFields v-model="steps" :parsed="stepsParsed" :kind="kind" :flow-unit="flowUnit" :long-style="longStyle" :times-scale="timesScale" :dose="parsed.dose.ok ? parsed.dose.value : null" :finish="parsed.finish.ok ? parsed.finish.value : null" :show="show" />
+        <button v-if="canFollow" class="btn-link quick-link" type="button" @click="changeStepTemps((t) => followText(t, temp, temperatureUnit))">Make step temps follow the target</button>
+        <RecipeStepFields v-model="steps" :parsed="stepsParsed" :kind="kind" :flow-unit="flowUnit" :long-style="longStyle" :times-scale="timesScale" :dose="parsed.dose.ok ? parsed.dose.value : null" :finish="parsed.finish.ok ? parsed.finish.value : null" :show="show" :target-c="targetC" />
         <!-- Under the steps, by the line comparing them, so a mismatch is fixed here (docs/api/recipes.md §5). -->
         <fieldset v-if="show('recipe.finishWindow') && !longStyle" class="finish">
           <legend>{{ espresso ? 'Target shot time' : 'Target finish' }}</legend>

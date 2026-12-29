@@ -417,11 +417,12 @@ describe("processParameterSuggestion", () => {
 });
 
 describe("step temps (docs/api/llm-contract.md §9b)", () => {
-  it("says how far each earlier brew moved its step temps, and keeps the recipe's as written", async () => {
-    await db.insert(recipeSteps).values({ id: randomUUID(), recipeId: id.house, stepOrder: 1, stepType: "bloom", durationSec: 45, advance: "tap", targetWaterGrams: 50, targetTempC: 85 });
+  it("says how far each earlier brew moved its step temps, and gives the recipe's at its target", async () => {
+    await db.insert(recipeSteps).values({ id: randomUUID(), recipeId: id.house, stepOrder: 1, stepType: "bloom", durationSec: 45, advance: "tap", targetWaterGrams: 50, targetTempC: 85, kettleOffsetC: -2 });
     await db.update(brewLogs).set({ stepTempShiftC: 2 }).where(eq(brewLogs.id, log.day5!));
     const context = (await loadSuggestContext(request("recipe")))!;
-    expect(context.recipe!.steps.map((s) => s.targetTempC)).toEqual([85]); // the next brew hasn't set a temp yet
+    const target = context.recipe!.targetTempC!;
+    expect(context.recipe!.steps).toMatchObject([{ targetTempC: 85, kettleSetC: target - 2, kettleFollows: true }]); // the next brew hasn't set a temp yet
     const [day5, day4] = context.brews;
     expect(day5?.stepTempShiftC).toBe(2);
     expect(day4?.stepTempShiftC).toBeNull();

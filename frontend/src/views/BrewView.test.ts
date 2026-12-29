@@ -2,7 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
-import type { Brewer, Recipe, RecipeStep } from '../api/types';
+import type { Brewer, BrewLog, Recipe, RecipeStep } from '../api/types';
 import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
 import { fakeBluetooth, fakeScale, weighing } from '../lib/btScale/fakeScale.testing';
 import { useScaleStore } from '../stores/scale';
@@ -20,7 +20,7 @@ const recipe = (kind: 'filter' | 'espresso') =>
   ({
     id: 'r1', name: 'House', brewer: brewer(kind), style: recipeStyle, steps: recipeSteps, prepToolIds: [], grindSettings: [], archivedAt: null, targetDoseGrams: 18,
     targetWaterGrams: kind === 'filter' ? 250 : null, targetIceGrams: null, targetTempC: 94, expectedYieldGrams: kind === 'espresso' ? 36 : null,
-    expectedFinishMinSec: null, expectedFinishMaxSec: null, dilutionRatio: null, flowUnit: 'g_s', startTrigger: recipeTrigger, stepTempsFollowBrew: true,
+    expectedFinishMinSec: null, expectedFinishMaxSec: null, dilutionRatio: null, flowUnit: 'g_s', startTrigger: recipeTrigger,
   }) as unknown as Recipe;
 
 const scale = fakeScale();
@@ -56,18 +56,18 @@ const hold = async (grams: number, seconds = 2) => {
 
 const weightButtons = (page: VueWrapper) => page.findAll('button[aria-label^="Use weight"]').map((b) => b.attributes('aria-label')!.replace('Use weight: ', ''));
 
-async function start(kind: 'filter' | 'espresso', withRecipe = true) {
+async function start(kind: 'filter' | 'espresso', withRecipe = true, repeated: Partial<BrewLog> | null = null) {
   const lists = {
     beans: [{ id: 'b1', beanName: 'Kenya', roasterName: 'Onyx', archivedAt: null, restingUntil: null }], recipes: withRecipe ? [recipe(kind)] : [], grinders: [], brewers: [brewer(kind)],
     drinks: [], categories: [], waterProfiles: [], tools: [], methods: [], problems: [], vessels: [], guests: [], brewLogs: [], channels: [], pushDevices: [],
   };
-  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
-    if (init.method !== 'POST') return Response.json(lists);
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    if (init.method !== 'POST') return Response.json(url.endsWith('/brew-logs/old') ? { brewLog: repeated } : lists);
     saved = JSON.parse(init.body as string);
     return Response.json({ brewLog: { id: 'log1', analysisDueAt: null } });
   }));
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', name: 'brew', component: BrewView }] });
-  await router.push('/brew');
+  await router.push(repeated ? '/brew?repeat=old' : '/brew');
   const page = mount(RouterView, { global: { plugins: [router], stubs: { RouterLink: true } } });
   await flushPromises();
   await page.get('#bean').setValue('b1');
@@ -229,7 +229,7 @@ it('SCALE-START-22 to 25: lifted, poured in the air and set down: the water fill
 const step = (fields: Partial<RecipeStep>) =>
   ({
     stepType: 'prep', label: null, durationSec: null, advance: 'auto', targetWaterGrams: null, targetTempC: null, pressureBar: null, pressureEndBar: null, flowRate: null, flowEndRate: null,
-    scalesWithBatch: false, kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, ...fields,
+    scalesWithBatch: false, kettleSetC: null, pourStyle: null, pourRateGs: null, noteBefore: null, noteAfter: null, records: null, tempOffsetC: null, kettleOffsetC: null, ...fields,
   }) as RecipeStep;
 const WEIGHED_PREP = [step({ label: 'Weigh the beans', records: 'beans_in' }), step({ label: 'Grind', records: 'grounds_out' })];
 const POUR = step({ stepType: 'pour', durationSec: 30, targetWaterGrams: 250 });
@@ -323,14 +323,52 @@ it("PREP-WEIGH-15: the timer header has the recipe, the bean and this brew's amo
   expect(page.findAll('.timer-header > *').map((line) => line.text())).toEqual(['House', 'Onyx Kenya', '18 g → 300 g · 1:16.7']);
 });
 
-it('STEP-TEMPS-15: a recipe with only a kettle setting still follows the water temp', async () => {
-  recipeSteps = [POUR, step({ stepType: 'wait', durationSec: 30, kettleSetC: 90 })];
+const FOLLOWING = () => [
+  step({ stepType: 'prep', label: 'Boil', kettleOffsetC: 1 }),
+  step({ stepType: 'bloom', targetWaterGrams: 50, durationSec: 30, tempOffsetC: -6 }),
+  step({ stepType: 'pour', targetWaterGrams: 250, durationSec: 60, targetTempC: 80 }),
+];
+
+it("STEP-TEMPS-8, 9, 11: following temperatures move with this brew's water temp, fixed ones don't", async () => {
+  recipeSteps = FOLLOWING();
   const { page, press, save } = await start('filter');
+  expect(page.text()).not.toContain('Step temps');
   await page.get('#setup-temp').setValue('96');
   expect(page.text()).toContain('Step temps +2 °C');
+  expect(page.findAll('label').some((l) => l.text().includes('Step temps follow'))).toBe(false);
+  await press('Open');
+  expect(page.text()).toContain('Set kettle to 97 °C'); // the prep step too
+  await press('Done');
+  await press('Start');
+  expect(page.text()).toContain('at 90 °C');
+  expect(page.text()).toContain('at 80 °C');
+  await press('Finish');
+  await save();
+  expect(saved).toMatchObject({ stepTempShiftC: 2 });
+});
+
+it('STEP-TEMPS-18: no shift is saved when no step follows', async () => {
+  recipeSteps = [step({ stepType: 'pour', targetWaterGrams: 250, durationSec: 30, targetTempC: 80 })];
+  const { page, press, save } = await start('filter');
+  await page.get('#setup-temp').setValue('96');
+  expect(page.text()).not.toContain('Step temps');
   await press('Open');
   await press('Start');
   await press('Finish');
   await save();
-  expect(saved).toMatchObject({ stepTempShiftC: 2 });
+  expect(saved).toMatchObject({ stepTempShiftC: null });
+});
+
+it("STEP-TEMPS-20: repeating a brew uses the current recipe's steps with the repeated water temp", async () => {
+  recipeSteps = FOLLOWING();
+  const old = {
+    id: 'old', beanId: 'b1', recipeId: 'r1', brewerId: 'filter', drinkId: null, grinderId: null, waterProfileId: null, vesselId: null, servingSize: null, actualDoseGrams: 18, actualWaterGrams: 250,
+    actualIceGrams: null, targetDoseGrams: null, actualTempC: 91, stepTempShiftC: null, actualGrindSetting: null, dilutionRatio: null, expectedFinishMinSec: null, beanWeightInGrams: null,
+    groundWeightOutGrams: null, tools: [], guests: [], forMe: true, unnamedGuests: 0,
+  } as unknown as BrewLog;
+  const { page, press, value } = await start('filter', true, old);
+  expect(value('#setup-temp')).toBe('91');
+  expect(page.text()).toContain('Step temps −3 °C');
+  await press('Open');
+  expect(page.text()).toContain('Set kettle to 92 °C');
 });

@@ -297,6 +297,18 @@ describe("import by list", () => {
     expect((await other.agent.get(`${tbase}/recipes`)).body.recipes[0].steps[1]).toMatchObject({ stepType: "wait", targetTempC: null, kettleSetC: 90 });
   });
 
+  it("STEP-TEMPS-17: a version 8 list file's step temps follow the target if its recipe's did", async () => {
+    const { owner, base } = await source();
+    const file = await exportOf(owner, base, { lists: ["recipes"] });
+    const recipes = file.tables.recipes.map((r: object) => ({ ...r, targetTempC: 94, stepTempsFollowBrew: true }));
+    const steps = file.tables.recipe_steps.map(({ tempOffsetC: _t, kettleOffsetC: _k, ...s }: Record<string, unknown>) => (s.stepType === "bloom" ? { ...s, targetTempC: 85, kettleSetC: 94 } : s));
+    const other = await newUser();
+    const tbase = `/api/workspaces/${(await newWorkspace(other)).id}`;
+    const res = await other.agent.post(`${tbase}/import`).send({ file: { ...file, version: 8, tables: { ...file.tables, recipes, recipe_steps: steps } } });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await other.agent.get(`${tbase}/recipes`)).body.recipes[0].steps[1]).toMatchObject({ stepType: "bloom", targetTempC: null, tempOffsetC: -9, kettleSetC: null, kettleOffsetC: 0 });
+  });
+
   it("takes a list at a time from a whole backup", async () => {
     const { owner, ws } = await source();
     const backup = (await owner.agent.get(`/api/workspaces/${ws.id}/backup`)).body;

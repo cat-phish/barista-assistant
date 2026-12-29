@@ -5,7 +5,8 @@ import type { FlowUnit, MachineCapabilities, Mark, MethodKind, PourStyle, StepAd
 import { formatGrams, formatTime, parseDecimal, parseTime, type Parsed } from './format';
 import { holdsOf } from './marks';
 import { movePourTemp, scalesByDefault, takesPourTemp } from './scale';
-import { formatTemp, parseTemp, tempText } from './units';
+import { followText, isOffsetText, parseStepTemp, stepTempText } from './stepTemps';
+import { formatTemp } from './units';
 
 type Rule = 'required' | 'optional' | 'none';
 interface StepTypeInfo {
@@ -212,7 +213,7 @@ export interface StepDraft {
   duration: string; // m:ss or seconds; '' = none (open-ended / no guide)
   advance: StepAdvance;
   water: string; // "pour to" grams
-  temp: string; // in the person's temperature unit (°C stored)
+  temp: string; // in the person's temperature unit (°C stored); signed = follows the target (lib/stepTemps.ts)
   pressure: string; // bar
   pressureEnd: string;
   flow: string; // recipe's flow unit
@@ -236,13 +237,13 @@ export function stepDraft(key: string, s?: Partial<StepFields>, tempUnit: Temper
     duration: s?.durationSec == null ? '' : formatTime(s.durationSec),
     advance: s?.advance ?? 'auto',
     water: text(s?.targetWaterGrams),
-    temp: tempText(s?.targetTempC, tempUnit),
+    temp: stepTempText(s?.targetTempC, s?.tempOffsetC, tempUnit),
     pressure: text(s?.pressureBar),
     pressureEnd: text(s?.pressureEndBar),
     flow: text(s?.flowRate),
     flowEnd: text(s?.flowEndRate),
     scalesWithBatch: s?.scalesWithBatch ?? scalesByDefault(stepType),
-    kettle: tempText(s?.kettleSetC, tempUnit),
+    kettle: stepTempText(s?.kettleSetC, s?.kettleOffsetC, tempUnit),
     pourStyle: s?.pourStyle ?? '',
     pourRate: text(s?.pourRateGs),
     noteBefore: s?.noteBefore ?? '',
@@ -255,7 +256,8 @@ export function stepDraft(key: string, s?: Partial<StepFields>, tempUnit: Temper
 // setting, pour style or rate, note or recorded weight it leaves out keeps the
 // matching old step's; null clears it. Steps are matched in order and only to one of the
 // same type, preferring the same label, weight and time, so a step added or
-// removed doesn't move them onto the wrong step. kept: the step numbers
+// removed doesn't move them onto the wrong step. A temperature whose old one
+// followed the target keeps following it: target, as typed after the proposal. kept: the step numbers
 // (1-based) that kept something, for the form to point out.
 const KEPT = [
   ['kettleSetC', 'kettle'],
@@ -306,6 +308,7 @@ export function proposedStepDrafts(
   tempUnit: TemperatureUnit,
   key: () => string,
   espresso = false,
+  target = '',
 ): { drafts: StepDraft[]; kept: number[] } {
   const moved = proposed.map((p) => movePourTemp(p, espresso)); // older chats
   const drafts = moved.map((p) => stepDraft(key(), p, tempUnit));
@@ -317,6 +320,7 @@ export function proposedStepDrafts(
     const old = current[j]!;
     const next: StepDraft = { ...draft };
     let any = false;
+    for (const text of ['temp', 'kettle'] as const) if (isOffsetText(old[text])) next[text] = followText(next[text], target, tempUnit);
     for (const [field, text] of KEPT) {
       if (moved[i]![field] !== undefined || !old[text]) continue;
       Object.assign(next, { [text]: old[text] });
@@ -328,7 +332,8 @@ export function proposedStepDrafts(
   return { drafts: out, kept };
 }
 
-export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUnit: TemperatureUnit = 'c'): { steps: StepFields[]; errors: Record<number, string> } {
+// targetC: the recipe's water temp, which an offset needs; a long style has none.
+export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUnit: TemperatureUnit = 'c', targetC: number | null = null, longStyle = false): { steps: StepFields[]; errors: Record<number, string> } {
   const steps: StepFields[] = [];
   const errors: Record<number, string> = {};
   let lastWater: number | null = null;
@@ -337,24 +342,29 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
   const recorded = new Set<StepRecords>();
   const optional = (text: string, opts: Parameters<typeof parseDecimal>[1]) => (text.trim() ? parseDecimal(text, opts) : null);
   const profile = { scale: 1, min: 0, max: 20 };
+  const noTarget = longStyle ? 'This style has no water temp: enter a temperature without + or −' : "Enter the recipe's water temp first";
 
   drafts.forEach((d, i) => {
     const rules = stepRules(d.stepType, kind);
     const last = i === drafts.length - 1;
     const duration = d.duration.trim() ? parseTime(d.duration) : null;
     // No kettle on espresso; pour style and rate on bloom and pour steps only.
-    const kettle = kind !== 'espresso' && d.kettle.trim() ? parseTemp(d.kettle, tempUnit) : null;
+    const kettle = parseStepTemp(kind === 'espresso' ? '' : d.kettle, tempUnit);
+    const temp = parseStepTemp(takesPourTemp(d.stepType) ? d.temp : '', tempUnit);
+    const follows = [temp, kettle].some((t) => t.ok && t.value.offsetC !== null);
     const pours = isWaterStep(d.stepType);
     const pourRate = pours ? optional(d.pourRate, { scale: 1, min: 0, max: 50, exclusiveMin: true }) : null;
     const extras = {
-      kettleSetC: kettle?.ok ? kettle.value : null,
+      kettleSetC: kettle.ok ? kettle.value.c : null,
+      tempOffsetC: temp.ok ? temp.value.offsetC : null,
+      kettleOffsetC: kettle.ok ? kettle.value.offsetC : null,
       pourStyle: pours && d.pourStyle ? d.pourStyle : null,
       pourRateGs: pourRate?.ok ? pourRate.value : null,
       noteBefore: d.noteBefore.trim() || null,
       noteAfter: d.noteAfter.trim() || null,
       records: null, // prep steps only
     };
-    const extrasError = kettle && !kettle.ok ? `Set kettle to: ${kettle.error}` : pourRate && !pourRate.ok ? `Pour rate: ${pourRate.error}` : '';
+    const extrasError = !kettle.ok ? `Set kettle to: ${kettle.error}` : follows && targetC === null ? noTarget : pourRate && !pourRate.ok ? `Pour rate: ${pourRate.error}` : '';
     // Prep: what to do before the timer starts, with an optional countdown.
     if (d.stepType === 'prep') {
       const error = brewing
@@ -379,7 +389,6 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
     }
     brewing = true;
     const water = rules.water === 'none' ? null : optional(d.water, { scale: 2, min: 0, max: 10000, exclusiveMin: true, exclusiveMax: true });
-    const temp = takesPourTemp(d.stepType) && d.temp.trim() ? parseTemp(d.temp, tempUnit) : null;
     const pressure = rules.pressure === 'none' ? null : optional(d.pressure, profile);
     const pressureEnd = rules.pressure === 'none' ? null : optional(d.pressureEnd, profile);
     const flow = rules.flow === 'none' ? null : optional(d.flow, profile);
@@ -397,7 +406,7 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
     else if (rules.water === 'required' && !water) error = 'Enter the weight to pour to';
     else if (water && !water.ok) error = `Pour to: ${water.error}`;
     else if (water?.ok && lastWater !== null && water.value < lastWater) error = `Pour-to is a running total: at least ${formatGrams(lastWater)} g`;
-    else if (temp && !temp.ok) error = `Temp: ${temp.error}`;
+    else if (!temp.ok) error = `Temp: ${temp.error}`;
     else if (rules.pressure === 'required' && !pressure) error = 'Enter the pressure';
     else if (rules.flow === 'required' && !flow) error = 'Enter the flow';
     else if ([pressure, pressureEnd, flow, flowEnd].some((p) => p && !p.ok)) error = 'Pressure and flow: 0–20, one decimal';
@@ -417,7 +426,7 @@ export function parseSteps(drafts: StepDraft[], kind: MethodKind | null, tempUni
       durationSec: value(duration),
       advance: d.advance,
       targetWaterGrams,
-      targetTempC: value(temp),
+      targetTempC: temp.ok ? temp.value.c : null,
       pressureBar: value(pressure),
       pressureEndBar: value(pressureEnd),
       flowRate: value(flow),

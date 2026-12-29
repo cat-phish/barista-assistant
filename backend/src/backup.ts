@@ -99,13 +99,14 @@ import { containerInputSchema, noteBlocksSchema, workspaceSettingsObject } from 
 import { checkMembers, restoredMember, type BackupMember } from "./backupMembers.js";
 import { BACKUP_ENUMS } from "./backupEnums.js";
 import { UPGRADES } from "./backupUpgrades.js";
+import { stepOffsetError } from "./stepOffsets.js";
 import { checkStoredResearch } from "./research.js";
 import { checkStoredPhoto, removeWorkspacePhotos, writePhotoFile } from "./photos.js";
 
 export const BACKUP_FORMAT = "barista-backup";
 // Bumped when a backup made before the change can't be restored as is;
 // UPGRADES then turns an older file into the current shape.
-export const BACKUP_VERSION = 8;
+export const BACKUP_VERSION = 9;
 // In insert order: a table only points at tables above it (or at itself,
 // filled in afterwards, like a drink's parent). "workspace" rows are found by
 // workspaceId; the others by a column pointing at a table above.
@@ -188,7 +189,7 @@ const recipeCopySchema: z.ZodType<RecipeCopy | null> = z
     firstDropMinSec: num.nullable(),
     firstDropMaxSec: num.nullable(),
     targetTempC: num.nullable(),
-    stepTempsFollowBrew: z.boolean(),
+    stepTempsFollowBrew: z.boolean().optional(), // only copies from before migration 0155
     steepMinHours: num.nullable(),
     steepMaxHours: num.nullable(),
     steepTemp: z.enum(STEEP_TEMPS).nullable(),
@@ -214,6 +215,8 @@ const recipeCopySchema: z.ZodType<RecipeCopy | null> = z
             scalesWithBatch: z.boolean(),
             // Copies made before migration 0135 lack these.
             kettleSetC: num.nullable().optional(),
+            tempOffsetC: num.nullable().optional(), // since migration 0155, like kettleOffsetC
+            kettleOffsetC: num.nullable().optional(),
             pourStyle: z.enum(POUR_STYLES).nullable().optional(),
             pourRateGs: num.nullable().optional(),
             noteBefore: z.string().max(255).nullable().optional(),
@@ -544,6 +547,7 @@ export function checkBackup(input: unknown): Checked {
 
   const ids = new Map<string, Set<string>>();
   const tables: Record<string, BackupRow[]> = {};
+  const recipeTemps = new Map<unknown, number | null | undefined>(); // recipes come before their steps
   const fileRecipes: unknown = file.tables.recipes;
   const recipeStyleOf = new Map<string, string | null>();
   if (Array.isArray(fileRecipes))
@@ -592,6 +596,11 @@ export function checkBackup(input: unknown): Checked {
       // SEC-62: a bean's website is a link people click. SEC-63: a brew in the future would always count as "recent".
       if (t.name === "beans" && typeof row.website === "string" && !/^https?:\/\//i.test(row.website)) return { ok: false, error: `${at}.website: must start with http:// or https://` };
       if (t.name === "brew_logs" && row.timestamp instanceof Date && row.timestamp.getTime() > Date.now() + 86_400_000) return { ok: false, error: `${at}.timestamp: is in the future` };
+      if (t.table === recipes) recipeTemps.set(row.id, row.targetTempC as number | null | undefined);
+      if (t.table === recipeSteps) {
+        const wrong = stepOffsetError(row, recipeTemps.get(row.recipeId) ?? null);
+        if (wrong) return { ok: false, error: `${at}: ${wrong}` };
+      }
       if (t.hasId) {
         const id = row.id as string;
         if (seen.has(id)) return { ok: false, error: `${at}.id: appears twice` };

@@ -349,6 +349,35 @@ describe("recipe steps", () => {
     }
   });
 
+  it("STEP-TEMPS-12: migration 0155 turns the temps of a recipe that followed into offsets", async () => {
+    const { owner, base, recipe } = await setup();
+    const make = async (targetTempC: number | null) => (await owner.agent.post(base).send({ ...recipe, targetTempC })).body.recipe.id as string;
+    const ids = { on: await make(94), off: await make(94), noTarget: await make(null) };
+    const insert = (recipeId: string) =>
+      db.insert(recipeSteps).values(
+        ([["bloom", 85, null], ["wait", null, 90], ["pour", 93, 94], ["stir", null, null]] as const).map(([stepType, targetTempC, kettleSetC], i) => ({
+          id: crypto.randomUUID(), recipeId, stepOrder: i + 1, stepType, durationSec: 10, targetTempC, kettleSetC,
+        })),
+      );
+    for (const id of Object.values(ids)) await insert(id);
+    const temps = async (id: string) =>
+      (await db.select().from(recipeSteps).where(eq(recipeSteps.recipeId, id)).orderBy(asc(recipeSteps.stepOrder))).map((s) => [s.targetTempC, s.tempOffsetC, s.kettleSetC, s.kettleOffsetC]);
+    // The columns are already as 0155 leaves them: run what's between adding and dropping, on the old one put back.
+    const migration = readFileSync(new URL("../drizzle/0155_step_temp_offsets.sql", import.meta.url), "utf8").split("--> statement-breakpoint").map((x) => x.trim());
+    expect(migration.map((x) => /(ALTER TABLE|UPDATE) /.exec(x)?.[1])).toEqual(["ALTER TABLE", "ALTER TABLE", "UPDATE", "UPDATE", "UPDATE", "ALTER TABLE"]);
+    await db.execute(sql.raw("ALTER TABLE `recipes` ADD `step_temps_follow_brew` boolean DEFAULT false NOT NULL"));
+    try {
+      await db.execute(sql`UPDATE recipes SET step_temps_follow_brew = true WHERE id IN (${ids.on}, ${ids.noTarget})`);
+      for (const statement of migration.filter((x) => x.includes("UPDATE "))) await db.execute(sql.raw(statement));
+    } finally {
+      await db.execute(sql.raw(migration.at(-1)!));
+    }
+    const asWritten = [[85, null, null, null], [null, null, 90, null], [93, null, 94, null], [null, null, null, null]];
+    expect(await temps(ids.on)).toEqual([[null, -9, null, null], [null, null, null, -4], [null, -1, null, 0], [null, null, null, null]]);
+    expect(await temps(ids.off)).toEqual(asWritten);
+    expect(await temps(ids.noTarget)).toEqual(asWritten);
+  });
+
   it.each([
     ["a pour style on a wait", [{ stepType: "wait", durationSec: 20, pourStyle: "laminar" }], /pourStyle/],
     ["a pour rate on a stir", [{ stepType: "stir", durationSec: 5, pourRateGs: 3 }], /pourRateGs/],
@@ -543,14 +572,53 @@ describe("flash chilled: brewed onto ice (docs/api/recipes.md §5, brew-logs.md 
 });
 
 describe("step times with the batch (docs/api/recipes.md §5)", () => {
-  it("stepTempsFollowBrew: off by default, kept as sent", async () => {
+  it("STEP-TEMPS-1, 3: a step temp is fixed or an offset from the target", async () => {
+    const { owner, ws, base, recipe } = await setup();
+    const wait = { stepType: "wait", durationSec: 20 };
+    const pour = { stepType: "pour", durationSec: 30, targetWaterGrams: 100 };
+    const steps = [{ stepType: "prep", label: "Boil", kettleOffsetC: 1 }, { ...pour, tempOffsetC: -3.33, kettleOffsetC: 0 }, { ...wait, kettleSetC: 80 }];
+    const post = (fields: object) => owner.agent.post(base).send({ ...recipe, targetTempC: 92, ...fields });
+    const made = await post({ steps });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const temps = (body: { recipe: { steps: Array<Record<string, unknown>> } }) => body.recipe.steps.map((s) => [s.targetTempC, s.tempOffsetC, s.kettleSetC, s.kettleOffsetC]);
+    expect(temps(made.body)).toEqual([[null, null, null, 1], [null, -3.33, null, 0], [null, null, 80, null]]);
+    expect(made.body.recipe).not.toHaveProperty("stepTempsFollowBrew");
+
+    const refused: Array<[string, object, RegExp]> = [
+      ["a pour temp beside its offset", { steps: [{ ...pour, targetTempC: 90, tempOffsetC: -2 }] }, /steps\.0: tempOffsetC/],
+      ["a kettle setting beside its offset", { steps: [{ ...wait, kettleSetC: 90, kettleOffsetC: 0 }] }, /steps\.0: kettleOffsetC/],
+      ["an offset without a target", { targetTempC: null, steps }, /steps\.0: kettleOffsetC needs the recipe's targetTempC/],
+      ["an offset on a step that doesn't pour", { steps: [{ ...wait, tempOffsetC: -2 }] }, /tempOffsetC/],
+      ["more than 100 degrees", { steps: [{ ...pour, tempOffsetC: -100.5 }] }, /tempOffsetC/],
+      ["three decimals", { steps: [{ ...pour, kettleOffsetC: 1.234 }] }, /kettleOffsetC/],
+    ];
+    for (const [name, fields, error] of refused) {
+      const res = await post(fields);
+      expect(res.status, name).toBe(400);
+      expect(res.body.error, name).toMatch(error);
+    }
+    const gaggia = (await owner.agent.post(`/api/workspaces/${ws.id}/brewers`).send({ name: "Gaggia", kind: "espresso" })).body.brewer.id;
+    const shot = { name: "Shot", brewerId: gaggia, targetDoseGrams: 18, expectedYieldGrams: 36, targetTempC: 93 };
+    const pressure = { stepType: "pressure", durationSec: 25, pressureBar: 9 };
+    expect((await owner.agent.post(base).send({ ...shot, steps: [{ ...pressure, tempOffsetC: -1 }] })).status).toBe(201);
+    expect((await owner.agent.post(base).send({ ...shot, steps: [{ ...pressure, kettleOffsetC: -1 }] })).body.error).toMatch(/filter recipes/);
+  });
+
+  it("STEP-TEMPS-3: a PATCH can't leave saved offsets without a target, and refuses the old checkbox", async () => {
     const { owner, base, recipe } = await setup();
-    const made = await owner.agent.post(base).send(recipe);
-    expect(made.body.recipe.stepTempsFollowBrew).toBe(false);
-    const id = made.body.recipe.id;
-    expect((await owner.agent.patch(`${base}/${id}`).send({ stepTempsFollowBrew: true })).body.recipe.stepTempsFollowBrew).toBe(true);
-    expect((await owner.agent.post(base).send({ ...recipe, stepTempsFollowBrew: true })).body.recipe.stepTempsFollowBrew).toBe(true);
-    expect((await owner.agent.post(base).send({ ...recipe, stepTempsFollowBrew: "yes" })).status).toBe(400);
+    const steps = [{ stepType: "wait", durationSec: 20, kettleOffsetC: -2 }];
+    const id = (await owner.agent.post(base).send({ ...recipe, targetTempC: 92, steps })).body.recipe.id as string;
+    const patch = (body: object) => owner.agent.patch(`${base}/${id}`).send(body);
+    expect((await patch({ targetTempC: null })).body.error).toMatch(/kettleOffsetC needs the recipe's targetTempC/);
+    expect((await patch({ targetTempC: 90 })).body.recipe.steps[0]).toMatchObject({ kettleSetC: null, kettleOffsetC: -2 });
+    expect((await patch({ steps: [{ ...steps[0], kettleSetC: 90 }] })).status).toBe(400);
+    expect((await patch({ targetTempC: null, steps: [{ stepType: "wait", durationSec: 20, kettleSetC: 90 }] })).status).toBe(200);
+    expect((await patch({ steps })).status).toBe(400); // no target any more
+    // An app still open on the old version.
+    const old = await patch({ targetTempC: 90, stepTempsFollowBrew: true });
+    expect(old.status).toBe(400);
+    expect(old.body.error).toMatch(/stepTempsFollowBrew/);
+    expect((await owner.agent.post(base).send({ ...recipe, stepTempsFollowBrew: true })).status).toBe(201);
   });
 
   it("scalesWithBatch: the type's default unless a step says, kept as sent (docs/api/recipes.md §5)", async () => {

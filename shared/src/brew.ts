@@ -66,13 +66,30 @@ export function movePourTemp<S extends { stepType: string; targetTempC?: number 
   return espresso || step.stepType === "soak" ? moved : { ...moved, kettleSetC: step.kettleSetC ?? step.targetTempC };
 }
 
-// Step temps with the brew's water temp (docs/api/recipes.md §5): moved by the
-// same degrees, within 0-100; a step with none stays without. The frontend has
-// the same rule in lib/scale.ts.
-// The kettle setting (kettleSetC) moves with them.
+// Step temps written as an offset from the recipe's target (docs/api/recipes.md
+// §5) as real ones, for this water temp: to 0.1, within 0-100. Fixed ones stay.
+// The frontend has the same rule in lib/scale.ts.
+interface StepTemps {
+  targetTempC: number | null;
+  tempOffsetC?: number | null;
+  kettleSetC?: number | null;
+  kettleOffsetC?: number | null;
+}
+const withinTemps = (c: number): number => Math.min(100, Math.max(0, Math.round(c * 10) / 10));
+export function resolveStepTemps<S extends StepTemps>(steps: S[], waterTempC: number | null): S[] {
+  if (waterTempC === null || !steps.some((s) => s.tempOffsetC != null || s.kettleOffsetC != null)) return steps;
+  return steps.map((s) => ({
+    ...s,
+    ...(s.tempOffsetC == null ? {} : { targetTempC: withinTemps(waterTempC + s.tempOffsetC) }),
+    ...(s.kettleOffsetC == null ? {} : { kettleSetC: withinTemps(waterTempC + s.kettleOffsetC) }),
+  }));
+}
+
+// Every step temp and kettle setting moved by the same degrees: only for brews
+// from before each temp said whether it follows (docs/api/brew-logs.md §6).
 export function shiftStepTemps<S extends { targetTempC: number | null; kettleSetC?: number | null }>(steps: S[], shiftC: number | null): S[] {
   if (!shiftC) return steps;
-  const move = (c: number) => Math.min(100, Math.max(0, Math.round((c + shiftC) * 10) / 10));
+  const move = (c: number) => withinTemps(c + shiftC);
   return steps.map((s) => {
     const kettle = s.kettleSetC ?? null;
     if (s.targetTempC === null && kettle === null) return s;

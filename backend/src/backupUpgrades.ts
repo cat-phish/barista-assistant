@@ -124,6 +124,41 @@ export const UPGRADES: Record<number, (file: BackupFile) => BackupFile> = {
       },
     };
   },
+  // 9: each step temp fixed, or an offset from the recipe's target (migration
+  // 0155): offsets where the whole recipe followed. Brews' recipe copies stay
+  // as they were (RecipeCopy).
+  8: (file) => {
+    const targets = new Map<unknown, number>();
+    const withOffsets = (r: Record<string, unknown>) => {
+      const target = targets.get(r.recipeId);
+      if (target === undefined) return r;
+      const row = { ...r };
+      for (const [fixed, offset] of [["targetTempC", "tempOffsetC"], ["kettleSetC", "kettleOffsetC"]] as const) {
+        const temp = row[fixed];
+        if (typeof temp === "number") Object.assign(row, { [fixed]: null, [offset]: Math.round((temp - target) * 100) / 100 });
+      }
+      return row;
+    };
+    return {
+      ...file,
+      version: 9,
+      tables: {
+        ...file.tables,
+        // Before the steps: withOffsets reads the targets found here.
+        ...(Array.isArray(file.tables?.recipes)
+          ? {
+              recipes: file.tables.recipes.map((r) => {
+                if (!isObject(r)) return r;
+                const { stepTempsFollowBrew, ...row } = r;
+                if (stepTempsFollowBrew === true && typeof r.targetTempC === "number") targets.set(r.id, r.targetTempC);
+                return row;
+              }),
+            }
+          : {}),
+        ...(Array.isArray(file.tables?.recipe_steps) ? { recipe_steps: file.tables.recipe_steps.map((r) => (isObject(r) ? withOffsets(r) : r)) } : {}),
+      },
+    };
+  },
 };
 const OLD_BEAN_SOURCES: Record<string, string> = { bean: "bag", beanRecipe: "bagRecipe", beanBrewer: "bagBrewer" };
 const bagSource = (source: unknown): unknown => (typeof source === "string" ? (OLD_BEAN_SOURCES[source] ?? source) : source);

@@ -172,6 +172,12 @@ Settings → Data. The frontend's pieces: `api/backup.ts` (calls and types),
     `targetTempC`). A version 7 file's `recipe_steps` of the other types move
     theirs to an empty `kettleSetC`, or lose it when there is one or the
     recipe's brewer is espresso, as migration 0154 did.
+  - **9:** each step temp is fixed or an offset from the recipe's target
+    (`recipes.md` §5). A version 8 file's `recipes` lose `stepTempsFollowBrew`;
+    where it was on and the recipe has a `targetTempC`, its steps' `targetTempC`
+    and `kettleSetC` become `tempOffsetC` and `kettleOffsetC`, as migration 0155
+    did. Brews' recipe copies stay as they were (`brew-logs.md` §6). A file with
+    an offset beside its fixed value, or on a recipe without a target, is refused.
 
 **Bean photos** (`bean-photos.md` §4c): `bean_photos` rows go only with
 their files, so a JSON file has none (`BackupOptions.photos` in
