@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-28) In the recipe form, an empty **Pour rate** on a bloom or pour step shows the rate worked out from the step's grams and time ("≈ 3.3" for +100 g in 0:30). A typed rate that is too slow to finish in time gets a warning, and the recipe still saves. A time that works out at 2 g/s or slower says "Looks like this time includes waiting". The step type Bloom is now called **Bloom pour**: its time is just the pour, with a Wait step for the rest.
 - (2026-12-28) Insights → Grinders has two new charts: **Grinder retention**, how much coffee each grinder keeps on average (beans in minus grounds out), and **Grind setting against retention**. Explore has **Grinder retention (g)** as a number. Only brews with both weights count, and all three hide with Beans in / grounds out in Settings → Fields.
 - (2026-12-28) Before Start, the timer page shows this brew's amounts and ratio under the recipe and the bean, such as "15 g → 250 g · 1:16.7", with the ice for flash chilled. Long recipe and bean names stay on one line.
 - (2026-12-28) A recipe's prep step can record a weight: set **Records** to Beans in or Grounds out. On the timer page its card has a box for the weight, filled in by a connected Bluetooth scale once you tare your cup and add the coffee, or typed. Beans in shows the planned dose to aim for, Grounds out shows what the grinder kept and sets the dose. A countdown on such a step beeps at the end but waits for **Done**. Hide it with **Weights recorded in prep steps** in Settings → Fields.

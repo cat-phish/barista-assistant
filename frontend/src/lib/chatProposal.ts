@@ -15,7 +15,7 @@ export const PROPOSAL_KIND_LABELS: Record<ChatProposal['kind'], string> = {
 const finishWindow = (min: number | null | undefined, max: number | null | undefined): string | null =>
   min != null && max != null ? `${formatTime(min)}–${formatTime(max)}` : min != null ? `from ${formatTime(min)}` : max != null ? `by ${formatTime(max)}` : null;
 
-// A recipe's values, a line each: "Dose 15 g", "Steps: Bloom 45 g, Pour 250 g".
+// A recipe's values, a line each: "Dose 15 g", "Steps: Bloom pour 45 g, Pour 250 g".
 export function recipeLines(r: ChatProposalRecipe, unit: TemperatureUnit): string[] {
   const lines: string[] = [];
   const grams = (label: string, v: number | null | undefined) => {

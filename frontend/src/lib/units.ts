@@ -7,7 +7,7 @@ import type { AltitudeUnit, TemperatureUnit, VolumeUnit } from '../api/types';
 import { formatGrams, parseDecimal, type Parsed } from './format';
 import { GRAMS_PER_FL_OZ } from './scale';
 
-const round1 = (n: number) => Math.round(n * 10) / 10;
+export const round1 = (n: number) => Math.round(n * 10) / 10;
 
 // ---- Temperature -------------------------------------------------------------
 

@@ -101,6 +101,24 @@ it('recipe steps: adds, inserts, moves and removes them', async () => {
   expect(saved?.steps[0]?.label).toBe('Preheat');
 });
 
+it('POUR-RATE-1 to 3, 6: works out a pour rate, warns about a typed one that is too slow, and still saves it', async () => {
+  const { page, save } = await open('/recipes/r1', [recipe()]);
+  const rate = page.get('#step-pour-rate-2');
+  const line = (i: number) => page.find(`#step-pour-rate-note-${i}`);
+  expect(rate.attributes('placeholder')).toBe('≈ 3.4'); // +205 g in 1:00
+  expect(line(2).exists()).toBe(false);
+  expect(line(1).text()).toBe('Looks like this time includes waiting'); // +45 g in 0:30
+  await rate.setValue('3');
+  expect(line(2).text()).toBe('Too slow: +205 g in 1:00 needs at least 3.4 g/s');
+  await page.get('#step-pour-rate-1').setValue('x');
+  expect(line(1).exists()).toBe(false);
+  await page.get('#step-pour-rate-1').setValue('');
+  expect(page.get('#step-type-1').findAll('option').map((o) => o.text())).toContain('Bloom pour');
+  expect(page.get('#step-time-note-1').text()).toBe('Just the pour. Add a Wait step for the rest of the bloom.');
+  await save();
+  expect(saved?.steps[2]?.pourRateGs).toBe(3);
+});
+
 it('PREP-WEIGH-1, 2: a prep step can record Beans in or Grounds out, each once, and a duplicate keeps it', async () => {
   const weighed = [step({ stepType: 'prep', label: 'Weigh', records: 'beans_in' }), ...STEPS];
   const { page, save } = await open('/recipes/new?from=r1', [recipe({ steps: weighed as RecipeStep[] })]);

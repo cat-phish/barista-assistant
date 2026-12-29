@@ -12,7 +12,7 @@ describe('proposalLines', () => {
   });
   it('lists only what a recipe change changes, a cleared value as none', () => {
     const p: ChatRecipeChangeProposal = { kind: 'recipeChange', ...base, recipeId: 'r', recipeLabel: 'House V60', changes: { targetWaterGrams: 240, targetIceGrams: null, expectedFinishMinSec: 165, expectedFinishMaxSec: 195, steps: [{ stepType: 'bloom', label: null, durationSec: 45, targetWaterGrams: 45, targetTempC: null, pressureBar: null, flowRate: null }, { stepType: 'pour', label: 'Main', durationSec: null, targetWaterGrams: 240, targetTempC: null, pressureBar: null, flowRate: null }] } };
-    expect(proposalLines(p, 'c')).toEqual(['Recipe: House V60', 'Water 240 g', 'Ice: none', 'Finish 2:45–3:15', 'Steps: Bloom 45 g 0:45, Main 240 g']);
+    expect(proposalLines(p, 'c')).toEqual(['Recipe: House V60', 'Water 240 g', 'Ice: none', 'Finish 2:45–3:15', 'Steps: Bloom pour 45 g 0:45, Main 240 g']);
   });
   it('says who picks the brewer of a new recipe', () => {
     const p: ChatNewRecipeProposal = { kind: 'newRecipe', ...base, brewerId: null, brewerLabel: null, recipe: { name: 'Iced', targetDoseGrams: 20 } };

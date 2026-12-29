@@ -19,7 +19,7 @@ interface StepTypeInfo {
 export const STEP_TYPES: Record<StepType, StepTypeInfo> = {
   // Done before the timer starts: a checklist item, with an optional countdown.
   prep: { label: 'Prep (before the timer)', espresso: 'both', water: 'none', pressure: 'none', flow: 'none', waiting: false },
-  bloom: { label: 'Bloom', espresso: false, water: 'required', pressure: 'none', flow: 'none', waiting: false },
+  bloom: { label: 'Bloom pour', espresso: false, water: 'required', pressure: 'none', flow: 'none', waiting: false },
   pour: { label: 'Pour', espresso: false, water: 'required', pressure: 'none', flow: 'none', waiting: false },
   swirl: { label: 'Swirl', espresso: false, water: 'none', pressure: 'none', flow: 'none', waiting: false },
   stir: { label: 'Stir', espresso: false, water: 'none', pressure: 'none', flow: 'none', waiting: false },

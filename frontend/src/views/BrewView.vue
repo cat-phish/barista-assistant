@@ -1046,7 +1046,7 @@ const finishOffset = computed(() => finishOffsetFor(recipe.value, timerBrewer.va
 // The Finish tap before the offset came off, for the log form's Undo. Kept
 // only until the brew is saved or left; never sent.
 const finishTap = ref<{ seconds: number; marks: Mark[]; adjusted: number; takenOff: number } | null>(null);
-// "Bloom ended 0:52 · Pour held 0:12 · Pour logged 1:30": the steps' real
+// "Bloom pour ended 0:52 · Pour held 0:12 · Pour logged 1:30": the steps' real
 // times, shown on the log form; a step's holds as one total, at its first.
 const timerSec = ref(0); // the timer's time, where a hold left open ends
 const stepMarksLine = computed(() =>

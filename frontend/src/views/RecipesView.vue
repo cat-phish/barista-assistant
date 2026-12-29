@@ -115,7 +115,7 @@ const shown = computed(() => {
 const openId = ref<string | null>(null);
 const toggle = (id: string) => (openId.value = openId.value === id ? null : id);
 
-// "Prep: Rinse the filter · Bloom → Swirl → Main pour → Drawdown · ends 3:00":
+// "Prep: Rinse the filter · Bloom pour → Swirl → Main pour → Drawdown · ends 3:00":
 // the planned end, when the steps have one (≈ when a step waits for a tap or
 // first drop).
 function stepsSummary(recipe: Recipe): string | null {

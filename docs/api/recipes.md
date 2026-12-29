@@ -81,7 +81,7 @@ card. Waiting is an explicit `wait` (pour over) or `soak` (espresso) step.
 
 | `stepType` | Meaning | Values |
 |---|---|---|
-| `bloom` | Pour to wet the grounds and let them degas (repeatable for double blooms) | `targetWaterGrams` required |
+| `bloom` | Shown as **Bloom pour**. Pour to wet the grounds and let them degas (repeatable for double blooms) | `targetWaterGrams` required |
 | `pour` | Pour | `targetWaterGrams` required |
 | `swirl` / `stir` | Swirl the brewer / stir the slurry | – |
 | `wait` | Wait / drawdown | – |
@@ -128,7 +128,15 @@ A prep step's `scalesWithBatch` is always `false`.
 - `pourStyle` (bloom and pour steps, optional): `center`, `spiral`,
   `pulse`, `laminar` (gentle, close to the bed) or `high_flow` (fast, to
   stir the bed); `pourRateGs` (bloom and pour steps, optional, 0–50 g/s, 1
-  decimal) how fast. `400` on other step types.
+  decimal) how fast. `400` on other step types. Left empty, the app works the
+  rate out: the grams the step adds divided by its time (a tap step's guide
+  time), +100 g in 0:30 is 3.3 g/s. This is never stored or sent. At 2.0 g/s or
+  slower there is no target, because the time then likely includes waiting. A
+  typed rate slower than the worked-out one gets a warning in the form, but the
+  recipe saves. On a brew the worked-out rate follows the batch, and a typed one
+  is raised when the batch needs a faster one; whether the time includes waiting
+  is decided from the recipe's own numbers (`frontend/src/lib/pourRate.ts`,
+  `docs/specs/features/F-POUR-RATE.md`).
 - `noteBefore` / `noteAfter` (any step, optional, up to 255 characters):
   what to do before and after the step's main line, e.g. "Open switch" /
   pour to 145 g / "Close switch". The timer shows them above and below it.

@@ -8,6 +8,7 @@ import type { FlowUnit, MethodKind } from '../api/types';
 import { usePreferences } from '../composables/usePreferences';
 import type { FieldKey } from '../lib/fields';
 import { formatGrams, parseDecimal, parseTime } from '../lib/format';
+import { pourRateNote } from '../lib/pourRate';
 import { scalesByDefault } from '../lib/scale';
 import {
   ADVANCE,
@@ -96,6 +97,14 @@ const timed = computed(() =>
   steps.value.map((d) => {
     const t = d.duration.trim() ? parseTime(d.duration) : null;
     return { stepType: d.stepType, durationSec: t?.ok ? t.value : null, advance: d.advance };
+  }),
+);
+// Each step's Pour rate box and the line under it (F-POUR-RATE). A checklist has no times.
+const rateNotes = computed(() =>
+  steps.value.map((d, i) => {
+    const typed = parseDecimal(d.pourRate, { scale: 1, min: 0, max: 50, exclusiveMin: true });
+    if (d.pourRate.trim() && !typed.ok) return null; // the step's error says so
+    return pourRateNote(amounts.value[i] ?? null, props.longStyle ? null : (timed.value[i]?.durationSec ?? null), typed.ok ? typed.value : null);
   }),
 );
 const stepsTotal = computed(() =>
@@ -198,7 +207,9 @@ async function moveByKey(index: number, delta: -1 | 1): Promise<void> {
             :aria-required="timeRequired(step, i)"
             v-model="step.duration"
             :placeholder="isPrep(step) ? 'none' : step.advance === 'auto' && i === steps.length - 1 ? 'until done' : 'm:ss'"
+            :aria-describedby="step.stepType === 'bloom' ? `step-time-note-${i}` : undefined"
           />
+          <p v-if="step.stepType === 'bloom'" :id="`step-time-note-${i}`" class="muted small">Just the pour. Add a Wait step for the rest of the bloom.</p>
         </div>
         <div v-if="!longStyle && !isPrep(step)" class="field">
           <label :for="`step-advance-${i}`">Moves on</label>
@@ -273,7 +284,8 @@ async function moveByKey(index: number, delta: -1 | 1): Promise<void> {
           </div>
           <div class="field">
             <label :for="`step-pour-rate-${i}`">Pour rate (g/s)</label>
-            <input :id="`step-pour-rate-${i}`" v-model="step.pourRate" inputmode="decimal" placeholder="e.g. 3" />
+            <input :id="`step-pour-rate-${i}`" v-model="step.pourRate" inputmode="decimal" :placeholder="rateNotes[i]?.workedOut ?? 'e.g. 3'" :aria-describedby="rateNotes[i]?.line ? `step-pour-rate-note-${i}` : undefined" />
+            <p v-if="rateNotes[i]?.line" :id="`step-pour-rate-note-${i}`" class="small" :class="step.pourRate.trim() ? 'warn' : 'muted'">{{ rateNotes[i]?.line }}</p>
           </div>
         </template>
         <label v-if="timesScale && !isPrep(step)" class="checkbox full">
@@ -387,6 +399,7 @@ p {
   font-size: 0.9rem;
   font-weight: 600;
 }
+.warn,
 .steps-total.outside {
   color: var(--warning);
 }

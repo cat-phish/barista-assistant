@@ -211,8 +211,10 @@ fails.
   **automatically**, **automatically with a "Log it" button** (to record when
   you really did it), or **when you tap Next** (the time is a guide; e.g. a
   bloom that waits for the kettle to reach temperature). Pour-over types:
-  bloom, pour, swirl, stir, wait, press, other, with a "pour to" weight and
-  an optional temperature ("pour at 93 °C"). Each row shows when it's planned
+  bloom pour, pour, swirl, stir, wait, press, other, with a "pour to" weight and
+  an optional temperature ("pour at 93 °C"). A pour's rate in g/s is worked out
+  from its grams and time unless you type one; the form warns when a typed rate
+  is too slow, or when the time looks like it includes waiting. Each row shows when it's planned
   to start and end ("Starts at 0:30 · Ends at 1:15", ≈ after a step that
   waits for a tap), and a line under the steps shows where they end against
   the target finish window ("Steps end at 3:15 · Target finish 3:00–3:30",
