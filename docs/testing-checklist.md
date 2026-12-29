@@ -457,3 +457,10 @@ to try on the test server.
 - [ ] Rate colours on a step with a target rate: do 20% (green) and 40% (yellow, then red) feel right, and does the colour flicker? There's none in the pauses of a pulse pour, once the weight is reached, or while the brewer is lifted. (2d2d64e, 2026-12-28)
 - [ ] In Settings → Brew setup → Bluetooth scale, the colour setting is called Colour the weight and pour rate and is still on or off as you left it. Off: neither number changes colour on the timer. (2d2d64e, 2026-12-28)
 - [ ] Without the scale, a recipe step with a typed rate shows "~5 g/s" on the timer as before. Scale the batch up until that is too slow: the timer shows a faster one. With the scale, half a batch still has its target rate. (2d2d64e, 2026-12-28)
+
+## 2026-12-28: `44c31ce`
+
+- [ ] Before updating the server, make a workspace backup (Settings → Data): this update rewrites saved recipe steps and can't be undone. Afterwards, open a recipe that had a Pour temp on a wait, swirl, stir or press step: the number is now in Set kettle to, or gone if that step already had a kettle setting. Bloom, pour and Other steps are as they were. (44c31ce, 2026-12-28)
+- [ ] Edit a filter recipe: only Bloom pour, Pour and Other have Pour temp, and every step has Set kettle to. Type a Pour temp on a pour, change its type to Wait and save: the temp isn't saved. On an espresso recipe, Soak and prep steps have no Pour temp, and the other steps do. (44c31ce, 2026-12-28)
+- [ ] Take a recipe with a water temp whose only step temperature is a Set kettle to, and tick Step temps follow the brew's water temp. On the Brew page, change the water temp by 2 degrees: it says "Step temps +2 °C", and the timer's kettle line moves by 2. (44c31ce, 2026-12-28)
+- [ ] Restore the backup from the first item, or import its recipes By list: the steps look the same as in the updated workspace. (44c31ce, 2026-12-28)
