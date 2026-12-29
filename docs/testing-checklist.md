@@ -388,8 +388,11 @@ to try on the test server.
 
 - [x] In Settings → Brew setup → Bluetooth scale, tick Start on first pour (off by default). Connect the scale, open a filter brew's timer, put the dripper with the coffee on and tap Tare: the line under the clock says it's waiting for the first pour. Pour: the clock starts by itself within the first few grams. (5a131cc, 2026-12-28)
 - [ ] Open the timer again and put the dripper on without tapping Tare: the clock doesn't start. Tap Tare, leave it for longer than the phone's screen timeout: the screen stays on and the clock stays at 0:00. Start brew still works. (5a131cc, 2026-12-28)
+      Changed by 8070ef4: use the main button, **Tare & wait for first pour**, instead of Tare. See that section below.
 - [ ] With a start delay set for filter brews and a recipe with prep steps, tap Tare and pour: the clock starts at step 1 at once, without the countdown. (5a131cc, 2026-12-28)
+      Changed by 6e80010 and 8070ef4: prep steps are done or skipped first, then the main button tares and waits.
 - [ ] After Tare, switch the scale off: the waiting line goes away. Once it's back, pouring doesn't start the clock until you tap Tare again. Pull a shot with the setting on: only Start shot starts it. (5a131cc, 2026-12-28)
+      Changed by 8070ef4: use the main button, **Tare & wait for first pour**, instead of Tare. See that section below.
 - [ ] Try the scale on both the Galaxy Tab A (Chrome 111 or later) and the Pixel 7 Pro: connect, brew with Start on first pour, and check that the water filled in at Finish & Save matches the settled weight on the scale's own display. If it comes out too low or stays empty, the steady numbers (1 second within 0.3 g) need tuning. (5a131cc, 2026-12-28)
 
 ## 2026-12-28: `4697411`
@@ -400,3 +403,12 @@ to try on the test server.
 ## 2026-12-28: `da2af82`
 
 - [ ] In Settings → Brew setup → Quick entry, tick the grinder weights. Brew, tap Finish & Save, and on that step type a number in Grounds out, then tap Full form: Dose has the same number. With the scale connected, Use weight under Grounds out does the same. Save: the journal entry has that dose. (da2af82, 2026-12-28)
+
+## 2026-12-28: `6e80010..8070ef4`
+
+- [ ] With the scale connected, switch it off on brew setup: the scale bar says Reconnecting…, and after 8 seconds Waiting for scale…, in grey, with Connect beside it and no red text. During a brew it does the same and adds a grey line about checking the scale and Bluetooth. (6e80010, 2026-12-28)
+- [ ] Switch the scale off, open the timer and tap Start brew: there's no "– / 150 g" on the step, and after Finish & Save no greyed-out Use weight buttons. Switch it on during another such brew: the weight shows once it's back. Switch it off in the middle of a brew: the weight reads "–". (6e80010, 2026-12-28)
+- [ ] Open the timer of a recipe with prep steps, filter and espresso: the main button is greyed out and counts them ("Prep 2/5 done"). Start a timed prep step, then tap Skip all: its countdown stops without a beep, the card says Ready, and the main button works. (6e80010, 2026-12-28)
+- [ ] Turn on Start on first pour (Settings → Brew setup → Bluetooth scale), set a start delay for filter brews, and connect the scale. On a filter brew's timer, put the dripper on and tap Tare & wait for first pour: the scale zeroes, the line under the clock says it's waiting, the button is Start now, and the screen stays on. Pour: the clock starts at once, without the countdown or a beep. In another brew, tap Start now instead. (8070ef4, 2026-12-28)
+- [ ] With the same setting, tap only Tare in the scale bar and pour: the clock doesn't start. While it's waiting, tap Tare: the waiting ends. Switch the scale off while it's waiting: the button is Start brew, and once the scale is back it's Tare & wait for first pour again, without waiting by itself. (8070ef4, 2026-12-28)
+- [ ] Put the scale in its automatic mode, so it can't tare, and tap Tare & wait for first pour: the message about the automatic mode shows and the button becomes Start brew. Back in a normal mode, tap Tare: the button is Tare & wait for first pour again. (8070ef4, 2026-12-28)
