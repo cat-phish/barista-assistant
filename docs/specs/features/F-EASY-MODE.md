@@ -215,6 +215,9 @@ Quick tastes elsewhere
   `too_sour`, `not_sour_enough`, `too_bitter`, `not_bitter_enough`, `too_sweet`,
   `not_sweet_enough`, `too_weak`, `too_strong`, each once. `[]` is stored as `null`. A list with `just_right` and another, or with both
   sides of a pair, is a `400`. New nullable column `brew_logs.quick_tastes`.
+- **Saving once** (`docs/api/brew-logs.md` §6): creating a brew may send its `id`, a UUID the app
+  made up. Sending the same brew again gives back the one already saved, and nothing happens twice
+  (EASY-MODE-22). An `id` that belongs to someone else's brew is refused without saying whose it is.
 - **Quick entry** (`docs/api/auth.md` §1): a new `QUICK_KEYS` value, `forWho`, not in the default
   list. Who it's for uses the brew log's `forMe`, `guestIds` and `unnamedGuests`, which exist.
 - **Conversion**: `GET /api/auth/me/quick-tastes` answers how many of the caller's brews
@@ -267,7 +270,8 @@ None.
 
 Settled 2026-12-29: a brew logged without the timer uses the short page too, not the log form
 (EASY-MODE-45); quick tastes are pairs of opposites (EASY-MODE-24); who it's for is on the
-rating page, normal mode's quick rating and, if added, Quick entry (EASY-MODE-48 to 50).
+rating page, normal mode's quick rating and, if added, Quick entry (EASY-MODE-48 to 50). A retried
+save is recognised by the brew's own `id`, sent by the app (EASY-MODE-22).
 
 Decided while drafting; say so if one is wrong:
 
