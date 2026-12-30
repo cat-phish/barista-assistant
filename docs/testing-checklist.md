@@ -589,3 +589,15 @@ to try on the test server.
 - [ ] Pick a recipe that has a brew or a starting point on that grinder and preview: there is no "typicalGrind". (f770f83, 2026-12-30)
 - [ ] Pick an espresso recipe that was never brewed on that grinder, with no typical setting for espresso: the suggestion leaves the grind blank, as before. (f770f83, 2026-12-30)
 - [ ] On a K6 (Turns and clicks) with a typical setting of 2.0 to 2.42, ask for a suggestion with a recipe never brewed on it: the grind is shown the dial's way and is inside the range (moved by the offset, if there is one). (f770f83, 2026-12-30)
+
+## 2026-12-30: `006208c`
+
+- [ ] In Settings → AI there is a new **Web lookups** card, and Bean labels no longer has the web checkbox. If looking beans up on the web was allowed before, the new switch is on, with the same amount per page. Turn off **Read bean labels from photos**: Web lookups can still be switched. (006208c, 2026-12-30)
+- [ ] With Web lookups on, open Add bean: "Also look it up on the web" and "Look it up on the web" are there as before. (006208c, 2026-12-30)
+- [ ] Edit a grinder whose burr size and dial are still blank and press **Look up this grinder**. The button says "Looking it up…" and you can keep typing in the form. Then each result shows a value, a link that opens the page in a new tab, and **Use**. Boxes that were filled in get no result. (006208c, 2026-12-30)
+- [ ] Press **Use** on a typical setting: it is added under Typical settings with its link. Reload without saving: it is gone. Do it again and save: it stays. (006208c, 2026-12-30)
+- [ ] On a plain number grinder that counts in turns (a K6 or JX), a range given in turns says "Set the clicks per turn first" or asks for the numbers per turn. Press Use on the dial style, or fill it in yourself: the range is now written the dial's way and has a Use button. (006208c, 2026-12-30)
+- [ ] Use a found dial style on a grinder with brews and save: the dialog that asks what the saved numbers are opens. (006208c, 2026-12-30)
+- [ ] Look up a grinder with a made-up name: it says "Nothing found for this grinder. You can type its settings yourself.", and lists the pages it looked at. (006208c, 2026-12-30)
+- [ ] The lookup card is gone with Web lookups off, without an AI model, for a viewer, and on Add grinder. (006208c, 2026-12-30)
+- [ ] On a phone, the results, links and Use buttons fit. (006208c, 2026-12-30)
