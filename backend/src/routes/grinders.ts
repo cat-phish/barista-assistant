@@ -11,6 +11,8 @@ import { BURR_TYPES, brewLogs, GRINDER_ADJUSTMENTS, GRINDER_POWER, grinders, typ
 import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from "../validation.js";
 import { emptyAsNull, startingPointsSchema, unavailableMethodsSchema } from "../grinderStart.js";
 import { countsAsBrew } from "@barista/shared/statsRows";
+import { dialError, PLAIN_DIAL, type Dial } from "@barista/shared/grindDial";
+import { changesSettings, dialColumns, dialFields, hasGrindHistory, nextDial, settingError } from "../grindDial.js";
 
 // docs/api/grinders.md §3b
 export type GrinderSummary = Omit<Grinder, "workspaceId">;
@@ -32,6 +34,7 @@ const grinderFields = {
   name: z.string().trim().min(1).max(100),
   notes: optionalText(255),
   adjustment: z.enum(GRINDER_ADJUSTMENTS).nullable().optional(),
+  ...dialFields,
   settingMin: settingSchema,
   settingMax: settingSchema,
   stepSize: decimalSchema({ min: 0, max: 1000, scale: 2, exclusiveMin: true, exclusiveMax: true }).nullable().optional(),
@@ -76,6 +79,23 @@ function clearRangeTogether<T extends RangeBody & Pick<GrinderBody, "startingPoi
   return out;
 }
 
+// The dial's own fields, then the settings sent with it (GRIND-DIAL-6).
+function dialIssue(dial: Dial, body: GrinderBody): string | null {
+  const wrong = dialError(dial);
+  if (wrong) return wrong;
+  const settings: Array<[string, number | null | undefined]> = [
+    ["settingMin", body.settingMin],
+    ["settingMax", body.settingMax],
+    ["startingSetting", body.startingSetting],
+    ...(body.startingPoints ?? []).map((p, i): [string, number] => [`startingPoints.${i}.setting`, p.setting]),
+  ];
+  for (const [key, setting] of settings) {
+    const error = settingError(dial, setting);
+    if (error) return `${key}: ${error}`;
+  }
+  return null;
+}
+
 const createSchema = z
   .object(grinderFields)
   .superRefine(rangeIssue)
@@ -89,6 +109,7 @@ const summary = {
   name: grinders.name,
   notes: grinders.notes,
   adjustment: grinders.adjustment,
+  ...dialColumns,
   settingMin: grinders.settingMin,
   settingMax: grinders.settingMax,
   stepSize: grinders.stepSize,
@@ -132,9 +153,15 @@ grindersRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<{ g
   if (!(await requireMembership(res, authedUserId(req), workspaceId, WRITE_ROLES))) return;
   const body = parseBody(createSchema, req, res);
   if (!body) return;
+  const dial = nextDial(PLAIN_DIAL, body);
+  const wrong = dialIssue(dial, body);
+  if (wrong) {
+    sendError(res, 400, wrong);
+    return;
+  }
   const id = randomUUID();
   try {
-    await db.insert(grinders).values({ id, workspaceId, ...body });
+    await db.insert(grinders).values({ id, workspaceId, ...body, ...dial });
   } catch (err) {
     if (isDuplicateEntryError(err)) {
       sendError(res, 409, "A grinder with that name already exists");
@@ -153,25 +180,37 @@ grindersRouter.patch("/:grinderId", async (req: Request<GrinderParams>, res: Res
   if (!body) return;
   const { archived, ...fields } = body;
 
-  // An RPM range on its own needs the grinder to already be variable speed.
-  if ((fields.rpmMin ?? null) !== null && fields.variableSpeed === undefined) {
-    const [current] = await db.select({ variableSpeed: grinders.variableSpeed }).from(grinders).where(inWorkspace(req.params));
-    if (current && !current.variableSpeed) {
-      sendError(res, 400, "rpmMin: an RPM range is only for a variable-speed grinder");
+  try {
+    const refused = await db.transaction(async (tx): Promise<[status: number, message: string, extra?: Record<string, string>] | null> => {
+      // Locked, so no brew or recipe gets a setting for it between the history check and the change.
+      const [current] = await tx.select().from(grinders).where(inWorkspace(req.params)).for("update");
+      if (!current) return [404, "Grinder not found"];
+      // An RPM range on its own needs the grinder to already be variable speed.
+      if ((fields.rpmMin ?? null) !== null && fields.variableSpeed === undefined && !current.variableSpeed) {
+        return [400, "rpmMin: an RPM range is only for a variable-speed grinder"];
+      }
+      const dial = nextDial(current, fields);
+      const wrong = dialIssue(dial, fields);
+      if (wrong) return [400, wrong];
+      if (changesSettings(current, dial) && (await hasGrindHistory(tx, current))) {
+        return [409, "This grinder has saved settings, and they would mean something else on the new dial", { code: "dial_needs_choice" }];
+      }
+      await tx
+        .update(grinders)
+        .set({
+          ...fields,
+          ...dial,
+          // Keep the original archive date if it's already archived.
+          ...(archived === true ? { archivedAt: sql`COALESCE(${grinders.archivedAt}, NOW())` } : {}),
+          ...(archived === false ? { archivedAt: null } : {}),
+        })
+        .where(inWorkspace(req.params));
+      return null;
+    });
+    if (refused) {
+      sendError(res, ...refused);
       return;
     }
-  }
-
-  try {
-    await db
-      .update(grinders)
-      .set({
-        ...fields,
-        // Keep the original archive date if it's already archived.
-        ...(archived === true ? { archivedAt: sql`COALESCE(${grinders.archivedAt}, NOW())` } : {}),
-        ...(archived === false ? { archivedAt: null } : {}),
-      })
-      .where(inWorkspace(req.params));
   } catch (err) {
     if (isDuplicateEntryError(err)) {
       sendError(res, 409, "A grinder with that name already exists");

@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { workspaces, type WorkspaceSettings } from "@barista/shared/schema";
 import { buildBackup, TABLE_INFO, type BackupFile, type BackupOptions, type BackupRow, type TableInfo } from "./backup.js";
+import { hasTurns, type Dial } from "@barista/shared/grindDial";
 import { db } from "./db.js";
 
 // What can be exported or imported on its own (table names, as in the file).
@@ -141,6 +142,18 @@ export interface ImportSummary {
   details: Record<string, number>;
 }
 
+// An import that can't go into this workspace; the message is for the person (409).
+export class ImportRefusedError extends Error {}
+
+// Settings only fit a matched grinder when both store total clicks, or both a
+// plain number (GRIND-DIAL-32). A file from before dial styles has plain numbers.
+function refuseOtherDial(file: BackupRow, here: BackupRow): void {
+  const turns = (row: BackupRow) => hasTurns({ dialStyle: "plain", ...row } as Dial);
+  if (turns(file) === turns(here)) return;
+  const where = turns(here) ? "here but not in the file" : "in the file but not here";
+  throw new ImportRefusedError(`${rowLabel("grinders", here)} counts in turns ${where}. Give both the same dial style first.`);
+}
+
 interface Planned {
   summary: ImportSummary;
   inserts: Array<{ t: TableInfo; rows: BackupRow[] }>;
@@ -211,6 +224,7 @@ async function plan(conn: typeof db | Tx, workspaceId: string, userId: string, f
       // and a brew already in the journal is never added twice.
       const copy = duplicates === "copy" && chosen.has(t.name) && t.name !== "brew_logs";
       if (match && !copy) {
+        if (t.name === "grinders") refuseOtherDial(row, match);
         map.set(row.id as string, match.id as string);
         entry.matched.push({ name: rowLabel(t.name, row), existing: rowLabel(t.name, match) });
         continue;

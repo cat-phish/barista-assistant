@@ -28,6 +28,7 @@ import { defaultProcessRows } from "./beanProcesses.js";
 import { defaultStyleRows } from "./recipeStyles.js";
 import { defaultMethodRows } from "./brewerMethods.js";
 import { removeWorkspacePhotos } from "../photos.js";
+import { ImportRefusedError } from "../listImport.js";
 import { installStarter, setupSchema } from "../starter/setup.js";
 
 // A workspace as the API returns it: settings with the defaults filled in.
@@ -114,8 +115,8 @@ workspacesRouter.post("/:workspaceId/setup", heavyImportLimiter, async (req: Req
     }
     res.json(result.summary);
   } catch (err) {
-    if (!isDuplicateEntryError(err)) throw err;
-    sendError(res, 409, "The setup repeats a name that must be unique in a workspace");
+    if (!(err instanceof ImportRefusedError) && !isDuplicateEntryError(err)) throw err;
+    sendError(res, 409, err instanceof ImportRefusedError ? err.message : "The setup repeats a name that must be unique in a workspace");
   }
 });
 

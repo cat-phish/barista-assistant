@@ -5,7 +5,9 @@ All core entities belong to a `workspace` (similar to Bar Assistant's "bars"). U
 Implement the following schema in `/shared/src/schema.ts` (the
 `@barista/shared` workspace, imported by both backend and worker as
 `@barista/shared/schema`). The fixed lists for brewers, grinders and recipe
-styles are in `/shared/src/equipment.ts`, which `schema.ts` re-exports. Migrations are generated and owned by the backend
+styles are in `/shared/src/equipment.ts`, which `schema.ts` re-exports. A
+grinder's dial styles are in `/shared/src/grindDial.ts`, and `jsonValue` is in
+`/shared/src/jsonColumn.ts`. Migrations are generated and owned by the backend
 (`backend/drizzle/`, `npm run db:generate` / `db:migrate` in `/backend`).
 
 ```typescript
@@ -554,6 +556,12 @@ export const grinders = mysqlTable(
     // Optional details (docs/api/grinders.md §3b). The range and step let the AI
     // talk in clicks/steps; the rest is reference.
     adjustment: varchar("adjustment", { length: 20 }).$type<GrinderAdjustment>(), // GRINDER_ADJUSTMENTS
+    // How the dial writes a setting (grindDial.ts). With turns, every setting is total clicks from zero.
+    dialStyle: varchar("dial_style", { length: 10 }).$type<DialStyle>().default("plain").notNull(), // DIAL_STYLES
+    clicksPerTurn: int("clicks_per_turn"), // for numbers: numbersPerTurn × clicksPerNumber
+    numbersPerTurn: int("numbers_per_turn"),
+    clicksPerNumber: int("clicks_per_number"),
+    numbersBackwards: boolean("numbers_backwards").default(false).notNull(),
     settingMin: decimal("setting_min", { precision: 6, scale: 2, mode: "number" }), // with settingMax: both or neither
     settingMax: decimal("setting_max", { precision: 6, scale: 2, mode: "number" }),
     stepSize: decimal("step_size", { precision: 5, scale: 2, mode: "number" }), // e.g. 1 click

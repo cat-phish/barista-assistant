@@ -80,7 +80,8 @@ profiles and categories come from `backend/src/starter/starter.json`
 - **Errors:** `400` invalid input or a method outside the workspace,
   `403` member who lacks the owner role, `404` workspace unavailable to the
   caller, `409` name conflict (including a starter name on a brewer of a
-  different kind), `429` import rate limit. Installation is one transaction.
+  different kind, or the grinder's name on one that counts in turns,
+  `grinders.md` §3b), `429` import rate limit. Installation is one transaction.
 
 ## `GET /api/workspaces`
 

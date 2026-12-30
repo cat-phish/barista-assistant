@@ -7,7 +7,7 @@ import { requireMembership } from "../auth/membership.js";
 import { db } from "../db.js";
 import { buildBackup, checkBackup, restoreBackup, type BackupFile } from "../backup.js";
 import { buildBackupZip, readBackupZip } from "../backupZip.js";
-import { buildExport, fileLists, LISTS, previewImport, runImport, type ExportFile, type ImportSummary } from "../listImport.js";
+import { buildExport, fileLists, ImportRefusedError, LISTS, previewImport, runImport, type ExportFile, type ImportSummary } from "../listImport.js";
 import { beansCsv, brewLogsCsv, CSV_LISTS } from "../csv.js";
 import { isDuplicateEntryError, parseBody, parseQuery, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
@@ -136,7 +136,12 @@ backupRouter.post("/:workspaceId/import/preview", heavyImportLimiter);
 backupRouter.post("/:workspaceId/import/preview", async (req: Request<WorkspaceParams>, res: Response<ImportSummary & { lists: string[] }>) => {
   const parsed = await importRequest(req, res);
   if (!parsed) return;
-  res.json({ ...(await previewImport(parsed.workspaceId, parsed.userId, parsed.file, parsed.lists, parsed.duplicates)), lists: parsed.lists });
+  try {
+    res.json({ ...(await previewImport(parsed.workspaceId, parsed.userId, parsed.file, parsed.lists, parsed.duplicates)), lists: parsed.lists });
+  } catch (err) {
+    if (!(err instanceof ImportRefusedError)) throw err;
+    sendError(res, 409, err.message);
+  }
 });
 
 backupRouter.post("/:workspaceId/import", heavyImportLimiter);
@@ -146,8 +151,8 @@ backupRouter.post("/:workspaceId/import", async (req: Request<WorkspaceParams>, 
   try {
     res.json({ ...(await runImport(parsed.workspaceId, parsed.userId, parsed.file, parsed.lists, parsed.duplicates)), lists: parsed.lists });
   } catch (err) {
-    if (!isDuplicateEntryError(err)) throw err;
-    sendError(res, 409, "The file repeats a name that must be unique in a workspace");
+    if (!(err instanceof ImportRefusedError) && !isDuplicateEntryError(err)) throw err;
+    sendError(res, 409, err instanceof ImportRefusedError ? err.message : "The file repeats a name that must be unique in a workspace");
   }
 });
 

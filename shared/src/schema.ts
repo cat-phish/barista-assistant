@@ -8,7 +8,6 @@ import {
   decimal,
   boolean,
   primaryKey,
-  customType,
   text,
   mediumtext,
   index,
@@ -19,6 +18,8 @@ import {
 import type {
   BurrType, DilutionWith, GrinderAdjustment, GrinderPower, GrinderStartingPoint, MethodKind, Preinfusion, ProfileControl, RecipeStyle, StartTrigger, SteepTemp,
 } from "./equipment.js";
+import type { DialStyle } from "./grindDial.js";
+import { jsonValue } from "./jsonColumn.js";
 import type { AiDetail } from "./aiDetails.js";
 import { DEFAULT_BEAN_CARRY, type BeanCarryKey } from "./beanCarry.js";
 import type { AiPrompt } from "./aiPrompt.js";
@@ -30,15 +31,6 @@ import type { FrozenYear } from "./yearInCoffee.js";
 import type { ExperimentMode, ExperimentOption, ExperimentStatus, ExperimentVariable } from "./experiments.js";
 
 export * from "./equipment.js";
-
-// A JSON column read back as a value: MariaDB stores JSON as text, so the
-// driver returns a string that drizzle's json() would leave unparsed.
-const jsonValue = <T>(name: string) =>
-  customType<{ data: T; driverData: string }>({
-    dataType: () => "json",
-    toDriver: (value) => JSON.stringify(value),
-    fromDriver: (value) => (typeof value === "string" ? (JSON.parse(value) as T) : (value as T)),
-  })(name);
 
 // Settings (docs/schema.md "Settings"): stored as JSON, null or missing keys =
 // the defaults. Validated by the backend; read through withDefaults().
@@ -922,6 +914,12 @@ export const grinders = mysqlTable(
     // Optional details (docs/api/grinders.md §3b). The range and step let the AI
     // talk in clicks/steps; the rest is reference.
     adjustment: varchar("adjustment", { length: 20 }).$type<GrinderAdjustment>(), // GRINDER_ADJUSTMENTS
+    // How the dial writes a setting (grindDial.ts). With turns, every setting is total clicks from zero.
+    dialStyle: varchar("dial_style", { length: 10 }).$type<DialStyle>().default("plain").notNull(), // DIAL_STYLES
+    clicksPerTurn: int("clicks_per_turn"), // for numbers: numbersPerTurn × clicksPerNumber
+    numbersPerTurn: int("numbers_per_turn"),
+    clicksPerNumber: int("clicks_per_number"),
+    numbersBackwards: boolean("numbers_backwards").default(false).notNull(),
     settingMin: decimal("setting_min", { precision: 6, scale: 2, mode: "number" }), // with settingMax: both or neither
     settingMax: decimal("setting_max", { precision: 6, scale: 2, mode: "number" }),
     stepSize: decimal("step_size", { precision: 5, scale: 2, mode: "number" }), // e.g. 1 click
