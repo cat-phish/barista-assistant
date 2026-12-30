@@ -4,11 +4,12 @@ import type { AiDetail } from "@barista/shared/aiDetails";
 import { scaledToBrew, type BrewContext, type BrewSummary } from "../src/context.js";
 import { analysisSent, buildCompletionRequest, buildSuggestRequest, onlySuggestionsThatApply, onlyWhatApplies, parseAnalysisMessage, parseSuggestionMessage, PRIVATE_SHOWN, suggestionSent } from "../src/llm.js";
 import { EMPTY_AI_PROMPT, INSTRUCTIONS_INTRO, NOTE_INTRO, PROMPT_SECTION_TEXTS, PROMPT_TEXT } from "@barista/shared/aiPrompt";
+import { PLAIN_DIAL } from "@barista/shared/grindDial";
 import { RESEARCH_FINDINGS, RESEARCH_VERSION, researchVersionNumber } from "@barista/shared/research";
 import { DEFAULT_RESEARCH, resolveResearch, type ResearchSettings, type SentFinding } from "@barista/shared/researchSettings";
 import {
-  buildChatData, buildChatSystem, buildSystemPrompt, CHAT_PROMPT_VERSION, CHAT_SUMMARY_PROMPT_VERSION, CHAT_SUMMARY_SYSTEM, compact, OWN_RESEARCH_INTRO, PREFERENCES_PROMPT_VERSION, PREFERENCES_SYSTEM,
-  PROMPT_SECTIONS, PROMPT_VERSION, RECAP_PROMPT_VERSION, RECAP_SYSTEM, RESEARCH_PREFIX, promptSections, SUGGEST_SECTIONS, toLlmInput, toSuggestInput,
+  BEAN_REVIEW_SECTIONS, buildChatData, buildChatSystem, buildRecapSystem, buildSystemPrompt, CHAT_PROMPT_VERSION, CHAT_SUMMARY_PROMPT_VERSION, CHAT_SUMMARY_SYSTEM, compact, OWN_RESEARCH_INTRO, PREFERENCES_PROMPT_VERSION, PREFERENCES_SYSTEM,
+  PROMPT_SECTIONS, PROMPT_VERSION, RECAP_PROMPT_VERSION, RECAP_SYSTEM, RESEARCH_PREFIX, promptSections, SUGGEST_SECTIONS, toLlmInput, toSuggestInput, withTurnsDial,
 } from "../src/prompt.js";
 import { brewStepTemps } from "../src/stepTemps.js";
 import type { SuggestBrew, SuggestContext } from "../src/suggestContext.js";
@@ -52,7 +53,7 @@ describe("parseAnalysisMessage", () => {
 });
 
 // A filter brew on a C40 with Third Wave Water.
-const grinder = { name: "C40", adjustment: "stepped", settingMin: 0, settingMax: 40, stepSize: 1, usualAdjustment: null, burrType: "conical", burrSizeMm: 39, power: "manual", variableSpeed: false, rpmMin: null, rpmMax: null } as BrewSummary["grinder"];
+const grinder = { name: "C40", adjustment: "stepped", settingMin: 0, settingMax: 40, stepSize: 1, usualAdjustment: null, burrType: "conical", burrSizeMm: 39, power: "manual", variableSpeed: false, rpmMin: null, rpmMax: null, ...PLAIN_DIAL } as NonNullable<BrewSummary["grinder"]>;
 const water = { name: "TWW", tdsPpm: 120, generalHardnessPpm: 80, alkalinityPpm: 40, calciumPpm: null, magnesiumPpm: null, sodiumPpm: null, potassiumPpm: null, bicarbonatePpm: null, chloridePpm: null, sulfatePpm: null, ph: null } as BrewSummary["water"];
 const summary = (over: Partial<BrewSummary> = {}): BrewSummary => ({
   timestamp: "2026-10-20T08:00:00.000Z",
@@ -390,7 +391,7 @@ describe("what the workspace keeps from the AI (Settings → AI)", () => {
   });
 
   it("sizes grind moves by the grinder's usual adjustment, under Grinder details", () => {
-    const ctx = context({ brew: { grinder: { ...grinder!, usualAdjustment: 2 } } });
+    const ctx = context({ brew: { grinder: { ...grinder, usualAdjustment: 2 } } });
     const input = toLlmInput(ctx);
     expect((input.equipment as { grinders: Record<string, unknown> }).grinders.C40).toMatchObject({ stepSize: 1, usualAdjustment: 2 });
     expect(promptSections(input)).toContain("usualAdjustment");
@@ -459,6 +460,75 @@ const options: SuggestContext["options"] = {
   brewers: [{ ref: "b1", id: "brewer-2", name: "Origami", kind: "filter" }],
   beans: [{ ref: "n1", id: "bean-2", bean: { ...context().bean, beanName: "Kenya", country: "Kenya" }, roastAgeDays: 9, gramsLeft: 120 }],
 };
+
+it("GRIND-DIAL-28: a plain number grinder's input is what it was before dials", () => {
+  expect(JSON.stringify(toLlmInput(context()))).toMatchSnapshot();
+  expect(JSON.stringify(toSuggestInput(suggestContext()))).toMatchSnapshot();
+});
+
+describe("a grinder that counts in turns (docs/api/llm-contract.md §9)", () => {
+  // Brewed at 1.9.1, 34 clicks from zero.
+  const jx = { ...grinder, name: "JX", settingMin: 20, settingMax: 120, stepSize: null, dialStyle: "numbers", clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: true } as const;
+  const onJx = (over: Partial<BrewSummary> = {}) => context({ brew: { grinder: jx, actualGrindSetting: 34, ...over } });
+  const jxDetails = (input: Record<string, unknown>) => (input.equipment as { grinders?: Record<string, unknown> } | undefined)?.grinders?.JX;
+
+  it("GRIND-DIAL-28: gets the total clicks and their unit, also with Grinder details off; never the dial", () => {
+    const input = toLlmInput(onJx());
+    expect(input.brew).toMatchObject({ grinder: "JX", actualGrindSetting: 34 });
+    expect(jxDetails(input)).toEqual({ adjustment: "stepped", settingMin: 20, settingMax: 120, burrType: "conical", burrSizeMm: 39, power: "manual", variableSpeed: false, settingUnit: "clicks from zero" });
+    expect(jxDetails(toLlmInput(onJx(), without("grinderDetails")))).toEqual({ settingUnit: "clicks from zero" });
+    expect(jxDetails(toSuggestInput(suggestContext({ grinder: jx })))).toMatchObject({ settingUnit: "clicks from zero" });
+  });
+
+  it("GRIND-DIAL-28: the coffee's history says the unit beside its setting, never the dial", () => {
+    const row = (grinderDial: typeof jx | typeof PLAIN_DIAL) => ({ id: "r", name: "House", brews: 1, lastAt: "2026-10-01T07:00:00.000Z", bestRating: 4, current: true, best: { grindSetting: 34, grinder: "JX", grinderDial, tempC: 94, rating: 4, at: "2026-10-01T07:00:00.000Z" } });
+    const best = (dial: typeof jx | typeof PLAIN_DIAL) => {
+      const input = toSuggestInput(suggestContext({ history: { brews: 1, firstAt: null, lastAt: null, recipes: [row(dial)], brewers: [] } }));
+      return (input.history as { recipes: Array<{ best: object }> }).recipes[0]!.best;
+    };
+    expect(best(jx)).toEqual({ grindSetting: 34, grinder: "JX", tempC: 94, rating: 4, at: "2026-10-01T07:00:00.000Z", settingUnit: "clicks from zero" });
+    expect(Object.keys(best(PLAIN_DIAL))).toEqual(["grindSetting", "grinder", "tempC", "rating", "at"]);
+  });
+
+  it("GRIND-DIAL-29: every prompt says to talk in changes, only when such a grinder is in it", () => {
+    expect(promptSections(toLlmInput(onJx()))).toContain("turnsDial");
+    expect(promptSections(toLlmInput(context()))).not.toContain("turnsDial");
+    expect(promptSections(toSuggestInput(suggestContext({ grinder: jx })), SUGGEST_SECTIONS)).toContain("turnsDial");
+    expect(promptSections(toSuggestInput(suggestContext()), SUGGEST_SECTIONS)).not.toContain("turnsDial");
+    expect(promptSections(toLlmInput(onJx()), BEAN_REVIEW_SECTIONS)).toContain("turnsDial");
+    // Another grinder's starting point is enough.
+    const other = context();
+    other.recipe = { ...other.recipe!, grindStartingPoints: [{ grinderName: "JX", setting: 34, settingUnit: "clicks from zero" }] };
+    expect(promptSections(toLlmInput(other))).toContain("turnsDial");
+    // The prompts that aren't built from sections.
+    expect(buildRecapSystem(undefined, toLlmInput(onJx()))).toBe(`${RECAP_SYSTEM} ${PROMPT_TEXT.turnsDial}`);
+    expect(buildRecapSystem(undefined, toLlmInput(context()))).toBe(RECAP_SYSTEM);
+    expect(withTurnsDial(PREFERENCES_SYSTEM, { brews: [{ settingUnit: "clicks from zero" }] })).toBe(`${PREFERENCES_SYSTEM} ${PROMPT_TEXT.turnsDial}`);
+    expect(withTurnsDial(PREFERENCES_SYSTEM, { brews: [{ grindSetting: 20 }] })).toBe(PREFERENCES_SYSTEM);
+  });
+
+  it("GRIND-DIAL-24: an old setting is left out, and so is a range with an old end", () => {
+    const input = toLlmInput(onJx({ actualGrindSetting: 2.75, grinder: { ...jx, settingMin: 1.5 } }));
+    expect(input.brew).not.toHaveProperty("actualGrindSetting");
+    expect(jxDetails(input)).not.toHaveProperty("settingMin");
+    expect(jxDetails(input)).not.toHaveProperty("settingMax");
+    // On a plain number 2.75 is a setting like any other.
+    expect(toLlmInput(context({ brew: { actualGrindSetting: 2.75 } })).brew).toHaveProperty("actualGrindSetting", 2.75);
+  });
+
+  it("GRIND-DIAL-30: a returned setting is rounded to a whole click, then checked against the range", () => {
+    const recipe = { ...context().recipe!, grindStartingPoints: [{ grinderName: "JX", setting: 34 }] };
+    const setting = (grindSetting: number, g: NonNullable<SuggestContext["grinder"]> = jx) =>
+      onlySuggestionsThatApply(parseSuggestionMessage(reply(saidWith({ grindSetting }))), suggestContext({ grinder: g, recipe }), new Set()).grindSetting;
+    expect(setting(33.6)).toBe(34);
+    expect(setting(120.4)).toBe(120);
+    expect(setting(121)).toBeNull();
+    expect(setting(121, { ...jx, settingMin: 1.5 })).toBe(121); // that range is an old one
+    expect(setting(9999.7, { ...jx, settingMin: null, settingMax: null })).toBeNull(); // more than can be saved
+    const plain = { ...recipe, grindStartingPoints: [{ grinderName: "C40", setting: 20 }] };
+    expect(onlySuggestionsThatApply(parseSuggestionMessage(reply(saidWith({ grindSetting: 19.5 }))), suggestContext({ recipe: plain }), new Set()).grindSetting).toBe(19.5);
+  });
+});
 
 describe("what Suggest parameters sends (docs/api/llm-contract.md §9b)", () => {
   it("the brew to make, and each earlier brew marked like it or not, with its analysis", () => {
@@ -755,10 +825,10 @@ it("a changed prompt text comes with a new version", () => {
     recap: [RECAP_PROMPT_VERSION, hash(RECAP_SYSTEM)],
     preferences: [PREFERENCES_PROMPT_VERSION, hash(PREFERENCES_SYSTEM)],
   }).toEqual({
-    analysis: ["2026-12-f", "917d02c9baa8"],
-    chat: ["2026-12-d", "38830ad54fe3"],
+    analysis: ["2026-12-g", "9eb09efaeb32"],
+    chat: ["2026-12-e", "38830ad54fe3"],
     chatSummary: ["2026-11-a", "0433f8942a84"],
-    recap: ["2026-11-d", "cc1817e70671"],
-    preferences: ["2026-11-d", "e909c1635ea4"],
+    recap: ["2026-12-a", "cc1817e70671"],
+    preferences: ["2026-12-a", "e909c1635ea4"],
   });
 });

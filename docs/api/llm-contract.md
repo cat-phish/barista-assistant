@@ -214,6 +214,7 @@ queue:
    | `flavors` | a brew has wheel flavors | the wheel can be the workspace's own; a place reads broadest group first and a flavor belongs to every group in it; go by meaning, not group names; read with the tasting notes; a broader pick is less specific, not weaker; sour, fermented or green picks often mean under-extraction, harsh, ashy or bitter ones over-extraction or the roast, off flavors (papery, musty) the beans or filter; compare with `flavorProfile` |
    | `rpm` | a brew has `grindRpm` | speed is part of the grind |
    | `usualAdjustment` | a grinder in `equipment` has `usualAdjustment` | size a grind change by it: about that for a clear miss, more for a big one, less (down to one step) when nearly there |
+   | `turnsDial` | something in the input is in `clicks from zero` ("Grinders that count in turns" below) | such a setting is the total clicks, a whole number, higher is coarser; talk only in changes ("4 clicks finer"), never name a setting or guess how the dial writes it; an answer field with a setting takes the total clicks |
    | `retention` | a brew has `grinderRetentionGrams` | retention and stale grounds |
    | `espresso` | an `espresso` method | flow, windows, machine, step size; dose and shot weight as levers, one at a time |
    | `cold` | a style brews like `cold_brew`, `kyoto_drip` or `rapid_cold` | steep windows, dilution, concentrate TDS, levers |
@@ -232,7 +233,7 @@ queue:
    the brew's barista's (`promptFor`, `worker/src/processor.ts`), with their
    overrides in place of unlocked sections' text and their `instructions`,
    then the request's `note`, before `end`. The locked sections (`output`,
-   `suggestOutput`, `end`) are never replaced. A customized prompt's result
+   `suggestOutput`, `turnsDial`, `end`) are never replaced. A customized prompt's result
    is saved with `promptVersion` `PROMPT_VERSION + "+custom"`.
 
    **Research findings** (`RESEARCH_FINDINGS` in `@barista/shared/research`,
@@ -371,8 +372,8 @@ keys apply to suggestions (§9b), bean reviews (§9d) and recap summaries
   `variety` (`varieties`, `species`),
   `decafBlend` (`decaf`, `blendType`), `batchNumber`.
 - **Recipe and equipment:** `recipeSteps` (with `stepTimeScaling` and each step's `scalesWithBatch`, `pourStyle`, `pourRateGs`, `noteBefore` and `noteAfter`; a step's `kettleSetC`, `tempFollows` and `kettleFollows` go with `temp`, like its `targetTempC`), `grindStartingPoints`,
-  `grinderDetails` (everything but the grinder's name, usual adjustment
-  included), `machine`.
+  `grinderDetails` (everything but the grinder's name and `settingUnit`,
+  usual adjustment included), `machine`.
 - **History:** `unratedHistory` leaves earlier brews without a rating out
   of what "Suggest parameters" sends (an analysis sends no earlier brews);
   `analyzeUnrated` stops unrated brews being analyzed:
@@ -388,7 +389,7 @@ keys apply to suggestions (§9b), bean reviews (§9d) and recap summaries
   from learning (§9g).
 
 Always sent: the bean and roaster names, roast date and age, dose, water,
-ice (flash chilled), yield, a cold batch's jar water (`jarWaterGrams`), time, grind setting, ratio, rating, tasting notes and
+ice (flash chilled), yield, a cold batch's jar water (`jarWaterGrams`), time, grind setting (with its `settingUnit` on a grinder that counts in turns), ratio, rating, tasting notes and
 wheel flavors (`flavors`, part of the tasting), and the recipe's targets. Ratings are sent as stored, 0.5–5 in half steps (`ratingScale`
 `"0.5-5"`).
 
@@ -409,6 +410,34 @@ removed, decide which it is and update, in the same change:
   checks the two lists match);
 - this section: the key's line above, or the "Always sent" list.
 
+## Grinders that count in turns
+
+On a grinder whose dial has turns (`dialStyle` `turns` or `numbers`,
+`docs/api/grinders.md` §3b), a saved setting is the total clicks from zero.
+The AI gets that number, not the dial's way of writing it
+(`worker/src/equipment.ts`, F-GRIND-DIAL):
+
+- **Unit:** `settingUnit: "clicks from zero"` on the grinder in `equipment`,
+  and beside a setting that comes without its grinder's details: a recipe's
+  `grindStartingPoints`, the coffee's history (§9b), an experiment's
+  `heldSteady`, a brew sent for learning (§9g) and an earlier proposal in a
+  chat (§9e). A vote's text says "grind 162 clicks from zero". It is always
+  sent, with `grinderDetails` hidden too. The dial's own fields are never
+  sent. A plain number grinder has no `settingUnit`, and its input and prompt
+  are the same as before dials existed.
+- **Prompt:** the `turnsDial` section goes with it, in an analysis, a
+  suggestion and a bean's review, and after `RECAP_SYSTEM` and
+  `PREFERENCES_SYSTEM` (`withTurnsDial`).
+- **Old settings** that the dial can't read, such as 2.75 (`isOldSetting`,
+  `@barista/shared/grindDial`), are left out everywhere. So is the grinder's
+  range when either end is one.
+- **What comes back:** a suggestion's or a proposal's setting is rounded to a
+  whole click, then checked against the range (`settingFromAi`).
+- **A dial changed meanwhile:** if the grinder's dial isn't the one the AI was
+  sent when the answer is saved, its settings on that grinder are saved as
+  `null` (`changedDials`). A proposal then names no grinder. The rest of the
+  answer is kept.
+
 ## Experiments
 
 What the barista's experiments showed (docs/api/experiments.md §6d),
@@ -417,7 +446,7 @@ under the `experiments` key (`worker/src/experiments.ts`):
 - `experiment`: on an experiment cup's analysis, `{ name, variable,
   option, otherOptions, heldSteady, status }`: the run, this cup's option
   label, the others, and the baseline every cup keeps (`tempC`, `ratio`,
-  `doseGrams`, `grindSetting`, where recorded). The `experiments` prompt
+  `doseGrams`, `grindSetting` with its `settingUnit`, where recorded). The `experiments` prompt
   section says to judge the cup as that option, without advising a change
   to what the run tests or holds steady.
 - `experiments`: the barista's (the asker's, for a suggestion) finished
@@ -544,7 +573,7 @@ deleted with its bean) is skipped.
    stays in the worker. A recipe with no saved starting grind for the
    grinder gets one in `grindStartingPoints`: the grind of its best brew
    on that grinder, any coffee (newest among equals; the asker's own when
-   `onlyMine`). With a recipe and grinder and still no setting, the input
+   `onlyMine`; never an old setting). With a recipe and grinder and still no setting, the input
    has `grindUnknown: true`, and every route's `grindSetting` is saved as
    `null` whatever the AI answers. Then `history`, whatever the source: the coffee's
    brew counts (`summarizeHistory`, `@barista/shared/brewHistory`, as the
@@ -588,7 +617,8 @@ deleted with its bean) is skipped.
      an integer 50–5000, at least one route (more than 3 are cut, a long
      label or why is cut, a recap over 600 characters is cut); anything else fails the attempt.
    - What doesn't apply is set to `null` (`onlySuggestionsThatApply`): the
-     grind without a grinder or off its dial (`settingMin`–`settingMax`),
+     grind without a grinder or off its dial (`settingMin`–`settingMax`, after
+     rounding to a whole click on a dial with turns),
      the speed unless the grinder is variable speed (and `rpm` is sent),
      the temperature when `temp` is hidden, and a ratio outside what the
      method brews at (`RATIO_RANGE`: espresso 0.75–5, filter 2–25) or the
@@ -715,7 +745,7 @@ backend waits for the answer, nothing is stored.
    compacted as in step 2, with what the workspace keeps from the AI
    (`aiHidden`) left out the same way.
 3. **Prompt** (`BEAN_REVIEW_SECTIONS`): `reviewCore`, `reviewOutput`, `drink`,
-   the asker's `instructions` and `note`, and `end`.
+   `turnsDial`, the asker's `instructions` and `note`, and `end`.
 4. **Schema** (`BEAN_REVIEW_JSON_SCHEMA`, strict): `review` (string) and
    `suggestedRating` (number), both required. After parsing, `review` is cut
    to 2000 characters and `suggestedRating` rounded to a half step within
@@ -802,7 +832,8 @@ has already read, so a failed reply is marked failed and they send again.
      attached, read from the chat's workspace (`refTable`): a brew's bean,
      recipe, brewer and grinder; a recipe's brewer. A `brew` starts from
      `from` (a brew), with `bean` and `recipe` to use instead; its grind is
-     on the from brew's grinder, kept only on its dial, and its ratio only in
+     on the from brew's grinder, kept only on its dial (a whole click on a
+     dial with turns), and its ratio only in
      the method's range (`RATIO_RANGE`), as Suggest parameters does (§9b). A
      ref to nothing attached, a value out of range (as `recipes.md` §5), a
      finish window that ends before it starts, or a proposal with nothing to
@@ -909,12 +940,13 @@ already `pending`; the result goes back into it.
    compacted, each brew as `brewInput` makes it, so what the workspace
    hides (`aiHidden`) is left out as in the analysis.
 3. **Prompt** (`RECAP_SYSTEM`, `worker/src/prompt.ts`): fixed (not editable
-   under Your AI prompt), then the person's own instructions (auth.md §1c).
+   under Your AI prompt), `turnsDial` when a grinder counts in turns, then
+   the person's own instructions (auth.md §1c).
    It asks for two to four sentences on how the period went and what
    changed, then up to four short highlights, the last one thing to try,
    using only what's in the data; for Your Year in Coffee, a celebration
    of the year from its highlights, the last highlight one thing to try
-   next year. `RECAP_PROMPT_VERSION` (2026-11-c, a week, month or year;
+   next year. `RECAP_PROMPT_VERSION` (2026-12-a, a week, month or year;
    `+custom` with instructions) is saved on the row.
 4. **Schema** (`RECAP_JSON_SCHEMA`, strict): `summary` (string) and
    `highlights` (string array), both required. After parsing, `summary` is

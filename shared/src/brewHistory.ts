@@ -15,7 +15,7 @@ export interface HistoryBrew {
   brewer: string | null; // its name
   grindSetting: number | null;
   grinder: string | null; // its name
-  grinderDial?: Dial | null; // writes grindSetting, for the panel; the worker leaves it out, so the AI isn't sent it
+  grinderDial?: Dial | null; // writes grindSetting, for the panel; the AI is only told its unit
   tempC: number | null;
 }
 

@@ -182,6 +182,8 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   40 clicks or 4, it asks which. Converting needs **I understand**, and a
   barista can do it only when all the brews are their own. A setting that can't
   be read is shown as "2.75 (old setting)" until you edit it.
+  The AI works with the total clicks on such a grinder: its text talks in
+  changes ("4 clicks finer"), and a setting it suggests is shown the dial's way.
 - **Brewers:** whatever makes the coffee (V60, French press, AeroPress, OXO
   Rapid Brewer, an espresso machine). Two separate ideas describe one:
   - **Brew method**, Filter or Espresso: decides the recipe fields, steps

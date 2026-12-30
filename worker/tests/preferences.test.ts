@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { beans, brewers, brewLogs, llmAnalyses, parameterSuggestions, recipes, users, workspaceMembers, workspaces } from "@barista/shared/schema";
+import { beans, brewers, brewLogs, grinders, llmAnalyses, parameterSuggestions, recipes, users, workspaceMembers, workspaces } from "@barista/shared/schema";
 import { EMPTY_AI_PREFERENCES, mergeLearned, MAX_PREFERENCES, type AiPreference, type AiPreferences } from "@barista/shared/aiPreferences";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../src/db.js";
 import { requestLearnedPreferences } from "../src/llm.js";
-import { checkedDislikes, learnPreferences, type LearnInput } from "../src/learnPreferences.js";
+import { checkedDislikes, learnInput, learnPreferences, type LearnInput } from "../src/learnPreferences.js";
 import { loadPreferences, votesFor } from "../src/preferences.js";
 import { loadBrewContext } from "../src/context.js";
 
@@ -138,6 +138,21 @@ describe("loading and learning", () => {
     ]);
     expect((await votesFor(userId, workspaceId, new Set(["temp"]), 10))[1]!.changes).toBeNull();
     expect(await votesFor(userId, workspaceId, new Set(), 10, new Date())).toEqual([]);
+  });
+
+  it("GRIND-DIAL-24, 28: settings on a dial with turns are sent as clicks from zero, an old one not at all", async () => {
+    const grinderId = randomUUID();
+    await db.insert(grinders).values({ id: grinderId, workspaceId, name: "K6", dialStyle: "turns", clicksPerTurn: 60 });
+    await db.update(parameterSuggestions).set({ grinderId }).where(eq(parameterSuggestions.id, suggestionId));
+    await db.update(brewLogs).set({ grinderId, actualGrindSetting: 162 }).where(eq(brewLogs.id, brewId));
+    const learned = async () => (await learnInput(userId, workspaceId, new Date(Date.now() - 24 * 3600_000), new Set(), [], EMPTY_AI_PREFERENCES))!;
+    expect((await learned()).votes[0]!.changes).toBe("grind 12 clicks from zero");
+    expect((await learned()).brews[0]).toMatchObject({ grindSetting: 162, settingUnit: "clicks from zero" });
+    const [s] = await db.select({ routes: parameterSuggestions.routes }).from(parameterSuggestions).where(eq(parameterSuggestions.id, suggestionId));
+    await db.update(parameterSuggestions).set({ routes: s!.routes!.map((r) => ({ ...r, grindSetting: r.grindSetting && 2.75 })) }).where(eq(parameterSuggestions.id, suggestionId));
+    await db.update(brewLogs).set({ actualGrindSetting: 2.75 }).where(eq(brewLogs.id, brewId));
+    expect((await learned()).votes[0]!.changes).toBeNull();
+    expect((await learned()).brews[0]!.grindSetting).toBeNull();
   });
 
   it("loadPreferences sends the person's lines, the workspace's and, for suggestions, recent votes", async () => {

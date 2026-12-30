@@ -42,6 +42,7 @@ import {
   type StyleInfo,
 } from "./context.js";
 import { db } from "./db.js";
+import { dialColumns, grinderColumns, unitOf, usableSetting } from "./equipment.js";
 import { localBrewDate } from "./localDate.js";
 import { effectiveRoastAge } from "@barista/shared/roastAge";
 import type { AiDetail } from "@barista/shared/aiDetails";
@@ -50,6 +51,7 @@ import { loadPreferences, type PreferencesInput } from "./preferences.js";
 import { experimentResultLines } from "./experiments.js";
 import { loadBrewProfile } from "./brewProfile.js";
 import { countsAsBrew } from "@barista/shared/statsRows";
+import { hasTurns } from "@barista/shared/grindDial";
 
 // The brewer chosen; the controls only matter for an espresso machine.
 export type BrewerInfo = Pick<Brewer, "name" | "kind" | "preinfusion" | "flowControl" | "pressureControl">;
@@ -374,6 +376,7 @@ async function loadHistory(r: SuggestRequest, coffee: readonly string[], before:
       brewer: brewers.name,
       grindSetting: brewLogs.actualGrindSetting,
       grinder: grinders.name,
+      grinderDial: dialColumns,
       tempC: brewLogs.actualTempC,
     })
     .from(brewLogs)
@@ -382,7 +385,7 @@ async function loadHistory(r: SuggestRequest, coffee: readonly string[], before:
     .leftJoin(grinders, eq(grinders.id, brewLogs.grinderId))
     .where(and(inArray(brewLogs.beanId, [...coffee]), eq(brewLogs.steeping, false), countsAsBrew, before ? lt(brewLogs.timestamp, before) : undefined, mineOnly(r)));
   return summarizeHistory(
-    rows.map((x) => ({ ...x, at: x.at.toISOString() })),
+    rows.map((x) => ({ ...x, at: x.at.toISOString(), grindSetting: usableSetting(x.grinderDial, x.grindSetting) })),
     { recipeId: r.recipeId, brewerId: r.brewerId },
   );
 }
@@ -390,8 +393,8 @@ async function loadHistory(r: SuggestRequest, coffee: readonly string[], before:
 // A recipe with no saved starting grind for this grinder gets the grind of its
 // best brew on it (newest among equals), any coffee: with none to go on, the AI
 // borrows another recipe's.
-async function withBrewedGrind(r: SuggestRequest, recipe: BrewContext["recipe"], grinder: string | undefined, before: Date | undefined): Promise<BrewContext["recipe"]> {
-  if (!recipe || !r.recipeId || !r.grinderId || !grinder || recipe.grindStartingPoints.some((p) => p.grinderName === grinder)) return recipe;
+async function withBrewedGrind(r: SuggestRequest, recipe: BrewContext["recipe"], grinder: GrinderInfo | null, before: Date | undefined): Promise<BrewContext["recipe"]> {
+  if (!recipe || !r.recipeId || !r.grinderId || !grinder || recipe.grindStartingPoints.some((p) => p.grinderName === grinder.name)) return recipe;
   const [best] = await db
     .select({ setting: brewLogs.actualGrindSetting })
     .from(brewLogs)
@@ -400,6 +403,7 @@ async function withBrewedGrind(r: SuggestRequest, recipe: BrewContext["recipe"],
         eq(brewLogs.recipeId, r.recipeId),
         eq(brewLogs.grinderId, r.grinderId),
         isNotNull(brewLogs.actualGrindSetting),
+        hasTurns(grinder) ? sql`MOD(${brewLogs.actualGrindSetting}, 1) = 0` : undefined, // no old settings (isOldSetting)
         eq(brewLogs.steeping, false),
         countsAsBrew,
         before ? lt(brewLogs.timestamp, before) : undefined,
@@ -409,7 +413,7 @@ async function withBrewedGrind(r: SuggestRequest, recipe: BrewContext["recipe"],
     .orderBy(desc(brewLogs.rating), desc(brewLogs.timestamp))
     .limit(1);
   if (best?.setting == null) return recipe;
-  return { ...recipe, grindStartingPoints: [...recipe.grindStartingPoints, { grinderName: grinder, setting: best.setting }] };
+  return { ...recipe, grindStartingPoints: [...recipe.grindStartingPoints, { grinderName: grinder.name, setting: best.setting, ...unitOf(grinder) }] };
 }
 
 // options.ratedOnly: leave out brews without a rating (aiHidden
@@ -437,20 +441,7 @@ export async function loadSuggestContext(
       : Promise.resolve(null),
     r.grinderId
       ? db
-          .select({
-            name: grinders.name,
-            adjustment: grinders.adjustment,
-            settingMin: grinders.settingMin,
-            settingMax: grinders.settingMax,
-            stepSize: grinders.stepSize,
-            usualAdjustment: grinders.usualAdjustment,
-            burrType: grinders.burrType,
-            burrSizeMm: grinders.burrSizeMm,
-            power: grinders.power,
-            variableSpeed: grinders.variableSpeed,
-            rpmMin: grinders.rpmMin,
-            rpmMax: grinders.rpmMax,
-          })
+          .select(grinderColumns)
           .from(grinders)
           .where(eq(grinders.id, r.grinderId))
           .then((x) => x[0] ?? null)
@@ -486,7 +477,7 @@ export async function loadSuggestContext(
   const kinds = r.alternativesAsked ?? [];
   const alternatives = ws && kinds.length ? await loadOptions(r, ws.workspaceId, kinds, today) : {};
   const batch = batchFor(r, recipe, (recipe?.methodKind ?? brewer?.kind) === "espresso");
-  const started = await withBrewedGrind(r, recipe, grinder?.name, options.before);
+  const started = await withBrewedGrind(r, recipe, grinder, options.before);
   const profile =
     ws && options.profile
       ? await loadBrewProfile(

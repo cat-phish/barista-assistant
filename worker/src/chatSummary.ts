@@ -6,7 +6,7 @@ import { summaryChargeId, type ChatSummaryJobData } from "@barista/shared/jobs";
 import { aiChatMessages, aiChats } from "@barista/shared/schema";
 import { asc, eq } from "drizzle-orm";
 import { resolveAi } from "./ai/resolve.js";
-import { withProposals } from "./chat.js";
+import { dialsIn, withProposals } from "./chat.js";
 import { db } from "./db.js";
 import { complete } from "./llm.js";
 import { clearAiCharge } from "./producer.js";
@@ -32,11 +32,12 @@ export async function processChatSummary({ chatId }: ChatSummaryJobData): Promis
       await clearAiCharge(summaryChargeId(chatId));
       return { status: "skipped", reason: "nothing new to summarize" };
     }
+    const dials = await dialsIn(chat.workspaceId);
     const input = {
       earlierSummary: chat.summary ?? undefined,
       messages: covered.map((m) => ({
         role: m.role,
-        content: m.role === "assistant" ? withProposals(m.content, m.proposals) : m.content,
+        content: m.role === "assistant" ? withProposals(m.content, m.proposals, dials) : m.content,
         attached: m.attachments?.length ? m.attachments.map((a) => `${a.kind}: ${a.label}`) : undefined,
       })),
     };

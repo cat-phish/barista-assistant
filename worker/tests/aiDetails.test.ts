@@ -3,6 +3,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import type { BrewHistory, HistoryBest, HistoryRow } from "@barista/shared/brewHistory";
 import { AI_DETAILS, type AiDetail } from "@barista/shared/aiDetails";
 import type { BrewProfile } from "@barista/shared/brewProfile";
+import type { Dial } from "@barista/shared/grindDial";
 import type { BrewContext, BrewSummary, DrinkInfo, GrinderInfo, WaterInfo } from "../src/context.js";
 import { toBeanReviewInput, toLlmInput, toPeriodInput, toSuggestInput } from "../src/prompt.js";
 import type { PeriodBrew, PeriodContext, PeriodFigures } from "../src/periodContext.js";
@@ -150,9 +151,11 @@ const STEP: Record<keyof Step, Sees> = {
   noteAfter: "always",
 };
 
-// All but the name also go with grinderDetails.
-const GRINDER: Record<keyof GrinderInfo, Sees> = {
+// All but the name and the unit also go with grinderDetails. The dial's own
+// fields only give the unit (GRIND-DIAL-28).
+const GRINDER: Record<Exclude<keyof GrinderInfo, keyof Dial> | "settingUnit", Sees> = {
   name: "always",
+  settingUnit: "always",
   adjustment: "grinderDetails",
   settingMin: "grinderDetails",
   settingMax: "grinderDetails",
@@ -189,7 +192,7 @@ const DRINK: Record<keyof DrinkInfo, Sees> = { name: "drink", servingSize: "drin
 const NOT_FIELDS: AiDetail[] = ["unratedHistory", "analyzeUnrated"];
 
 // Every field recorded, so nothing is dropped as empty.
-const grinder: GrinderInfo = { name: "EK43", adjustment: "stepless", settingMin: 0, settingMax: 16, stepSize: 0.5, usualAdjustment: 1, burrType: "flat", burrSizeMm: 98, power: "electric", variableSpeed: true, rpmMin: 300, rpmMax: 1500 } as GrinderInfo;
+const grinder: GrinderInfo = { name: "EK43", adjustment: "stepless", settingMin: 0, settingMax: 16, stepSize: 0.5, usualAdjustment: 1, burrType: "flat", burrSizeMm: 98, power: "electric", variableSpeed: true, rpmMin: 300, rpmMax: 1500, dialStyle: "turns", clicksPerTurn: 60, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false };
 const water: WaterInfo = { name: "TWW", tdsPpm: 120, generalHardnessPpm: 80, alkalinityPpm: 40, calciumPpm: 30, magnesiumPpm: 10, sodiumPpm: 5, potassiumPpm: 2, bicarbonatePpm: 48, chloridePpm: 7, sulfatePpm: 9, ph: 7.2 };
 const brew: BrewSummary = {
   timestamp: "2026-10-20T08:00:00.000Z", roastAgeDays: 10, daysFrozenBeforeBrew: 2, recipeName: "House", recipeStyle: { name: "Cold brew", brewsLike: "cold_brew" }, methodKind: "filter",
@@ -270,6 +273,10 @@ describe("what the AI sees: every field always sent or switchable (llm-contract.
   it.each(cases.filter(([, , sees]) => sees !== "always"))("%s.%s goes with %s", (place, key, sees) => {
     expect(sent(toLlmInput(full) as Obj, place, key)).toBe(true);
     expect(sent(toLlmInput(full, new Set([sees as AiDetail])) as Obj, place, key)).toBe(false);
+  });
+
+  it("a dial's own fields are never sent, only the unit they give", () => {
+    for (const input of [toLlmInput(full), toSuggestInput(suggest)]) expect(JSON.stringify(input)).not.toMatch(/dialStyle|clicksPerTurn|numbersPerTurn|clicksPerNumber|numbersBackwards|grinderDial/);
   });
 
   it("bean containerId is never sent to the AI", () => {
@@ -362,8 +369,8 @@ const HISTORY_ROW: Record<Exclude<keyof HistoryRow, "id">, Sees> = {
   current: "always",
   best: "always", // field by field in HISTORY_BEST
 };
-// grinderDial is only the history panel's: the worker doesn't load it.
-const HISTORY_BEST: Record<Exclude<keyof HistoryBest, "grinderDial">, Sees> = { grindSetting: "always", grinder: "always", tempC: "temp", rating: "always", at: "always", recipe: "always" };
+// grinderDial only gives the unit.
+const HISTORY_BEST: Record<Exclude<keyof HistoryBest, "grinderDial"> | "settingUnit", Sees> = { grindSetting: "always", settingUnit: "always", grinder: "always", tempC: "temp", rating: "always", at: "always", recipe: "always" };
 const ANALYSIS: Record<keyof PastAnalysis, Sees> = {
   reasoning: "always",
   nextStep: "always",
@@ -403,7 +410,7 @@ const suggest: SuggestContext = {
         lastAt: "2026-10-01T07:00:00.000Z",
         bestRating: 4.5,
         current: true,
-        best: { grindSetting: 18, grinder: "C40", tempC: 94, rating: 4.5, at: "2026-09-01T07:00:00.000Z" },
+        best: { grindSetting: 18, grinder: "EK43", grinderDial: grinder, tempC: 94, rating: 4.5, at: "2026-09-01T07:00:00.000Z" },
       },
     ],
     brewers: [
@@ -567,7 +574,7 @@ describe("what a recap summary sends (llm-contract.md §9f)", () => {
     expect(brews(["problems"])[0]!.problems).toBeUndefined();
     const equipment = (hidden: AiDetail[]) => toPeriodInput(context, new Set(hidden)).equipment as Obj;
     expect((equipment([]).grinders as Obj).EK43).toMatchObject({ burrType: "flat" });
-    expect((equipment(["grinderDetails"]).grinders as Obj | undefined)?.EK43).toBeUndefined(); // only its name, on the brew
+    expect((equipment(["grinderDetails"]).grinders as Obj).EK43).toEqual({ settingUnit: "clicks from zero" }); // only its name, on the brew
     const year = (hidden: AiDetail[]) => toPeriodInput(context, new Set(hidden)).yearHighlights as Obj;
     expect(year([])).toMatchObject({ origins: expect.any(Array), processes: expect.any(Array), varieties: expect.any(Array) });
     const off = year(["origin", "process", "variety"]);

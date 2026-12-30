@@ -1,4 +1,5 @@
 import { EMPTY_AI_PREFERENCES } from "@barista/shared/aiPreferences";
+import { PLAIN_DIAL } from "@barista/shared/grindDial";
 import { DEFAULT_RESEARCH } from "@barista/shared/researchSettings";
 import { randomUUID } from "node:crypto";
 import { analysisRequests, beanFreezes, beans, brewLogMarks, brewLogs, brewers, ingredients, drinkIngredients, drinks, grinders, llmAnalyses, recipeGrindSettings, recipes, recipeSteps, users, waterProfiles, workspaces, prepTools, brewLogTools, brewProblems, brewLogProblems, brewLogFlavors, flavorLexicons, recipeStyles } from "@barista/shared/schema";
@@ -344,12 +345,23 @@ describe("processBrewAnalysis", () => {
     expect(context.brew).toMatchObject({ actualGrindSetting: 20, machine: null });
     expect(context.brew.grinder).toEqual({
       name: "Comandante C40", adjustment: "stepped", settingMin: 0, settingMax: 40, stepSize: 1, usualAdjustment: 2, burrType: null, burrSizeMm: null, power: null,
-      variableSpeed: false, rpmMin: null, rpmMax: null,
+      variableSpeed: false, rpmMin: null, rpmMax: null, ...PLAIN_DIAL,
     });
     expect(context.brew.grindRpm).toBeNull();
     expect((await brewOf("day6")).grinder?.name).toBe("Comandante C40");
     expect((await brewOf("day7")).grinder).toBeNull();
     expect(context.recipe?.grindStartingPoints).toEqual([{ grinderName: "Comandante C40", setting: 21 }]);
+  });
+
+  it("GRIND-DIAL-24, 28: a starting point on a grinder with turns has its unit, and an old one is left out", async () => {
+    llm.mockResolvedValue(ANALYSIS);
+    const recipeId = (await db.select({ id: recipes.id }).from(recipes))[0]!.id;
+    const [k6, old] = [randomUUID(), randomUUID()];
+    const turns = { workspaceId, dialStyle: "turns" as const, clicksPerTurn: 60 };
+    await db.insert(grinders).values([{ id: k6, name: "K6", ...turns }, { id: old, name: "Old K6", ...turns }]);
+    await db.insert(recipeGrindSettings).values([{ id: randomUUID(), recipeId, grinderId: k6, setting: 162 }, { id: randomUUID(), recipeId, grinderId: old, setting: 2.75 }]);
+    await processBrewAnalysis({ brewLogId: logIds.day8! });
+    expect((llm.mock.calls[0]![1] as BrewContext).recipe?.grindStartingPoints).toEqual([{ grinderName: "K6", setting: 162, settingUnit: "clicks from zero" }]);
   });
 
   it("tells the LLM a variable-speed grinder's range and each brew's RPM", async () => {

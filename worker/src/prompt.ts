@@ -12,22 +12,23 @@ import type { PreferencesInput } from "./preferences.js";
 import { profileLines, type BrewProfile } from "@barista/shared/brewProfile";
 import type { BeanReviewContext } from "./beanReview.js";
 import type { PeriodContext } from "./periodContext.js";
-import type { BrewContext, BrewSummary, GrinderInfo, WaterInfo } from "./context.js";
+import type { BrewContext, BrewSummary } from "./context.js";
+import { equipment, SETTING_UNIT, unitOf, usableSetting } from "./equipment.js";
 import type { BrewerInfo, SuggestContext } from "./suggestContext.js";
 
 // Stored with each analysis (llm_analyses.prompt_version), so results can be
 // compared across changes (npm run eval). Bump it whenever the input, the
 // prompt or the schema changes.
 // It carries the research version (@barista/shared/research) after the dot.
-export const PROMPT_VERSION = `2026-12-f.${RESEARCH_VERSION}`;
+export const PROMPT_VERSION = `2026-12-g.${RESEARCH_VERSION}`;
 // The chat's own prompt (CHAT_SYSTEM, CHAT_PROPOSALS): replies don't store
 // it, the eval's propose runs do (docs/api/llm-contract.md §9e).
-export const CHAT_PROMPT_VERSION = "2026-12-d";
+export const CHAT_PROMPT_VERSION = "2026-12-e";
 // A recap's summary (RECAP_SYSTEM, toPeriodInput, the schema), stored on the
 // recaps row (docs/api/llm-contract.md §9f).
-export const RECAP_PROMPT_VERSION = "2026-11-d";
+export const RECAP_PROMPT_VERSION = "2026-12-a";
 // Learning preferences (docs/api/llm-contract.md §9g).
-export const PREFERENCES_PROMPT_VERSION = "2026-11-d";
+export const PREFERENCES_PROMPT_VERSION = "2026-12-a";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type LlmInput = { [key: string]: Json };
@@ -49,13 +50,12 @@ export function compact(value: unknown): Json | undefined {
   return value as Json;
 }
 
-const WATER_FIGURES: Array<keyof WaterInfo> = ["tdsPpm", "generalHardnessPpm", "alkalinityPpm", "calciumPpm", "magnesiumPpm", "sodiumPpm", "potassiumPpm", "bicarbonatePpm", "chloridePpm", "sulfatePpm", "ph"];
-
 // One brew as the AI sees it: the grinder and water by name (their details
 // are in `equipment`), without what the workspace keeps from the AI.
 export function brewInput(b: BrewSummary, hidden: ReadonlySet<AiDetail>): Record<string, unknown> {
   const { grinder, water, machine, marks, prepTools, problems, drink, steeping, servings, ...rest } = b;
   const out: Record<string, unknown> = { ...rest, grinder: grinder?.name, water: hidden.has("water") ? undefined : water?.name };
+  out.actualGrindSetting = usableSetting(grinder, b.actualGrindSetting);
   if (steeping) out.steeping = true;
   if (!hidden.has("machine")) out.machine = machine;
   if (!hidden.has("marks")) out.marks = marks;
@@ -81,28 +81,6 @@ export function brewInput(b: BrewSummary, hidden: ReadonlySet<AiDetail>): Record
     delete out.drinkTastingNotes;
   } else out.drink = drink;
   return out;
-}
-
-// Each grinder and water once, by name.
-function equipment(used: Array<{ grinder: GrinderInfo | null; water: WaterInfo | null }>, hidden: ReadonlySet<AiDetail>): Record<string, unknown> {
-  const grinders: Record<string, unknown> = {};
-  const waters: Record<string, unknown> = {};
-  for (const { grinder, water } of used) {
-    if (grinder && !(grinder.name in grinders)) {
-      const { name, ...details } = grinder;
-      const shown: Partial<GrinderInfo> = hidden.has("grinderDetails") ? {} : details;
-      if (hidden.has("rpm")) {
-        delete shown.variableSpeed;
-        delete shown.rpmMin;
-        delete shown.rpmMax;
-      }
-      grinders[name] = shown;
-    }
-    if (water && !hidden.has("water") && !(water.name in waters)) {
-      waters[water.name] = hidden.has("waterMinerals") ? {} : Object.fromEntries(WATER_FIGURES.map((k) => [k, water[k]]));
-    }
-  }
-  return { grinders, waters };
 }
 
 export function beanInput(info: BrewContext["bean"], hidden: ReadonlySet<AiDetail>): Record<string, unknown> {
@@ -260,9 +238,9 @@ export function toPeriodInput(context: PeriodContext, hidden: ReadonlySet<AiDeta
 // The coffee's history (§9b): counts always; each row's best brew's
 // temperature only when temp is sent, as a brew's is. Ids stay here.
 function historyInput(h: SuggestContext["history"], hidden: ReadonlySet<AiDetail>): Record<string, unknown> {
-  const row = ({ id: _id, best, ...r }: SuggestContext["history"]["recipes"][number]) => ({
+  const row = ({ id: _id, best: { grinderDial, ...best }, ...r }: SuggestContext["history"]["recipes"][number]) => ({
     ...r,
-    best: { ...best, tempC: hidden.has("temp") ? undefined : best.tempC },
+    best: { ...best, tempC: hidden.has("temp") ? undefined : best.tempC, ...unitOf(grinderDial) },
   });
   return { brews: h.brews, firstAt: h.firstAt, lastAt: h.lastAt, recipes: h.recipes.map(row), brewers: h.brewers.map(row) };
 }
@@ -359,6 +337,12 @@ export interface PromptSection {
   when: (input: LlmInput) => boolean;
   text: string;
 }
+
+// Whether a setting in clicks from zero is anywhere in what's sent: on a
+// grinder, beside a setting, or in a past vote's text.
+const countsInTurns = (input: unknown): boolean => JSON.stringify(input).includes(SETTING_UNIT);
+// For the prompts that aren't built from sections.
+export const withTurnsDial = (system: string, input: unknown): string => (countsInTurns(input) ? `${system} ${PROMPT_TEXT.turnsDial}` : system);
 
 export const PROMPT_SECTIONS: PromptSection[] = [
   {
@@ -489,6 +473,11 @@ export const PROMPT_SECTIONS: PromptSection[] = [
     text: PROMPT_TEXT.usualAdjustment,
   },
   {
+    key: "turnsDial",
+    when: countsInTurns,
+    text: PROMPT_TEXT.turnsDial,
+  },
+  {
     key: "retention",
     when: (i) => anyBrew(i, "grinderRetentionGrams"),
     text: PROMPT_TEXT.retention,
@@ -588,6 +577,7 @@ export const BEAN_REVIEW_SECTIONS: PromptSection[] = [
   { key: "reviewCore", when: () => true, text: PROMPT_TEXT.reviewCore },
   { key: "reviewOutput", when: () => true, text: PROMPT_TEXT.reviewOutput },
   PROMPT_SECTIONS.find((s) => s.key === "drink")!,
+  PROMPT_SECTIONS.find((s) => s.key === "turnsDial")!,
   PROMPT_SECTIONS.find((s) => s.key === "end")!,
 ];
 
@@ -639,8 +629,9 @@ export const CHAT_PROPOSALS =
 // person's own instructions. Not editable under Your AI prompt.
 export const RECAP_SYSTEM =
   "You are a coffee expert writing a short recap of a home barista's week, month or year of brewing, from their brew journal. You get JSON: the period (kind says weekly, monthly or yearly), its figures, the period before's figures for comparison, and the period's brews, newest first (brewsLeftOut says how many weren't sent; brewsChosen says which were: the newest, or for a year a share from every month, each month's best and lowest rated). A year also has months, each month's figures, and monthlySummaries, the summaries already written for its months: cover the whole year from these, not just its last weeks. Kind yearInCoffee is their Year in Coffee, 1 January to 6 December, written to be shared: it also has yearHighlights (longest streak, busiest month and weekday, favourite hour, top origins, roasters, processes, varieties and flavors, the most improved recipe or bean); celebrate the year from these and the figures, still grounded, and make the last highlight one thing to try next year. A missing key means it wasn't recorded; ratings run 0.5-5 and averageRating is the coffee rating. Write summary: two to four plain sentences on how the period went: what they brewed most, what rated best and what may explain it (grind, ratio, temperature, roast age, recipe, brewer), and what changed from the period before. Then highlights: one to four short points of under 20 words each, the last a single concrete thing to try next period, grounded in their brews. experiments, when there, counts the experiment cups brewed in the period (kept apart from the brews and figures) and the experiments they finished with the option they preferred (null: none): mention them briefly. Only use what's in the data: don't invent beans, tasting notes or numbers, and with few rated brews say what you can without overreaching. Warm but not gushing; plain text, no Markdown.";
-export function buildRecapSystem(custom?: PromptCustom): string {
-  return custom?.prompt.instructions ? `${RECAP_SYSTEM} The barista's own instructions: ${custom.prompt.instructions}` : RECAP_SYSTEM;
+export function buildRecapSystem(custom: PromptCustom | undefined, input: LlmInput): string {
+  const system = withTurnsDial(RECAP_SYSTEM, input);
+  return custom?.prompt.instructions ? `${system} The barista's own instructions: ${custom.prompt.instructions}` : system;
 }
 
 // Summarize and continue (docs/api/chat.md §12, "Long chats";
