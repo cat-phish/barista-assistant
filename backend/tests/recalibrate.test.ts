@@ -49,7 +49,7 @@ async function setup(fields: Record<string, unknown> = {}, timeZone?: string) {
 
 describe("recalibrate", () => {
   it("test_GRINDER_DATA_33_34_35_minus_3_then_plus_3_restores_every_setting", async () => {
-    const own = { settingMin: 0, settingMax: 40, startingSetting: 20.55, startingPoints: [{ method: "filter", style: null, setting: 22 }, { method: "espresso", style: null, setting: 8.1 }], stepSize: 0.1, usualAdjustment: 2 };
+    const own = { settingMin: 0, settingMax: 40, startingSetting: 20.55, startingPoints: [{ method: "filter", style: null, setting: 22 }, { method: "espresso", style: null, setting: 8.1 }], stepSize: 0.1, usualAdjustment: 2, typicalSettings: [{ method: "filter", style: null, from: 1, to: 28, url: null }] };
     const s = await setup(own);
     const logs = [await s.brew(20), await s.brew(17), await s.brew(18.35)]; // 20 becomes 17, and 17 becomes 14: each once
     const other = (await s.owner.agent.post(`${s.base}/grinders`).send({ name: "Ode" })).body.grinder.id as string;

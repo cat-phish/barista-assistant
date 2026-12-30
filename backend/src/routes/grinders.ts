@@ -7,9 +7,9 @@ import { db } from "../db.js";
 import { isDuplicateEntryError, parseBody, parseQuery, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { addUsageRoute, grinderUsage } from "../usage.js";
-import { BURR_TYPES, brewLogs, GRINDER_ADJUSTMENTS, GRINDER_POWER, grinders, type Grinder } from "@barista/shared/schema";
+import { BURR_TYPES, brewLogs, GRINDER_ADJUSTMENTS, GRINDER_POWER, grinders, type Grinder, type GrinderTypicalSetting } from "@barista/shared/schema";
 import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from "../validation.js";
-import { emptyAsNull, startingPointsSchema, unavailableMethodsSchema } from "../grinderStart.js";
+import { emptyAsNull, startingPointsSchema, typicalSettingsSchema, unavailableMethodsSchema } from "../grinderStart.js";
 import { countsAsBrew } from "@barista/shared/statsRows";
 import { dialError, hasTurns, PLAIN_DIAL, type Dial } from "@barista/shared/grindDial";
 import { usualMoves, type UsualMove } from "@barista/shared/usualMoves";
@@ -51,11 +51,12 @@ const grinderFields = {
   rpmMax: rpmSchema,
   startingSetting: settingSchema,
   startingPoints: startingPointsSchema.nullable().optional(),
+  typicalSettings: typicalSettingsSchema.nullable().optional(),
   unavailableMethods: unavailableMethodsSchema.nullable().optional(),
 };
 
 type GrinderBody = { [K in keyof typeof grinderFields]?: z.infer<(typeof grinderFields)[K]> };
-type RangeBody = { settingMin?: number | null; settingMax?: number | null; rpmMin?: number | null; rpmMax?: number | null; variableSpeed?: boolean };
+type RangeBody = { settingMin?: number | null; settingMax?: number | null; rpmMin?: number | null; rpmMax?: number | null; variableSpeed?: boolean; typicalSettings?: GrinderTypicalSetting[] | null };
 
 // A range is a pair: both ends (min < max), or null on either clears both.
 function pairIssue(min: number | null | undefined, max: number | null | undefined, keys: [string, string], ctx: z.RefinementCtx): void {
@@ -70,14 +71,17 @@ function pairIssue(min: number | null | undefined, max: number | null | undefine
 function rangeIssue(body: RangeBody, ctx: z.RefinementCtx): void {
   pairIssue(body.settingMin, body.settingMax, ["settingMin", "settingMax"], ctx);
   pairIssue(body.rpmMin, body.rpmMax, ["rpmMin", "rpmMax"], ctx);
+  body.typicalSettings?.forEach((t, i) => {
+    if (t.from >= t.to) ctx.addIssue({ code: "custom", path: ["typicalSettings", i, "to"], message: "must be greater than from" });
+  });
   if (body.variableSpeed === false && (body.rpmMin ?? null) !== null) {
     ctx.addIssue({ code: "custom", path: ["rpmMin"], message: "an RPM range is only for a variable-speed grinder" });
   }
 }
 // Clearing either end clears both; a grinder that isn't variable speed has no RPM range.
-// Empty starting-point and method lists are stored as null.
+// Empty starting-point, typical-setting and method lists are stored as null.
 function clearRangeTogether<T extends RangeBody & Pick<GrinderBody, "startingPoints" | "unavailableMethods">>(body: T): T {
-  const out = { ...body, startingPoints: emptyAsNull(body.startingPoints), unavailableMethods: emptyAsNull(body.unavailableMethods) };
+  const out = { ...body, startingPoints: emptyAsNull(body.startingPoints), typicalSettings: emptyAsNull(body.typicalSettings), unavailableMethods: emptyAsNull(body.unavailableMethods) };
   if (out.settingMin === null || out.settingMax === null) Object.assign(out, { settingMin: null, settingMax: null });
   if (out.rpmMin === null || out.rpmMax === null || out.variableSpeed === false) Object.assign(out, { rpmMin: null, rpmMax: null });
   return out;
@@ -92,6 +96,7 @@ function dialIssue(dial: Dial, body: GrinderBody): string | null {
     ["settingMax", body.settingMax],
     ["startingSetting", body.startingSetting],
     ...(body.startingPoints ?? []).map((p, i): [string, number] => [`startingPoints.${i}.setting`, p.setting]),
+    ...(body.typicalSettings ?? []).flatMap((t, i): Array<[string, number]> => [[`typicalSettings.${i}.from`, t.from], [`typicalSettings.${i}.to`, t.to]]),
   ];
   for (const [key, setting] of settings) {
     const error = settingError(dial, setting);
@@ -131,6 +136,7 @@ const summary = {
   rpmMax: grinders.rpmMax,
   startingSetting: grinders.startingSetting,
   startingPoints: grinders.startingPoints,
+  typicalSettings: grinders.typicalSettings,
   unavailableMethods: grinders.unavailableMethods,
   archivedAt: grinders.archivedAt,
   createdAt: grinders.createdAt,

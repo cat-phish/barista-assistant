@@ -91,16 +91,17 @@ export function dialReading(dial: TurnsDial, text: string): Parsed<string> {
 // in the form's boxes: 1.03 left as it is would be read as number 3. On any
 // other dial they stay as the saved dial wrote them. `shown` is the dial they
 // are written in now; returns the new one.
-export function restyleSaved(form: DialForm & { settingMin: string; settingMax: string; startingSetting: string; startRows: Array<{ setting: string }> }, saved: Grinder, shown: Dial): Dial {
+export function restyleSaved(form: DialForm & { settingMin: string; settingMax: string; startingSetting: string; startRows: Array<{ setting: string }>; typicalRows: Array<{ from: string; to: string }> }, saved: Grinder, shown: Dial): Dial {
   if (!hasTurns(saved)) return shown;
   const { dial } = parseDial(form);
   const next = dial && hasTurns(dial) && dial.dialStyle !== saved.dialStyle && dial.clicksPerTurn === saved.clicksPerTurn ? dial : saved;
-  const settings = [saved.settingMin, saved.settingMax, saved.startingSetting, ...(saved.startingPoints ?? []).map((p) => p.setting)].filter((n) => n !== null);
+  const settings = [saved.settingMin, saved.settingMax, saved.startingSetting, ...(saved.startingPoints ?? []).map((p) => p.setting), ...(saved.typicalSettings ?? []).flatMap((t) => [t.from, t.to])].filter((n) => n !== null);
   const texts = new Map(settings.map((n) => [writeDial(shown, n), writeDial(next, n)]));
   const rewrite = (text: string) => texts.get(text) ?? text;
   form.settingMin = rewrite(form.settingMin);
   form.settingMax = rewrite(form.settingMax);
   form.startingSetting = rewrite(form.startingSetting);
   for (const row of form.startRows) row.setting = rewrite(row.setting);
+  for (const row of form.typicalRows) Object.assign(row, { from: rewrite(row.from), to: rewrite(row.to) });
   return next;
 }

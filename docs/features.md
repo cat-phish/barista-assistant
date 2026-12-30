@@ -187,6 +187,10 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   40 clicks or 4, it asks which. Converting needs **I understand**, and a
   barista can do it only when all the brews are their own. A setting that can't
   be read is shown as "2.75 (old setting)" until you edit it.
+  **Typical settings** on a grinder's page is a list of the usual range for each
+  brew method or style on that grinder model, such as 22–28 for filter on a C40.
+  You type it yourself; it's kept apart from Starting points, which are your own
+  settings. Changing the dial converts the ranges, and Recalibrate leaves them.
   **Recalibrate** on a grinder's page shifts its saved settings after you moved
   its zero point: with − and 3, an old 20 becomes 17. It covers all brews or
   those between two days, and, unless you untick it, the recipes, starting
@@ -198,7 +202,7 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   **New burrs** on a grinder's page adds the grinder again with other burrs, such
   as "DF64 (SSP MP)", so settings from the two never mix. The new one gets the
   dial, range, step size, power, speed and the methods it can't grind for. Brews,
-  recipe settings, starting points, the usual adjustment and notes stay with the
+  recipe settings, starting points, typical settings, the usual adjustment and notes stay with the
   old one, which is archived unless you untick that.
   The AI works with the total clicks on a grinder whose dial has turns: its text
   talks in changes ("4 clicks finer"), and a setting it suggests is shown the

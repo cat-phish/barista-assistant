@@ -35,6 +35,9 @@ grinder. Recipes are grinder-neutral.
     { "method": "espresso", "style": null, "setting": 8 },
     { "method": "filter", "style": "cold_brew", "setting": 30 }
   ],
+  "typicalSettings": [
+    { "method": "filter", "style": null, "from": 22, "to": 28, "url": "https://example.com/c40" }
+  ],
   "unavailableMethods": ["stovetop"],
   "archivedAt": null,
   "createdAt": "2026-10-18T09:00:00.000Z"
@@ -61,6 +64,7 @@ Everything after `name` is optional (`null` when unknown):
 | `rpmMin`, `rpmMax` | the speed range, integers 50–5000; both or neither, min < max, and only when `variableSpeed` is `true` |
 | `startingSetting` | the general starting point, on the dial like a grind setting (0 ≤ n < 10000, ≤ 2 decimals) |
 | `startingPoints` | up to 20 `{ method, style, setting }`: `method` one of `METHOD_KINDS`, `style` `null` (every style of the method) or one of that method's styles (`STYLES_BY_KIND`, not `other`), `setting` like `startingSetting`; each (method, style) once. `[]` is stored as `null` |
+| `typicalSettings` | up to 20 `{ method, style, from, to, url }`: `method` and `style` as in `startingPoints`, each (method, style) once; `from` and `to` like `startingSetting`, `from` < `to`; `url` the page they came from, an http(s) address of ≤ 1000 chars, or `null`. Every key is required. `[]` is stored as `null`. See "Typical settings" below |
 | `unavailableMethods` | the methods it can't grind for, each of `METHOD_KINDS` once; `[]` is stored as `null` |
 
 The range and step size are sent to the AI analysis so its reasoning can talk
@@ -80,10 +84,11 @@ stored as 162.
 - `shared/src/grindDial.ts` (`@barista/shared/grindDial`) reads and writes the
   dial's way: `readDial`, `writeDial`, and `dialError` for the fields. The
   frontend uses the same file through `frontend/src/lib/grindDial.ts`.
-- On a dial with turns, `settingMin`, `settingMax`, `startingSetting` and each
-  starting point's `setting` must be whole numbers (0–9999), else `400`.
-- A grinder **has history** when a brew, a recipe, a starting point, its range
-  or an experiment's baseline holds a setting for it. A change that would give
+- On a dial with turns, `settingMin`, `settingMax`, `startingSetting`, each
+  starting point's `setting` and each typical setting's `from` and `to` must be
+  whole numbers (0–9999), else `400`.
+- A grinder **has history** when a brew, a recipe, a starting point, a typical
+  setting, its range or an experiment's baseline holds a setting for it. A change that would give
   those settings another meaning needs a choice, `oldSettings` ("Changing the
   dial" below). Without it the answer is `409` and
   `"code": "dial_needs_choice"`, and nothing in that `PATCH` is saved. Switching
@@ -104,7 +109,7 @@ saved numbers are:
 - the grind setting of the grinder's brews;
 - its recipe settings;
 - experiments' base settings;
-- its starting points and range;
+- its starting points, typical settings (which keep their `url`) and range;
 - the settings on saved suggestions, with their routes;
 - the settings on AI chats' proposal cards.
 
@@ -126,7 +131,7 @@ own, else `403`.
   from 60 to 40 clicks per turn, or 200 on a plain K6, which would be 200
   turns. On a saved suggestion or a chat card, which nobody can edit, such a
   setting is emptied instead.
-- **Settings sent in the same `PATCH`** (range, starting points) are already on
+- **Settings sent in the same `PATCH`** (range, starting points, typical settings) are already on
   the new dial. They replace the old ones and aren't converted, so don't send
   the ones that didn't change.
 - **From `plain` with `read`**, `usualAdjustment` and `stepSize` are cleared
@@ -135,7 +140,7 @@ own, else `403`.
 In the app, the grinder form asks for this in a dialog
 (`DialChangeDialog.vue`). It opens when a preview has any `examples` or
 `unreadable`, so when something holds a setting. The form then sends only the
-range and starting points the person changed, and `usualAdjustment` as typed in
+range, starting points and typical settings the person changed, and `usualAdjustment` as typed in
 the dialog when the old dial was a plain number.
 
 **Starting points.** What a recipe's grind for this grinder starts at
@@ -148,6 +153,21 @@ same fallback after the last setting and the recipe's own starting point
 the grinder pickers for recipes and brews of that method; a recipe or brew
 that already uses it keeps it, and the server doesn't refuse it. Neither is
 sent to the AI: the recipe's own starting points are (`docs/api/llm-contract.md` §9).
+
+**Typical settings.** The usual grind range for a brew method on this grinder
+model, such as the one its maker gives. They count from the dial's true zero
+and aren't the person's own settings: those are starting points.
+
+- A recipe uses the row for its style, else the row for its method. The cold
+  styles (`COLD_STYLES`: cold brew, Kyoto drip, rapid cold) use only a row of
+  their own, since cold coffee is ground differently. `typicalSettingFor` in
+  `shared/src/typicalSettings.ts` picks the row, and skips one with an old
+  setting. Nothing uses it yet: suggestions will (B-116).
+- The grinder form drops a row's `url` when its numbers are typed over. The
+  server stores what it's sent.
+- After a dial change, one end can be an old setting next to a converted one,
+  so `from` may then be higher than `to`. A backup keeps such a row. Saving the
+  form asks to fix it.
 
 `createdAt` (read-only) is when the grinder was added; lists sort by it.
 
@@ -217,14 +237,14 @@ What a dial change would do to the saved settings. It changes nothing.
 ```
 
   - `counts`: how many hold a setting for this grinder. `startingPoints`
-    includes the general one.
+    includes the general one. The range and typical settings aren't counted.
   - `examples`: up to five different settings, the newest brews' first, as
     stored before and after. Write `before` with the old dial and `after` with
     the new one.
   - `unreadable`: `kind` is `brew`, `recipe`, `experiment`, `startingSetting`,
-    `startingPoint`, `settingMin` or `settingMax`. `id` is the brew's, recipe's
+    `startingPoint`, `typicalSetting`, `settingMin` or `settingMax`. `id` is the brew's, recipe's
     or experiment's, else `null`. `name` is the brew's coffee, the recipe's or
-    experiment's name, or a starting point's method and style
+    experiment's name, or a starting point's or typical setting's method and style
     (`"filter cold_brew"`). `timestamp` is the brew's. `blocks: true` is a
     whole number, which refuses the change; the others are left alone.
   - `emptied`: how many settings on suggestions and chat cards would be
@@ -254,7 +274,7 @@ was moved (`docs/specs/features/F-GRINDER-DATA.md`). With −3, an old 20 become
   - `includeRecipes`: also shift the recipe settings, the starting points and
     the base settings of open experiments: all of them, whatever the dates.
   - `dryRun`: `true` changes nothing.
-- **Not shifted:** the dial's range, old settings the dial can't read, finished
+- **Not shifted:** the dial's range and typical settings, old settings the dial can't read, finished
   experiments, and settings the AI gave (suggestions and chat cards).
 - **Success (`200 OK`)**, the same for a dry run and the change:
 
@@ -296,7 +316,7 @@ own, so brews, charts and suggestions never mix settings from both.
   `settingMin`, `settingMax`, `stepSize`, `power`, `variableSpeed`, `rpmMin`,
   `rpmMax` and `unavailableMethods`.
 - **Stays with the old entry:** its brews and recipe settings,
-  `startingSetting`, `startingPoints`, `usualAdjustment` and `notes`. They are
+  `startingSetting`, `startingPoints`, `typicalSettings`, `usualAdjustment` and `notes`. They are
   `null` on the new one.
 - **Success (`201 Created`):** `{ "grinder": { ...grinder } }`, the new entry.
 - **Errors:** `400` invalid body; `403` viewer; `404` not in this workspace;

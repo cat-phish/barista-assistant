@@ -561,3 +561,12 @@ to try on the test server.
 - [ ] Press **New burrs** again, type a name that is already in use, and save: the name box says so, and nothing is added or archived. (37905e3, 2026-12-30)
 - [ ] Untick **Archive the old entry**: both grinders stay in the list. (37905e3, 2026-12-30)
 - [ ] On a phone, open the dialog: all boxes and buttons fit, and Enter on the keyboard saves. (37905e3, 2026-12-30)
+
+## 2026-12-30: `32452eb`
+
+- [ ] Edit a plain number grinder and press **Add typical setting** in the new **Typical settings** card. Pick Filter (all styles), type 22 and 28, and save. Open the grinder again: the row is there, and Starting points hasn't changed. Change it, save, then remove it and save. (32452eb, 2026-12-30)
+- [ ] Type a "to" that is lower than the "from", or leave one empty, and save: the row says what's wrong and nothing is saved. A method or style that already has a row can't be picked again. (32452eb, 2026-12-30)
+- [ ] On a K6 (Turns and clicks), type 2.0 and 2.42: the lines under them say "2 turns, 0 clicks" and "2 turns, 42 clicks". (32452eb, 2026-12-30)
+- [ ] On a plain number grinder with only a typical setting of 2.10 to 2.42, change the dial to Turns and clicks with 60 clicks per turn and save. The dialog asks what the saved numbers are. Choose to read the old settings: the range still reads 2.10 to 2.42 afterwards. (32452eb, 2026-12-30)
+- [ ] **Recalibrate** a grinder that has typical settings: they stay the same. **New burrs**: the new grinder has none. (32452eb, 2026-12-30)
+- [ ] In a workspace without an AI model, the Typical settings card is there and works. (32452eb, 2026-12-30)

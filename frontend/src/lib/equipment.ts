@@ -1,6 +1,6 @@
 // Labels and one-line summaries for equipment (docs/api/README.md §3, §3b).
 import type { BrewerInput } from '../api/brewers';
-import type { Brewer, BurrType, Grinder, GrinderAdjustment, GrinderDetails, GrinderPower, GrinderStartingPoint, MachineCapabilities, MethodKind, Preinfusion, ProfileControl, RecipeStyle, StartTrigger } from '../api/types';
+import type { Brewer, BurrType, Grinder, GrinderAdjustment, GrinderDetails, GrinderPower, GrinderStartingPoint, GrinderTypicalSetting, MachineCapabilities, MethodKind, Preinfusion, ProfileControl, RecipeStyle, StartTrigger } from '../api/types';
 import { type DialForm, type DialFormErrors, dialForm, parseDial } from './dialForm';
 import { formatGrams, formatGrind, type Parsed, parseDecimal, parseGrind } from './format';
 import { parseFinishOffset } from './finishOffset';
@@ -86,6 +86,13 @@ export function machineSummary(m: MachineCapabilities): string {
   return parts.length ? parts.join(' · ') : 'No pre-infusion, flow or pressure control';
 }
 
+// A typical setting in the grinder form; target as in startRows.
+export interface TypicalRow {
+  target: string;
+  from: string;
+  to: string;
+  url: string | null; // the page the numbers came from, until they're changed
+}
 // Grinder add/edit form: text inputs, validated like the API (§3b).
 export interface GrinderForm extends DialForm {
   name: string;
@@ -105,15 +112,18 @@ export interface GrinderForm extends DialForm {
   // Method or style starting points; target is "espresso" or "filter/cold_brew"
   // (lib/grinderStart.ts startKey).
   startRows: Array<{ target: string; setting: string }>;
+  typicalRows: TypicalRow[];
   unavailableMethods: MethodKind[];
 }
 export type GrinderFormErrors = Partial<Record<'name' | 'range' | 'stepSize' | 'usualAdjustment' | 'burrSizeMm' | 'rpm' | 'startingSetting', string>> & {
   startRows?: Record<number, string>; // by row index
+  typicalRows?: Record<number, string>;
 } & DialFormErrors;
 
 export function grinderForm(g?: Grinder): GrinderForm {
   const setting = (n: number | null | undefined) => (n == null ? '' : formatGrind(n, g));
   const num = (n: number | null | undefined) => (n == null ? '' : formatGrams(n));
+  const target = (p: { method: MethodKind; style: RecipeStyle | null }) => (p.style ? `${p.method}/${p.style}` : p.method);
   return {
     name: g?.name ?? '',
     notes: g?.notes ?? '',
@@ -130,7 +140,8 @@ export function grinderForm(g?: Grinder): GrinderForm {
     rpmMin: g?.rpmMin == null ? '' : String(g.rpmMin),
     rpmMax: g?.rpmMax == null ? '' : String(g.rpmMax),
     startingSetting: setting(g?.startingSetting),
-    startRows: (g?.startingPoints ?? []).map((p) => ({ target: p.style ? `${p.method}/${p.style}` : p.method, setting: setting(p.setting) })),
+    startRows: (g?.startingPoints ?? []).map((p) => ({ target: target(p), setting: setting(p.setting) })),
+    typicalRows: (g?.typicalSettings ?? []).map((t) => ({ target: target(t), from: setting(t.from), to: setting(t.to), url: t.url })),
     unavailableMethods: [...(g?.unavailableMethods ?? [])],
   };
 }
@@ -180,6 +191,20 @@ export function parseGrinderForm(f: GrinderForm): { errors: GrinderFormErrors; v
     else points.push({ method, style: style ?? null, setting: value.value });
   });
   if (Object.keys(rowErrors).length) errors.startRows = rowErrors;
+  const typicalErrors: Record<number, string> = {};
+  const typical: GrinderTypicalSetting[] = [];
+  f.typicalRows.forEach((row, i) => {
+    const [method, style] = row.target.split('/') as [MethodKind | '', RecipeStyle | undefined];
+    const [from, to] = [readSetting(row.from), readSetting(row.to)];
+    if (!method) typicalErrors[i] = 'Choose a method or style';
+    else if (f.typicalRows.findIndex((o) => o.target === row.target) !== i) typicalErrors[i] = 'Already listed';
+    else if (!row.from.trim() || !row.to.trim()) typicalErrors[i] = 'Enter both ends of the range';
+    else if (!from.ok) typicalErrors[i] = `From: ${from.error}`;
+    else if (!to.ok) typicalErrors[i] = `To: ${to.error}`;
+    else if (dial && from.value >= to.value) typicalErrors[i] = '"To" must be more than "from"';
+    else typical.push({ method, style: style ?? null, from: from.value, to: to.value, url: row.url });
+  });
+  if (Object.keys(typicalErrors).length) errors.typicalRows = typicalErrors;
   if (!dial || Object.keys(errors).length) return { errors, values: null };
   return {
     errors,
@@ -200,6 +225,7 @@ export function parseGrinderForm(f: GrinderForm): { errors: GrinderFormErrors; v
       rpmMax: rpmMax?.ok ? rpmMax.value : null,
       startingSetting: starting?.ok ? starting.value : null,
       startingPoints: points.length ? points : null,
+      typicalSettings: typical.length ? typical : null,
       unavailableMethods: f.unavailableMethods.length ? METHOD_ORDER.filter((k) => f.unavailableMethods.includes(k)) : null,
     },
   };

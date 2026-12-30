@@ -90,23 +90,31 @@ export async function convertSettings(tx: Tx, grinder: Grinder, to: Dial, choice
   if (sent.settingMin !== undefined) old.settingMin = old.settingMax = null;
   if (sent.startingSetting !== undefined) old.startingSetting = null;
   if (sent.startingPoints !== undefined) old.startingPoints = null;
+  if (sent.typicalSettings !== undefined) old.typicalSettings = null;
 
   const held = await heldSettings(tx, old);
   const { read, blocks, ai, unreadable } = await plan(tx, grinder, to, choice, held);
   const stuck = unreadable.filter((u) => u.blocks);
   if (stuck.length > 0) return { ok: false, forbidden: false, unreadable: stuck };
   const next = (setting: number) => read(setting) ?? setting;
+  // 1.1 to 1.9 on a dial that runs backwards: 1.9 is the finer end.
+  const nextRange = (min: number, max: number): [number, number] => {
+    const [from, to] = [next(min), next(max)];
+    return from > to && read(min) !== null && read(max) !== null ? [to, from] : [from, to];
+  };
   await rewriteHeld(tx, grinder.id, held, next);
   await rewriteAi(tx, ai, (setting) => (blocks(setting) ? null : next(setting)));
 
   const own: Partial<Grinder> = {};
   if (old.startingSetting !== null) own.startingSetting = next(old.startingSetting);
   if (old.startingPoints) own.startingPoints = old.startingPoints.map((p) => ({ ...p, setting: next(p.setting) }));
-  if (old.settingMin !== null && old.settingMax !== null) {
-    [own.settingMin, own.settingMax] = [next(old.settingMin), next(old.settingMax)];
-    // 1.1 to 1.9 on a dial that runs backwards: 1.9 is the finer end.
-    if (own.settingMin > own.settingMax && read(old.settingMin) !== null && read(old.settingMax) !== null) [own.settingMin, own.settingMax] = [own.settingMax, own.settingMin];
+  if (old.typicalSettings) {
+    own.typicalSettings = old.typicalSettings.map((t) => {
+      const [from, to] = nextRange(t.from, t.to);
+      return { ...t, from, to };
+    });
   }
+  if (old.settingMin !== null && old.settingMax !== null) [own.settingMin, own.settingMax] = nextRange(old.settingMin, old.settingMax);
   // Distances on the old dial, not clicks (GRIND-DIAL-25).
   if (!hasTurns(grinder)) {
     if (sent.usualAdjustment === undefined) own.usualAdjustment = null;

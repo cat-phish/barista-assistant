@@ -21,6 +21,15 @@ export interface GrinderStartingPoint {
   style: RecipeStyle | null;
   setting: number;
 }
+// The usual range for a method or style on this grinder model, from < to; url
+// is the page it came from (docs/api/grinders.md §3b, "Typical settings").
+export interface GrinderTypicalSetting {
+  method: MethodKind;
+  style: RecipeStyle | null;
+  from: number;
+  to: number;
+  url: string | null;
+}
 export type Preinfusion = (typeof PREINFUSION_MODES)[number];
 export type ProfileControl = (typeof PROFILE_CONTROLS)[number];
 

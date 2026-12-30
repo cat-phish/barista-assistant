@@ -27,7 +27,7 @@ async function populated() {
 
   const yeast = (await post("bean-processes", { name: "Yeast inoculated" })).process.id as string;
   await post("brewer-methods", { name: "Siphon", behaviour: "filter" });
-  const c40 = (await post("grinders", { name: "C40", startingSetting: 22, startingPoints: [{ method: "filter", style: "cold_brew", setting: 30 }], unavailableMethods: ["espresso"] })).grinder.id as string;
+  const c40 = (await post("grinders", { name: "C40", startingSetting: 22, startingPoints: [{ method: "filter", style: "cold_brew", setting: 30 }], typicalSettings: [{ method: "filter", style: null, from: 22, to: 28, url: "https://example.com/c40" }], unavailableMethods: ["espresso"] })).grinder.id as string;
   const nano = (await post("roasting-machines", { name: "Nano 7", capacityGrams: 120 })).machine.id as string;
   const guji = (await post("green-coffees", { name: "Guji", processId: yeast, varieties: ["74110"], species: ["arabica"], originArea: "africa", weightBoughtGrams: 1000 })).greenCoffee.id as string;
   await post("roasts", { greenCoffeeId: guji, machineId: nano, greenGrams: 120, roastedGrams: 103, roastType: "filter", detailedRoastLevel: "city", firstCrackSec: 420, totalSec: 540 });
@@ -512,6 +512,19 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect(await restoredJx({ ...backup, tables: { ...backup.tables, grinders } })).toMatchObject({ dialStyle: "plain", clicksPerTurn: null, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false });
   });
 
+  it("test_GRINDER_DATA_16_keeps_typical_settings_also_with_an_end_the_new_dial_couldnt_read", async () => {
+    const { owner, base } = await populated();
+    const row = (from: number, to: number) => ({ method: "filter", style: null, from, to, url: "https://example.com/k6" });
+    const id = (await owner.agent.post(`${base}/grinders`).send({ name: "K6", typicalSettings: [row(2.1, 2.75)] })).body.grinder.id as string;
+    const typicalOf = async (path: string) => (await owner.agent.get(`${path}/grinders`)).body.grinders.find((g: { name: string }) => g.name === "K6").typicalSettings;
+    const changed = await owner.agent.patch(`${base}/grinders/${id}`).send({ dialStyle: "turns", clicksPerTurn: 60, oldSettings: "read" });
+    expect(changed.body.grinder.typicalSettings).toEqual([row(130, 2.75)]); // to is an old setting now
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Copy", slug: `copy-${randomUUID().slice(0, 8)}`, backup });
+    expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+    expect(await typicalOf(`/api/workspaces/${restored.body.workspaceId}`)).toEqual([row(130, 2.75)]);
+  });
+
   it("restores brews from a file before brews kept their style with their recipe's", async () => {
     const { owner, base } = await populated();
     const backup = (await owner.agent.get(`${base}/backup`)).body;
@@ -689,6 +702,7 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
       [{ ...backup, tables: { ...backup.tables, robots: [] } }, /tables\.robots/],
       [changed("grinders", { colour: "red" }), /tables\.grinders\[0\]\.colour/],
       [changed("grinders", { dialStyle: "rings" }), /tables\.grinders\[0\]\.dialStyle: must be one of/],
+      [changed("grinders", { typicalSettings: [{ method: "filter", style: null, from: 22, to: 28, url: "javascript:alert(1)" }] }), /tables\.grinders\[0\]\.typicalSettings/],
       [changed("grinders", { dialStyle: "turns" }), /tables\.grinders\[0\]\.clicksPerTurn: must be a whole number/],
       [changed("brewers", { kind: "teapot" }), /tables\.brewers\[0\]\.kind: must be one of/],
       [changed("brewers", { startTrigger: "drop" }), /tables\.brewers\[0\]\.startTrigger: must be one of/],

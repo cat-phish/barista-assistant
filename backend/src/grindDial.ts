@@ -52,8 +52,8 @@ export function changesSettings(from: Dial, to: Dial): boolean {
 }
 
 // Whether anything holds a setting for this grinder (GRIND-DIAL-18).
-export async function hasGrindHistory(tx: Tx, grinder: Pick<Grinder, "id" | "settingMin" | "startingSetting" | "startingPoints">): Promise<boolean> {
-  if (grinder.settingMin !== null || grinder.startingSetting !== null || grinder.startingPoints?.length) return true;
+export async function hasGrindHistory(tx: Tx, grinder: Pick<Grinder, "id" | "settingMin" | "startingSetting" | "startingPoints" | "typicalSettings">): Promise<boolean> {
+  if (grinder.settingMin !== null || grinder.startingSetting !== null || grinder.startingPoints?.length || grinder.typicalSettings?.length) return true;
   const { id } = grinder;
   const found = [
     await tx.select({ id: brewLogs.id }).from(brewLogs).where(and(eq(brewLogs.grinderId, id), isNotNull(brewLogs.actualGrindSetting))).limit(1),

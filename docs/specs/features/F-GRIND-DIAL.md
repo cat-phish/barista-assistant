@@ -68,7 +68,8 @@ Reading and writing a setting
 
 Changing the dial of a grinder with history
 - GRIND-DIAL-18: A grinder has history when a brew, a recipe, a starting point, a range or an
-  experiment holds a setting for it. Without history, any dial change just saves.
+  experiment holds a setting for it. Without history, any dial change just saves. Typical
+  settings (F-GRINDER-DATA) count too (added 2026-12-30).
 - GRIND-DIAL-19: Switching between Turns and clicks and Turns, numbers and clicks, with the
   same clicks per turn, changes only how settings are shown. It saves without a dialog. In
   Turns and clicks the clicks count toward coarser, so the JX's 1.9.0 shows as 1.03.

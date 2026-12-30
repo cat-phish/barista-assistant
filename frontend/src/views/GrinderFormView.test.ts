@@ -214,3 +214,46 @@ it('a viewer has no Recalibrate or New burrs', async () => {
   expect(page.find('.recalibrate').exists()).toBe(false);
   expect(page.find('.new-burrs').exists()).toBe(false);
 });
+
+const typical = (from: number, to: number) => [{ method: 'filter' as const, style: null, from, to, url: 'https://example.com/jx' }];
+
+it('GRINDER-DATA-16: typical settings are added, changed and removed by hand, and saved with the grinder', async () => {
+  saved = { ...JX, typicalSettings: typical(60, 90) };
+  const { page, save } = await edit();
+  const card = page.find('.typical');
+  await card.findAll('button').at(-1)!.trigger('click');
+  const rows = () => card.findAll('.typical-row');
+  await rows()[1]!.find('select').setValue('espresso');
+  await rows()[1]!.findAll('input')[0]!.setValue('1.10');
+  await save();
+  expect(update).not.toHaveBeenCalled();
+  expect(rows()[1]!.text()).toContain('Enter both ends of the range');
+  await rows()[1]!.findAll('input')[1]!.setValue('1.20');
+  await save();
+  const espresso = { method: 'espresso', style: null, from: 40, to: 50, url: null };
+  expect(update.mock.calls[0]?.[2]).toMatchObject({ typicalSettings: [...typical(60, 90), espresso] });
+  await rows()[0]!.find('button').trigger('click');
+  await save();
+  expect(update.mock.calls[1]?.[2]).toMatchObject({ typicalSettings: [espresso] });
+});
+
+it('GRIND-DIAL-19, 23: typical settings follow a dial change like starting points', async () => {
+  saved = { ...JX, typicalSettings: typical(60, 90) };
+  const { page, set, save } = await edit();
+  const texts = () => page.findAll<HTMLInputElement>('.typical-row input').map((i) => i.element.value);
+  await set('dial-style', 'numbers');
+  await set('numbers-per-turn', '10');
+  await set('clicks-per-number', '3');
+  expect(texts()).toEqual(['2.0.0', '3.0.0']);
+  await set('dial-style', 'turns');
+  // On other clicks per turn the server converts the ones nobody changed.
+  await set('clicks-per-turn', '40');
+  await save();
+  const dialog = page.findComponent(DialChangeDialog);
+  expect(dialog.props('open')).toBe(true);
+  await dialog.props('save')({ oldSettings: 'read' });
+  expect(update.mock.calls[0]?.[2]).not.toHaveProperty('typicalSettings');
+  // One end typed the new dial's way can't go with the other the old way.
+  await page.find('.typical-row input').setValue('1.39');
+  expect(page.find('.typical-row').text()).toContain('save the new dial first');
+});
