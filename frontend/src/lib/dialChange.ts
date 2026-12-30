@@ -1,6 +1,6 @@
 // Saving a new dial for a grinder with saved settings (docs/api/grinders.md
 // §3b, "Changing the dial"): what the form sends, and the dialog's lines.
-import type { DialPreview, UnreadableSetting } from '../api/grinders';
+import type { DialPreview, HeldSetting } from '../api/grinders';
 import type { Grinder, GrinderDetails, MethodKind, RecipeStyle } from '../api/types';
 import { type GrinderForm, type GrinderFormErrors, grinderForm, parseGrinderForm } from './equipment';
 import { formatAdded } from './format';
@@ -55,8 +55,8 @@ export function coveredText({ brews, recipes, startingPoints, experiments }: Dia
   return parts.flatMap(([unit, n]) => (n > 0 ? [`${n} ${unit}${n === 1 ? '' : 's'}`] : [])).join(', ') || 'its setting range';
 }
 
-// Where a setting that can't be read is: "Brew of Onyx Guji, Oct 12".
-export function unreadableLabel(u: UnreadableSetting): string {
+// Where a saved setting is: "Brew of Onyx Guji, Oct 12".
+export function settingLabel(u: HeldSetting): string {
   if (u.kind === 'brew') return `Brew of ${u.name}${u.timestamp ? `, ${formatAdded(u.timestamp)}` : ''}`;
   if (u.kind === 'recipe') return `Recipe ${u.name}`;
   if (u.kind === 'experiment') return `Experiment ${u.name}`;

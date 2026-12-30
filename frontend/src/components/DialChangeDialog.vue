@@ -4,14 +4,15 @@
 // "Changing the dial"; GRIND-DIAL-20 to 26, 33, 34, 39).
 import { computed, ref, watch } from 'vue';
 import { errorMessage } from '../api/client';
-import type { DialChoice, DialPreview, UnreadableSetting } from '../api/grinders';
+import type { DialChoice, DialPreview } from '../api/grinders';
 import type { Grinder } from '../api/types';
-import { coveredText, unreadableLabel } from '../lib/dialChange';
+import { coveredText } from '../lib/dialChange';
 import { DIAL_STYLE_LABELS, dialReading } from '../lib/dialForm';
 import { formatGrams, formatGrind, parseDecimal } from '../lib/format';
 import { grindCell } from '../lib/grindChart';
 import { type Dial, hasTurns, writeDial } from '../lib/grindDial';
 import ConfirmDialog from './ConfirmDialog.vue';
+import HeldSettingList from './HeldSettingList.vue';
 
 export type DialAnswer = DialChoice & { usualAdjustment?: number | null };
 const props = defineProps<{
@@ -55,11 +56,6 @@ const meanings = computed(() => {
   };
   return { old, tens: meaning(asked.tens, `${old}0`), units: meaning(asked.units, old) };
 });
-function linkTo(u: UnreadableSetting) {
-  if (!u.id) return null;
-  const name = u.kind === 'brew' ? 'journal-entry' : u.kind === 'recipe' ? 'recipe-edit' : 'experiment';
-  return { name, params: { id: u.id } };
-}
 
 let request = 0;
 async function loadPreview(): Promise<void> {
@@ -137,23 +133,11 @@ async function confirm(): Promise<void> {
       </template>
       <template v-if="blocking.length">
         <p class="form-error" role="alert">These don't exist on the new dial, so nothing can be converted. Fix them first{{ blocking.some((u) => u.kind === 'experiment') ? ' (an experiment has to be deleted)' : '' }}:</p>
-        <ul class="unreadable blocking">
-          <li v-for="(u, i) in blocking" :key="i">
-            {{ formatGrind(u.setting, grinder) }}:
-            <RouterLink v-if="linkTo(u)" :to="linkTo(u)!">{{ unreadableLabel(u) }}</RouterLink>
-            <template v-else>{{ unreadableLabel(u) }}</template>
-          </li>
-        </ul>
+        <HeldSettingList class="blocking" :settings="blocking" :dial="grinder" />
       </template>
       <template v-if="leftAlone.length">
         <p>These can't be read on the new dial. They stay as they are, marked "(old setting)", and aren't used until you edit them:</p>
-        <ul class="unreadable left-alone">
-          <li v-for="(u, i) in leftAlone" :key="i">
-            {{ formatGrind(u.setting, grinder) }}:
-            <RouterLink v-if="linkTo(u)" :to="linkTo(u)!">{{ unreadableLabel(u) }}</RouterLink>
-            <template v-else>{{ unreadableLabel(u) }}</template>
-          </li>
-        </ul>
+        <HeldSettingList class="left-alone" :settings="leftAlone" :dial="grinder" />
       </template>
       <p v-if="preview.emptied">
         {{ preview.emptied === 1 ? '1 setting' : `${preview.emptied} settings` }} on AI suggestions and chat cards can't be read on the new dial and will be emptied.
@@ -197,14 +181,9 @@ p {
   font-weight: 600;
   padding: 0;
 }
-.examples,
-.unreadable {
+.examples {
   margin: 0 0 var(--space-3);
   padding-left: var(--space-4);
-}
-.unreadable {
-  max-height: 10rem;
-  overflow-y: auto;
 }
 .field {
   margin-bottom: var(--space-3);
