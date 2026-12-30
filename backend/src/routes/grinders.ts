@@ -14,6 +14,8 @@ import { countsAsBrew } from "@barista/shared/statsRows";
 import { dialError, hasTurns, PLAIN_DIAL, type Dial } from "@barista/shared/grindDial";
 import { usualMoves, type UsualMove } from "@barista/shared/usualMoves";
 import { choiceError, choiceFields, convertSettings, previewDial, type DialPreview } from "../dialConvert.js";
+import { recalibrate, recalibrateSchema, shiftError, type Recalibration } from "../recalibrate.js";
+import { workspaceZone } from "../zone.js";
 import { changesSettings, dialColumns, dialFields, hasGrindHistory, nextDial, settingError } from "../grindDial.js";
 
 // docs/api/grinders.md §3b
@@ -264,6 +266,35 @@ grindersRouter.post("/:grinderId/dial-preview", async (req: Request<GrinderParam
   });
   if (Array.isArray(result)) {
     sendError(res, ...result);
+    return;
+  }
+  res.json(result);
+});
+
+// Shifts the saved settings after the zero point moved (GRINDER-DATA-30 to 38).
+grindersRouter.post("/:grinderId/recalibrate", async (req: Request<GrinderParams>, res: Response<Recalibration>) => {
+  const userId = authedUserId(req);
+  const role = await requireMembership(res, userId, req.params.workspaceId, WRITE_ROLES);
+  if (!role) return;
+  const body = parseBody(recalibrateSchema, req, res);
+  if (!body) return;
+  const zone = await workspaceZone(req.params.workspaceId);
+  const result = await db.transaction(async (tx): Promise<Recalibration | [status: number, message: string]> => {
+    const [current] = await tx.select().from(grinders).where(inWorkspace(req.params)).for("update");
+    if (!current) return [404, "Grinder not found"];
+    const wrong = shiftError(current, body.shift);
+    return wrong ? [400, wrong] : recalibrate(tx, current, body, { userId, role }, zone);
+  });
+  if (Array.isArray(result)) {
+    sendError(res, ...result);
+    return;
+  }
+  if (!body.dryRun && !result.mayApply) {
+    sendError(res, 403, "Only an owner can recalibrate here: some of the brews or experiments are someone else's");
+    return;
+  }
+  if (!body.dryRun && result.inTheWay.length > 0) {
+    sendError(res, 409, "Some settings would go below 0 or above 9999, so nothing was changed", { code: "recalibrate_out_of_range", inTheWay: result.inTheWay });
     return;
   }
   res.json(result);

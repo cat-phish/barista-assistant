@@ -160,7 +160,7 @@ New burrs
 - **`POST …/grinders/:grinderId/recalibrate`**: `{ "shift": -3, "from": null, "to": null,
   "includeRecipes": true, "dryRun": true }`. `dryRun` changes nothing and answers the counts,
   the examples, what is in the way and whether the caller may do it. `409` with the list when
-  GRINDER-DATA-35 stops it, `403` for GRINDER-DATA-37.
+  GRINDER-DATA-35 stops it, `403` for GRINDER-DATA-37. Every field is required (2026-12-30).
 - **`POST …/grinders/:grinderId/new-burrs`**: `{ "name", "burrType", "burrSizeMm",
   "archiveOld" }`. `409` when the name is taken.
 - **Suggestions** (`docs/api/llm-contract.md` §9b): `typicalGrind: { from, to }` in the input in

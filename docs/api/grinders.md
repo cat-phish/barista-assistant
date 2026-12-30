@@ -236,6 +236,50 @@ What a dial change would do to the saved settings. It changes nothing.
 - **Errors:** `400` a wrong dial, or `read` for a `plain` one; `403` viewer;
   `404` not in this workspace.
 
+## `POST /api/workspaces/:workspaceId/grinders/:grinderId/recalibrate`
+
+Shifts the grinder's saved settings by a fixed amount, for when its zero point
+was moved (`docs/specs/features/F-GRINDER-DATA.md`). With −3, an old 20 becomes
+17. The opposite shift with the same range undoes it.
+
+- **Auth Required:** `true` (role `owner`; a `barista` only when every brew it
+  covers, and every experiment with a setting for the grinder, is their own)
+- **Body**, every field required:
+  `{ "shift": -3, "from": "2026-12-01", "to": null, "includeRecipes": true, "dryRun": true }`
+  - `shift`: positive is coarser. −9999 to 9999 with ≤ 2 decimals, not 0; whole
+    clicks on a dial with turns.
+  - `from`, `to`: the first and last day of the brews to shift (`YYYY-MM-DD`,
+    both included), or `null` for no limit. A brew's day is its own local day
+    (`utcOffsetMinutes`), else the workspace's `timeZone`.
+  - `includeRecipes`: also shift the recipe settings, the starting points and
+    the base settings of open experiments: all of them, whatever the dates.
+  - `dryRun`: `true` changes nothing.
+- **Not shifted:** the dial's range, old settings the dial can't read, finished
+  experiments, and settings the AI gave (suggestions and chat cards).
+- **Success (`200 OK`)**, the same for a dry run and the change:
+
+```json
+{
+  "counts": { "brews": 12, "othersBrews": 4, "recipes": 2, "startingPoints": 1, "experiments": 0 },
+  "examples": [{ "before": 20, "after": 17 }],
+  "inTheWay": [],
+  "mayApply": true
+}
+```
+
+  - `counts`: how many settings it covers. `othersBrews` are the ones of
+    `brews` that aren't the caller's. `startingPoints` includes the general one.
+  - `examples`: up to five different settings, the newest brews' first, as
+    stored.
+  - `inTheWay`: the settings that would go below 0 or above 9999, each
+    `{ kind, id, name, timestamp, setting }` as in `unreadable` above. Any of
+    them stops the change.
+  - `mayApply`: whether the caller may do it.
+- **Errors:** `400` invalid body; `403` viewer, or a barista who may not
+  (without `dryRun`); `404` not in this workspace; `409` with
+  `"code": "recalibrate_out_of_range"` and the `inTheWay` list (without
+  `dryRun`). Nothing is changed then.
+
 ## `GET /api/workspaces/:workspaceId/grinders/:grinderId/usage`
 
 What deleting it would take with it (see README, "Deleting").
