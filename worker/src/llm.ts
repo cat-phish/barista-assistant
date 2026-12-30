@@ -14,7 +14,7 @@ import { settingFromAi } from "./equipment.js";
 import type { BeanReviewContext } from "./beanReview.js";
 import type { PeriodContext } from "./periodContext.js";
 import { INSTRUCTIONS_INTRO, LOCKED_SECTIONS, NOTE_INTRO } from "@barista/shared/aiPrompt";
-import { PREFERENCES_SYSTEM, BEAN_REVIEW_SECTIONS, buildChatData, buildChatSystem, buildRecapSystem, customized, toPeriodInput, withTurnsDial, buildSystemPrompt, PROMPT_SECTIONS, promptSections, SUGGEST_SECTIONS, toBeanReviewInput, toLlmInput, grindUnknown, toSuggestInput, type LlmInput, type PromptCustom, type PromptSection } from "./prompt.js";
+import { PREFERENCES_SYSTEM, BEAN_REVIEW_SECTIONS, buildChatData, buildChatSystem, buildRecapSystem, customized, toPeriodInput, withTurnsDial, buildSystemPrompt, PROMPT_SECTIONS, promptSections, SUGGEST_SECTIONS, toBeanReviewInput, toLlmInput, grindUnknown, toSuggestInput, typicalGrind, type LlmInput, type PromptCustom, type PromptSection } from "./prompt.js";
 import type { SuggestContext } from "./suggestContext.js";
 import type { LearnInput } from "./learnPreferences.js";
 import { MAX_LEARNED_CHANGES, MAX_PREFERENCE_TEXT, PREFERENCE_CHANGES } from "@barista/shared/aiPreferences";
@@ -485,10 +485,11 @@ export function onlySuggestionsThatApply(s: ParameterSuggestionResult, context: 
   const espresso = (context.recipe?.methodKind ?? context.brewer?.kind) === "espresso";
   const [min, max] = espresso ? RATIO_RANGE.espresso : RATIO_RANGE.filter;
   const allowed = researchKeysSent(context, hidden, custom);
+  const typical = typicalGrind(context, hidden);
   const fit = (r: ParameterSuggestionResult["routes"][number]): SuggestedRoute => {
     const out: SuggestedRoute = { ...r, findings: [...new Set(r.findings)].filter((k) => allowed.has(k)) };
-    // A setting only means something on the grinder chosen, within its dial.
-    out.grindSetting = !g || grindUnknown(context) ? null : settingFromAi(g, out.grindSetting);
+    // A setting only means something on the grinder chosen, within its dial or the typical range sent.
+    out.grindSetting = !g || (grindUnknown(context) && !typical) ? null : settingFromAi(typical ? { ...g, settingMin: typical.from, settingMax: typical.to } : g, out.grindSetting);
     if (!g?.variableSpeed || hidden.has("rpm")) out.grindRpm = null;
     if (hidden.has("temp")) out.tempC = null;
     // A ratio outside what the method brews at is a slip (e.g. 1:2 for a pour

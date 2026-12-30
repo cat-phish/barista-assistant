@@ -1,7 +1,7 @@
 // How far a grinder sits from its typical settings, learned from everyone's
 // well-rated brews (docs/api/grinders.md §3b, "Calibration offset"). Positive
 // is coarser. Worked out each time, never stored (GRINDER-DATA-29).
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, lt, sql } from "drizzle-orm";
 import type { MySql2Database } from "drizzle-orm/mysql2";
 import { hasTurns, isOldSetting, type Dial } from "./grindDial.js";
 import * as schema from "./schema.js";
@@ -25,7 +25,8 @@ function median(values: number[]): number {
   return (sorted[Math.ceil(half) - 1]! + sorted[Math.floor(half)]!) / 2;
 }
 
-export async function learnedOffset(db: MySql2Database<typeof schema>, grinder: Dial & Pick<Grinder, "id" | "typicalSettings">): Promise<LearnedOffset> {
+// before: only brews before then (npm run eval rebuilds a past suggestion).
+export async function learnedOffset(db: MySql2Database<typeof schema>, grinder: Dial & Pick<Grinder, "id" | "typicalSettings">, before?: Date): Promise<LearnedOffset> {
   const brews = await db
     .select({ method: brewers.kind, style: recipeStyles.brewsLike, setting: brewLogs.actualGrindSetting })
     .from(brewLogs)
@@ -33,7 +34,7 @@ export async function learnedOffset(db: MySql2Database<typeof schema>, grinder: 
     // The brewer used; the recipe's now if that one was deleted.
     .innerJoin(brewers, eq(brewers.id, sql`COALESCE(${brewLogs.brewerId}, ${recipes.brewerId})`))
     .leftJoin(recipeStyles, eq(recipeStyles.id, brewLogs.styleId))
-    .where(and(eq(brewLogs.grinderId, grinder.id), isNotNull(brewLogs.actualGrindSetting), eq(brewLogs.steeping, false), countsAsBrew, sql`COALESCE(${brewLogs.rating}, ${brewLogs.drinkRating}) >= ${MIN_RATING}`));
+    .where(and(eq(brewLogs.grinderId, grinder.id), isNotNull(brewLogs.actualGrindSetting), eq(brewLogs.steeping, false), countsAsBrew, before && lt(brewLogs.timestamp, before), sql`COALESCE(${brewLogs.rating}, ${brewLogs.drinkRating}) >= ${MIN_RATING}`));
 
   const settings = new Map<GrinderTypicalSetting, number[]>();
   for (const { method, style, setting } of brews) {

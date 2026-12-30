@@ -478,8 +478,11 @@ export const PROMPT_SECTION_TEXTS: readonly PromptSectionText[] = [
       "the keys of the research findings it follows (the word in parentheses after \"Research finding:\"), empty for " +
       "none. A route's grindSetting is a number on the named grinder's dial, within its range, from brews on that " +
       "grinder (sameGrinder) or the recipe's grindStartingPoints for it; null when neither gives one or no grinder is " +
-      "named. With grindUnknown (this recipe has no setting for this grinder, saved or brewed), every grindSetting is " +
-      "null: don't borrow or name a grind number anywhere, and say in nextStep to dial the grind in by taste. grindRpm is for a variable-speed grinder only, else null. tempC is the water temperature. ratio is the " +
+      "named. typicalGrind, sent when this recipe has no setting for this grinder, saved or brewed, is the usual range for " +
+      "its method on this grinder model, already adjusted to this grinder. Then every grindSetting is inside it (from and " +
+      "to included), chosen by the bean, roast and batch, never from another recipe's grind; say in nextStep that it's a " +
+      "typical setting to adjust by taste. With grindUnknown (this recipe has no setting for this grinder, saved or " +
+      "brewed, and no typical range), every grindSetting is null: don't borrow or name a grind number anywhere, and say in nextStep to dial the grind in by taste. grindRpm is for a variable-speed grinder only, else null. tempC is the water temperature. ratio is the " +
       "brew ratio to use with the batch, as batch.ratio and brewRatio count it ((water + ice) / dose; for espresso " +
       "shot weight / dose); the batch's amounts follow from it; null keeps batch.ratio. reasoning is a concise 1-2 " +
       "sentence explanation of the routes. nextStep is the one thing to do or watch on this brew, in plain words a " +

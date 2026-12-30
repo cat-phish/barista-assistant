@@ -170,7 +170,9 @@ and aren't the person's own settings: those are starting points.
   styles (`COLD_STYLES`: cold brew, Kyoto drip, rapid cold) use only a row of
   their own, since cold coffee is ground differently. `typicalSettingFor` in
   `shared/src/typicalSettings.ts` picks the row, and skips one with an old
-  setting. Nothing uses it yet: suggestions will (B-116).
+  setting. "Suggest parameters" sends the range, shifted by the calibration
+  offset, for a recipe with no brew and no starting point on the grinder
+  (`docs/api/llm-contract.md` §9b).
 - The grinder form drops a row's `url` when its numbers are typed over. The
   server stores what it's sent.
 - After a dial change, one end can be an old setting next to a converted one,
@@ -191,7 +193,7 @@ its typical settings. Positive is coarser. Example: well-rated filter brews at
   value, or a value without `typed`, is a `400`.
 - `offsetFor` in `shared/src/calibrationOffset.ts` gives the offset for one
   typical setting: the typed one, else the row's own learned one, else the
-  middle of the other rows'. Nothing uses it yet: suggestions will (B-116).
+  middle of the other rows'. The typical range a suggestion gets is shifted by it.
 - Recalibrate leaves a typed offset as it is, and its dialog says so. A learned
   one follows the shifted brews.
 - The app shows the controls only when the workspace has a model, since only

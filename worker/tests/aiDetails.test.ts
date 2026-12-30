@@ -321,6 +321,7 @@ const SUGGEST: Record<keyof SuggestContext, Sees> = {
   recipe: "always",
   brewer: "always", // field by field in BREWER
   grinder: "always", // its name; details in GRINDER
+  typicalGrind: "grinderDetails",
   history: "always", // the coffee's counts, field by field in HISTORY
   brews: "always", // each like brew; unrated ones: unratedHistory
   options: "always", // only the kinds asked; field by field below
@@ -394,9 +395,10 @@ const suggest: SuggestContext = {
   bean: full.bean,
   roastAgeDays: 12,
   daysFrozen: 2,
-  recipe: full.recipe,
+  recipe: { ...full.recipe!, grindStartingPoints: [] }, // typicalGrind is only sent without one
   brewer: { name: "Linea", kind: "espresso", preinfusion: "manual", flowControl: "manual", pressureControl: "manual" },
   grinder,
+  typicalGrind: { from: 24, to: 30 },
   history: {
     brews: 3,
     firstAt: "2026-08-01T07:00:00.000Z",

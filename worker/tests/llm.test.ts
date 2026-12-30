@@ -435,6 +435,7 @@ const suggestContext = (over: Partial<SuggestContext> = {}): SuggestContext => {
     recipe: base.recipe,
     brewer: { name: "V60", kind: "filter", preinfusion: "none", flowControl: "none", pressureControl: "none" },
     grinder,
+    typicalGrind: null,
     history: { brews: 0, firstAt: null, lastAt: null, recipes: [], brewers: [] },
     brews: [
       earlier({ analysis: { reasoning: "Sour.", nextStep: "Grind finer.", confidence: "medium", suggestedGrindDelta: "finer", suggestedTempDelta: 0, suggestedRpmDelta: null, suggestedDoseDelta: null, suggestedYieldDelta: null, helpful: null } }),
@@ -653,6 +654,29 @@ describe("parseSuggestionMessage and onlySuggestionsThatApply", () => {
     expect(onlySuggestionsThatApply(parsed, ek, without("rpm", "temp"))).toMatchObject({ grindRpm: null, tempC: null });
   });
 
+  it("test_GRINDER_DATA_20_21_23_typical_range_in_place_of_grindUnknown", () => {
+    const parsed = parseSuggestionMessage(reply(said));
+    const grind = (grindSetting: number, c: SuggestContext, hidden = new Set<AiDetail>()) => onlySuggestionsThatApply(withRoute(parsed, { grindSetting }), c, hidden).grindSetting;
+    const recipe = { ...suggestContext().recipe!, grindStartingPoints: [] };
+    const typical = suggestContext({ recipe, typicalGrind: { from: 24, to: 30 } });
+    expect(toSuggestInput(typical).typicalGrind).toEqual({ from: 24, to: 30 });
+    expect(toSuggestInput(typical)).not.toHaveProperty("grindUnknown");
+    expect([24, 26, 30].map((n) => grind(n, typical))).toEqual([24, 26, 30]);
+    expect([23.99, 30.01, 35].map((n) => grind(n, typical))).toEqual([null, null, null]);
+    // On a dial with turns, the whole click it's saved as counts.
+    const turns = { ...typical, grinder: { ...grinder!, settingMax: null, dialStyle: "turns" as const, clicksPerTurn: 60 } };
+    expect([30.4, 30.6].map((n) => grind(n, turns))).toEqual([30, null]);
+    // Grinder details off: neither sent nor used.
+    const off = without("grinderDetails");
+    expect(toSuggestInput(typical, off)).not.toHaveProperty("typicalGrind");
+    expect(toSuggestInput(typical, off)).toHaveProperty("grindUnknown", true);
+    expect(grind(26, typical, off)).toBeNull();
+    // A recipe with its own setting ignores the range.
+    const known = suggestContext({ typicalGrind: { from: 24, to: 30 } });
+    expect(toSuggestInput(known)).not.toHaveProperty("typicalGrind");
+    expect(grind(19, known)).toBe(19);
+  });
+
   it("alternatives: the option named, of its kind, one of each kind, as the row", () => {
     const parsed = parseSuggestionMessage(
       reply({
@@ -825,7 +849,7 @@ it("a changed prompt text comes with a new version", () => {
     recap: [RECAP_PROMPT_VERSION, hash(RECAP_SYSTEM)],
     preferences: [PREFERENCES_PROMPT_VERSION, hash(PREFERENCES_SYSTEM)],
   }).toEqual({
-    analysis: ["2026-12-g", "9eb09efaeb32"],
+    analysis: ["2026-12-h", "df1ae0129887"],
     chat: ["2026-12-f", "a5011967f91b"],
     chatSummary: ["2026-11-a", "0433f8942a84"],
     recap: ["2026-12-a", "cc1817e70671"],

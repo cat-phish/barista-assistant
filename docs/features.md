@@ -197,6 +197,10 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   rated 4 or more fit one typical setting, and follows the brews when they
   change. With an AI model set up you can type your own or turn it off, for
   everyone in the workspace.
+  When a recipe has no brews and no starting point on a grinder, **Suggest
+  parameters** picks a grind inside the typical range, shifted by the
+  calibration offset: 22–28 with an offset of +2 becomes 24–30. Without a
+  typical setting for the method, the grind stays blank.
   **Recalibrate** on a grinder's page shifts its saved settings after you moved
   its zero point: with − and 3, an old 20 becomes 17. It covers all brews or
   those between two days, and, unless you untick it, the recipes, starting
