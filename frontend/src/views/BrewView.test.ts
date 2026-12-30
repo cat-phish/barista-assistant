@@ -21,13 +21,17 @@ let recipeSteps: RecipeStep[];
 let recipeStyle: Recipe['style'];
 let grinders: Grinder[];
 let guests: Guest[];
+let recipeExtra: Partial<Recipe>;
+let more: Record<string, unknown>; // lists beyond the ones start() names
+let replies: Record<string, unknown>; // answers by "METHOD end-of-the-path", before the lists
+let sent: { path: string; body: Record<string, unknown> | null }[]; // every POST and PUT
 let lastSetting: { grindSetting: number; grindRpm: null; timestamp: string } | null;
-const brewer = (kind: 'filter' | 'espresso') => ({ id: kind, name: kind, kind, method: kind, archivedAt: null, startTrigger: brewerTrigger }) as unknown as Brewer;
+const brewer = (kind: 'filter' | 'espresso') => ({ id: kind, name: kind, kind, method: kind, archivedAt: null, groundsRetention: null, startTrigger: brewerTrigger }) as unknown as Brewer;
 const recipe = (kind: 'filter' | 'espresso') =>
   ({
     id: 'r1', name: 'House', brewer: brewer(kind), style: recipeStyle, steps: recipeSteps, prepToolIds: [], grindSettings: [], archivedAt: null, targetDoseGrams: 18,
     targetWaterGrams: kind === 'filter' ? 250 : null, targetIceGrams: null, targetTempC: 94, expectedYieldGrams: kind === 'espresso' ? 36 : null,
-    expectedFinishMinSec: null, expectedFinishMaxSec: null, dilutionRatio: null, flowUnit: 'g_s', startTrigger: recipeTrigger,
+    expectedFinishMinSec: null, expectedFinishMaxSec: null, dilutionRatio: null, flowUnit: 'g_s', startTrigger: recipeTrigger, ...recipeExtra,
   }) as unknown as Recipe;
 
 const scale = fakeScale();
@@ -37,6 +41,10 @@ beforeEach(async () => {
   localStorage.clear();
   saved = null;
   brewerTrigger = recipeTrigger = null;
+  recipeExtra = {};
+  more = {};
+  replies = {};
+  sent = [];
   recipeSteps = [];
   recipeStyle = null;
   grinders = [];
@@ -69,11 +77,17 @@ const weightButtons = (page: VueWrapper) => page.findAll('button[aria-label^="Us
 async function start(kind: 'filter' | 'espresso', withRecipe = true, repeated: Partial<BrewLog> | null = null, path = repeated ? '/brew?repeat=old' : '/brew') {
   const lists = {
     beans: [{ id: 'b1', beanName: 'Kenya', roasterName: 'Onyx', archivedAt: null, restingUntil: null }], recipes: withRecipe ? [recipe(kind)] : [], grinders, lastSetting, brewers: [brewer(kind)],
-    drinks: [], categories: [], waterProfiles: [], tools: [], methods: [], problems: [], vessels: [], guests, brewLogs: [], channels: [], pushDevices: [],
+    drinks: [], categories: [], waterProfiles: [], tools: [], methods: [], problems: [], vessels: [], guests, brewLogs: [], channels: [], pushDevices: [], ...more,
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
-    if (init.method !== 'POST') return Response.json(url.endsWith('/brew-logs/old') ? { brewLog: repeated } : lists);
-    saved = JSON.parse(init.body as string);
+    const method = init.method ?? 'GET';
+    const path = url.split('?')[0]!;
+    const body = init.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : null;
+    if (method !== 'GET') sent.push({ path, body });
+    const reply = Object.entries(replies).find(([key]) => key.startsWith(`${method} `) && path.endsWith(key.slice(method.length + 1)));
+    if (path.endsWith('/w1/brew-logs') && method === 'POST') saved = body;
+    if (reply) return Response.json(reply[1]);
+    if (method !== 'POST') return Response.json(url.endsWith('/brew-logs/old') ? { brewLog: repeated } : lists);
     return Response.json({ brewLog: { id: 'log1', analysisDueAt: null } });
   }));
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', name: 'brew', component: BrewView }] });
@@ -477,4 +491,374 @@ it("EASY-MODE-50, 51: Quick entry asks who it's for, starting on who a repeat co
   await onForm.findAll('label.checkbox').find((l) => l.text() === 'Sam')!.get('input').setValue(true);
   await press('Save brew');
   expect(saved).toMatchObject({ forMe: false, guestIds: ['sam'] });
+});
+
+// What setup and the saved page show and send, whichever file each card is in.
+const cards = (page: VueWrapper) => page.findAll('main > section.card > h2').map((h) => h.text());
+const disabled = (page: VueWrapper, label: string) => page.findAll('button').find((b) => b.text().startsWith(label))!.attributes('disabled') !== undefined;
+const hide = (...hiddenFields: string[]) => {
+  useWorkspaceStore().workspaces[0]!.settings = { ...DEFAULT_WORKSPACE_SETTINGS, hiddenFields } as typeof DEFAULT_WORKSPACE_SETTINGS;
+};
+const signIn = (preferences: Partial<typeof DEFAULT_PREFERENCES> = {}) => {
+  useAuthStore().user = { id: 'u1', preferences: { ...DEFAULT_PREFERENCES, ...preferences } } as User;
+};
+const COLD = { id: 's1', name: 'Cold brew', brewsLike: 'cold_brew' } as Recipe['style'];
+const WDT = { id: 't1', name: 'WDT', archivedAt: null, methodKinds: [], brewerIds: [] };
+const RINSE = { ...WDT, id: 't2', name: 'Rinse the filter' };
+const boxNamed = (page: VueWrapper, label: string) => page.findAll('label.checkbox').find((l) => l.text() === label)!.get<HTMLInputElement>('input');
+
+it('setup has its cards in order, and leaves out the fields the workspace hides', async () => {
+  more = { tools: [WDT] };
+  grinders = [{ ...grinder('K6', K6), variableSpeed: true }];
+  const boxes = ['#batch-scale', '#setup-temp', '#setup-grind', '#setup-rpm', '#setup-bean-in', '#setup-ground-out', '#finish-from', '#finish-to'];
+  const all = await start('filter');
+  await all.page.get('#grinder').setValue('K6');
+  expect(cards(all.page)).toEqual(["What you're brewing", 'AI suggestion', 'Batch and starting point', 'Prep']);
+  expect(boxes.filter((b) => !all.page.find(b).exists())).toEqual([]);
+  all.page.unmount();
+  hide('brew.scaleSlider', 'brew.temp', 'brew.grind', 'brew.rpm', 'brew.grinderWeights', 'brew.window', 'brew.prepTools');
+  const { page } = await start('filter');
+  await page.get('#grinder').setValue('K6');
+  expect(cards(page)).toEqual(["What you're brewing", 'AI suggestion', 'Batch and starting point']);
+  expect(boxes.filter((b) => page.find(b).exists())).toEqual([]);
+  expect(page.find('#batch-dose').exists()).toBe(true);
+});
+
+it('the batch: what is typed last is held, the rest follows, and Reset goes back to the recipe', async () => {
+  const { page, press, value, save } = await start('filter');
+  const now = () => ['dose', 'water', 'ratio'].map((f) => value(`#batch-${f}`));
+  expect(now()).toEqual(['18', '250', '13.9']);
+  await page.get('#batch-dose').setValue('20'); // keeps the water
+  expect(now()).toEqual(['20', '250', '12.5']);
+  await page.get('#batch-ratio').setValue('15'); // keeps the dose
+  expect(now()).toEqual(['20', '300', '15']);
+  expect(page.text()).toContain('Pours scale ×1.2 with the water; step times stay the same.');
+  await page.get('#batch-yieldOz').setValue('8');
+  expect(value('#batch-yieldOz')).toBe('8');
+  expect(page.text()).toContain('Yield estimated for a light roast');
+  expect(now()).toEqual(['18.2', '273', '15']);
+  await press('Reset to recipe');
+  expect(now()).toEqual(['18', '250', '13.9']);
+  await page.get('#batch-scale').setValue('2');
+  expect(now()).toEqual(['36', '500', '13.9']);
+  expect(page.get('.scale-factor').text()).toBe('×2');
+  expect(page.text()).toContain('a slightly coarser grind');
+  await press('Log a brew');
+  await page.get('#brew-time').setValue('3:00');
+  await save();
+  expect(saved).toMatchObject({ actualDoseGrams: 36, actualWaterGrams: 500, targetDoseGrams: 36, targetWaterGrams: 500 });
+});
+
+it('the batch: the ice keeps its share, and an amount that makes no sense stops the brew', async () => {
+  recipeExtra = { targetWaterGrams: 150, targetIceGrams: 100 };
+  const { page, press, value } = await start('filter');
+  await page.get('#batch-water').setValue('300');
+  expect(page.text()).toContain('Brew onto 200 g of ice');
+  await page.get('#batch-dose').setValue('0');
+  expect(page.text()).toContain('Enter positive amounts (the ratio must leave some coffee in the cup).');
+  expect([disabled(page, 'Open'), disabled(page, 'Log a brew')]).toEqual([true, true]);
+  await page.get('#batch-dose').setValue('36');
+  await press('Log a brew');
+  expect([value('#brew-dose'), value('#brew-water'), value('#brew-ice')]).toEqual(['36', '300', '200']);
+});
+
+it('the batch: an espresso has a shot, whose weight follows the dose and changes the ratio', async () => {
+  const { page, press, value, save } = await start('espresso');
+  expect([value('#batch-dose'), value('#batch-ratio'), value('#batch-yield')]).toEqual(['18', '2', '36']);
+  await page.get('#batch-dose').setValue('17');
+  expect(value('#batch-yield')).toBe('34');
+  await page.get('#batch-yield').setValue('42.5');
+  expect(value('#batch-ratio')).toBe('2.5');
+  expect(page.get('.window legend').text()).toBe('Target shot time');
+  await press('Log a brew');
+  await page.get('#brew-time').setValue('0:28');
+  await page.get('#brew-yield').setValue('41');
+  await save();
+  expect(saved).toMatchObject({ actualDoseGrams: 17, actualYieldGrams: 41, targetDoseGrams: 17, targetWaterGrams: null });
+});
+
+it("the finish window: the recipe's until it's changed, saved with the brew, and a wrong one stops it", async () => {
+  recipeExtra = { expectedFinishMinSec: 180, expectedFinishMaxSec: 210 };
+  const { page, press, value, save } = await start('filter');
+  const now = () => [value('#finish-from'), value('#finish-to')];
+  expect(now()).toEqual(['3:00', '3:30']);
+  await page.get('#finish-to').setValue('2:00');
+  expect(page.find('.window .field-error').exists()).toBe(true);
+  expect(disabled(page, 'Open')).toBe(true);
+  await page.get('#finish-to').setValue('3:45');
+  expect(page.get('.window .hint').text()).toContain("For this brew. The recipe's: 3:00–3:30.");
+  await press('Use it');
+  expect(now()).toEqual(['3:00', '3:30']);
+  await page.get('#finish-to').setValue('3:45');
+  await press('Log a brew');
+  await page.get('#brew-time').setValue('3:40');
+  await save();
+  expect(saved).toMatchObject({ expectedFinishMinSec: 180, expectedFinishMaxSec: 225 });
+});
+
+it('a long cold brew: where and how long it steeps are set on setup, and it is saved steeping', async () => {
+  recipeStyle = COLD;
+  recipeExtra = { steepMinHours: 12, steepMaxHours: 18, steepTemp: 'fridge' };
+  replies = { 'POST /w1/brew-logs': { brewLog: { id: 'log1', timestamp: '2026-10-25T08:00:00.000Z', steepMinHours: 14, steepMaxHours: 18 }, steepReminder: 'queued' } };
+  const { page, press, value } = await start('filter');
+  expect([value('#steep-temp'), value('#steep-from'), value('#steep-to')]).toEqual(['fridge', '12', '18']);
+  expect(page.find('#finish-from').exists()).toBe(false);
+  await page.get('#steep-from').setValue('20');
+  expect(disabled(page, 'Start steep')).toBe(true);
+  await page.get('#steep-from').setValue('14');
+  expect(page.get('.window .hint').text()).toContain("For this brew. The recipe's: 12–18 h.");
+  await page.get('#steep-temp').setValue('room');
+  await press('Start steep');
+  expect(page.text()).toContain('At room temperature. Steep for 14–18 h (changed for this brew).');
+  await press('Start steeping');
+  expect(saved).toMatchObject({ steeping: true, steepTemp: 'room', steepMinHours: 14, steepMaxHours: 18 });
+  expect(page.get('.saved h1').text()).toBe('Steeping ✓');
+  expect(page.get('.saved').text()).toContain('(14–18 h).');
+  expect(page.get('.saved').text()).toContain("We'll remind you when it's ready to filter.");
+  expect(page.get('.saved').text()).not.toContain('suggestion');
+});
+
+const SUGGESTED = {
+  id: 'sg1', beanId: 'b1', recipeId: 'r1', brewerId: null, grinderId: 'C40', source: 'auto', maxBrews: 5, requestedBy: 'u1', note: null, alternativesAsked: ['recipe'], onlyMine: true, brewCount: 3,
+  matches: null, status: 'done', error: null, recap: 'It was sour.', reasoning: 'Go finer.', nextStep: 'Grind finer', confidence: 'high', grindSetting: 21, grindRpm: null, tempC: 96, ratio: 15,
+  routes: [
+    { label: 'Finer', why: 'More extraction', grindSetting: 21, grindRpm: null, tempC: 96, ratio: 15, findings: ['own.f1'] },
+    { label: 'Hotter', why: null, grindSetting: 24, grindRpm: null, tempC: 98, ratio: null, findings: [] },
+  ],
+  alternatives: [{ kind: 'recipe', id: 'r2', name: 'Sweet', why: 'It suits it' }, { kind: 'bean', id: 'gone', name: 'Old', why: 'Close' }],
+  feedback: null, hasRequest: true,
+};
+const suggestReplies = (suggestion: object = SUGGESTED) => ({
+  'POST /parameter-suggestions': { suggestion: { id: 'sg1', status: 'pending' } },
+  'GET /parameter-suggestions/sg1': { suggestion },
+  'GET /w1/research': { research: { own: [{ id: 'f1', title: 'Finer suits Kenya' }] } },
+});
+const answered = async () => {
+  await vi.advanceTimersByTimeAsync(1500);
+  await flushPromises();
+};
+
+it('Suggest parameters: sends the setup as it stands, fills in a route once used, and saves which', async () => {
+  signIn();
+  grinders = [grinder('C40', PLAIN_DIAL)];
+  replies = suggestReplies();
+  const { page, press, value, save } = await start('filter');
+  await page.get('#grinder').setValue('C40');
+  await flushPromises();
+  await page.get('#batch-water').setValue('300');
+  await boxNamed(page, 'Another recipe').setValue(true);
+  await page.get('#suggest-method').setValue('recipe');
+  await page.get('#suggest-max').setValue('7');
+  await page.get('#suggest-note').setValue(' with milk ');
+  await press('Suggest parameters');
+  expect(sent.at(-1)).toEqual({
+    path: '/api/workspaces/w1/parameter-suggestions',
+    body: {
+      beanId: 'b1', recipeId: 'r1', brewerId: null, grinderId: 'C40', source: 'recipe', maxBrews: 7, note: 'with milk', alternatives: ['recipe'], mine: true,
+      batch: { doseGrams: 18, waterGrams: 300, iceGrams: null, yieldGrams: null },
+    },
+  });
+  expect(disabled(page, 'Asking the AI…')).toBe(true);
+  await answered();
+  const card = page.get('section[aria-labelledby="ai-suggestion"]');
+  for (const text of ['It was sour.', 'Grind finer', '“Go finer.”', 'Finer · main pick', 'Grind 21 · 96 °C', 'Ratio 1:15.', 'Follows: Finer suits Kenya', 'Hotter', 'Your batch and its ratio stay as they are.', 'Based on 3 earlier brews', 'Nothing below changes until you use these values.', 'Old (no longer here)'])
+    expect(card.text()).toContain(text);
+  expect([value('#setup-temp'), value('#setup-grind')]).toEqual(['94', '']);
+  await press('Use these values');
+  expect([value('#setup-temp'), value('#setup-grind'), value('#batch-water'), value('#batch-dose')]).toEqual(['96', '21', '300', '20']);
+  expect(card.text()).toContain('Ratio 1:15, keeping your 300 g of water.');
+  expect(card.text()).not.toContain('Hotter');
+  expect(page.get('.grind-hint').text()).toBe('The suggested grind for C40.');
+  await press('Log a brew');
+  await page.get('#brew-time').setValue('3:00');
+  await save();
+  expect(saved).toMatchObject({ suggestionId: 'sg1', suggestionRoute: 0, actualTempC: 96, actualGrindSetting: 21 });
+});
+
+it('Suggest parameters: Dismiss, a failure to try again, another grinder, and no bean', async () => {
+  signIn();
+  grinders = [grinder('C40', PLAIN_DIAL), grinder('Ode', PLAIN_DIAL)];
+  replies = suggestReplies();
+  const { page, press } = await start('filter');
+  await page.get('#grinder').setValue('Ode');
+  await press('Suggest parameters');
+  await answered();
+  expect(page.text()).toContain("The grind was suggested for C40, so it won't be filled in for Ode.");
+  await press('Dismiss');
+  expect(page.find('.routes').exists()).toBe(false);
+  replies = suggestReplies({ ...SUGGESTED, status: 'failed', error: 'No answer' });
+  await press('Suggest parameters');
+  await answered();
+  expect(page.get('section[aria-labelledby="ai-suggestion"] .form-error').text()).toBe('No answer');
+  const asked = sent.length;
+  await press('Try again');
+  expect(sent.length).toBe(asked + 1);
+  page.unmount();
+  localStorage.clear();
+  more = { beans: ['b1', 'b2'].map((id) => ({ id, beanName: id, roasterName: 'Onyx', archivedAt: null, restingUntil: null })) };
+  const two = await start('filter');
+  await two.page.get('#bean').setValue('');
+  expect(two.page.text()).toContain('Choose a bean to ask the AI.');
+  expect(disabled(two.page, 'Suggest parameters')).toBe(true);
+  expect(two.page.find('#suggest-note').exists()).toBe(false);
+});
+
+it('Suggest parameters: an alternative switches setup to it, and its feedback is saved', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  signIn();
+  more = { recipes: [recipe('filter'), { ...recipe('filter'), id: 'r2', name: 'Sweet', targetDoseGrams: 15 }] };
+  replies = { ...suggestReplies(), 'PUT /parameter-suggestions/sg1/feedback': { suggestion: { ...SUGGESTED, feedback: { suggestion: { vote: 'up', reason: null }, routes: [] } } } };
+  const { page, press, value } = await start('filter');
+  await page.get('#recipe').setValue('r1');
+  await press('Suggest parameters');
+  await answered();
+  await press('Feedback');
+  await page.get('dialog[open] button[aria-label="Good: The suggestion as a whole"]').trigger('click');
+  await press('Save');
+  expect(sent.at(-1)).toEqual({ path: '/api/workspaces/w1/parameter-suggestions/sg1/feedback', body: { route: null, vote: 'up', reason: null } });
+  expect(page.get('.suggest-vote').text()).toBe('Feedback · 👍');
+  await press('Sweet');
+  expect([value('#recipe'), value('#batch-dose')]).toEqual(['r2', '15']);
+  expect(page.find('.routes').exists()).toBe(false);
+});
+
+it("without a model, the bean's history has its own card, with Only mine", async () => {
+  replies = {
+    'GET /w1/ai-config': { available: false },
+    'GET /b1/suggest-history': { history: { brews: 7, firstAt: null, lastAt: null, recipes: [], brewers: [] } },
+  };
+  const { page, press, save } = await start('filter');
+  await flushPromises();
+  expect(cards(page)).toEqual(["What you're brewing", 'This bean so far', 'Batch and starting point']);
+  expect(page.get('.history').text()).toContain('Brewed 7×');
+  await boxNamed(page, 'Only mine').setValue(false);
+  await flushPromises();
+  expect(String(vi.mocked(fetch).mock.calls.at(-1)![0])).toContain('/suggest-history?mine=0');
+  await press('Log a brew');
+  await page.get('#brew-time').setValue('3:00');
+  await save();
+  expect(page.get('.saved').text()).toBe('Brew saved ✓');
+});
+
+it('setup keeps its choices after Cancel brew, and Brew again drops only the suggestion', async () => {
+  signIn();
+  replies = suggestReplies();
+  const { page, press, value, save } = await start('filter');
+  await page.get('#batch-water').setValue('300');
+  await page.get('#setup-temp').setValue('91');
+  await page.get('#finish-from').setValue('3:00');
+  await page.get('#finish-to').setValue('3:30');
+  await boxNamed(page, 'Only mine').setValue(false);
+  await boxNamed(page, 'Another bean').setValue(true);
+  await page.get('#suggest-bean').setValue('bean');
+  await page.get('#suggest-max').setValue('3');
+  await page.get('#suggest-note').setValue('with milk');
+  const kept = () => [
+    ...['#batch-water', '#setup-temp', '#finish-to', '#suggest-bean', '#suggest-max', '#suggest-note'].map(value),
+    boxNamed(page, 'Only mine').element.checked, boxNamed(page, 'Another bean').element.checked,
+  ];
+  const before = kept();
+  expect(before).toEqual(['300', '91', '3:30', 'bean', '3', 'with milk', false, true]);
+  await press('Suggest parameters');
+  await press('Open'); // the answer comes while the timer is open
+  await answered();
+  await press('← Cancel brew');
+  await flushPromises();
+  expect(kept()).toEqual(before);
+  expect(page.get('section[aria-labelledby="ai-suggestion"]').text()).toContain('Follows: Finer suits Kenya');
+  await press('Log a brew');
+  await page.get('#brew-time').setValue('3:20');
+  await save();
+  await press('Brew again');
+  expect(kept()).toEqual(before);
+  expect(page.find('.routes').exists()).toBe(false);
+});
+
+it("prep: the recipe's default prep starts ticked, and the ticks are saved with the brew", async () => {
+  more = { tools: [WDT, RINSE] };
+  recipeExtra = { prepToolIds: ['t2'] };
+  const { page, press, save } = await start('filter');
+  expect([boxNamed(page, 'WDT').element.checked, boxNamed(page, 'Rinse the filter').element.checked]).toEqual([false, true]);
+  await boxNamed(page, 'WDT').setValue(true);
+  await press('Log a brew');
+  await page.get('#brew-time').setValue('3:00');
+  await save();
+  expect((saved!.toolIds as string[]).sort()).toEqual(['t1', 't2']);
+});
+
+const logged = async (reply: object, extra: object = {}) => {
+  replies = { ...replies, 'POST /w1/brew-logs': { brewLog: { id: 'log1', analysisDueAt: null, ...reply }, ...extra } };
+  const flow = await start('filter');
+  await flow.press('Log a brew');
+  await flow.page.get('#brew-time').setValue('3:00');
+  return flow;
+};
+const ANALYSIS = { id: 'a1', confidence: null, problem: null, reasoning: 'Under-extracted', nextStep: 'Grind finer', suggestions: [], advice: [], findings: [], helpful: null, createdAt: '2026-10-25T08:00:00.000Z' };
+
+it('saved: asks for an analysis with the note, waits for it, and Brew again stops waiting', async () => {
+  replies = { 'POST /log1/analyze': { status: 'queued' }, 'GET /brew-logs/log1': { brewLog: { id: 'log1', latestAnalysis: null, analysisError: null, analysisDueAt: null } } };
+  const { page, press, save } = await logged({});
+  await save();
+  expect(page.get('.saved').text()).toContain('Want a suggestion for your next brew of Onyx Kenya?');
+  await page.get('#analyze-note').setValue('papery');
+  await press('Get AI suggestion');
+  expect(sent.at(-1)).toEqual({ path: '/api/brew-logs/log1/analyze', body: { note: 'papery' } });
+  expect(page.text()).toContain('Analyzing your brew…');
+  await vi.advanceTimersByTimeAsync(2000);
+  const polls = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/brew-logs/log1')).length;
+  expect(polls()).toBe(1);
+  await press('Brew again');
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(polls()).toBe(1);
+});
+
+it('saved: an automatic analysis shows when it is due, then its result or its error', async () => {
+  const { page, save } = await logged({ analysisDueAt: new Date(Date.now() + 60_000).toISOString() });
+  await save();
+  expect(page.get('.saved').text()).toContain('An AI suggestion for your next brew of Onyx Kenya is on its way at');
+  expect(page.findAll('button').some((b) => b.text() === 'Analyze now')).toBe(true);
+  replies = { ...replies, 'GET /brew-logs/log1': { brewLog: { id: 'log1', latestAnalysis: null, analysisError: 'Out of credit', analysisDueAt: null } } };
+  await vi.advanceTimersByTimeAsync(63_000);
+  await flushPromises();
+  expect(page.get('.saved .form-error').text()).toBe('Out of credit');
+  replies = { ...replies, 'POST /log1/analyze': { status: 'queued' }, 'GET /brew-logs/log1': { brewLog: { id: 'log1', latestAnalysis: ANALYSIS, analysisError: null, analysisDueAt: null } } };
+  await page.findAll('button').find((b) => b.text() === 'Get AI suggestion')!.trigger('click');
+  await vi.advanceTimersByTimeAsync(2000);
+  await flushPromises();
+  expect(page.get('.saved').text()).toContain('Under-extracted');
+});
+
+it.each([
+  ['queued', "We'll remind you to rate it in 15 min. The AI suggestion comes with the rating."],
+  ['off', "The reminder couldn't be set: no notification service is on (Settings → Notifications). Rate it from the journal when you're ready."],
+  [undefined, "The reminder couldn't be set. Rate it from the journal when you're ready."],
+])('saved: Rate later says what became of the reminder (%s)', async (reminder, text) => {
+  signIn({ rateLaterDefault: true });
+  more = { channels: [{ enabled: true }] };
+  const { page, save } = await logged({}, { reminder });
+  await save();
+  expect(saved).toMatchObject({ remindToRate: true });
+  expect(page.get('.saved p').text()).toBe(text);
+});
+
+it('saved: an unrated brew the AI may not see says so', async () => {
+  useWorkspaceStore().workspaces[0]!.settings = { ...DEFAULT_WORKSPACE_SETTINGS, aiHidden: ['analyzeUnrated'] };
+  const { page, save } = await logged({});
+  await save();
+  expect(page.get('.saved p').text()).toContain('Rate it in the journal to get an AI suggestion');
+});
+
+it("saved: an experiment's cup links back to it", async () => {
+  signIn();
+  const baseline = { tempC: null, doseGrams: null, ratio: null, waterProfile: null, grindSetting: null };
+  const experiment = { id: 'e1', userId: 'u1', name: 'Hotter?', status: 'open', bean: null, recipe: null, grinder: null, baseline, options: [{ key: 'a', tempC: 97 }] };
+  replies = { 'GET /experiments/e1': { experiment } };
+  const { page, press, value, save } = await start('filter', true, null, '/brew?experiment=e1&option=a');
+  expect(value('#setup-temp')).toBe('97');
+  await press('Log a brew');
+  await page.get('#brew-time').setValue('3:00');
+  await save();
+  expect(saved).toMatchObject({ experimentId: 'e1', experimentOption: 'a', experimentCountsAsBrew: false });
+  expect(page.get('.saved router-link-stub').attributes('to')).toBeDefined();
 });
