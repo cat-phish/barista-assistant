@@ -135,7 +135,7 @@ export default defineConfig({
 > zero on that card: tare the cup, add the coffee. Typing stops that, clearing
 > the box starts it again, and a lost connection needs a new zero. Only **Done**
 > changes the brew: it keeps the weight, and Grounds out also sets the dose
-> (`setupGroundOut` in `BrewView.vue`; the water and the pour targets stay). It
+> (`setupGroundOut` in `useBrewBatch.ts`; the water and the pour targets stay). It
 > doesn't move on from a weight that isn't valid (`parseGrinderWeights` in
 > `lib/brewDraft.ts`); **Skip all** does, and leaves the weights as they were.
 > Beans in shows the planned dose to aim for ("14.8 / 15 g"), Grounds out the

@@ -1384,6 +1384,8 @@ the history of what was built and why; this file is what's next.
     (`frontend/src/router/index.ts:41`,
     `frontend/src/views/SettingsDataView.vue:171`).
 
+- B-131 [bug] [low] (2026-12-30, from pr-implement) Quick fix: The one-off notes for the AI on the Brew page stay filled in after Brew again, although their label says "This time only", so the next request sends them again unless you clear them (`suggestForm.note` and `analyzeNote` in `frontend/src/views/BrewView.vue`).
+
 ## Tech debt
 
 - B-056 [debt] (2026-11-15, from backlog) Harden the remaining limits and edges
