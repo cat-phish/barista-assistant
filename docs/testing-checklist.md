@@ -537,3 +537,9 @@ to try on the test server.
 - [ ] Edit a grinder you have dialed in a few times with the same coffee and recipe: under **Usual adjustment** it says "You usually move about 3 clicks for filter", with a line for each method that has at least 5 changes. A plain number grinder has no unit: "You usually move about 0.5 for espresso". (641d013, 2026-12-30)
 - [ ] Edit a grinder with few or no brews: there is no such line, and the form works as before. (641d013, 2026-12-30)
 - [ ] Change Clicks per turn on the first grinder without saving: the lines go away. Put it back and they return. (641d013, 2026-12-30)
+
+## 2026-12-30: `a1abc4f`
+
+- [ ] On a grinder whose page says "You usually move about 3 clicks for filter", leave **Usual adjustment** empty and preview an analysis of one of your filter brews on it: `usualAdjustment` is 3 under `equipment`. The preview for **Suggest parameters** on that grinder shows the same. (a1abc4f, 2026-12-30)
+- [ ] Type 2 as its Usual adjustment and preview again: it is 2, and the page still shows the learned line. (a1abc4f, 2026-12-30)
+- [ ] In Settings → AI, turn off **Grinder details** and preview again: there is no `usualAdjustment`. Then turn it back on. (a1abc4f, 2026-12-30)
