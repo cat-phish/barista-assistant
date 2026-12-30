@@ -11,9 +11,9 @@ export interface DialChoice {
 }
 // One saved setting of a grinder, and where it is.
 export interface HeldSetting {
-  kind: 'brew' | 'recipe' | 'experiment' | 'startingSetting' | 'startingPoint' | 'settingMin' | 'settingMax';
+  kind: 'brew' | 'recipe' | 'experiment' | 'startingSetting' | 'startingPoint' | 'typicalSetting' | 'settingMin' | 'settingMax';
   id: string | null;
-  name: string | null; // a starting point's method and style: "filter cold_brew"
+  name: string | null; // a starting point's or typical setting's method and style: "filter cold_brew"
   timestamp: string | null;
   setting: number;
 }

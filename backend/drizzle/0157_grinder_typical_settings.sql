@@ -1,0 +1,1 @@
+ALTER TABLE `grinders` ADD `typical_settings` json;

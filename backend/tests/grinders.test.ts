@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { MethodKind, RecipeStyle } from "@barista/shared/schema";
+import { typicalSettingFor } from "@barista/shared/typicalSettings";
 import { addMember, newBrewer, newBean, newUser, newWorkspace, type TestUser } from "./helpers.js";
 
 async function setup() {
@@ -90,6 +92,59 @@ describe("grinders", () => {
     ]) {
       expect((await owner.agent.patch(`${base}/${id}`).send(bad)).status, JSON.stringify(bad)).toBe(400);
     }
+  });
+
+  it("test_GRINDER_DATA_16_17_typical_settings_are_a_list_of_their_own", async () => {
+    const { owner, base } = await setup();
+    const url = "https://example.com/c40";
+    const row = (change: Record<string, unknown> = {}) => ({ method: "filter", style: null, from: 22, to: 28.5, url: null, ...change });
+    const rows = [row({ url }), row({ style: "cold_brew", from: 30, to: 34 }), row({ method: "espresso", from: 8, to: 12 })];
+    const made = await owner.agent.post(base).send({ name: "C40", typicalSettings: rows });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body.grinder).toMatchObject({ typicalSettings: rows, startingPoints: null });
+    const patch = (typicalSettings: unknown) => owner.agent.patch(`${base}/${made.body.grinder.id}`).send({ typicalSettings });
+
+    for (const bad of [
+      [row({ from: 28.5 })], // from isn't lower than to
+      [row({ from: 30 })],
+      [row({ to: 10000 })],
+      [row({ from: -1 })],
+      [row(), row({ from: 20 })], // the method twice
+      [row({ style: "cold_brew" }), row({ style: "cold_brew" })],
+      [row({ style: "soup" })], // not a filter style
+      [row({ style: "other" })],
+      [row({ url: "javascript:alert(1)" })],
+      [row({ url: "ftp://example.com/c40" })],
+      [row({ url: "example.com" })],
+      [{ method: "filter", style: null, from: 22, to: 28 }], // no url
+      Array.from({ length: 21 }, () => row()),
+    ]) {
+      expect((await patch(bad)).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await patch([])).body.grinder.typicalSettings).toBeNull();
+  });
+
+  it("test_GRINDER_DATA_17_typical_settings_are_whole_clicks_on_a_dial_with_turns", async () => {
+    const { owner, base } = await setup();
+    const rows = (to: number) => [{ method: "filter", style: null, from: 120, to, url: null }];
+    expect((await owner.agent.post(base).send({ name: "K6", ...K6, typicalSettings: rows(162) })).status).toBe(201);
+    const bad = await owner.agent.post(base).send({ name: "K6 b", ...K6, typicalSettings: rows(162.5) });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toMatch(/^typicalSettings\.0\.to: must be whole clicks/);
+  });
+
+  it("test_GRINDER_DATA_18_a_recipe_uses_its_styles_row_else_its_methods_and_a_cold_style_only_its_own", () => {
+    const row = (method: MethodKind, style: RecipeStyle | null, from: number, to = from + 5) => ({ method, style, from, to, url: null });
+    const [filter, immersion, coldBrew] = [row("filter", null, 22), row("filter", "immersion", 26), row("filter", "cold_brew", 32)];
+    const grinder = { dialStyle: "plain" as const, typicalSettings: [filter, immersion, coldBrew] };
+    expect(typicalSettingFor(grinder, "filter", "immersion")).toEqual(immersion);
+    for (const style of ["pour_over", "other", null] as const) expect(typicalSettingFor(grinder, "filter", style), String(style)).toEqual(filter);
+    expect(typicalSettingFor(grinder, "filter", "cold_brew")).toEqual(coldBrew);
+    for (const style of ["kyoto_drip", "rapid_cold"] as const) expect(typicalSettingFor(grinder, "filter", style), style).toBeNull();
+    expect(typicalSettingFor(grinder, "espresso", "standard")).toBeNull();
+    expect(typicalSettingFor({ dialStyle: "plain", typicalSettings: null }, "filter", null)).toBeNull();
+    // An old setting its dial can't read isn't used.
+    expect(typicalSettingFor({ dialStyle: "turns", typicalSettings: [row("filter", "immersion", 2.75, 200), filter] }, "filter", "immersion")).toEqual(filter);
   });
 
   it("viewers read only; outsiders get 404", async () => {
@@ -190,6 +245,7 @@ describe("dial styles (docs/specs/features/F-GRIND-DIAL.md)", () => {
       range: own({ settingMin: 0, settingMax: 40 }),
       "general starting point": own({ startingSetting: 20 }),
       "starting point": own({ startingPoints: [{ method: "filter", style: null, setting: 20 }] }),
+      "typical setting": own({ typicalSettings: [{ method: "filter", style: null, from: 20, to: 24, url: null }] }),
     };
     for (const [name, add] of Object.entries(history)) {
       const id = await grinder(name);
@@ -239,6 +295,7 @@ describe("new burrs (docs/specs/features/F-GRINDER-DATA.md)", () => {
     const all = await setup();
     const res = await all.owner.agent.post(all.base).send({
       name: "DF64", ...BODY, burrType: "conical", burrSizeMm: 60, notes: "Stock burrs", usualAdjustment: 2, startingSetting: 40, startingPoints: [{ method: "espresso", style: null, setting: 36 }],
+      typicalSettings: [{ method: "espresso", style: null, from: 33, to: 40, url: null }],
     });
     expect(res.status).toBe(201);
     const list = async () => (await all.owner.agent.get(all.base)).body.grinders as Array<Record<string, unknown>>;
@@ -254,7 +311,7 @@ describe("new burrs (docs/specs/features/F-GRINDER-DATA.md)", () => {
     expect(res.status).toBe(201);
     expect(res.body.grinder).toEqual({
       ...BODY, id: expect.any(String), name: "DF64 (SSP MP)", burrType: "flat", burrSizeMm: 64, createdAt: expect.any(String),
-      notes: null, usualAdjustment: null, startingSetting: null, startingPoints: null, archivedAt: null,
+      notes: null, usualAdjustment: null, startingSetting: null, startingPoints: null, typicalSettings: null, archivedAt: null,
     });
     expect(res.body.grinder.id).not.toBe(old.id);
     expect(await list()).toEqual([res.body.grinder, { ...old, archivedAt: expect.any(String) }]);

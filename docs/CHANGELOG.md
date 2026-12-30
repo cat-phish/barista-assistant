@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-30) A grinder's page has a **Typical settings** list: the usual range for a brew method or style on that grinder model, such as 22–28 for filter on a C40, typed the way the dial shows it. It is separate from Starting points, which are your own settings. Changing the grinder's dial converts the ranges, and **Recalibrate** leaves them as they are. The app doesn't use them for suggestions yet.
 - (2026-12-30) When a grinder has no typed **Usual adjustment**, an analysis or a suggestion now sizes its grind changes by how far you usually move the dial for that brew's method, learned from your own brews. A typed one always wins. Turning off **Grinder details** in Settings → AI keeps both from the AI.
 - (2026-12-30) A grinder's page now shows how far you usually move the dial, under **Usual adjustment**: "You usually move about 3 clicks for filter". It is learned from your own brews, with one line per method, and appears once you have changed the grind 5 times between brews of the same coffee and recipe.
 - (2026-12-30) In AI chat, a setting on a grinder that counts in turns is shown both ways: "1.9.1 (34 clicks)". The app works out the dial's part, not the AI. You can type a setting the way your dial shows it ("I'm at 1.9.1"), and the reply repeats it, so you can see if the AI misread it. Turning off **Grinder details** in Settings → AI keeps the dial's setup from the chat too; the AI then asks for the clicks.

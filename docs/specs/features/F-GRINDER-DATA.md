@@ -145,7 +145,7 @@ New burrs
   `readLabels`.
 - **Grinder** (`docs/api/grinders.md` §3b), new fields:
   - `typicalSettings`: up to 20 `{ method, style, from, to, url }`, with the rules for `method`
-    and `style` from `startingPoints`. `url` is an http(s) address or `null`. `[]` is stored as
+    and `style` from `startingPoints`. `url` is an http(s) address of at most 1000 characters, or `null`. `[]` is stored as
     `null`;
   - `offsetMode`: `learned` (default), `typed` or `off`;
   - `offsetValue`: a number, only with `typed`. Positive is coarser.

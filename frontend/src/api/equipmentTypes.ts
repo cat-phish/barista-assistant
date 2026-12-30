@@ -23,6 +23,7 @@ export interface GrinderDetails extends Dial {
   // style's row beats its method's, which beats startingSetting.
   startingSetting: number | null;
   startingPoints: GrinderStartingPoint[] | null;
+  typicalSettings: GrinderTypicalSetting[] | null; // §3b "Typical settings"
   unavailableMethods: MethodKind[] | null; // hidden from these methods' pickers
 }
 // style null = every style of the method; never 'other'.
@@ -30,6 +31,15 @@ export interface GrinderStartingPoint {
   method: MethodKind;
   style: RecipeStyle | null;
   setting: number;
+}
+// The grinder model's usual range for a method or style (null = the method),
+// from < to. url: the page it came from, null when typed by hand.
+export interface GrinderTypicalSetting {
+  method: MethodKind;
+  style: RecipeStyle | null;
+  from: number;
+  to: number;
+  url: string | null;
 }
 export interface Grinder extends GrinderDetails {
   id: string;

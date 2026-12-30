@@ -12,9 +12,9 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 // One setting a person saved, and where. id and name are the brew's (named
 // after its bean), recipe's or experiment's.
 export interface HeldSetting {
-  kind: "brew" | "recipe" | "experiment" | "startingSetting" | "startingPoint" | "settingMin" | "settingMax";
+  kind: "brew" | "recipe" | "experiment" | "startingSetting" | "startingPoint" | "typicalSetting" | "settingMin" | "settingMax";
   id: string | null;
-  name: string | null; // a starting point's method and style
+  name: string | null; // a starting point's or typical setting's method and style
   timestamp: Date | null; // a brew's
   setting: number;
 }
@@ -38,13 +38,15 @@ export async function heldSettings(tx: Tx, grinder: Grinder): Promise<HeldSettin
     .from(experiments)
     .where(and(eq(experiments.grinderId, grinder.id), isNotNull(experiments.baseGrindSetting)))
     .orderBy(desc(experiments.createdAt));
+  const target = (p: { method: string; style: string | null }) => (p.style ? `${p.method} ${p.style}` : p.method);
   const own = (kind: HeldSetting["kind"], setting: number | null, name: string | null = null): HeldSetting[] => (setting === null ? [] : [{ kind, id: null, name, timestamp: null, setting }]);
   return [
     ...brews.map(({ roaster, bean, setting, ...b }): HeldSetting => ({ kind: "brew", ...b, name: `${roaster} ${bean}`, setting: setting! })),
     ...inRecipes.map((r): HeldSetting => ({ kind: "recipe", ...r, timestamp: null })),
     ...runs.map((r): HeldSetting => ({ kind: "experiment", ...r, timestamp: null, setting: r.setting! })),
     ...own("startingSetting", grinder.startingSetting),
-    ...(grinder.startingPoints ?? []).flatMap((p) => own("startingPoint", p.setting, p.style ? `${p.method} ${p.style}` : p.method)),
+    ...(grinder.startingPoints ?? []).flatMap((p) => own("startingPoint", p.setting, target(p))),
+    ...(grinder.typicalSettings ?? []).flatMap((t) => [...own("typicalSetting", t.from, target(t)), ...own("typicalSetting", t.to, target(t))]),
     ...own("settingMin", grinder.settingMin),
     ...own("settingMax", grinder.settingMax),
   ];

@@ -125,6 +125,22 @@ describe("a dial change with old settings", () => {
     expect(await s.settingOf(log)).toBe(57);
   });
 
+  it("test_GRIND_DIAL_23_typical_settings_are_converted_and_keep_their_link", async () => {
+    const row = (from: number, to: number) => ({ method: "filter", style: null, from, to, url: "https://example.com/jx" });
+    const s = await setup({ typicalSettings: [row(1.1, 1.9)] });
+    const change = { ...JX, ...read };
+    expect((await s.preview(change)).body.examples).toEqual([{ before: 1.1, after: 57 }, { before: 1.9, after: 33 }]);
+    // Backwards, so 1.9 is the finer end.
+    expect((await s.patch(change)).body.grinder.typicalSettings).toEqual([row(33, 57)]);
+    // Sent along, they're already on the new dial.
+    expect((await s.patch({ ...K6, ...read, typicalSettings: [row(120, 162)] })).body.grinder.typicalSettings).toEqual([row(120, 162)]);
+    // One the new dial doesn't have refuses the change: 162 is 2.42.
+    const refused = await s.patch({ clicksPerTurn: 40, ...read });
+    expect(refused.status).toBe(409);
+    expect(refused.body.unreadable).toEqual([{ kind: "typicalSetting", id: null, name: "filter", timestamp: null, setting: 162, blocks: true }]);
+    expect((await s.patch({ clicksPerTurn: 40, ...totals })).body.grinder.typicalSettings).toEqual([row(120, 162)]);
+  });
+
   it("test_GRIND_DIAL_19_a_display_only_change_converts_nothing_whatever_is_sent", async () => {
     const s = await setup(JX);
     const log = await s.brew(33);

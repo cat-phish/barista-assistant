@@ -48,7 +48,7 @@ export async function recalibrate(tx: Tx, grinder: Grinder, { shift, from, to, i
   const covers = (h: HeldSetting): boolean => {
     if (isOldSetting(grinder, h.setting)) return false; // GRINDER-DATA-38
     if (h.kind === "brew") return brewIds.has(h.id!);
-    if (h.kind === "settingMin" || h.kind === "settingMax") return false; // counted from the true zero (GRINDER-DATA-34)
+    if (h.kind === "settingMin" || h.kind === "settingMax" || h.kind === "typicalSetting") return false; // counted from the true zero (GRINDER-DATA-34)
     return includeRecipes && (h.kind !== "experiment" || openIds.has(h.id!));
   };
   const next = (setting: number) => Math.round((setting + shift) * 100) / 100;

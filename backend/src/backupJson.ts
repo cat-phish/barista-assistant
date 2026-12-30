@@ -22,7 +22,7 @@ import {
   SUGGEST_MATCHES,
 } from "@barista/shared/schema";
 import { savedAiRequestSchema } from "./aiRequest.js";
-import { startingPointsSchema, unavailableMethodsSchema } from "./grinderStart.js";
+import { startingPointsSchema, typicalSettingsSchema, unavailableMethodsSchema } from "./grinderStart.js";
 import { noteBlocksSchema } from "./validation.js";
 
 // JSON columns, checked by what the API accepts.
@@ -102,6 +102,7 @@ export const JSON_SCHEMAS: Record<string, z.ZodType> = {
   "experiment_templates.options": z.array(templateOption).min(2).max(OPTION_KEYS.length),
   "brew_logs.recipeCopy": recipeCopySchema,
   "grinders.startingPoints": startingPointsSchema.nullable(),
+  "grinders.typicalSettings": typicalSettingsSchema.nullable(),
   "grinders.unavailableMethods": unavailableMethodsSchema.nullable(),
   "beans.varieties": z.array(z.string().min(1).max(100)).max(20).nullable(),
   "beans.species": z.array(z.enum(COFFEE_SPECIES)).nullable(),

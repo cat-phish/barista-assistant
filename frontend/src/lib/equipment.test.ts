@@ -7,7 +7,8 @@ const c40WithStart: Grinder = {
   ...PLAIN_DIAL,
   id: 'g', name: 'C40', notes: null, adjustment: 'stepped', settingMin: 0, settingMax: 40, stepSize: 1, usualAdjustment: null,
   burrType: 'conical', burrSizeMm: 39, power: 'manual', variableSpeed: false, rpmMin: null, rpmMax: null,
-  startingSetting: 22, startingPoints: [{ method: 'espresso', style: null, setting: 8 }, { method: 'filter', style: 'cold_brew', setting: 30.5 }], unavailableMethods: ['stovetop'],
+  startingSetting: 22, startingPoints: [{ method: 'espresso', style: null, setting: 8 }, { method: 'filter', style: 'cold_brew', setting: 30.5 }],
+  typicalSettings: [{ method: 'filter', style: null, from: 22, to: 28, url: 'https://example.com/c40' }], unavailableMethods: ['stovetop'],
   archivedAt: null, createdAt: '2026-10-20T00:00:00.000Z',
 };
 
@@ -24,6 +25,18 @@ describe('grinder form', () => {
     expect(rows([{ target: 'espresso/soup', setting: '8' }], ['espresso'])?.[0]).toMatch(/not for espresso/);
     expect(parseGrinderForm({ ...base, startingSetting: 'x' }).errors.startingSetting).toBeTruthy();
     expect(parseGrinderForm(base).values).toMatchObject({ startingSetting: null, startingPoints: null, unavailableMethods: null });
+  });
+
+  it('GRINDER-DATA-17: typical settings need a method and a from below the to, once each', () => {
+    const errors = (...typicalRows: Array<[target: string, from: string, to: string]>) =>
+      parseGrinderForm({ ...grinderForm(), name: 'G', typicalRows: typicalRows.map(([target, from, to]) => ({ target, from, to, url: null })) }).errors.typicalRows;
+    expect(errors(['filter', '22', '28'], ['filter/cold_brew', '30', '34'])).toBeUndefined();
+    expect(errors(['', '22', '28'])).toEqual({ 0: 'Choose a method or style' });
+    expect(errors(['filter', '22', '28'], ['filter', '20', '24'])).toEqual({ 1: 'Already listed' });
+    expect(errors(['filter', '22', ''])).toEqual({ 0: 'Enter both ends of the range' });
+    expect(errors(['filter', '28', '28'])).toEqual({ 0: '"To" must be more than "from"' });
+    expect(errors(['filter', 'x', '28'])?.[0]).toMatch(/^From: /);
+    expect(errors(['filter', '22', '10000'])?.[0]).toMatch(/^To: /);
   });
 
   it('round-trips a grinder and blanks become null', () => {
@@ -74,7 +87,7 @@ describe('summaries', () => {
 
 describe('a grinder with a dial that counts in turns (F-GRIND-DIAL)', () => {
   const JX: Dial = { dialStyle: 'numbers', clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: true };
-  const jx: Grinder = { ...c40, ...JX, name: 'JX', settingMin: 30, settingMax: 63, stepSize: null, usualAdjustment: 3, startingSetting: 34, startingPoints: [{ method: 'espresso', style: null, setting: 36 }], unavailableMethods: null };
+  const jx: Grinder = { ...c40, ...JX, name: 'JX', settingMin: 30, settingMax: 63, stepSize: null, usualAdjustment: 3, startingSetting: 34, startingPoints: [{ method: 'espresso', style: null, setting: 36 }], typicalSettings: [{ method: 'filter', style: null, from: 60, to: 90, url: null }], unavailableMethods: null };
 
   it('GRIND-DIAL-1: a new grinder and a plain one send a plain dial', () => {
     expect(grinderForm().dialStyle).toBe('plain');
@@ -93,7 +106,7 @@ describe('a grinder with a dial that counts in turns (F-GRIND-DIAL)', () => {
 
   it('GRIND-DIAL-10, 11: the range and starting points are written and read in the dial style', () => {
     const form = grinderForm(jx);
-    expect(form).toMatchObject({ settingMin: '1.0.0', settingMax: '2.9.0', startingSetting: '1.9.1', startRows: [{ target: 'espresso', setting: '1.8.0' }], numbersPerTurn: '10', clicksPerNumber: '3' });
+    expect(form).toMatchObject({ settingMin: '1.0.0', settingMax: '2.9.0', startingSetting: '1.9.1', startRows: [{ target: 'espresso', setting: '1.8.0' }], typicalRows: [{ target: 'filter', from: '2.0.0', to: '3.0.0', url: null }], numbersPerTurn: '10', clicksPerNumber: '3' });
     const { id: _id, archivedAt: _archived, createdAt: _added, ...fields } = jx;
     expect(parseGrinderForm(form).values).toEqual(fields);
     expect(parseGrinderForm({ ...form, startingSetting: '2,1,0', settingMax: '3' }).values).toMatchObject({ startingSetting: 87, settingMax: 90 });

@@ -11,6 +11,7 @@ import DeleteSection from '../components/DeleteSection.vue';
 import GrinderFields from '../components/GrinderFields.vue';
 import NewBurrsDialog from '../components/NewBurrsDialog.vue';
 import RecalibrateDialog from '../components/RecalibrateDialog.vue';
+import TypicalSettings from '../components/TypicalSettings.vue';
 import type { Grinder } from '../api/types';
 import { type ParsedGrinder, parseDialChange } from '../lib/dialChange';
 import { parseDial, restyleSaved, sameDial } from '../lib/dialForm';
@@ -29,9 +30,10 @@ const router = useRouter();
 const editing = computed(() => props.id !== undefined);
 
 const form = ref(grinderForm());
+const formDial = computed(() => parseDial(form.value).dial);
 // The new dial, when it gives settings saved on the old one another meaning (GRIND-DIAL-20).
 const newDial = computed(() => {
-  const { dial } = parseDial(form.value);
+  const dial = formDial.value;
   return dial && settingsDial.value && !sameDial(settingsDial.value, dial) ? dial : null;
 });
 const hasSettings = ref(false); // whether anything is saved on the old one, asked when saving a new dial
@@ -138,6 +140,9 @@ async function save(): Promise<void> {
       <section class="card stack">
         <p v-if="!editing" class="muted small">Only the name is needed; the rest helps the AI and is easy to add later.</p>
         <GrinderFields v-model="form" id-prefix="grinder" :errors="parsed.errors" :show-errors="submitted" :usual-moves="usualLines" />
+      </section>
+      <section class="card stack typical">
+        <TypicalSettings v-model="form.typicalRows" :dial="formDial" :errors="parsed.errors.typicalRows ?? {}" :show-errors="submitted" />
       </section>
       <p v-if="newDial" class="muted small">If this grinder has saved settings, saving asks what they mean on the new dial.</p>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
