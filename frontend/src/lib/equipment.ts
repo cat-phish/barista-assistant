@@ -1,8 +1,10 @@
 // Labels and one-line summaries for equipment (docs/api/README.md §3, §3b).
 import type { BrewerInput } from '../api/brewers';
 import type { Brewer, BurrType, Grinder, GrinderAdjustment, GrinderDetails, GrinderPower, GrinderStartingPoint, MachineCapabilities, MethodKind, Preinfusion, ProfileControl, RecipeStyle, StartTrigger } from '../api/types';
-import { formatGrams, parseDecimal } from './format';
+import { type DialForm, type DialFormErrors, dialForm, parseDial } from './dialForm';
+import { formatGrams, type Parsed, parseDecimal } from './format';
 import { parseFinishOffset } from './finishOffset';
+import { hasTurns, PLAIN_DIAL, readDial, writeDial } from './grindDial';
 
 // The brew method (docs/api/brewers.md §3): how brewers are grouped, and it
 // decides recipe fields, steps, the timer, and which drinks a brewer can make.
@@ -52,14 +54,19 @@ export const PROFILE_CONTROLS: Record<ProfileControl, { label: string; hint: str
   programmable: { label: 'Programmable', hint: 'Saved profiles' },
 };
 
+// "0–40", or in the dial's style "1.0.0–2.9.0"; null when not set.
+function rangeLabel(g: Grinder): string | null {
+  return g.settingMin !== null && g.settingMax !== null ? `${writeDial(g, g.settingMin)}–${writeDial(g, g.settingMax)}` : null;
+}
+
 // "Stepped · 0–40, 1 per step, usually 2 · Conical 39 mm · Hand grinder"
 export function grinderSummary(g: Grinder): string {
   const parts: string[] = [];
   if (g.adjustment) parts.push(g.adjustment === 'stepped' ? 'Stepped' : 'Stepless');
   const dial = [
-    g.settingMin !== null && g.settingMax !== null ? `${formatGrams(g.settingMin)}–${formatGrams(g.settingMax)}` : '',
+    rangeLabel(g) ?? '',
     g.stepSize !== null ? `${formatGrams(g.stepSize)} per step` : '',
-    g.usualAdjustment !== null ? `usually ${formatGrams(g.usualAdjustment)}` : '',
+    g.usualAdjustment !== null ? `usually ${formatGrams(g.usualAdjustment)}${hasTurns(g) ? ` click${g.usualAdjustment === 1 ? '' : 's'}` : ''}` : '',
   ].filter(Boolean);
   if (dial.length) parts.push(dial.join(', '));
   if (g.burrType || g.burrSizeMm !== null) parts.push([g.burrType ? BURR_TYPES[g.burrType] : 'Burrs', g.burrSizeMm !== null ? `${g.burrSizeMm} mm` : ''].filter(Boolean).join(' '));
@@ -80,7 +87,7 @@ export function machineSummary(m: MachineCapabilities): string {
 }
 
 // Grinder add/edit form: text inputs, validated like the API (§3b).
-export interface GrinderForm {
+export interface GrinderForm extends DialForm {
   name: string;
   notes: string;
   adjustment: GrinderAdjustment | '';
@@ -102,16 +109,18 @@ export interface GrinderForm {
 }
 export type GrinderFormErrors = Partial<Record<'name' | 'range' | 'stepSize' | 'usualAdjustment' | 'burrSizeMm' | 'rpm' | 'startingSetting', string>> & {
   startRows?: Record<number, string>; // by row index
-};
+} & DialFormErrors;
 
 export function grinderForm(g?: Grinder): GrinderForm {
+  const setting = (n: number | null | undefined) => (n == null ? '' : writeDial(g ?? PLAIN_DIAL, n));
   const num = (n: number | null | undefined) => (n == null ? '' : formatGrams(n));
   return {
     name: g?.name ?? '',
     notes: g?.notes ?? '',
     adjustment: g?.adjustment ?? '',
-    settingMin: num(g?.settingMin),
-    settingMax: num(g?.settingMax),
+    ...dialForm(g),
+    settingMin: setting(g?.settingMin),
+    settingMax: setting(g?.settingMax),
     stepSize: num(g?.stepSize),
     usualAdjustment: num(g?.usualAdjustment),
     burrType: g?.burrType ?? '',
@@ -120,26 +129,34 @@ export function grinderForm(g?: Grinder): GrinderForm {
     variableSpeed: g?.variableSpeed ?? false,
     rpmMin: g?.rpmMin == null ? '' : String(g.rpmMin),
     rpmMax: g?.rpmMax == null ? '' : String(g.rpmMax),
-    startingSetting: num(g?.startingSetting),
-    startRows: (g?.startingPoints ?? []).map((p) => ({ target: p.style ? `${p.method}/${p.style}` : p.method, setting: formatGrams(p.setting) })),
+    startingSetting: setting(g?.startingSetting),
+    startRows: (g?.startingPoints ?? []).map((p) => ({ target: p.style ? `${p.method}/${p.style}` : p.method, setting: setting(p.setting) })),
     unavailableMethods: [...(g?.unavailableMethods ?? [])],
   };
 }
 
 export function parseGrinderForm(f: GrinderForm): { errors: GrinderFormErrors; values: (GrinderDetails & { name: string }) | null } {
-  const errors: GrinderFormErrors = {};
+  const { dial, errors: dialErrors } = parseDial(f);
+  const errors: GrinderFormErrors = { ...dialErrors };
   if (!f.name.trim()) errors.name = 'Required';
   const optional = (text: string, opts: Parameters<typeof parseDecimal>[1]) => (text.trim() ? parseDecimal(text, opts) : null);
-  const setting = { scale: 2, min: 0, max: 10000, exclusiveMax: true };
-  const min = optional(f.settingMin, setting);
-  const max = optional(f.settingMax, setting);
-  const step = optional(f.stepSize, { scale: 2, min: 0, max: 1000, exclusiveMin: true, exclusiveMax: true });
-  const usual = optional(f.usualAdjustment, { scale: 2, min: 0, max: 10000, exclusiveMin: true, exclusiveMax: true });
+  // Settings are read the way the dial writes them, once the dial itself is filled in.
+  const turns = dial && hasTurns(dial) ? dial : null;
+  const readSetting = (text: string): Parsed<number> => {
+    if (!dial) return { ok: true, value: 0 };
+    return turns ? readDial(turns, text) : parseDecimal(text, { scale: 2, min: 0, max: 10000, exclusiveMax: true });
+  };
+  const optionalSetting = (text: string) => (text.trim() ? readSetting(text) : null);
+  const min = optionalSetting(f.settingMin);
+  const max = optionalSetting(f.settingMax);
+  // With turns the form has no Per step box (a step is 1 click), and the usual adjustment is in clicks.
+  const step = f.dialStyle !== 'plain' ? null : optional(f.stepSize, { scale: 2, min: 0, max: 1000, exclusiveMin: true, exclusiveMax: true });
+  const usual = optional(f.usualAdjustment, f.dialStyle !== 'plain' ? { scale: 0, min: 1, max: 9999 } : { scale: 2, min: 0, max: 10000, exclusiveMin: true, exclusiveMax: true });
   const burr = optional(f.burrSizeMm, { scale: 0, min: 10, max: 200 });
   if (min && !min.ok) errors.range = `From: ${min.error}`;
   else if (max && !max.ok) errors.range = `To: ${max.error}`;
   else if (!min !== !max) errors.range = 'Enter both ends of the range, or neither';
-  else if (min?.ok && max?.ok && min.value >= max.value) errors.range = '"To" must be more than "from"';
+  else if (min?.ok && max?.ok && dial && min.value >= max.value) errors.range = '"To" must be more than "from"';
   if (step && !step.ok) errors.stepSize = step.error;
   if (usual && !usual.ok) errors.usualAdjustment = usual.error;
   if (burr && !burr.ok) errors.burrSizeMm = burr.error;
@@ -152,13 +169,13 @@ export function parseGrinderForm(f: GrinderForm): { errors: GrinderFormErrors; v
   else if (!rpmMin !== !rpmMax) errors.rpm = 'Enter both ends of the range, or neither';
   else if (rpmMin?.ok && rpmMax?.ok && rpmMin.value >= rpmMax.value) errors.rpm = '"To" must be more than "from"';
   // Starting points, on the dial like a grind setting.
-  const starting = optional(f.startingSetting, setting);
+  const starting = optionalSetting(f.startingSetting);
   if (starting && !starting.ok) errors.startingSetting = starting.error;
   const rowErrors: Record<number, string> = {};
   const points: GrinderStartingPoint[] = [];
   f.startRows.forEach((row, i) => {
     const [method, style] = row.target.split('/') as [MethodKind | '', RecipeStyle | undefined];
-    const value = parseDecimal(row.setting, setting);
+    const value = readSetting(row.setting);
     if (!method) rowErrors[i] = 'Choose a method or style';
     else if (f.startRows.findIndex((o) => o.target === row.target) !== i) rowErrors[i] = 'Already listed';
     else if (f.unavailableMethods.includes(method)) rowErrors[i] = `Marked as not for ${METHOD_KINDS[method].label.toLowerCase()} below`;
@@ -167,10 +184,11 @@ export function parseGrinderForm(f: GrinderForm): { errors: GrinderFormErrors; v
     else points.push({ method, style: style ?? null, setting: value.value });
   });
   if (Object.keys(rowErrors).length) errors.startRows = rowErrors;
-  if (Object.keys(errors).length) return { errors, values: null };
+  if (!dial || Object.keys(errors).length) return { errors, values: null };
   return {
     errors,
     values: {
+      ...dial,
       name: f.name.trim(),
       notes: f.notes.trim() || null,
       adjustment: f.adjustment || null,
@@ -203,7 +221,8 @@ export function burrLabel(g: Grinder): string | null {
 export function adjustmentLabel(g: Grinder): string | null {
   if (!g.adjustment) return null;
   const kind = g.adjustment === 'stepped' ? 'Stepped' : 'Stepless';
-  return g.settingMin !== null && g.settingMax !== null ? `${kind} · ${formatGrams(g.settingMin)}–${formatGrams(g.settingMax)}` : kind;
+  const range = rangeLabel(g);
+  return range ? `${kind} · ${range}` : kind;
 }
 
 // Brewer add/edit form (docs/api/brewers.md §3): text inputs; capabilities only

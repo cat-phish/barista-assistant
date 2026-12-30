@@ -3,10 +3,23 @@
 // parseGrinderForm (lib/equipment.ts) and pass its errors in.
 import { computed } from 'vue';
 import { BURR_TYPES, GRINDER_ADJUSTMENTS, GRINDER_POWER, METHOD_KINDS, METHOD_ORDER, type GrinderForm, type GrinderFormErrors } from '../lib/equipment';
+import { parseDial } from '../lib/dialForm';
+import { hasTurns, writeDial } from '../lib/grindDial';
 import { START_TARGETS } from '../lib/grinderStart';
+import DialReading from './DialReading.vue';
+import GrinderDialFields from './GrinderDialFields.vue';
 
 const form = defineModel<GrinderForm>({ required: true });
 defineProps<{ idPrefix: string; errors: GrinderFormErrors; showErrors: boolean }>();
+
+// A dial with turns, once its boxes are filled in: settings are typed its way.
+const turnsDial = computed(() => {
+  const { dial } = parseDial(form.value);
+  return dial && hasTurns(dial) ? dial : null;
+});
+const plain = computed(() => form.value.dialStyle === 'plain');
+// An example setting in the dial's style, that many turns from zero.
+const example = (turns: number) => (turnsDial.value ? writeDial(turnsDial.value, turns * turnsDial.value.clicksPerTurn) : '');
 
 // Method/style starting points: each target once, none for a method it can't do.
 const usedTargets = computed(() => new Set(form.value.startRows.map((r) => r.target)));
@@ -41,18 +54,21 @@ function addStartRow(): void {
         </select>
       </div>
     </div>
+    <GrinderDialFields v-model="form" :id-prefix="idPrefix" :errors="errors" :show-errors="showErrors" />
     <fieldset class="range">
       <legend>Setting range</legend>
       <div class="range-row">
         <div class="field">
           <label :for="`${idPrefix}-min`">From</label>
-          <input :id="`${idPrefix}-min`" v-model="form.settingMin" inputmode="decimal" placeholder="0" :aria-invalid="showErrors && !!errors.range" />
+          <input :id="`${idPrefix}-min`" v-model="form.settingMin" inputmode="decimal" :placeholder="plain ? '0' : example(0)" :aria-invalid="showErrors && !!errors.range" />
+          <DialReading v-if="turnsDial && form.settingMin.trim() && !(showErrors && errors.range)" :dial="turnsDial" :text="form.settingMin" />
         </div>
         <div class="field">
           <label :for="`${idPrefix}-max`">To</label>
-          <input :id="`${idPrefix}-max`" v-model="form.settingMax" inputmode="decimal" placeholder="40" :aria-invalid="showErrors && !!errors.range" />
+          <input :id="`${idPrefix}-max`" v-model="form.settingMax" inputmode="decimal" :placeholder="plain ? '40' : example(4)" :aria-invalid="showErrors && !!errors.range" />
+          <DialReading v-if="turnsDial && form.settingMax.trim() && !(showErrors && errors.range)" :dial="turnsDial" :text="form.settingMax" />
         </div>
-        <div class="field">
+        <div v-if="plain" class="field">
           <label :for="`${idPrefix}-step`">Per step</label>
           <input :id="`${idPrefix}-step`" v-model="form.stepSize" inputmode="decimal" placeholder="1" :aria-invalid="showErrors && !!errors.stepSize" />
         </div>
@@ -61,17 +77,18 @@ function addStartRow(): void {
       <span v-else class="hint">Lets the AI suggest changes in steps, e.g. "2 clicks finer".</span>
     </fieldset>
     <div class="field">
-      <label :for="`${idPrefix}-usual`">Usual adjustment</label>
-      <input :id="`${idPrefix}-usual`" v-model="form.usualAdjustment" inputmode="decimal" placeholder="e.g. 2" :aria-invalid="showErrors && !!errors.usualAdjustment" />
+      <label :for="`${idPrefix}-usual`">Usual adjustment{{ plain ? '' : ' (clicks)' }}</label>
+      <input :id="`${idPrefix}-usual`" v-model="form.usualAdjustment" :inputmode="plain ? 'decimal' : 'numeric'" :placeholder="plain ? 'e.g. 2' : 'e.g. 3'" :aria-invalid="showErrors && !!errors.usualAdjustment" />
       <span v-if="showErrors && errors.usualAdjustment" class="field-error">{{ errors.usualAdjustment }}</span>
-      <span v-else class="hint">How far you usually move the dial when dialing in, in its units. The AI sizes its grind suggestions by it.</span>
+      <span v-else class="hint">How far you usually move the dial when dialing in, in {{ plain ? 'its units' : 'clicks' }}. The AI sizes its grind suggestions by it.</span>
     </div>
     <fieldset class="range">
       <legend>Starting points</legend>
       <div class="field">
         <label :for="`${idPrefix}-starting`">Starting point</label>
-        <input :id="`${idPrefix}-starting`" v-model="form.startingSetting" inputmode="decimal" placeholder="e.g. 20" :aria-invalid="showErrors && !!errors.startingSetting" />
+        <input :id="`${idPrefix}-starting`" v-model="form.startingSetting" inputmode="decimal" :placeholder="plain ? 'e.g. 20' : turnsDial ? `e.g. ${example(2)}` : ''" :aria-invalid="showErrors && !!errors.startingSetting" />
         <span v-if="showErrors && errors.startingSetting" class="field-error">{{ errors.startingSetting }}</span>
+        <DialReading v-else-if="turnsDial && form.startingSetting.trim()" :dial="turnsDial" :text="form.startingSetting" />
         <span v-else class="hint">Fills in a recipe's grind for this grinder, for every method unless you add one below.</span>
       </div>
       <ul v-if="form.startRows.length" class="start-rows">
@@ -92,6 +109,7 @@ function addStartRow(): void {
             <button type="button" class="btn-link danger" :aria-label="`Remove starting point ${i + 1}`" @click="form.startRows.splice(i, 1)">✕</button>
           </div>
           <span v-if="showErrors && errors.startRows?.[i]" class="field-error">{{ errors.startRows[i] }}</span>
+          <DialReading v-else-if="turnsDial && row.setting.trim()" :dial="turnsDial" :text="row.setting" />
         </li>
       </ul>
       <div>

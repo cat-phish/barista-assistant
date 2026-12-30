@@ -158,6 +158,12 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   variable speed with an RPM range. The range and step let the AI talk in
   clicks; brews on a variable-speed grinder record the RPM too. Archive a grinder you've stopped using
   to keep its name in history; deleting it unlinks its brews.
+  **Dial style** says how the grinder writes a setting: a plain number, turns
+  and clicks (2.42 on a Kingrinder K6), or turns, numbers and clicks (2.1.0 on
+  a 1Zpresso), also for dials whose numbers run backwards within a turn. The
+  form shows a few settings from fine to coarse to check it against the
+  grinder. The range and starting points are then typed the same way, with a
+  line under each saying what was read ("2 turns, 4 clicks").
 - **Brewers:** whatever makes the coffee (V60, French press, AeroPress, OXO
   Rapid Brewer, an espresso machine). Two separate ideas describe one:
   - **Brew method**, Filter or Espresso: decides the recipe fields, steps

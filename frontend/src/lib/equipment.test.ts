@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Brewer, Grinder, MachineCapabilities } from '../api/types';
 import { adjustmentLabel, brewerForm, brewerInput, parseGroundsRetention, burrLabel, grinderForm, grinderSummary, machineSummary, parseGrinderForm, powerLabel, RECIPE_STYLES, STYLES_BY_KIND } from './equipment';
+import { type Dial, PLAIN_DIAL } from './grindDial';
 
 const c40WithStart: Grinder = {
+  ...PLAIN_DIAL,
   id: 'g', name: 'C40', notes: null, adjustment: 'stepped', settingMin: 0, settingMax: 40, stepSize: 1, usualAdjustment: null,
   burrType: 'conical', burrSizeMm: 39, power: 'manual', variableSpeed: false, rpmMin: null, rpmMax: null,
   startingSetting: 22, startingPoints: [{ method: 'espresso', style: null, setting: 8 }, { method: 'filter', style: 'cold_brew', setting: 30.5 }], unavailableMethods: ['stovetop'],
@@ -67,6 +69,49 @@ describe('summaries', () => {
     const m: MachineCapabilities = { preinfusion: 'manual', flowControl: 'manual', pressureControl: 'none' };
     expect(machineSummary(m)).toBe('Pre-infusion: manual · Flow: manual');
     expect(machineSummary({ ...m, preinfusion: 'none', flowControl: 'none' })).toBe('No pre-infusion, flow or pressure control');
+  });
+});
+
+describe('a grinder with a dial that counts in turns (F-GRIND-DIAL)', () => {
+  const JX: Dial = { dialStyle: 'numbers', clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: true };
+  const jx: Grinder = { ...c40, ...JX, name: 'JX', settingMin: 30, settingMax: 63, stepSize: null, usualAdjustment: 3, startingSetting: 34, startingPoints: [{ method: 'espresso', style: null, setting: 36 }], unavailableMethods: null };
+
+  it('GRIND-DIAL-1: a new grinder and a plain one send a plain dial', () => {
+    expect(grinderForm().dialStyle).toBe('plain');
+    expect(parseGrinderForm({ ...grinderForm(), name: 'G' }).values).toMatchObject(PLAIN_DIAL);
+  });
+
+  it('GRIND-DIAL-2, 3: asks for what the style needs, within its limits', () => {
+    const errors = (change: object) => parseGrinderForm({ ...grinderForm(), name: 'G', ...change }).errors;
+    expect(errors({ dialStyle: 'turns' })).toEqual({ clicksPerTurn: 'Enter a number' });
+    expect(errors({ dialStyle: 'turns', clicksPerTurn: '1' }).clicksPerTurn).toBe('Must be at least 2');
+    expect(errors({ dialStyle: 'turns', clicksPerTurn: '30.5' }).clicksPerTurn).toBe('Use a whole number');
+    expect(errors({ dialStyle: 'numbers', clicksPerTurn: '30', numbersPerTurn: '101', clicksPerNumber: '' })).toEqual({ numbersPerTurn: 'Must be at most 100', clicksPerNumber: 'Enter a number' });
+    // Until the dial is filled in, its settings can't be checked.
+    expect(errors({ dialStyle: 'turns', settingMin: '2.75', settingMax: '1' })).toEqual({ clicksPerTurn: 'Enter a number' });
+  });
+
+  it('GRIND-DIAL-10, 11: the range and starting points are written and read in the dial style', () => {
+    const form = grinderForm(jx);
+    expect(form).toMatchObject({ settingMin: '1.0.0', settingMax: '2.9.0', startingSetting: '1.9.1', startRows: [{ target: 'espresso', setting: '1.8.0' }], numbersPerTurn: '10', clicksPerNumber: '3' });
+    const { id: _id, archivedAt: _archived, createdAt: _added, ...fields } = jx;
+    expect(parseGrinderForm(form).values).toEqual(fields);
+    expect(parseGrinderForm({ ...form, startingSetting: '2,1,0', settingMax: '3' }).values).toMatchObject({ startingSetting: 87, settingMax: 90 });
+  });
+
+  it('GRIND-DIAL-13: a part that is too high names the limit', () => {
+    const { errors } = parseGrinderForm({ ...grinderForm(), name: 'K6', dialStyle: 'turns', clicksPerTurn: '60', settingMin: '0', settingMax: '2.75', startingSetting: '1.2.3', startRows: [{ target: 'filter', setting: '1.60' }] });
+    expect(errors).toEqual({ range: 'To: Clicks go from 0 to 59', startingSetting: 'Too many parts: write it as turns.clicks', startRows: { 0: 'Clicks go from 0 to 59' } });
+  });
+
+  it('GRIND-DIAL-14, 15: no step size, and the usual adjustment is whole clicks', () => {
+    expect(parseGrinderForm({ ...grinderForm(jx), stepSize: 'x', usualAdjustment: '3' }).values).toMatchObject({ stepSize: null, usualAdjustment: 3 });
+    expect(parseGrinderForm({ ...grinderForm(jx), usualAdjustment: '0.5' }).errors.usualAdjustment).toBe('Use a whole number');
+  });
+
+  it('the grinder list shows the range in the dial style', () => {
+    expect(adjustmentLabel(jx)).toBe('Stepped · 1.0.0–2.9.0');
+    expect(grinderSummary(jx)).toMatch(/^Stepped · 1\.0\.0–2\.9\.0, usually 3 clicks ·/);
   });
 });
 
