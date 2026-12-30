@@ -484,7 +484,7 @@ to try on the test server.
 ## 2026-12-30: `8d731ca`
 
 - [ ] Add a grinder with **Dial style** Turns, numbers and clicks, 10 numbers of 3 clicks, and tick the backwards checkbox: it says "30 clicks per turn" and "1.0.0, 1.0.1, 1.0.2, 1.9.0, 1.9.1". Check that against a 1Zpresso JX, turning it coarser. Type a range and a starting point on a phone, with a dot or a comma: the line under each says what was read, and "1.9.3" says "Clicks go from 0 to 2". Save and open it again: the settings are as typed, and the grinder list shows the range the same way. (8d731ca, 2026-12-30)
-- [ ] Change that grinder to Turns and clicks with 30 clicks per turn: a starting point of 1.9.1 now reads 1.04, and it saves. Change Clicks per turn to 40 and save: it says why it can't, and nothing is saved. (8d731ca, 2026-12-30)
+- [ ] Change that grinder to Turns and clicks with 30 clicks per turn: a starting point of 1.9.1 now reads 1.04, and it saves. (8d731ca, 2026-12-30)
 
 ## 2026-12-30: `706a859`
 

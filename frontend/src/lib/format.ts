@@ -1,5 +1,5 @@
 // Pure parsing/formatting helpers shared by the forms. Unit-tested in format.test.ts.
-import { type Dial, hasTurns, readDial, writeDial } from './grindDial';
+import { type Dial, hasTurns, isOldSetting, readDial, writeDial } from './grindDial';
 import { ratioWater } from './scale';
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -125,9 +125,12 @@ export function nudgeGrams(text: string, delta: number): string {
 
 // A grind setting as the grinder's dial writes it: "20", "4.25", or "2.42" for
 // 162 clicks on a dial with turns. No grinder: a plain number, but say so, or
-// a setting shows as bare clicks.
+// a setting shows as bare clicks. An old setting the dial can't read
+// (GRIND-DIAL-24) says so. In a box that's an error until it's retyped, as
+// 2.4 on its own could be read as 2 turns, 4 clicks.
 export function formatGrind(value: number, dial: Dial | null | undefined): string {
-  return dial && hasTurns(dial) ? writeDial(dial, value) : formatGrams(value);
+  if (!dial || !hasTurns(dial)) return formatGrams(value);
+  return isOldSetting(dial, value) ? `${formatGrams(value)} (old setting)` : writeDial(dial, value);
 }
 
 // The grind setting rules (docs/api/brew-logs.md §6), for parseDecimal.

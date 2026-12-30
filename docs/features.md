@@ -174,6 +174,14 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   Picking a grinder
   with another dial empties the box, so a setting is never read on the wrong
   dial.
+  Changing the dial of a grinder with saved settings opens a dialog that asks
+  what the saved numbers are: settings as the old dial wrote them, which are
+  converted (2.42 becomes 162 clicks), or already total clicks, which stay. It
+  shows up to five settings before and after, how many brews, recipes and
+  starting points it covers, and which can't be read. If an old "2.4" can mean
+  40 clicks or 4, it asks which. Converting needs **I understand**, and a
+  barista can do it only when all the brews are their own. A setting that can't
+  be read is shown as "2.75 (old setting)" until you edit it.
 - **Brewers:** whatever makes the coffee (V60, French press, AeroPress, OXO
   Rapid Brewer, an espresso machine). Two separate ideas describe one:
   - **Brew method**, Filter or Espresso: decides the recipe fields, steps

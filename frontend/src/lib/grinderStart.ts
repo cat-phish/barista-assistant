@@ -2,16 +2,18 @@
 // (docs/api/grinders.md §3b, "Starting points").
 import type { Grinder, GrinderStartingPoint, MethodKind, RecipeStyle } from '../api/types';
 import { METHOD_KINDS, METHOD_ORDER, RECIPE_STYLES, STYLES_BY_KIND } from './equipment';
+import { isOldSetting } from './grindDial';
 
-type StartFields = Pick<Grinder, 'startingSetting' | 'startingPoints'>;
+type StartFields = Pick<Grinder, 'startingSetting' | 'startingPoints' | 'dialStyle'>;
 
 // What a recipe's grind on this grinder starts at: the row for the recipe's
-// style, else the row for its method, else the grinder's general one.
+// style, else the row for its method, else the grinder's general one. An old
+// setting the dial can't read isn't used (GRIND-DIAL-24).
 export function grinderStartingPoint(g: StartFields, kind: MethodKind | null, style: RecipeStyle | null): { setting: number; point: GrinderStartingPoint | null } | null {
-  const rows = g.startingPoints ?? [];
+  const rows = (g.startingPoints ?? []).filter((p) => !isOldSetting(g, p.setting));
   const point = (kind && style && rows.find((p) => p.method === kind && p.style === style)) || (kind && rows.find((p) => p.method === kind && p.style === null)) || null;
   if (point) return { setting: point.setting, point };
-  return g.startingSetting === null ? null : { setting: g.startingSetting, point: null };
+  return g.startingSetting === null || isOldSetting(g, g.startingSetting) ? null : { setting: g.startingSetting, point: null };
 }
 
 // Whether it can grind for a method. No method yet = no limit.

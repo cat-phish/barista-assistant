@@ -131,6 +131,12 @@ own, else `403`.
 - **From `plain` with `read`**, `usualAdjustment` and `stepSize` are cleared
   unless they're sent: they're distances on the old dial, not clicks.
 
+In the app, the grinder form asks for this in a dialog
+(`DialChangeDialog.vue`). It opens when a preview has any `examples` or
+`unreadable`, so when something holds a setting. The form then sends only the
+range and starting points the person changed, and `usualAdjustment` as typed in
+the dialog when the old dial was a plain number.
+
 **Starting points.** What a recipe's grind for this grinder starts at
 (clients only; the server stores them). When a grinder is added to a
 recipe's starting points (§5) with no setting typed, the recipe form fills
