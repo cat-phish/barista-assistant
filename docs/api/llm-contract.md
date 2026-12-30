@@ -65,7 +65,11 @@ queue:
      are recorded (adjustment, setting range, step size, usual adjustment,
      burr type/size, power, variable speed and its RPM range), so the LLM
      knows which grinder a grind setting refers to, can talk in steps, and
-     sizes a grind change by the barista's usual move. It also has `grindRpm` (or
+     sizes a grind change by the barista's usual move. That is the grinder's
+     typed `usualAdjustment`, else the move learned from the barista's own
+     brews with this brew's method (`withLearnedMove`,
+     `worker/src/usualMove.ts`; `grinders.md` §3b, "usual-moves"), else
+     `null`. Chats, bean reviews and recaps get only a typed one. It also has `grindRpm` (or
      `null`): the speed on a variable-speed grinder, part of the grind, and
      `beanWeightInGrams`, `groundWeightOutGrams` and
      `grinderRetentionGrams` (in − out, or `null` unless both were weighed).
@@ -373,7 +377,7 @@ keys apply to suggestions (§9b), bean reviews (§9d) and recap summaries
   `decafBlend` (`decaf`, `blendType`), `batchNumber`.
 - **Recipe and equipment:** `recipeSteps` (with `stepTimeScaling` and each step's `scalesWithBatch`, `pourStyle`, `pourRateGs`, `noteBefore` and `noteAfter`; a step's `kettleSetC`, `tempFollows` and `kettleFollows` go with `temp`, like its `targetTempC`), `grindStartingPoints`,
   `grinderDetails` (everything but the grinder's name and `settingUnit`,
-  usual adjustment included; in a chat, the setup of the dials that count in
+  usual adjustment included, typed or learned; in a chat, the setup of the dials that count in
   turns, §9e), `machine`.
 - **History:** `unratedHistory` leaves earlier brews without a rating out
   of what "Suggest parameters" sends (an analysis sends no earlier brews);
@@ -553,7 +557,8 @@ deleted with its bean) is skipped.
    bean (as in step 1 above) and its effective roast age **today**, the
    recipe (with steps, their times scaled to the batch when it has
    `stepTimeScaling`), the brewer (`name`, `kind`, and for an espresso
-   machine its controls) and the grinder (its details); then up to
+   machine its controls) and the grinder (its details, with the usual
+   adjustment typed or learned from the asker's own brews, as in step 1); then up to
    `maxBrews` earlier brews from the `source`, newest first, without ones
    still steeping (and unrated ones when `unratedHistory` is hidden); for
    `auto` (best match) filled tier by tier (`analysis.md` §8b), only the

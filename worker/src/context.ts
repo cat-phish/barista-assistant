@@ -55,6 +55,7 @@ import { loadBrewProfile } from "./brewProfile.js";
 import { experimentCup, experimentResultLines, type ExperimentCupInfo } from "./experiments.js";
 import { brewStepTemps, type AiStep } from "./stepTemps.js";
 import { dialColumns, grinderColumns, unitOf, usableSetting, type GrinderInfo, type SettingUnit } from "./equipment.js";
+import { withLearnedMove } from "./usualMove.js";
 export type { GrinderInfo } from "./equipment.js";
 
 // The water a brew was made with: its name and whatever figures are recorded
@@ -595,9 +596,9 @@ export async function sameCoffeeIds(beanId: string): Promise<string[]> {
 }
 
 // Returns null if the brew log was deleted after the job was queued.
-// profile: what the workspace keeps from the AI, to add the brew profile
-// and learned preferences (an analysis); without it there are none (chat,
-// checks).
+// profile: what the workspace keeps from the AI, to add the brew profile,
+// learned preferences and usual grind move (an analysis); without it there
+// are none (chat, checks).
 export async function loadBrewContext(brewLogId: string, options: { profile?: ReadonlySet<AiDetail> } = {}): Promise<BrewContext | null> {
   const [target] = await selectBrews().where(eq(brewLogs.id, brewLogId)).limit(1);
   if (!target) return null;
@@ -606,7 +607,7 @@ export async function loadBrewContext(brewLogId: string, options: { profile?: Re
   const bean = await loadBean(brew.beanId);
   if (!bean) return null; // Bean deletion cascades, so this means the log is going too.
 
-  const [recipe, marks, tools, problems, flavors, servings, servedAs, zone, profile, preferences, experiment, experimentsSeen] = await Promise.all([
+  const [recipe, marks, tools, problems, flavors, servings, servedAs, zone, profile, preferences, experiment, experimentsSeen, grinder] = await Promise.all([
     recipeAsBrewed(brew),
     marksFor([brew.id]),
     toolsFor([brew.id]),
@@ -619,12 +620,13 @@ export async function loadBrewContext(brewLogId: string, options: { profile?: Re
     options.profile ? loadPreferences({ personId: brew.userId, workspaceId: brew.workspaceId }, options.profile) : Promise.resolve(null),
     experimentCup(brew.experimentId, brew.experimentOption),
     options.profile && !options.profile.has("experiments") ? experimentResultLines(brew.userId, brew.workspaceId) : Promise.resolve(null),
+    withLearnedMove(brew.grinder, { grinderId: brew.grinderId, personId: brew.userId, brewerId: brew.brewerId, recipeKind: brew.methodKind }, options.profile),
   ]);
 
   return {
     bean: bean.info,
     recipe: recipe && scaledToBrew(recipe, brew.actualWaterGrams),
-    brew: summarize(brew, bean.roastDate, bean.freezes, marks, tools, problems, flavors, servings, servedAs, zone),
+    brew: summarize({ ...brew, grinder }, bean.roastDate, bean.freezes, marks, tools, problems, flavors, servings, servedAs, zone),
     drink: brew.drinkId ? await loadDrink(brew.drinkId, { size: brew.servingSize, unit: brew.servingUnit }) : null,
     profile,
     preferences,

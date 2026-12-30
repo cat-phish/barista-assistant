@@ -66,7 +66,8 @@ Everything after `name` is optional (`null` when unknown):
 The range and step size are sent to the AI analysis so its reasoning can talk
 in steps ("2 clicks finer"), the usual adjustment so it sizes a grind change
 like the barista does (a hint, not a rule: it goes smaller when a brew is
-nearly there), and the speed range so it can suggest a speed; the rest is
+nearly there; without a typed one, the move learned for the brew's method,
+"usual-moves" below), and the speed range so it can suggest a speed; the rest is
 reference. All go under Settings → AI "Grinder details"
 (`docs/api/llm-contract.md` §9).
 
@@ -247,7 +248,8 @@ What deleting it would take with it (see README, "Deleting").
 
 How far the caller usually moves the dial for each method, learned from their
 own brews (`docs/specs/features/F-USUAL-GRIND.md`). The grinder's page shows
-it under **Usual adjustment**. Nothing is stored.
+it under **Usual adjustment**, and an analysis or suggestion uses it when no
+`usualAdjustment` is typed. Nothing is stored.
 
 - **Auth Required:** `true` (any member)
 - **Success (`200 OK`):**

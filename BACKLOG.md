@@ -111,29 +111,6 @@ the history of what was built and why; this file is what's next.
     - Should editing a brew's values stay possible when analyses were made
       from the old ones?
 
-- B-006 [idea] (2026-11-08, from backlog) Usual grind adjustment: per method, or learned
-  - **Area:** Brewing & logging
-  - **Status:** planned (grilled 2026-12-29). Approved spec:
-    [F-USUAL-GRIND](docs/specs/features/F-USUAL-GRIND.md).
-  - **Why:** each grinder now has one typed **Usual adjustment** (roadmap:
-    usual grind adjustment per grinder) that the AI sizes its grind moves by.
-    One number may not fit every brew: cold brew or espresso on the same
-    grinder can call for different moves, and people may not know their habit
-    well enough to type it.
-  - **Approach:**
-    - Per method: an optional override per grinder and brewer kind (e.g.
-      coarser moves for cold brew), falling back to the grinder's number.
-    - Learned: show how far the setting usually moves between brews of one
-      bean on that grinder, as a hint next to the field or sent to the AI
-      when none is typed.
-  - **Size:** S–M
-  - **Depends on:** nothing; pairs with 5 (a ring-format grinder's usual
-    adjustment would be in its own clicks).
-  - **Open questions:**
-    - Is the per-grinder number enough in practice? Assess after using it.
-    - Learned: which brews count (same bean and recipe only), and how many
-      before it's trusted?
-
 - B-007 [idea] (2026-10-29, from backlog) Flavor wheel: intensity, and flavors in Insights
   - **Area:** Brewing & logging
   - **Status:** in progress. Insights → Beans ranks logged flavor picks per
@@ -1677,6 +1654,13 @@ the history of what was built and why; this file is what's next.
   - **Size:** S to decide; the steps then go in `docs/testing-checklist.md`.
 
 ## Done
+
+- B-006 [idea] (2026-11-08, from backlog) Usual grind adjustment: per method, or learned
+  - **Area:** Brewing & logging
+  - **Status:** done (2026-12-30): a grinder's page shows how far you usually
+    move the dial for each method, learned from your own brews, and the AI uses
+    it when no usual adjustment is typed. See
+    [F-USUAL-GRIND](docs/specs/features/F-USUAL-GRIND.md).
 
 - B-005 [idea] (2026-10-23, from backlog) Grind settings for multi-ring grinders
   - **Area:** Brewing & logging
