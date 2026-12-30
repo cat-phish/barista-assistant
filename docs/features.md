@@ -195,6 +195,11 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   needs **I understand**, changes nothing if a setting would go below 0, and a
   barista can do it only when the brews and experiments are their own. The
   opposite change with the same dates puts them back.
+  **New burrs** on a grinder's page adds the grinder again with other burrs, such
+  as "DF64 (SSP MP)", so settings from the two never mix. The new one gets the
+  dial, range, step size, power, speed and the methods it can't grind for. Brews,
+  recipe settings, starting points, the usual adjustment and notes stay with the
+  old one, which is archived unless you untick that.
   The AI works with the total clicks on a grinder whose dial has turns: its text
   talks in changes ("4 clicks finer"), and a setting it suggests is shown the
   dial's way.

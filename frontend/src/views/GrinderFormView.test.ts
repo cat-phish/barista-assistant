@@ -6,6 +6,7 @@ import { ApiError } from '../api/client';
 import { type DialPreview, grindersApi } from '../api/grinders';
 import type { Grinder } from '../api/types';
 import DialChangeDialog from '../components/DialChangeDialog.vue';
+import NewBurrsDialog from '../components/NewBurrsDialog.vue';
 import RecalibrateDialog from '../components/RecalibrateDialog.vue';
 import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -37,7 +38,7 @@ beforeEach(() => {
 
 async function edit() {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)*', name: 'grinders', component: { template: '<i />' } }] });
-  const page = mount(GrinderFormView, { props: { id: 'g' }, global: { plugins: [router], stubs: { AppHeader: true, DeleteSection: true, DialChangeDialog: true, RecalibrateDialog: true } } });
+  const page = mount(GrinderFormView, { props: { id: 'g' }, global: { plugins: [router], stubs: { AppHeader: true, DeleteSection: true, DialChangeDialog: true, RecalibrateDialog: true, NewBurrsDialog: true } } });
   await flushPromises();
   const set = (id: string, value: string | boolean) => page.find(`#grinder-${id}`).setValue(value);
   const text = (id: string) => (page.find(`#grinder-${id}`).element as HTMLInputElement).value;
@@ -189,7 +190,27 @@ it('GRINDER-DATA-30: Recalibrate works on the saved grinder, so changes on the f
   expect(push).toHaveBeenCalledWith({ name: 'grinders' });
 });
 
-it('a viewer has no Recalibrate', async () => {
+it('GRINDER-DATA-40: New burrs copies the saved grinder, so changes on the form are saved first', async () => {
+  const newBurrs = vi.spyOn(grindersApi, 'newBurrs').mockResolvedValue({ grinder: JX });
+  const { page, router, set } = await edit();
+  const button = page.find<HTMLButtonElement>('.new-burrs button');
+  await set('starting', '1.05');
+  expect(button.element.disabled).toBe(true);
+  await set('starting', '1.04');
+  await button.trigger('click');
+  const dialog = page.findComponent(NewBurrsDialog);
+  expect(dialog.props()).toMatchObject({ open: true, grinder: { id: 'g' } });
+  const body = { name: 'JX (new)', burrType: null, burrSizeMm: null, archiveOld: true };
+  await dialog.props('save')(body);
+  expect(newBurrs).toHaveBeenCalledWith('w1', 'g', body);
+  const push = vi.spyOn(router, 'push');
+  dialog.vm.$emit('done');
+  expect(push).toHaveBeenCalledWith({ name: 'grinders' });
+});
+
+it('a viewer has no Recalibrate or New burrs', async () => {
   useWorkspaceStore().workspaces[0]!.role = 'viewer';
-  expect((await edit()).page.find('.recalibrate').exists()).toBe(false);
+  const { page } = await edit();
+  expect(page.find('.recalibrate').exists()).toBe(false);
+  expect(page.find('.new-burrs').exists()).toBe(false);
 });

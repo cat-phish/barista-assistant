@@ -4,11 +4,12 @@
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { errorMessage } from '../api/client';
-import { type DialChoice, grindersApi, type Recalibrate, type UsualMove } from '../api/grinders';
+import { type DialChoice, grindersApi, type NewBurrs, type Recalibrate, type UsualMove } from '../api/grinders';
 import AppHeader from '../components/AppHeader.vue';
 import DialChangeDialog, { type DialAnswer } from '../components/DialChangeDialog.vue';
 import DeleteSection from '../components/DeleteSection.vue';
 import GrinderFields from '../components/GrinderFields.vue';
+import NewBurrsDialog from '../components/NewBurrsDialog.vue';
 import RecalibrateDialog from '../components/RecalibrateDialog.vue';
 import type { Grinder } from '../api/types';
 import { type ParsedGrinder, parseDialChange } from '../lib/dialChange';
@@ -49,9 +50,11 @@ const usualLines = computed(() => {
 });
 const asking = ref(false); // the dial change dialog
 const recalibrating = ref(false); // the Recalibrate dialog
-// It shifts what is saved, so changes on the form are saved or dropped first.
+const changingBurrs = ref(false); // the New burrs dialog
+// Both work on what is saved, so changes on the form are saved or dropped first.
 const changed = computed(() => !!saved.value && JSON.stringify(form.value) !== JSON.stringify(grinderForm(saved.value)));
 const recalibrate = (body: Recalibrate) => grindersApi.recalibrate(workspaces.current?.id ?? '', props.id ?? '', body);
+const addBurrs = (body: NewBurrs) => grindersApi.newBurrs(workspaces.current?.id ?? '', props.id ?? '', body);
 const loading = ref(true);
 const saving = ref(false);
 const submitted = ref(false);
@@ -155,7 +158,7 @@ async function save(): Promise<void> {
       @cancel="asking = false"
     />
     <template v-if="saved && workspaces.canEdit">
-      <section class="card recalibrate">
+      <section class="card action recalibrate">
         <div>
           <h2>Recalibrate</h2>
           <p class="muted small">Moved the grinder's zero point? Shift its saved settings to match.</p>
@@ -164,6 +167,15 @@ async function save(): Promise<void> {
         <button class="btn btn-secondary" type="button" :disabled="changed" :aria-describedby="changed ? 'recalibrate-changed' : undefined" @click="recalibrating = true">Recalibrate</button>
       </section>
       <RecalibrateDialog :open="recalibrating" :grinder="saved" :run="recalibrate" @cancel="recalibrating = false" @done="router.push({ name: 'grinders' })" />
+      <section class="card action new-burrs">
+        <div>
+          <h2>New burrs</h2>
+          <p class="muted small">Put other burrs in? Add them as a grinder of their own, since the same setting now grinds differently.</p>
+          <p v-if="changed" id="new-burrs-changed" class="muted small">Save your changes on this page first.</p>
+        </div>
+        <button class="btn btn-secondary" type="button" :disabled="changed" :aria-describedby="changed ? 'new-burrs-changed' : undefined" @click="changingBurrs = true">New burrs</button>
+      </section>
+      <NewBurrsDialog :open="changingBurrs" :grinder="saved" :save="addBurrs" @cancel="changingBurrs = false" @done="router.push({ name: 'grinders' })" />
     </template>
     <DeleteSection
       v-if="props.id && saved && workspaces.canEdit"
@@ -184,7 +196,7 @@ p {
 .small {
   font-size: 0.85rem;
 }
-.recalibrate {
+.action {
   display: flex;
   align-items: center;
   justify-content: space-between;

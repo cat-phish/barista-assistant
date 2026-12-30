@@ -280,6 +280,29 @@ was moved (`docs/specs/features/F-GRINDER-DATA.md`). With −3, an old 20 become
   `"code": "recalibrate_out_of_range"` and the `inTheWay` list (without
   `dryRun`). Nothing is changed then.
 
+## `POST /api/workspaces/:workspaceId/grinders/:grinderId/new-burrs`
+
+Adds the grinder again with other burrs in it
+(`docs/specs/features/F-GRINDER-DATA.md`). New burrs are a grinder of their
+own, so brews, charts and suggestions never mix settings from both.
+
+- **Auth Required:** `true` (role `owner` or `barista`)
+- **Body**, every field required:
+  `{ "name": "DF64 (SSP MP)", "burrType": "flat", "burrSizeMm": 64, "archiveOld": true }`
+  - `name`, `burrType` and `burrSizeMm`: the new entry's, with the rules from
+    the table above. The last two can be `null`.
+  - `archiveOld`: also archive the old entry (its date stays if it already is).
+- **Copied from the old entry:** `adjustment`, the dial style's fields,
+  `settingMin`, `settingMax`, `stepSize`, `power`, `variableSpeed`, `rpmMin`,
+  `rpmMax` and `unavailableMethods`.
+- **Stays with the old entry:** its brews and recipe settings,
+  `startingSetting`, `startingPoints`, `usualAdjustment` and `notes`. They are
+  `null` on the new one.
+- **Success (`201 Created`):** `{ "grinder": { ...grinder } }`, the new entry.
+- **Errors:** `400` invalid body; `403` viewer; `404` not in this workspace;
+  `409` name taken, by an archived grinder too. Nothing is added or archived
+  then.
+
 ## `GET /api/workspaces/:workspaceId/grinders/:grinderId/usage`
 
 What deleting it would take with it (see README, "Deleting").

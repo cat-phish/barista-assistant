@@ -228,6 +228,76 @@ describe("dial styles (docs/specs/features/F-GRIND-DIAL.md)", () => {
   });
 });
 
+describe("new burrs (docs/specs/features/F-GRINDER-DATA.md)", () => {
+  // What the grinder itself has, whatever burrs are in it.
+  const BODY = {
+    adjustment: "stepped", dialStyle: "numbers", clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: true, settingMin: 30, settingMax: 120,
+    stepSize: 1, power: "electric", variableSpeed: true, rpmMin: 300, rpmMax: 1500, unavailableMethods: ["stovetop"],
+  };
+  const BURRS = { name: "DF64 (SSP MP)", burrType: "flat", burrSizeMm: 64, archiveOld: true };
+  async function df64() {
+    const all = await setup();
+    const res = await all.owner.agent.post(all.base).send({
+      name: "DF64", ...BODY, burrType: "conical", burrSizeMm: 60, notes: "Stock burrs", usualAdjustment: 2, startingSetting: 40, startingPoints: [{ method: "espresso", style: null, setting: 36 }],
+    });
+    expect(res.status).toBe(201);
+    const list = async () => (await all.owner.agent.get(all.base)).body.grinders as Array<Record<string, unknown>>;
+    return { ...all, old: res.body.grinder, list, url: `${all.base}/${res.body.grinder.id}/new-burrs` };
+  }
+
+  it("test_GRINDER_DATA_39_41_42_43_copies_the_grinder_and_leaves_the_rest_on_the_archived_old_entry", async () => {
+    const { owner, ws, base, old, url, list } = await df64();
+    const beanId = await newBean(owner, ws.id);
+    expect((await brew(owner, ws.id, { beanId, grinderId: old.id, actualGrindSetting: 36 })).status).toBe(201);
+
+    const res = await owner.agent.post(url).send({ ...BURRS, name: "  DF64 (SSP MP) " });
+    expect(res.status).toBe(201);
+    expect(res.body.grinder).toEqual({
+      ...BODY, id: expect.any(String), name: "DF64 (SSP MP)", burrType: "flat", burrSizeMm: 64, createdAt: expect.any(String),
+      notes: null, usualAdjustment: null, startingSetting: null, startingPoints: null, archivedAt: null,
+    });
+    expect(res.body.grinder.id).not.toBe(old.id);
+    expect(await list()).toEqual([res.body.grinder, { ...old, archivedAt: expect.any(String) }]);
+    expect((await owner.agent.get(`${base}/${old.id}/usage`)).body.brewLogCount).toBe(1);
+    expect((await owner.agent.get(`${base}/${res.body.grinder.id}/usage`)).body.brewLogCount).toBe(0);
+  });
+
+  it("test_GRINDER_DATA_43_the_old_entry_can_stay_active", async () => {
+    const { owner, old, url, list } = await df64();
+    const res = await owner.agent.post(url).send({ ...BURRS, burrType: null, burrSizeMm: null, archiveOld: false });
+    expect(res.body.grinder).toMatchObject({ burrType: null, burrSizeMm: null });
+    expect(await list()).toEqual([old, res.body.grinder]);
+  });
+
+  it("test_GRINDER_DATA_40_a_taken_name_changes_nothing", async () => {
+    const { owner, old, url, list } = await df64();
+    const res = await owner.agent.post(url).send({ ...BURRS, name: "df64" });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe("A grinder with that name already exists");
+    expect(await list()).toEqual([old]);
+  });
+
+  it("every field is required; viewers and other workspaces are refused", async () => {
+    const { owner, ws, old, url, list } = await df64();
+    for (const key of Object.keys(BURRS)) {
+      expect((await owner.agent.post(url).send({ ...BURRS, [key]: undefined })).status, key).toBe(400);
+    }
+    for (const wrong of [{ name: " " }, { burrType: "round" }, { burrSizeMm: 9 }, { notes: "x" }]) {
+      expect((await owner.agent.post(url).send({ ...BURRS, ...wrong })).status, JSON.stringify(wrong)).toBe(400);
+    }
+    const viewer = await newUser();
+    await addMember(owner, ws.id, viewer, "viewer");
+    expect((await viewer.agent.post(url).send(BURRS)).status).toBe(403);
+    const other = await setup();
+    expect((await other.owner.agent.post(url).send(BURRS)).status).toBe(404);
+    expect((await other.owner.agent.post(`${other.base}/${old.id}/new-burrs`).send(BURRS)).status).toBe(404);
+    expect(await list()).toEqual([old]);
+    const barista = await newUser();
+    await addMember(owner, ws.id, barista, "barista");
+    expect((await barista.agent.post(url).send(BURRS)).status).toBe(201);
+  });
+});
+
 describe("brew logs with grinders", () => {
   it("record the grinder (archived ones included) and refuse another workspace's", async () => {
     const { owner, ws, base, grinder } = await setup();
