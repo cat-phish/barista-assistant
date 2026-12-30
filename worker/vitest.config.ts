@@ -22,12 +22,14 @@ const INTEGRATION_ISOLATED = mockingTests(new URL("tests/", import.meta.url)).fi
   (f) => !PURE_UNIT.includes(f) && !PURE_UNIT_ISOLATED.includes(f),
 );
 
+// On each project that needs it, not the root, where it would run for the unit projects too.
+const DB_SETUP = ["../testing/global-setup.ts"];
+
 // Integration tests need the db and redis containers running
 // (docker compose up -d db redis) and the test database created once
 // (npm run test:db:create).
 export default defineConfig({
   test: {
-    globalSetup: ["../testing/global-setup.ts"],
     fileParallelism: false,
     testTimeout: 15000,
     projects: [
@@ -56,6 +58,7 @@ export default defineConfig({
           name: "integration-shared",
           include: ["tests/**/*.test.ts"],
           exclude: [...PURE_UNIT, ...PURE_UNIT_ISOLATED, ...INTEGRATION_ISOLATED],
+          globalSetup: DB_SETUP,
           setupFiles: ["./tests/setup-shared.ts"],
           isolate: false,
           fileParallelism: false,
@@ -66,6 +69,7 @@ export default defineConfig({
         test: {
           name: "integration",
           include: INTEGRATION_ISOLATED,
+          globalSetup: DB_SETUP,
           setupFiles: ["./tests/setup.ts"],
           isolate: true,
           fileParallelism: false,
