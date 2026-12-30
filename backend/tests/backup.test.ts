@@ -525,6 +525,24 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect(await typicalOf(`/api/workspaces/${restored.body.workspaceId}`)).toEqual([row(130, 2.75)]);
   });
 
+  it("keeps quick tastes, refuses a pair's both sides, and restores a file from before them (F-EASY-MODE)", async () => {
+    const { owner, base } = await populated();
+    const id = (await owner.agent.get(`${base}/brew-logs`)).body.brewLogs[0].id as string;
+    expect((await owner.agent.patch(`${base}/brew-logs/${id}`).send({ quickTastes: ["too_sour", "too_weak"] })).status).toBe(200);
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    const restore = (change: (row: Record<string, unknown>) => Record<string, unknown>) =>
+      owner.agent.post("/api/workspaces/restore").send({ name: "Copy", slug: `copy-${randomUUID().slice(0, 8)}`, backup: { ...backup, tables: { ...backup.tables, brew_logs: backup.tables.brew_logs.map(change) } } });
+    const tastesIn = async (workspaceId: string) =>
+      ((await owner.agent.get(`/api/workspaces/${workspaceId}/brew-logs`)).body.brewLogs as Array<{ quickTastes: string[] | null }>).flatMap((l) => l.quickTastes ?? []);
+    const same = await restore((r) => r);
+    expect(same.status, JSON.stringify(same.body)).toBe(201);
+    expect(await tastesIn(same.body.workspaceId)).toEqual(["too_sour", "too_weak"]);
+    const old = await restore(({ quickTastes: _gone, ...r }) => r);
+    expect(old.status, JSON.stringify(old.body)).toBe(201);
+    expect(await tastesIn(old.body.workspaceId)).toEqual([]);
+    expect((await restore((r) => ({ ...r, quickTastes: ["too_sour", "not_sour_enough"] }))).status).toBe(400);
+  });
+
   it("restores brews from a file before brews kept their style with their recipe's", async () => {
     const { owner, base } = await populated();
     const backup = (await owner.agent.get(`${base}/backup`)).body;

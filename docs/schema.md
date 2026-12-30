@@ -1570,6 +1570,10 @@ export const brewLogs = mysqlTable("brew_logs", {
   // §6). Milk and syrup change the taste, so the AI weighs these apart.
   drinkRating: decimal("drink_rating", { precision: 2, scale: 1, mode: "number" }), // 0.5-5 in 0.5 steps
   drinkTastingNotes: text("drink_tasting_notes"),
+  // Easy mode's one-tap verdicts (docs/api/brew-logs.md §6): null = none
+  // picked. A brew with only these still counts as unrated
+  // (migration 0159).
+  quickTastes: jsonValue<QuickTaste[]>("quick_tastes"),
   // A long cold brew batch marked empty (docs/api/brew-servings.md §6c): no
   // more servings are taken from it. Null = still in stock (or not a batch).
   batchFinishedAt: timestamp("batch_finished_at"),

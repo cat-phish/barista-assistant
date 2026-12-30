@@ -27,6 +27,7 @@ import { useAnalysis } from '../composables/useAnalysis';
 import { formatClock } from '../lib/analysisStatus';
 import { draftFromLog, emptyDraft, parseBrewDraft } from '../lib/brewDraft';
 import { TASTE_ATTRIBUTES } from '../lib/experiments';
+import { quickTastesText } from '../lib/quickTastes';
 import { brewCaffeineMg, formatCaffeine } from '../lib/caffeine';
 import { extractionYield } from '../lib/extraction';
 import { grinderRetention } from '../lib/grinderRetention';
@@ -428,6 +429,7 @@ const markRows = computed(() => {
             <dt>{{ drinkTasting ? 'Brew taste' : 'Taste' }}</dt>
             <dd>{{ tasteText }}</dd>
           </div>
+          <div v-if="log.quickTastes"><dt>Quick tastes</dt><dd>{{ quickTastesText(log.quickTastes) }}</dd></div>
           <div><dt>Brewed by</dt><dd>{{ log.brewedBy ? personLabel(log.brewedBy) : 'Deleted user' }}</dd></div>
         </dl>
         <div v-if="log.tastingNotes" class="notes">

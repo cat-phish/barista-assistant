@@ -1,0 +1,1 @@
+ALTER TABLE `brew_logs` ADD `quick_tastes` json;

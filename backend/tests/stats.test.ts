@@ -116,6 +116,17 @@ describe("stats (docs/api/stats.md §11)", () => {
     expect(row(plain).flavors).toEqual([]);
   });
 
+  it("sends each brew's quick tastes (F-EASY-MODE)", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const bean = await newBean(owner, ws.id);
+    const picked = await newBrewLog(owner, ws.id, bean, { quickTastes: ["too_sour", "too_weak"] });
+    const plain = await newBrewLog(owner, ws.id, bean);
+    const brews = (await owner.agent.get(`/api/workspaces/${ws.id}/stats`)).body.brews as Array<{ id: string; quickTastes: string[] | null }>;
+    expect(brews.find((b) => b.id === picked)!.quickTastes).toEqual(["too_sour", "too_weak"]);
+    expect(brews.find((b) => b.id === plain)!.quickTastes).toBeNull();
+  });
+
   it("sends each brewer's typed retention and its latest measured brews, whatever the filters", async () => {
     const owner = await newUser();
     const ws = await newWorkspace(owner);

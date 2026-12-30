@@ -141,6 +141,10 @@
       "types": "./dist/usualMoves.d.ts",
       "default": "./dist/usualMoves.js"
     },
+    "./quickTastes": {
+      "types": "./dist/quickTastes.d.ts",
+      "default": "./dist/quickTastes.js"
+    },
     "./whatsNew": {
       "types": "./dist/whatsNew.d.ts",
       "default": "./dist/whatsNew.js"
