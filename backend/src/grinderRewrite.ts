@@ -52,11 +52,11 @@ export async function heldSettings(tx: Tx, grinder: Grinder): Promise<HeldSettin
 
 // Owners always; a barista only when every brew and experiment with a setting
 // is their own (GRIND-DIAL-26, GRINDER-DATA-37). One whose person deleted
-// their account is nobody's.
-export async function mayRewrite(tx: Tx, grinderId: string, who: { userId: string; role: Role }): Promise<boolean> {
+// their account is nobody's. brewIds: only these brews are rewritten.
+export async function mayRewrite(tx: Tx, grinderId: string, who: { userId: string; role: Role }, brewIds?: string[]): Promise<boolean> {
   if (who.role === "owner") return true;
   const notMine = (column: MySqlColumn) => or(isNull(column), ne(column, who.userId));
-  const [brew] = await tx.select({ id: brewLogs.id }).from(brewLogs).where(and(eq(brewLogs.grinderId, grinderId), isNotNull(brewLogs.actualGrindSetting), notMine(brewLogs.userId))).limit(1);
+  const [brew] = await tx.select({ id: brewLogs.id }).from(brewLogs).where(and(eq(brewLogs.grinderId, grinderId), isNotNull(brewLogs.actualGrindSetting), notMine(brewLogs.userId), brewIds && inArray(brewLogs.id, brewIds))).limit(1);
   const [run] = await tx.select({ id: experiments.id }).from(experiments).where(and(eq(experiments.grinderId, grinderId), isNotNull(experiments.baseGrindSetting), notMine(experiments.userId))).limit(1);
   return !brew && !run;
 }
@@ -90,16 +90,17 @@ function swap(column: MySqlColumn, settings: number[], to: (setting: number) => 
   return sql`CASE ${column} ${sql.join(changed.map((s) => sql`WHEN ${s} THEN ${to(s)}`), sql` `)} ELSE ${column} END`;
 }
 
-// Writes the new settings of brews, recipes and experiments. The grinder's own
-// are the caller's, who saves the grinder.
+// Writes the new settings of the brews, recipes and experiments in held, and no
+// others. The grinder's own are the caller's, who saves the grinder.
 export async function rewriteHeld(tx: Tx, grinderId: string, held: HeldSetting[], to: (setting: number) => number): Promise<void> {
   const of = (kind: HeldSetting["kind"]) => held.filter((h) => h.kind === kind).map((h) => h.setting);
+  const ids = (kind: HeldSetting["kind"]) => held.filter((h) => h.kind === kind).map((h) => h.id!);
   const brews = swap(brewLogs.actualGrindSetting, of("brew"), to);
-  if (brews) await tx.update(brewLogs).set({ actualGrindSetting: brews }).where(eq(brewLogs.grinderId, grinderId));
+  if (brews) await tx.update(brewLogs).set({ actualGrindSetting: brews }).where(and(eq(brewLogs.grinderId, grinderId), inArray(brewLogs.id, ids("brew"))));
   const inRecipes = swap(recipeGrindSettings.setting, of("recipe"), to);
-  if (inRecipes) await tx.update(recipeGrindSettings).set({ setting: inRecipes }).where(eq(recipeGrindSettings.grinderId, grinderId));
+  if (inRecipes) await tx.update(recipeGrindSettings).set({ setting: inRecipes }).where(and(eq(recipeGrindSettings.grinderId, grinderId), inArray(recipeGrindSettings.recipeId, ids("recipe"))));
   const runs = swap(experiments.baseGrindSetting, of("experiment"), to);
-  if (runs) await tx.update(experiments).set({ baseGrindSetting: runs }).where(eq(experiments.grinderId, grinderId));
+  if (runs) await tx.update(experiments).set({ baseGrindSetting: runs }).where(and(eq(experiments.grinderId, grinderId), inArray(experiments.id, ids("experiment"))));
 }
 
 // null empties a setting; a card then has no grind.
