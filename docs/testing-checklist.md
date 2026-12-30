@@ -515,3 +515,11 @@ to try on the test server.
 - [ ] Change that grinder back to Plain number: the dialog only keeps the total clicks ("2.42 → 162") and needs no checkbox. Then choose Turns and clicks again with **They're already total clicks**: 2.42 is back. (f67b3a7, 2026-12-30)
 - [ ] On a K6 with a brew at 2.45, change Clicks per turn to 40 and save: with "Read old settings" the dialog lists that brew and can't be confirmed. Cancel changes nothing. (f67b3a7, 2026-12-30)
 - [ ] As a barista, on a grinder with someone else's brews, change the dial: "Read old settings" says an owner has to do it. (f67b3a7, 2026-12-30)
+
+## 2026-12-30: `947e8ee`
+
+- [ ] On a K6 (Turns and clicks, 60 clicks per turn) with a few rated brews, use **Suggest parameters**: each route's grind is written like 2.42, and the text talks in changes ("4 clicks finer") without naming a setting. Open what was sent: the grinder has "settingUnit": "clicks from zero" and the brews have total clicks, like 162. (947e8ee, 2026-12-30)
+- [ ] Analyze a brew on the K6, and write a bean's review with AI: neither text names a setting like 2.42 or 162. In Settings → AI, turn off **Grinder details** and preview an analysis: "settingUnit" is still there. Then turn it back on. (947e8ee, 2026-12-30)
+- [ ] Analyze a brew on a plain number grinder: the advice reads as before, and what was sent has no "settingUnit". (947e8ee, 2026-12-30)
+- [ ] With a brew that shows "2.75 (old setting)", preview its analysis: the grind setting isn't in it. (947e8ee, 2026-12-30)
+- [ ] In AI chat, attach a K6 brew and ask for a brew proposal: the card's grind is a setting the dial has. (947e8ee, 2026-12-30)
