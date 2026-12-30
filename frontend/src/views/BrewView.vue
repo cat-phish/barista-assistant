@@ -63,6 +63,7 @@ import { isOldSetting } from '../lib/grindDial';
 import { grinderCanDo, grinderChoices, grinderStartingPoint, startPointLabel } from '../lib/grinderStart';
 import { convertSize, defaultSize, formatSize, SERVING_UNITS, sizeFactor, type Size } from '../lib/servings';
 import AppHeader from '../components/AppHeader.vue';
+import BrewSetupPrep from '../components/BrewSetupPrep.vue';
 import BrewFields from '../components/BrewFields.vue';
 import GrindInput from '../components/GrindInput.vue';
 import QuickEntryDialog from '../components/QuickEntryDialog.vue';
@@ -72,7 +73,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 import FinishDrinkCard from '../components/FinishDrinkCard.vue';
 import { afterPrep, formatMark, heldSec } from '../lib/marks';
 import { applyFinishOffset, finishOffsetFor, formatFinishOffset } from '../lib/finishOffset';
-import { recipePrep, toolsFor } from '../lib/prepTools';
+import { recipePrep } from '../lib/prepTools';
 import { pourTargets } from '../lib/pourRate';
 import { finishSpread, formatFinishWindow, parseFinishWindow, splitPrep, stepTitle } from '../lib/steps';
 import { useScaleFill } from '../composables/useScaleFill';
@@ -465,9 +466,6 @@ function setupGroundOut(text: string): void {
 // Optional setup fields the workspace hides (Settings → Fields). Setup is
 // always a new brew, so nothing recorded needs revealing.
 const { show } = useFieldVisibility();
-// The prep checklist on setup (docs/api/prep-tools.md §3d): the same ticks
-// as the log form's, so they carry over and can still be changed there.
-const setupTools = computed(() => (show('brew.prepTools') ? toolsFor(prepTools.value, { kind: recipe.value?.brewer.kind ?? null, brewerId: recipe.value?.brewer.id ?? null }, draft.toolIds) : []));
 // Shown while typing, except mid-number ("2.").
 const setupGrindError = computed(() => (draft.grind.trim().endsWith('.') ? '' : (parsed.value.errors.grind ?? '')));
 const setupRetention = computed(() => grinderRetentionText(num(draft.beanIn), num(draft.groundOut)));
@@ -2060,16 +2058,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         </fieldset>
       </section>
 
-      <section v-if="setupTools.length" class="card stack" aria-labelledby="setup-prep">
-        <h2 id="setup-prep">Prep</h2>
-        <div class="prep-list">
-          <label v-for="t in setupTools" :key="t.id" class="checkbox">
-            <input v-model="draft.toolIds" type="checkbox" :value="t.id" />
-            {{ t.name }}{{ t.archivedAt ? ' (archived)' : '' }}
-          </label>
-        </div>
-        <p class="muted small">Tick what you've done. It goes on the log, where you can still change it.</p>
-      </section>
+      <BrewSetupPrep :model-value="draft" :recipe="recipe" :prep-tools="prepTools" />
 
       <div class="stack">
         <template v-if="longStyle">
@@ -2312,11 +2301,6 @@ h1 {
 }
 h2 {
   font-size: 1.1rem;
-}
-.prep-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
 }
 p {
   margin: 0;
