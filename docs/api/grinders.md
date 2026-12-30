@@ -409,6 +409,71 @@ words. Nothing is stored.
 
 The calculation is `learnedOffset` in `shared/src/calibrationOffset.ts`.
 
+## `POST /api/workspaces/:workspaceId/grinders/:grinderId/lookup`
+
+Looks the grinder up on the web and answers with specs and typical settings to
+pick from (`docs/specs/features/F-GRINDER-DATA.md`). Nothing is saved: the form
+fills in what the person uses, and the grinder's Save stores it.
+
+- **Auth Required:** `true` (role `owner` or `barista`)
+- **Body:** none. The saved grinder is looked up. Only its name, burr type and
+  burr size go to the AI and its search (`llm-contract.md` §9c, "Grinder lookup").
+- **Needs** the workspace's `labelWebLookup` setting, which covers beans and
+  grinders. `labelWebContext` says how much of each page is read. `readLabels`
+  doesn't matter here.
+- **Counts as 5** toward the daily AI limit. One lookup at a time per person.
+  Waits up to `LABEL_WEB_TIMEOUT_MS` (default 120 s), like the bean's.
+- **Success (`200 OK`):** `GrinderLookupResult` (`@barista/shared/jobs`), here for
+  a 1Zpresso JX:
+
+```json
+{
+  "specs": {
+    "dial": {
+      "value": { "dialStyle": "numbers", "clicksPerTurn": 30, "numbersPerTurn": 10, "clicksPerNumber": 3, "numbersBackwards": false },
+      "url": "https://example.com/jx"
+    },
+    "burrSizeMm": { "value": 48, "url": "https://example.com/jx" }
+  },
+  "typical": [
+    {
+      "method": "filter",
+      "style": null,
+      "from": 69,
+      "to": 90,
+      "published": {
+        "from": { "turns": 2, "numbers": 3, "clicks": null, "number": null },
+        "to": { "turns": 3, "numbers": 0, "clicks": null, "number": null }
+      },
+      "url": "https://example.com/jx"
+    }
+  ],
+  "sources": ["https://example.com/jx", "https://example.com/review"],
+  "error": null
+}
+```
+
+  - `specs`: only what was found: `dial`, `stepSize`, `burrType` and
+    `burrSizeMm` as `{ value, url }`, and `range` as `{ from, to, published, url }`.
+    It can include one for a box that already has a value. The form leaves
+    those out, since it knows what is typed in and not saved yet.
+  - `typical`: up to 20 ranges, each (`method`, `style`) once.
+  - `from` and `to` are stored settings on the **saved** dial. Both are `null`
+    when the published setting can't be converted, most often because the
+    grinder has no clicks per turn yet. `published` is what the page gave, so
+    the form can convert it later with `publishedToSetting`
+    (`shared/src/grindDial.ts`).
+  - Published settings count forwards from zero. 2.3 on a JX is
+    2 × 30 + 3 × 3 = 69 clicks, which a JX with backward numbers shows as 2.7.0.
+  - `sources`: the pages it looked at, at most 8, those with a result first.
+  - Nothing found: `specs` is `{}` and `typical` is `[]`, with the `sources`.
+  - The search failed: `error` says whether the provider or model may not support
+    web search or it didn't work this time. The rest is empty.
+- **Errors:** `403` viewer, or `labelWebLookup` is off; `404` not in this
+  workspace; `409` `ai_not_configured`; `429` `ai_busy` or `ai_limit`; `502` the
+  job itself failed; `503` the queue is unreachable or could not confirm
+  acceptance; `504` no answer in time.
+
 ## `DELETE /api/workspaces/:workspaceId/grinders/:grinderId`
 
 Brews made with it are kept, with `grinderId` set to `null` (their grind

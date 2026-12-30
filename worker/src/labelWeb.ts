@@ -5,6 +5,7 @@
 // is one the search really visited (and on the roaster's site, if limited).
 import { EMPTY_AI_PROMPT, LABEL_INSTRUCTIONS_INTRO, PROMPT_TEXT, type AiPrompt } from "@barista/shared/aiPrompt";
 import { LABEL_WEB_FIELDS, type LabelFields, type LabelReadJobData, type LabelReadResult, type LabelWebFinds } from "@barista/shared/jobs";
+import { UnrecoverableError } from "bullmq";
 import type OpenAI from "openai";
 import type { AiClient } from "./ai/client.js";
 import { labelJsonSchema, labelSchema } from "./label.js";
@@ -24,10 +25,15 @@ export function hostOf(address: string | null | undefined): string | null {
 }
 const onSite = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
 
+interface Page {
+  host: string;
+  key: string;
+  href: string;
+}
 // One page, however it was written: `key` is host (no www.), path without
 // trailing slashes and query without tracking parameters; `href` the address
 // without them or a #fragment. Null if not an http(s) address.
-function normalizePage(address: string): { host: string; key: string; href: string } | null {
+function normalizePage(address: string): Page | null {
   let url: URL;
   try {
     url = new URL(address);
@@ -39,6 +45,39 @@ function normalizePage(address: string): { host: string; key: string; href: stri
   url.hash = "";
   for (const param of [...url.searchParams.keys()]) if (param.startsWith("utm_")) url.searchParams.delete(param);
   return { host, key: `${host}${url.pathname.replace(/\/+$/, "")}${url.search}`, href: url.href };
+}
+
+// The page a value names, only when the search really visited that page (not
+// just its host), and on `site` when the search was limited to it. For the
+// bean and the grinder lookup.
+export function visitedPages(visited: readonly string[], site: string | null = null): (url: unknown) => Page | null {
+  const keys = new Set(visited.flatMap((address) => normalizePage(address)?.key ?? []));
+  return (url) => {
+    const page = typeof url === "string" ? normalizePage(url) : null;
+    return page && keys.has(page.key) && (!site || onSite(page.host, site)) ? page : null;
+  };
+}
+
+// A web reply's JSON, its values still unchecked.
+export function webAnswer(reply: WebReply): Record<string, unknown> {
+  if (reply.refusal) throw new Error(`LLM refused: ${reply.refusal}`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(reply.text);
+  } catch {
+    throw new Error("LLM returned invalid JSON");
+  }
+  if (typeof parsed !== "object" || parsed === null) throw new Error("LLM returned invalid JSON");
+  return parsed as Record<string, unknown>;
+}
+
+// Logs a failed lookup and says why: a provider that refused web search, or
+// one that didn't manage it this time (`button` tries again).
+export function webFailure(err: unknown, started: number, button: string): string {
+  console.error(`Web lookup failed after ${Math.round((Date.now() - started) / 1000)} s:`, err instanceof Error ? err.message : String(err));
+  return err instanceof UnrecoverableError
+    ? "The web lookup didn't work: the AI provider or model may not support web search."
+    : `The web lookup didn't work this time. Try “${button}” again.`;
 }
 
 // The answer: each field null, or { value, url }; value as the label's schema has it.
@@ -97,30 +136,22 @@ export function buildWebRequest(model: string, fields: LabelFields, data: LabelR
 // when the search was limited to it. A website must be on the roaster's site,
 // else on the host of the page it was read from (SEC-83).
 export function parseWebReply(reply: WebReply, processes: readonly string[], site: string | null): LabelWebFinds {
-  if (reply.refusal) throw new Error(`LLM refused: ${reply.refusal}`);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(reply.text);
-  } catch {
-    throw new Error("LLM returned invalid JSON");
-  }
-  if (typeof parsed !== "object" || parsed === null) throw new Error("LLM returned invalid JSON");
-  const visited = new Set(reply.visited.flatMap((address) => normalizePage(address)?.key ?? []));
+  const answer = webAnswer(reply);
+  const pageOf = visitedPages(reply.visited, site);
   const shape = labelSchema(processes).shape;
   const finds: Record<string, { value: unknown; url: string }> = {};
   for (const field of LABEL_WEB_FIELDS) {
-    const found = (parsed as Record<string, unknown>)[field];
+    const found = answer[field];
     if (typeof found !== "object" || found === null) continue;
     const { value, url } = found as { value?: unknown; url?: unknown };
-    if (typeof url !== "string") continue;
-    const page = normalizePage(url);
-    if (!page || !visited.has(page.key) || (site && !onSite(page.host, site))) continue;
+    const page = pageOf(url);
+    if (!page) continue;
     const checked: unknown = shape[field].parse(value ?? null);
     if (field === "website") {
       const own = typeof checked === "string" ? hostOf(checked) : null;
       if (!own || !onSite(own, site ?? page.host)) continue;
     }
-    if (checked !== null) finds[field] = { value: checked, url };
+    if (checked !== null) finds[field] = { value: checked, url: url as string };
   }
   // A process that matched isn't repeated as text.
   if (finds.processName) delete finds.processText;
@@ -132,7 +163,7 @@ export function parseWebReply(reply: WebReply, processes: readonly string[], sit
 // rest the search visited or cited, once each (no tracking parameters or
 // #fragment), on the roaster's site when the search was limited to it.
 export const WEB_SOURCES_MAX = 8;
-export function webSources(visited: readonly string[], finds: LabelWebFinds, site: string | null): string[] {
+export function webSources(visited: readonly string[], finds: Readonly<Record<string, { url: string } | undefined>> | ReadonlyArray<{ url: string }>, site: string | null): string[] {
   const found = Object.values(finds).flatMap((f) => (f ? [f.url] : []));
   const pages = new Map<string, string>();
   for (const address of [...found, ...visited]) {

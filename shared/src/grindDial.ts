@@ -78,6 +78,32 @@ export function writeDial(dial: Dial, setting: number): string {
   return `${turns}.${flip(dial, Math.floor(rest / dial.clicksPerNumber))}.${rest % dial.clicksPerNumber}`;
 }
 
+// A setting as a web page gives it: turns, numbers and clicks counted from
+// zero, clicks alone for a total, or the number on a plain dial.
+export interface PublishedSetting {
+  turns: number | null;
+  numbers: number | null;
+  clicks: number | null;
+  number: number | null;
+}
+
+// A published setting as this dial stores it, or null when it can't be: often
+// for want of the clicks per turn (GRINDER-DATA-9, 10). Pages count the numbers
+// forwards, so numbersBackwards doesn't matter: 2.3 on a 1Zpresso JX is 69 clicks.
+export function publishedToSetting(dial: Dial, { turns, numbers, clicks, number }: PublishedSetting): number | null {
+  if (!turns && numbers === null) {
+    const total = hasTurns(dial) ? clicks : (number ?? clicks);
+    return total ?? (turns === 0 ? 0 : null);
+  }
+  if (!hasTurns(dial) || turns === null) return null;
+  if (numbers !== null && (dial.dialStyle !== "numbers" || numbers >= dial.numbersPerTurn)) return null;
+  const perNumber = dial.dialStyle === "numbers" && numbers !== null ? dial.clicksPerNumber : 0;
+  if ((clicks ?? 0) >= (perNumber || dial.clicksPerTurn)) return null;
+  // Rounded, as a page may say 1.5 turns.
+  const total = Math.round(turns * dial.clicksPerTurn + (numbers ?? 0) * perNumber + (clicks ?? 0));
+  return total > MAX_CLICKS ? null : total;
+}
+
 // A setting in an AI chat reply, as the AI is told to write it:
 // [[grind 34 | 1Zpresso JX]] (docs/api/chat.md §12, "Grind settings").
 const FORM = /\[\[[ \t]*grind\b((?:(?!\[\[).)*?)\]\](?!\])/gi;

@@ -1,6 +1,7 @@
 import type { AiFeature } from "./aiConfig.js";
 import type { OwnFinding } from "./researchSettings.js";
-import type { BackupSettings, BlendType, CoffeeSpecies, DetailedRoastLevel, LabelWebContext, ParameterSuggestion, RoastLevel, RoastType } from "./schema.js";
+import type { Dial, PublishedSetting } from "./grindDial.js";
+import type { BackupSettings, BlendType, BurrType, CoffeeSpecies, DetailedRoastLevel, GrinderTypicalSetting, LabelWebContext, ParameterSuggestion, RoastLevel, RoastType } from "./schema.js";
 
 // BullMQ contract between the backend (producer) and the worker (consumer).
 // See docs/api/llm-contract.md §9.
@@ -179,6 +180,44 @@ export const EMPTY_LABEL_FIELDS: LabelFields = {
   batchNumber: null,
   website: null,
 };
+
+// Looking a grinder up on the web (docs/api/grinders.md §3b, "lookup";
+// llm-contract.md §9c): the backend waits for the answer; nothing is stored.
+export const GRINDER_LOOKUP_QUEUE = "grinder-lookup";
+export const GRINDER_LOOKUP_JOB = "look-up";
+export interface GrinderLookupJobData {
+  workspaceId: string; // whose AI answers
+  // All that the AI and its search are told.
+  name: string;
+  burrType: BurrType | null;
+  burrSizeMm: number | null;
+  dial: Dial; // the saved one, for the worker's conversion only
+  webContext: LabelWebContext;
+}
+type Found<T> = { value: T; url: string };
+// from and to as the job's dial stores them; both null when it can't.
+export interface GrinderWebRange {
+  from: number | null;
+  to: number | null;
+  published: { from: PublishedSetting; to: PublishedSetting };
+  url: string;
+}
+export type GrinderWebTypical = GrinderWebRange & Pick<GrinderTypicalSetting, "method" | "style">;
+// Only what was found. dial is never a plain one.
+export interface GrinderWebSpecs {
+  dial?: Found<Dial>;
+  range?: GrinderWebRange;
+  stepSize?: Found<number>;
+  burrType?: Found<BurrType>;
+  burrSizeMm?: Found<number>;
+}
+// The job's answer, and the route's. error: the search failed, and the rest is empty.
+export interface GrinderLookupResult {
+  specs: GrinderWebSpecs;
+  typical: GrinderWebTypical[];
+  sources: string[]; // the pages it looked at
+  error: string | null;
+}
 
 // A draft of a bean's Review (docs/api/analysis.md §8e, llm-contract.md §9d):
 // the backend waits for the answer; nothing is stored. brewerIds null: every

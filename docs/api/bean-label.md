@@ -87,7 +87,8 @@ nothing it finds fills a field by itself. Not shown where it says what the
 form (after the label) already says, or where the label already suggested
 something. How much of each page it reads is the workspace's
 `labelWebContext` (Low, Medium, High; default High). The wait is
-`LABEL_WEB_TIMEOUT_MS` (default 120 s). If the
+`LABEL_WEB_TIMEOUT_MS` (default 120 s). All three also apply to looking a
+grinder up (`grinders.md` §3b, "lookup"), which doesn't need `readLabels`. If the
 lookup fails, the label is still read and `webError` says so: either the
 provider or model doesn't do web search, or it didn't manage this time (try
 the button again). Under the card's summary, **the pages it looked

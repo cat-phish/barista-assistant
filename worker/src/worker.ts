@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { writeFile } from "node:fs/promises";
-import { RESEARCH_DRAFT_QUEUE, type ResearchDraftJobData, type ResearchDraftResult, PREFERENCES_QUEUE, type PreferencesJobData, AI_CHECK_QUEUE, AI_PREVIEW_QUEUE, BEAN_REVIEW_QUEUE, BREW_ANALYSIS_QUEUE, CHAT_QUEUE, CHAT_SUMMARY_JOB, LABEL_READ_QUEUE, MAINTENANCE_QUEUE, PARAMETER_SUGGESTION_QUEUE, RECAP_SUMMARY_QUEUE, REMINDER_QUEUE, RECAP_TICK_JOB, STEEP_REMINDER_JOB, BEAN_REST_TICK_JOB, LEGACY_REST_REMINDER_JOB, GREEN_LOW_JOB, ROASTED_LOW_JOB, type AiCheckJobData, type AiCheckResult, type AiPreviewJobData, type BeanReviewJobData, type BeanReviewResult, type BrewAnalysisJobData, type ChatJobData, type ChatSummaryJobData, type DbBackupJobData, type LabelReadJobData, type LabelReadResult, type ParameterSuggestionJobData, type RecapSummaryJobData, type GreenLowJobData, type RoastedLowJobData, type RateReminderJobData, type RecapTickJobData, type BeanRestTickJobData, type SteepReminderJobData } from "@barista/shared/jobs";
+import { GRINDER_LOOKUP_QUEUE, type GrinderLookupJobData, type GrinderLookupResult, RESEARCH_DRAFT_QUEUE, type ResearchDraftJobData, type ResearchDraftResult, PREFERENCES_QUEUE, type PreferencesJobData, AI_CHECK_QUEUE, AI_PREVIEW_QUEUE, BEAN_REVIEW_QUEUE, BREW_ANALYSIS_QUEUE, CHAT_QUEUE, CHAT_SUMMARY_JOB, LABEL_READ_QUEUE, MAINTENANCE_QUEUE, PARAMETER_SUGGESTION_QUEUE, RECAP_SUMMARY_QUEUE, REMINDER_QUEUE, RECAP_TICK_JOB, STEEP_REMINDER_JOB, BEAN_REST_TICK_JOB, LEGACY_REST_REMINDER_JOB, GREEN_LOW_JOB, ROASTED_LOW_JOB, type AiCheckJobData, type AiCheckResult, type AiPreviewJobData, type BeanReviewJobData, type BeanReviewResult, type BrewAnalysisJobData, type ChatJobData, type ChatSummaryJobData, type DbBackupJobData, type LabelReadJobData, type LabelReadResult, type ParameterSuggestionJobData, type RecapSummaryJobData, type GreenLowJobData, type RoastedLowJobData, type RateReminderJobData, type RecapTickJobData, type BeanRestTickJobData, type SteepReminderJobData } from "@barista/shared/jobs";
 import { UnrecoverableError, Worker, type Job } from "bullmq";
 import { Redis } from "ioredis";
 import { config } from "./config.js";
@@ -16,6 +16,7 @@ import { processGreenLow, processRoastedLow, processRateReminder, processSteepRe
 import { processBeanRestTick, type BeanRestTickResult } from "./beanRest.js";
 import { runDbBackup, type BackupResult } from "./dbBackup.js";
 import { readLabel } from "./label.js";
+import { processGrinderLookup } from "./grinderWeb.js";
 import { runAiCheck } from "./ai/check.js";
 import { processChatReply, redisPublisher, type ChatResult } from "./chat.js";
 import { processChatSummary, type ChatSummaryResult } from "./chatSummary.js";
@@ -118,6 +119,15 @@ const labels = new Worker<LabelReadJobData, LabelReadResult>(LABEL_READ_QUEUE, (
 labels.on("failed", (job, err) => console.error(`Label read ${job?.id ?? "?"} failed: ${err.message}`));
 labels.on("error", (err) => console.error("Label worker error:", err.message));
 
+// Grinder lookups on the web (docs/api/llm-contract.md §9c): the same, an AI
+// call the backend waits for; not retried, nothing stored.
+const grinderLookups = new Worker<GrinderLookupJobData, GrinderLookupResult>(GRINDER_LOOKUP_QUEUE, (job: Job<GrinderLookupJobData>) => processGrinderLookup(job.data), {
+  connection,
+  concurrency: config.concurrency,
+});
+grinderLookups.on("failed", (job, err) => console.error(`Grinder lookup ${job?.id ?? "?"} failed: ${err.message}`));
+grinderLookups.on("error", (err) => console.error("Grinder lookup worker error:", err.message));
+
 // Bean review drafts (docs/api/llm-contract.md §9d): the same, an AI call the
 // backend waits for; not retried, nothing stored.
 const beanReviews = new Worker<BeanReviewJobData, BeanReviewResult | null>(BEAN_REVIEW_QUEUE, (job: Job<BeanReviewJobData>) => processBeanReview(job.data), {
@@ -210,7 +220,7 @@ maintenance.on("error", (err) => console.error("Maintenance worker error:", err.
 
 publishEnvStatus().catch((err: unknown) => console.error("AI status not saved:", err instanceof Error ? err.message : err));
 
-const workers = [worker, suggestions, recapSummaries, learning, previews, labels, beanReviews, researchDrafts, chats, aiChecks, reminders, maintenance];
+const workers = [worker, suggestions, recapSummaries, learning, previews, labels, grinderLookups, beanReviews, researchDrafts, chats, aiChecks, reminders, maintenance];
 
 // The container's healthcheck (docker-compose.yml) reads this file's age: it's
 // touched every 30 s while Redis is connected and every worker is running.

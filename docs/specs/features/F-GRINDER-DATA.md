@@ -156,7 +156,8 @@ New burrs
 - **`POST …/grinders/:grinderId/lookup`** (owner or barista): no body. Success: `{ "specs": …,
   "typical": [ … ], "sources": [ … ], "error": null }`, where every value has a `url`. Errors as
   in `POST …/bean-label/web`: `403` viewer or Web lookups off, `429` `ai_busy` or `ai_limit`,
-  `502`, `503`, `504`.
+  `502`, `503`, `504`. Each range also has the `published` parts. `from` and `to` are `null`
+  when they can't be converted on the saved dial, so the form can do it later (added 2026-12-30).
 - **The AI's answer** gives a published setting in parts: turns, numbers and clicks, or total
   clicks, or the number on the dial. The worker converts it with F-GRIND-DIAL's shared file.
 - **`POST …/grinders/:grinderId/recalibrate`**: `{ "shift": -3, "from": null, "to": null,
