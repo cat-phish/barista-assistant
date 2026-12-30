@@ -581,3 +581,11 @@ to try on the test server.
 - [ ] Give a plain number grinder with brews a typed offset, then change its dial to Turns and clicks: the dialog says the offset goes back to the learned one. (cbe87fa, 2026-12-30)
 - [ ] In a workspace without an AI model, the card shows only the sentence, without the box and buttons. (cbe87fa, 2026-12-30)
 - [ ] On a phone, the card's box and buttons fit, and the keyboard for the offset has a minus sign. (cbe87fa, 2026-12-30)
+
+## 2026-12-30: `f770f83`
+
+- [ ] On a plain number grinder, add a typical setting for Filter of 22 to 28 and an offset of 2. In Brew, pick a filter recipe that was never brewed on that grinder and has no starting point for it, and press **Suggest parameters**: every route's grind is from 24 to 30, and the text says it's a typical setting to adjust by taste. (f770f83, 2026-12-30)
+- [ ] Open **Preview what's sent** for the same setup: it has "typicalGrind" with 24 and 30. Turn off **Grinder details** in Settings → AI and preview again: "typicalGrind" is gone and "grindUnknown" is there. Then turn it back on. (f770f83, 2026-12-30)
+- [ ] Pick a recipe that has a brew or a starting point on that grinder and preview: there is no "typicalGrind". (f770f83, 2026-12-30)
+- [ ] Pick an espresso recipe that was never brewed on that grinder, with no typical setting for espresso: the suggestion leaves the grind blank, as before. (f770f83, 2026-12-30)
+- [ ] On a K6 (Turns and clicks) with a typical setting of 2.0 to 2.42, ask for a suggestion with a recipe never brewed on it: the grind is shown the dial's way and is inside the range (moved by the offset, if there is one). (f770f83, 2026-12-30)
