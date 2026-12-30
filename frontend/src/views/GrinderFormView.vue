@@ -10,10 +10,13 @@ import CalibrationOffset from '../components/CalibrationOffset.vue';
 import DialChangeDialog, { type DialAnswer } from '../components/DialChangeDialog.vue';
 import DeleteSection from '../components/DeleteSection.vue';
 import GrinderFields from '../components/GrinderFields.vue';
+import GrinderLookup from '../components/GrinderLookup.vue';
 import NewBurrsDialog from '../components/NewBurrsDialog.vue';
 import RecalibrateDialog from '../components/RecalibrateDialog.vue';
 import TypicalSettings from '../components/TypicalSettings.vue';
 import type { Grinder } from '../api/types';
+import { useAiAvailable } from '../composables/useAiAvailable';
+import { usePreferences } from '../composables/usePreferences';
 import { type ParsedGrinder, parseDialChange } from '../lib/dialChange';
 import { parseDial, restyleSaved, sameDial } from '../lib/dialForm';
 import { grinderForm, METHOD_KINDS, parseGrinderForm } from '../lib/equipment';
@@ -22,6 +25,8 @@ import { useWorkspaceStore } from '../stores/workspace';
 
 const props = defineProps<{ id?: string }>(); // set when editing (route param)
 const workspaces = useWorkspaceStore();
+const aiAvailable = useAiAvailable();
+const { settings } = usePreferences();
 // As saved (editing only).
 const saved = ref<Grinder | null>(null);
 const settingsDial = shallowRef<Dial | null>(null); // the dial its settings are written in on the form
@@ -59,6 +64,7 @@ const changingBurrs = ref(false); // the New burrs dialog
 const changed = computed(() => !!saved.value && JSON.stringify(form.value) !== JSON.stringify(grinderForm(saved.value)));
 const recalibrate = (body: Recalibrate) => grindersApi.recalibrate(workspaces.current?.id ?? '', props.id ?? '', body);
 const addBurrs = (body: NewBurrs) => grindersApi.newBurrs(workspaces.current?.id ?? '', props.id ?? '', body);
+const lookUp = () => grindersApi.lookup(workspaces.current?.id ?? '', props.id ?? '');
 const loading = ref(true);
 const saving = ref(false);
 const submitted = ref(false);
@@ -140,6 +146,9 @@ async function save(): Promise<void> {
     </div>
     <p v-if="loading" class="muted" aria-live="polite">Loading…</p>
     <form v-else class="stack" novalidate @submit.prevent="save">
+      <section v-if="saved && workspaces.canEdit && aiAvailable && settings.labelWebLookup" class="card stack lookup">
+        <GrinderLookup v-model="form" :name="saved.name" :run="lookUp" />
+      </section>
       <section class="card stack">
         <p v-if="!editing" class="muted small">Only the name is needed; the rest helps the AI and is easy to add later.</p>
         <GrinderFields v-model="form" id-prefix="grinder" :errors="parsed.errors" :show-errors="submitted" :usual-moves="usualLines" />

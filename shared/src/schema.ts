@@ -218,8 +218,8 @@ export interface WorkspaceSettings {
   // are counted in its figures); a person can set a lower one of their own.
   chatPeriodMaxBrews: number;
   readLabels: boolean;
-  // With it, "Also look it up on the web" on that card (bean-label.md §4d):
-  // the label's text goes to a web search. Off by default.
+  // Web lookups of beans (bean-label.md §4d, with readLabels) and grinders
+  // (grinders.md §3b, "lookup"). Off by default.
   labelWebLookup: boolean;
   // How much of each page the web search reads (its search_context_size):
   // more finds the details, but costs more and takes longer.

@@ -1,6 +1,6 @@
 import { api } from './client';
 import type { Usage } from '../lib/deleting';
-import type { Dial } from '../lib/grindDial';
+import type { Dial, PublishedSetting } from '../lib/grindDial';
 import type { BurrType, Grinder, GrinderDetails, MethodKind, RecipeStyle } from './types';
 
 // What a grinder's saved settings are when its dial changes (docs/api/grinders.md
@@ -69,6 +69,24 @@ export interface LearnedOffset {
   rows: Array<{ method: MethodKind; style: RecipeStyle | null; offset: number; brews: number }>;
 }
 
+// What the web says about a grinder (docs/api/grinders.md §3b, "lookup"), each
+// value with the page it's on. from and to on the saved dial are left out here:
+// the form does the sum on its own dial, from the published parts.
+interface Found<T> {
+  value: T;
+  url: string;
+}
+export interface WebRange {
+  published: { from: PublishedSetting; to: PublishedSetting };
+  url: string;
+}
+export interface GrinderLookup {
+  specs: { dial?: Found<Dial>; range?: WebRange; stepSize?: Found<number>; burrType?: Found<BurrType>; burrSizeMm?: Found<number> };
+  typical: Array<WebRange & { method: MethodKind; style: RecipeStyle | null }>;
+  sources: string[]; // the pages it looked at
+  error: string | null; // the search failed, and the rest is empty
+}
+
 const base = (workspaceId: string) => `/api/workspaces/${workspaceId}/grinders`;
 
 export const grindersApi = {
@@ -83,6 +101,8 @@ export const grindersApi = {
   newBurrs: (workspaceId: string, id: string, input: NewBurrs) => api.post<{ grinder: Grinder }>(`${base(workspaceId)}/${id}/new-burrs`, input),
   usualMoves: (workspaceId: string, id: string) => api.get<{ usualMoves: UsualMove[] }>(`${base(workspaceId)}/${id}/usual-moves`),
   offset: (workspaceId: string, id: string) => api.get<LearnedOffset>(`${base(workspaceId)}/${id}/offset`),
+  // Searches the web, which takes up to 120 s. Saves nothing.
+  lookup: (workspaceId: string, id: string) => api.post<GrinderLookup>(`${base(workspaceId)}/${id}/lookup`),
   // What a delete would unlink or remove (README, "Archiving and deleting").
   usage: (workspaceId: string, id: string) => api.get<Usage>(`${base(workspaceId)}/${id}/usage`),
   // Unlinks what used it; show usage() in a warning first.

@@ -178,14 +178,18 @@ Every workspace in a response carries `settings`, defaults filled in
   "Fill in from a photo", which sends label photos to the AI provider
   (`docs/api/bean-label.md` §4d), set under Settings → **AI**. Off, the
   route answers `403`.
-- `labelWebLookup` (boolean, default `false`): whether that card offers
-  "Also look it up on the web" (the label's text goes to a web search;
-  bean-label.md §4d), set under Settings → **AI**. Off, a `web` read is a
-  `403`.
+- `labelWebLookup` (boolean, default `false`): whether beans and grinders can
+  be looked up on the web, set under Settings → **AI** → **Web lookups**. On,
+  the bean form's label card offers "Also look it up on the web" (the label's
+  text goes to a web search; bean-label.md §4d), which also needs
+  `readLabels`. A grinder's page has **Look up this grinder** (its name and
+  burrs go to the search; grinders.md §3b, "lookup"), which doesn't. Off, both
+  routes answer `403`. The name is from when it covered bean labels only.
 - `labelWebContext` (`low`, `medium` or `high`, default `high`): how much
   of each page that web search reads (its `search_context_size`): more
   finds details deeper in a page but costs more and takes longer. Shown
-  under Settings → **AI** when the web lookup is allowed.
+  under **Web lookups** when they are allowed. One setting for beans and
+  grinders.
 - `homeRoasting` (boolean, default `false`): turns on **roast mode** for
   home roasters (roadmap.md, Home roasting). The app shows a **Brew | Roast**
   switch in the header; roast mode has its own tabs under `/roast/…`

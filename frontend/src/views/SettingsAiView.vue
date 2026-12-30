@@ -7,6 +7,7 @@
 //    after saving, and a daily cap;
 //  - which earlier brews "Suggest parameters" sends by default (§8b);
 //  - what a bean's "Suggest with AI" starts with (§8e);
+//  - looking beans and grinders up on the web (workspaces.md §2);
 //  - which details the AI gets (docs/api/llm-contract.md §9, "What the AI sees").
 import { computed, onMounted, ref, watch } from 'vue';
 import { errorMessage } from '../api/client';
@@ -29,7 +30,7 @@ const WEB_CONTEXTS: Record<LabelWebContext, string> = { low: 'Low: quickest, che
 const isOwner = computed(() => workspaces.current?.role === 'owner');
 const saving = ref(false);
 const error = ref('');
-type Section = AiGroup | 'auto' | 'suggest' | 'reviews' | 'labels' | 'preferences';
+type Section = AiGroup | 'auto' | 'suggest' | 'reviews' | 'labels' | 'web' | 'preferences';
 const activeSection = ref<Section | null>(null); // the section last changed
 const saved = ref(false);
 const GROUPS = Object.keys(AI_GROUPS) as AiGroup[];
@@ -374,38 +375,42 @@ function toggle(key: AiDetail, group: AiGroup, sent: boolean): void {
         <input type="checkbox" :checked="settings.readLabels" :disabled="!isOwner || saving" @change="save({ readLabels: ($event.target as HTMLInputElement).checked }, 'labels')" />
         Read bean labels from photos
       </label>
+      <p v-if="error && activeSection === 'labels'" class="form-error" role="alert">{{ error }}</p>
+      <p v-if="saved && activeSection === 'labels'" class="muted small" aria-live="polite">Saved.</p>
+    </section>
+
+    <section class="card stack" aria-labelledby="ai-web">
+      <h2 id="ai-web">Web lookups</h2>
+      <p class="muted">
+        Beans and grinders can be looked up on the web, only when someone asks for it. What a bean's label or form says (not the photos), or a
+        grinder's name and burrs, goes to a web search. It takes longer and costs more; what it finds is only suggested, with a link to the page.
+      </p>
       <label class="checkbox detail-choice">
-        <input
-          type="checkbox"
-          :checked="settings.labelWebLookup"
-          :disabled="!isOwner || saving || !settings.readLabels"
-          @change="save({ labelWebLookup: ($event.target as HTMLInputElement).checked }, 'labels')"
-        />
+        <input type="checkbox" :checked="settings.labelWebLookup" :disabled="!isOwner || saving" @change="save({ labelWebLookup: ($event.target as HTMLInputElement).checked }, 'web')" />
         <span>
-          Allow looking beans up on the web
+          Allow web lookups
           <span class="muted small web-hint">
-            Adds “Also look it up on the web” to the bean form, ticked per read. What the label says (not the photos) goes to a web search, on
-            the roaster's site when it's known. It takes longer and costs more; what it finds is only suggested, with a link to the page.
+            Adds “Look up this grinder” to a grinder's page, and “Look it up on the web” to the bean form's label card (when reading labels is on).
           </span>
         </span>
       </label>
-      <div v-if="settings.readLabels && settings.labelWebLookup" class="field web-context">
+      <div v-if="settings.labelWebLookup" class="field web-context">
         <label for="web-context">How much of each page to read</label>
         <select
           id="web-context"
           :value="settings.labelWebContext"
           :disabled="!isOwner || saving"
           aria-describedby="web-context-hint"
-          @change="save({ labelWebContext: ($event.target as HTMLSelectElement).value as LabelWebContext }, 'labels')"
+          @change="save({ labelWebContext: ($event.target as HTMLSelectElement).value as LabelWebContext }, 'web')"
         >
           <option v-for="(c, key) in WEB_CONTEXTS" :key="key" :value="key">{{ c }}</option>
         </select>
         <span id="web-context-hint" class="hint">
-          More finds details deeper in a page (altitude, producer) but costs more and takes longer. High is the default.
+          More finds details deeper in a page (altitude, grind settings) but costs more and takes longer. High is the default.
         </span>
       </div>
-      <p v-if="error && activeSection === 'labels'" class="form-error" role="alert">{{ error }}</p>
-      <p v-if="saved && activeSection === 'labels'" class="muted small" aria-live="polite">Saved.</p>
+      <p v-if="error && activeSection === 'web'" class="form-error" role="alert">{{ error }}</p>
+      <p v-if="saved && activeSection === 'web'" class="muted small" aria-live="polite">Saved.</p>
     </section>
 
     <h2 class="what">What the AI sees</h2>

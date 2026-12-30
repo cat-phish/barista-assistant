@@ -4,10 +4,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { ApiError } from '../api/client';
 import { type DialPreview, grindersApi } from '../api/grinders';
+import { type AiConfig, workspacesApi } from '../api/workspaces';
 import type { Grinder } from '../api/types';
 import DialChangeDialog from '../components/DialChangeDialog.vue';
 import NewBurrsDialog from '../components/NewBurrsDialog.vue';
 import RecalibrateDialog from '../components/RecalibrateDialog.vue';
+import { clearAiAvailableCache } from '../composables/useAiAvailable';
 import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
 import { useWorkspaceStore } from '../stores/workspace';
 import GrinderFormView from './GrinderFormView.vue';
@@ -293,4 +295,47 @@ it('GRINDER-DATA-28: a plain number\'s typed offset isn\'t sent as clicks', asyn
   expect(dialog.props('dropsOffset')).toBe(false);
   await dialog.props('save')({ oldSettings: 'read' });
   expect(update.mock.calls[1]?.[2]).toMatchObject({ offsetMode: 'typed', offsetValue: 3 });
+});
+
+const lookupResult = {
+  specs: { dial: { value: { dialStyle: 'numbers' as const, clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: false }, url: 'https://example.com/jx' } },
+  typical: [], sources: [], error: null,
+};
+const allowLookups = (available = true) => {
+  clearAiAvailableCache();
+  vi.spyOn(workspacesApi, 'aiConfig').mockResolvedValue({ available } as AiConfig);
+  useWorkspaceStore().workspaces[0]!.settings = { ...DEFAULT_WORKSPACE_SETTINGS, labelWebLookup: true };
+};
+
+it('GRINDER-DATA-1, 2: the lookup shows only for editors, with a model and Web lookups on', async () => {
+  const shown = async () => (await edit()).page.find('.lookup').exists();
+  expect(await shown()).toBe(false); // off by default
+  allowLookups();
+  expect(await shown()).toBe(true);
+  useWorkspaceStore().workspaces[0]!.role = 'barista';
+  expect(await shown()).toBe(true);
+  useWorkspaceStore().workspaces[0]!.role = 'viewer';
+  expect(await shown()).toBe(false);
+  useWorkspaceStore().workspaces[0]!.role = 'owner';
+  allowLookups(false);
+  expect(await shown()).toBe(false);
+});
+
+it('GRINDER-DATA-7, 11, 15: a dial style that was used goes through the dialog, and leaving drops the results', async () => {
+  allowLookups();
+  saved = { ...JX, dialStyle: 'plain', clicksPerTurn: null, settingMin: 1, settingMax: 2.75, startingSetting: 2.1, startingPoints: null };
+  const lookup = vi.spyOn(grindersApi, 'lookup').mockResolvedValue(lookupResult);
+  const { page, text, save } = await edit();
+  const card = page.find('.lookup');
+  await card.find('button').trigger('click');
+  await flushPromises();
+  expect(lookup).toHaveBeenCalledWith('w1', 'g');
+  await card.find('li button').trigger('click');
+  expect([text('dial-style'), text('numbers-per-turn'), text('clicks-per-number')]).toEqual(['numbers', '10', '3']);
+  expect(update).not.toHaveBeenCalled();
+  await save();
+  expect(update).not.toHaveBeenCalled();
+  expect(page.findComponent(DialChangeDialog).props()).toMatchObject({ open: true, dial: { dialStyle: 'numbers', clicksPerTurn: 30 } });
+  page.unmount();
+  expect((await edit()).page.findAll('.lookup li')).toHaveLength(0);
 });
