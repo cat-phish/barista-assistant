@@ -16,7 +16,6 @@ import { learnedOffset, type LearnedOffset } from "@barista/shared/calibrationOf
 import { usualMoves, type UsualMove } from "@barista/shared/usualMoves";
 import { choiceError, choiceFields, convertSettings, previewDial, type DialPreview } from "../dialConvert.js";
 import { recalibrate, recalibrateSchema, shiftError, type Recalibration } from "../recalibrate.js";
-import { workspaceZone } from "../zone.js";
 import { LEARNED, nextOffset, offsetError, offsetFields } from "../grinderOffset.js";
 import { changesSettings, dialColumns, dialFields, hasGrindHistory, nextDial, settingError } from "../grindDial.js";
 
@@ -114,7 +113,9 @@ const createSchema = z
   .refine((b) => (b.rpmMin ?? null) === null || b.variableSpeed === true, { path: ["rpmMin"], message: "an RPM range is only for a variable-speed grinder" })
   .transform(clearRangeTogether);
 const updateGrinderSchema = updateSchema({ ...grinderFields, archived: z.boolean(), ...choiceFields }).superRefine(rangeIssue).transform(clearRangeTogether);
-const previewSchema = z.object({ ...dialFields, ...choiceFields }).strict();
+// The settings changed in the same edit come along, as they do in the PATCH.
+const { settingMin, settingMax, startingSetting, startingPoints, typicalSettings } = grinderFields;
+const previewSchema = z.object({ ...dialFields, ...choiceFields, settingMin, settingMax, startingSetting, startingPoints, typicalSettings }).strict().superRefine(rangeIssue).transform(clearRangeTogether);
 // Every field is required, so a forgotten one can't archive the old entry or lose the burrs.
 const newBurrsSchema = z
   .object({ name: grinderFields.name, burrType: grinderFields.burrType.unwrap(), burrSizeMm: grinderFields.burrSizeMm.unwrap(), archiveOld: z.boolean() })
@@ -229,7 +230,7 @@ grindersRouter.patch("/:grinderId", async (req: Request<GrinderParams>, res: Res
           if (!result.ok) {
             return result.forbidden
               ? [403, "Only an owner can change these settings: some of the brews or experiments are someone else's"]
-              : [409, "Some saved settings don't exist on the new dial. Fix them first", { code: "dial_unreadable", unreadable: result.unreadable }];
+              : [409, "Some saved settings can't be converted to the new dial. Fix them first", { code: "dial_unreadable", unreadable: result.unreadable }];
           }
           converted = result.own;
         } else if (await hasGrindHistory(tx, current)) {
@@ -281,8 +282,8 @@ grindersRouter.post("/:grinderId/dial-preview", async (req: Request<GrinderParam
     const [current] = await tx.select().from(grinders).where(inWorkspace(req.params)).for("update");
     if (!current) return [404, "Grinder not found"];
     const dial = nextDial(current, fields);
-    const wrong = dialError(dial) ?? choiceError(current, dial, choice);
-    return wrong ? [400, wrong] : previewDial(tx, current, dial, choice, { userId, role });
+    const wrong = dialIssue(dial, fields) ?? choiceError(current, dial, choice);
+    return wrong ? [400, wrong] : previewDial(tx, current, dial, choice, { userId, role }, fields);
   });
   if (Array.isArray(result)) {
     sendError(res, ...result);
@@ -298,12 +299,11 @@ grindersRouter.post("/:grinderId/recalibrate", async (req: Request<GrinderParams
   if (!role) return;
   const body = parseBody(recalibrateSchema, req, res);
   if (!body) return;
-  const zone = await workspaceZone(req.params.workspaceId);
   const result = await db.transaction(async (tx): Promise<Recalibration | [status: number, message: string]> => {
     const [current] = await tx.select().from(grinders).where(inWorkspace(req.params)).for("update");
     if (!current) return [404, "Grinder not found"];
     const wrong = shiftError(current, body.shift);
-    return wrong ? [400, wrong] : recalibrate(tx, current, body, { userId, role }, zone);
+    return wrong ? [400, wrong] : recalibrate(tx, current, body, { userId, role });
   });
   if (Array.isArray(result)) {
     sendError(res, ...result);

@@ -192,7 +192,8 @@ restores as the one logo.
 goes in every file and is checked like the API does
 (`tables.grinders[0].clicksPerTurn: …`). A file from before migration 0156 has
 none, and its grinders restore as `plain`.
-Its calibration offset (`offsetMode`, `offsetValue`) is checked the same way; a
+Its calibration offset (`offsetMode`, `offsetValue`) is checked the same way,
+with the API's limits (−9999 to 9999, at most 2 decimals); a
 file from before migration 0158 restores as `learned`.
 
 **A brew's style** (`brew_logs.styleId`, `brew-logs.md` §6): a file from

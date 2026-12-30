@@ -705,6 +705,8 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
       [changed("grinders", { typicalSettings: [{ method: "filter", style: null, from: 22, to: 28, url: "javascript:alert(1)" }] }), /tables\.grinders\[0\]\.typicalSettings/],
       [changed("grinders", { offsetMode: "guess" }), /tables\.grinders\[0\]\.offsetMode: must be one of/],
       [changed("grinders", { offsetMode: "off" }), /tables\.grinders\[0\]\.offsetValue: only for a typed offset/],
+      [changed("grinders", { offsetValue: 10001 }), /tables\.grinders\[0\]\.offsetValue: /],
+      [changed("grinders", { offsetValue: 1.234 }), /tables\.grinders\[0\]\.offsetValue: /],
       [changed("grinders", { dialStyle: "turns" }), /tables\.grinders\[0\]\.clicksPerTurn: must be a whole number/],
       [changed("brewers", { kind: "teapot" }), /tables\.brewers\[0\]\.kind: must be one of/],
       [changed("brewers", { startTrigger: "drop" }), /tables\.brewers\[0\]\.startTrigger: must be one of/],

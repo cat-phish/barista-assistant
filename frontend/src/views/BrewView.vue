@@ -774,6 +774,7 @@ async function refreshGrind(): Promise<void> {
   draft.rpm = rpm != null ? String(rpm) : '';
 }
 watch([recipeId, () => draft.grinderId], ([, now], [, was]) => {
+  if (stage.value !== 'setup') return; // brewed already: the log form keeps what was used (grindKeeper)
   if (now !== was) draft.grind = ''; // typed for the other grinder's dial
   if (draft.grinderId !== NEW_GRINDER) void refreshGrind();
 });

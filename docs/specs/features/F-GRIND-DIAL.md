@@ -1,6 +1,6 @@
 # F-GRIND-DIAL: Grind settings for grinders that count in turns
 
-Status: Approved
+Status: Implemented
 Milestone: none
 
 Backlog: B-005.
@@ -97,10 +97,20 @@ Changing the dial of a grinder with history
   alone would be wrong here: 2.45 is stored as 165, which looks like a normal setting on the new
   dial. Such a setting on a saved suggestion or a chat's proposal card is emptied instead, since
   nobody can edit those, and the dialog says how many.
+- GRIND-DIAL-40: "Read old settings" is also refused when both ends of a range or typical setting
+  would become the same setting, and the dialog lists both ends. Example: 2.04 to 2.4 with "4
+  clicks" chosen is 124 to 124 (added 2026-12-30).
+- GRIND-DIAL-41: With "Read old settings", the dialog lists every setting that comes out above 10
+  turns, with its brew or recipe and its value before and after. Example: an old 162 on a K6
+  becomes 162 turns, saved as 9720 clicks, when it was probably total clicks already. It is a
+  warning and doesn't refuse the change (added 2026-12-30).
+- GRIND-DIAL-42: A setting corrected in the same edit as the dial replaces the old one, so the
+  dialog doesn't count, list or refuse the old one (added 2026-12-30).
 - GRIND-DIAL-25: A typed Usual adjustment can't be converted, since it is a distance and not
   a setting. The dialog shows the old value and asks for it in clicks. It can be left empty.
 - GRIND-DIAL-26: A choice that rewrites settings follows Recalibrate's permission rule
-  (GRINDER-DATA-37): owners always, baristas only when every brew it covers is their own. A
+  (GRINDER-DATA-37): owners always, baristas only when every brew it covers is their own. Every
+  experiment counts here, also a finished one, since this rewrites those too. A
   barista who may not is told that an owner has to do it.
 - GRIND-DIAL-33: Some old settings can be read two ways. "2.4" and "2.40" were stored as the same
   number, so on a K6 it can mean 2 turns and 4 clicks or 2 turns and 40 clicks. This happens when
@@ -153,11 +163,11 @@ Backups and import
 - **`PATCH …/grinders/:grinderId`**: a dial change that needs the dialog also needs
   `oldSettings`: `read` or `totals`. Without it the answer is `409` with `code:
   "dial_needs_choice"`. `403` when GRIND-DIAL-26 refuses. `409` with `code: "dial_unreadable"` and
-  the list when GRIND-DIAL-39 refuses. With `read`, `oneDecimal` answers GRIND-DIAL-33: `tens`
+  the list when GRIND-DIAL-39 or 40 refuses. With `read`, `oneDecimal` answers GRIND-DIAL-33: `tens`
   (default, 2.4 is 40 clicks) or `units` (4 clicks).
-- **`POST …/grinders/:grinderId/dial-preview`**: takes the new dial and `oldSettings`, changes
-  nothing, and answers the counts, up to five examples, what can't be read, whether the "2.4"
-  question applies, and whether the caller may apply it.
+- **`POST …/grinders/:grinderId/dial-preview`**: takes the new dial, `oldSettings` and the
+  settings changed in the same edit, changes nothing, and answers the counts, up to five examples, what can't be read, whether the "2.4"
+  question applies, what comes out above 10 turns, and whether the caller may apply it.
 - **Every response with a grind setting** also carries that grinder's dial fields, so a client
   can write the setting without a second request.
 - **Validation:** on a dial with turns, `actualGrindSetting`, recipe settings, starting points
@@ -226,7 +236,7 @@ Settled 2026-12-29: rewriting old settings needs the red button and "I understan
 Settled while planning the cycle, 2026-12-29: a change between two dials with turns is refused
 while a setting can't exist on the new one (GRIND-DIAL-39), and chat proposal cards are converted
 too (GRIND-DIAL-23).
-Amended while building PR 7, 2026-12-30, for the user to confirm: a whole old number that can't be
+Confirmed by the user, 2026-12-30: a whole old number that can't be
 read refuses the change (GRIND-DIAL-24), and one on a suggestion or chat card is emptied
 (GRIND-DIAL-39).
 
@@ -244,18 +254,18 @@ Decided while drafting; say so if one is wrong:
 
 ## Tasks
 
-- [ ] The shared file that reads and writes settings, with tests for every row in Examples and
+- [x] The shared file that reads and writes settings, with tests for every row in Examples and
   a round trip over every click of the K6, JX, J-Ultra and JX-Pro S.
-- [ ] The grinder's fields: migration, API, form, backup and import (GRIND-DIAL-1 to 5, 31, 32).
-- [ ] Reading and showing the dial's style everywhere (GRIND-DIAL-6 to 17). Search the code for
+- [x] The grinder's fields: migration, API, form, backup and import (GRIND-DIAL-1 to 5, 31, 32).
+- [x] Reading and showing the dial's style everywhere (GRIND-DIAL-6 to 17). Search the code for
   every use of a grind setting first.
-- [ ] The dialog and conversion (GRIND-DIAL-18 to 27, 33, 34, 39), with tests for a setting that can't be
+- [x] The dialog and conversion (GRIND-DIAL-18 to 27, 33, 34, 39), with tests for a setting that can't be
   read, a barista with someone else's brews, and a failure halfway.
-- [ ] In the PR that adds the dialog: "Major action" in `docs/glossary.md`.
-- [ ] The AI's input and prompt (GRIND-DIAL-28 to 30), with a new prompt version.
-- [ ] AI chat (GRIND-DIAL-35 to 38), with tests for a broken form, an unknown grinder and a backwards
+- [x] In the PR that adds the dialog: "Major action" in `docs/glossary.md`.
+- [x] The AI's input and prompt (GRIND-DIAL-28 to 30), with a new prompt version.
+- [x] AI chat (GRIND-DIAL-35 to 38), with tests for a broken form, an unknown grinder and a backwards
   dial.
-- [ ] In the PR that changes each part: `docs/schema.md`, `docs/api/grinders.md` §3b,
+- [x] In the PR that changes each part: `docs/schema.md`, `docs/api/grinders.md` §3b,
   `docs/api/brew-logs.md` §6, `docs/api/recipes.md` §5, `docs/api/llm-contract.md` §9,
   `docs/glossary.md`, `docs/features.md`, and `docs/testing-checklist.md` when it goes to
   `testing`. The checklist should include trying it on the user's JX.

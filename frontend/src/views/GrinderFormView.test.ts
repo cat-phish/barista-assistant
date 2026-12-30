@@ -21,7 +21,7 @@ const JX = {
   startingPoints: [{ method: 'espresso', style: null, setting: 36 }], unavailableMethods: null, archivedAt: null,
 } as unknown as Grinder;
 let saved = JX;
-const found: DialPreview = { counts: { brews: 1, recipes: 0, startingPoints: 2, experiments: 0 }, examples: [{ before: 33, after: 33 }], unreadable: [], emptied: 0, oneDecimal: null, mayApply: true };
+const found: DialPreview = { counts: { brews: 1, recipes: 0, startingPoints: 2, experiments: 0 }, examples: [{ before: 33, after: 33 }], unreadable: [], emptied: 0, oneDecimal: null, high: [], mayApply: true };
 
 const update = vi.spyOn(grindersApi, 'update');
 const preview = vi.spyOn(grindersApi, 'dialPreview');
@@ -111,6 +111,19 @@ it('GRIND-DIAL-20: a new dial with saved settings asks first, and sends only wha
   const sent = update.mock.calls[0]?.[2];
   expect(sent).toMatchObject({ clicksPerTurn: 40, startingSetting: 85, oldSettings: 'read', oneDecimal: 'tens' });
   for (const key of ['settingMin', 'settingMax', 'startingPoints']) expect(sent).not.toHaveProperty(key);
+});
+
+it('GRIND-DIAL-39: the dialog previews with the settings corrected in the same edit', async () => {
+  const { page, set, save } = await edit();
+  await set('clicks-per-turn', '40');
+  await set('starting', '2.05');
+  await save();
+  // Whether anything is saved is asked without them, as the server does.
+  expect(preview.mock.calls[0]?.[2]).toEqual({ dialStyle: 'turns', clicksPerTurn: 40, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false, oldSettings: 'totals' });
+  await page.findComponent(DialChangeDialog).props('load')({ oldSettings: 'read' });
+  const sent = JSON.parse(JSON.stringify(preview.mock.calls[1]?.[2]));
+  expect(sent).toMatchObject({ clicksPerTurn: 40, startingSetting: 85, oldSettings: 'read' });
+  for (const key of ['settingMin', 'startingPoints', 'typicalSettings', 'name']) expect(sent).not.toHaveProperty(key);
 });
 
 it('GRIND-DIAL-24: a saved range the new dial can\'t read doesn\'t stop the form before the dialog', async () => {
@@ -295,6 +308,23 @@ it('GRINDER-DATA-28: a plain number\'s typed offset isn\'t sent as clicks', asyn
   expect(dialog.props('dropsOffset')).toBe(false);
   await dialog.props('save')({ oldSettings: 'read' });
   expect(update.mock.calls[1]?.[2]).toMatchObject({ offsetMode: 'typed', offsetValue: 3 });
+});
+
+it('GRINDER-DATA-28: nor without any saved setting, where it would stop the form or become clicks', async () => {
+  preview.mockResolvedValue({ ...found, examples: [] });
+  for (const offsetValue of [2, 0.5]) {
+    saved = { ...JX, dialStyle: 'plain', clicksPerTurn: null, settingMin: null, settingMax: null, startingSetting: null, startingPoints: null, offsetMode: 'typed', offsetValue };
+    update.mockClear();
+    const { page, set, save } = await edit();
+    await set('dial-style', 'turns');
+    await set('clicks-per-turn', '60');
+    expect(page.text()).toContain('typed calibration offset goes back to the learned one');
+    await save();
+    expect(update.mock.calls[0]?.[2]).toMatchObject({ offsetMode: 'learned', offsetValue: null });
+    await set('offset', '3');
+    await save();
+    expect(update.mock.calls[1]?.[2]).toMatchObject({ offsetMode: 'typed', offsetValue: 3 });
+  }
 });
 
 const lookupResult = {

@@ -1,6 +1,6 @@
 # F-USUAL-GRIND: Usual grind adjustment, learned per method
 
-Status: Approved
+Status: Implemented
 Milestone: none
 
 Backlog: B-006.
@@ -99,9 +99,9 @@ Decided while drafting; say so if one is wrong:
 
 ## Tasks
 
-- [ ] The shared function, with tests for the examples above and for brews that are left out.
-- [ ] The route and the lines on the grinder's page (USUAL-GRIND-5 to 8).
-- [ ] The AI's input (USUAL-GRIND-9 to 11), with tests that a typed value wins and that the switch
+- [x] The shared function, with tests for the examples above and for brews that are left out.
+- [x] The route and the lines on the grinder's page (USUAL-GRIND-5 to 8).
+- [x] The AI's input (USUAL-GRIND-9 to 11), with tests that a typed value wins and that the switch
   drops both.
-- [ ] In the PR that changes each part: `docs/api/grinders.md` §3b, `docs/api/llm-contract.md` §9,
+- [x] In the PR that changes each part: `docs/api/grinders.md` §3b, `docs/api/llm-contract.md` §9,
   `docs/features.md`, and `docs/testing-checklist.md` when it goes to `testing`.

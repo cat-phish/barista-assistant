@@ -94,7 +94,7 @@ it('GRINDER-DATA-32, 33: sends the date range and whether recipes change too', a
 
 it('GRINDER-DATA-35: lists what is in the way, and can\'t be confirmed', async () => {
   const { page, shift, understand, blocked } = await open(async () => found({
-    inTheWay: [{ kind: 'brew', id: 'b1', name: 'Onyx Guji', timestamp: '2026-10-12T12:00:00.000Z', setting: 2 }, { kind: 'startingSetting', id: null, name: null, timestamp: null, setting: 1 }],
+    inTheWay: [{ kind: 'brew', id: 'b1', name: 'Onyx Guji', day: '2026-10-12', setting: 2 }, { kind: 'startingSetting', id: null, name: null, day: null, setting: 1 }],
   }));
   await shift('-', '3');
   expect(page.findAll('.in-the-way li').map((l) => l.text())).toEqual(['2: Brew of Onyx Guji, Oct 12', '1: Starting point']);
@@ -170,7 +170,7 @@ it('GRINDER-DATA-35, 37: a refused change shows why, with a new preview', async 
   let inTheWay: Recalibration['inTheWay'] = [];
   const { page, shift, button, understand } = await open(async (body) => {
     if (body.dryRun) return found({ inTheWay });
-    inTheWay = [{ kind: 'brew', id: 'b1', name: 'Onyx Guji', timestamp: null, setting: 2 }]; // saved meanwhile
+    inTheWay = [{ kind: 'brew', id: 'b1', name: 'Onyx Guji', day: null, setting: 2 }]; // saved meanwhile
     throw new ApiError(409, 'Some settings would go below 0 or above 9999, so nothing was changed');
   });
   await shift('-', '3');

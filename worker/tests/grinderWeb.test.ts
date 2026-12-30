@@ -64,7 +64,7 @@ describe("looking a grinder up on the web (docs/api/llm-contract.md §9c)", () =
       reply({ ...none, dial: at(dial), range: { from: set({ clicks: 0 }), to: set({ turns: 4 }), url: PAGE }, stepSize: at(1), burrType: at("conical"), burrSizeMm: at(48) }),
       JX,
     );
-    const url = `${PAGE}/`;
+    const url = PAGE; // as the search visited it, not as the AI wrote it
     expect(specs).toEqual({
       dial: { value: JX, url }, // clicks per turn worked out here
       range: { from: 0, to: 120, published: { from: set({ clicks: 0 }), to: set({ turns: 4 }) }, url: PAGE },

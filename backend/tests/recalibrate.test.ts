@@ -77,8 +77,8 @@ describe("recalibrate", () => {
     const [a, b] = [await s.brew(20, s.owner, { timestamp: "2026-10-13T08:00:00Z" }), await s.brew(18, s.owner, { timestamp: "2026-10-14T08:00:00Z" })];
     const low = await s.brew(2, s.owner, { timestamp: "2026-10-12T08:00:00Z" });
     const inTheWay = [
-      { kind: "brew", id: low, name: "Onyx Southern Weather", timestamp: "2026-10-12T08:00:00.000Z", setting: 2 },
-      { kind: "startingSetting", id: null, name: null, timestamp: null, setting: 1 },
+      { kind: "brew", id: low, name: "Onyx Southern Weather", day: "2026-10-12", setting: 2 },
+      { kind: "startingSetting", id: null, name: null, day: null, setting: 1 },
     ];
     const res = await s.shift({ shift: -3 });
     expect(res.status).toBe(409);
@@ -118,6 +118,9 @@ describe("recalibrate", () => {
     expect([await s.recipeSetting(recipe), (await s.grinder()).startingSetting]).toEqual([17, 17]);
     expect((await s.shift({ shift: 3, ...december })).status).toBe(200);
     expect(await now()).toEqual([20, 20, 20, 20, 20, 20]);
+    // What's in the way is listed with that same day.
+    const listed = (await s.dry({ shift: -21, ...december })).body.inTheWay as Array<{ kind: string; day: string }>;
+    expect(listed.filter((h) => h.kind === "brew").map((h) => h.day)).toEqual(["2025-12-31", "2025-12-31", "2025-12-01"]);
     // One end only.
     expect((await s.dry({ shift: 1, from: "2026-01-01" })).body.counts.brews).toBe(1);
     expect((await s.dry({ shift: 1, to: "2025-11-30" })).body.counts.brews).toBe(2);
@@ -171,8 +174,14 @@ describe("recalibrate", () => {
     await db.update(brewLogs).set({ userId: null }).where(eq(brewLogs.id, theirs));
     expect((await s.shift({ shift: -3 }, barista)).status).toBe(403);
     expect((await s.dry({ shift: -3 })).body).toMatchObject({ mayApply: true, counts: { othersBrews: 2 } });
-    await s.experiment(20);
-    expect((await s.shift({ shift: -3, from: "2026-12-01" }, barista)).status).toBe(403);
+    // Of someone else's experiments, only one it would change counts.
+    const recent = { shift: -3, from: "2026-12-01" };
+    for (const status of ["concluded", "abandoned"]) await s.experiment(20, status);
+    expect((await s.dry(recent, barista)).body.mayApply).toBe(true);
+    const open = await s.experiment(20);
+    expect((await s.shift(recent, barista)).status).toBe(403);
+    expect((await s.shift({ ...recent, includeRecipes: false }, barista)).status).toBe(200);
+    expect([await s.settingOf(mine), await s.baseGrind(open)]).toEqual([14, 20]);
     expect((await s.shift({ shift: -3 })).status).toBe(200);
   });
 

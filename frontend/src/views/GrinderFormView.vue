@@ -4,7 +4,7 @@
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { errorMessage } from '../api/client';
-import { type DialChoice, grindersApi, type LearnedOffset, type NewBurrs, type Recalibrate, type UsualMove } from '../api/grinders';
+import { type DialChoice, grindersApi, type LearnedOffset, type NewBurrs, type Recalibrate, type SentSettings, type UsualMove } from '../api/grinders';
 import AppHeader from '../components/AppHeader.vue';
 import CalibrationOffset from '../components/CalibrationOffset.vue';
 import DialChangeDialog, { type DialAnswer } from '../components/DialChangeDialog.vue';
@@ -17,7 +17,7 @@ import TypicalSettings from '../components/TypicalSettings.vue';
 import type { Grinder } from '../api/types';
 import { useAiAvailable } from '../composables/useAiAvailable';
 import { usePreferences } from '../composables/usePreferences';
-import { type ParsedGrinder, parseDialChange } from '../lib/dialChange';
+import { dropsOffset, type ParsedGrinder, parseDialChange, sentSettings } from '../lib/dialChange';
 import { parseDial, restyleSaved, sameDial } from '../lib/dialForm';
 import { grinderForm, METHOD_KINDS, parseGrinderForm } from '../lib/equipment';
 import { type Dial, hasTurns } from '../lib/grindDial';
@@ -43,9 +43,11 @@ const newDial = computed(() => {
   return dial && settingsDial.value && !sameDial(settingsDial.value, dial) ? dial : null;
 });
 const hasSettings = ref(false); // whether anything is saved on the old one, asked when saving a new dial
-const parsed = computed<ParsedGrinder>(() =>
-  saved.value && newDial.value && hasSettings.value ? parseDialChange(form.value, saved.value) : { ...parseGrinderForm(form.value), askUsual: false, dropsOffset: false },
-);
+const parsed = computed<ParsedGrinder>(() => {
+  if (saved.value && newDial.value && hasSettings.value) return parseDialChange(form.value, saved.value);
+  const offsetDropped = !!saved.value && dropsOffset(form.value, saved.value);
+  return { ...parseGrinderForm(offsetDropped ? { ...form.value, offsetMode: 'learned' } : form.value), askUsual: false, dropsOffset: offsetDropped };
+});
 // Learned on the saved dial, so not shown beside a new one (docs/specs/features/F-USUAL-GRIND.md).
 const usualMoves = ref<UsualMove[]>([]);
 const usualLines = computed(() => {
@@ -101,7 +103,8 @@ watch(
   },
 );
 
-const previewDial = (choice: DialChoice) => grindersApi.dialPreview(workspaces.current?.id ?? '', props.id ?? '', { ...newDial.value, ...choice });
+const previewDial = (choice: DialChoice, sent: SentSettings = {}) => grindersApi.dialPreview(workspaces.current?.id ?? '', props.id ?? '', { ...newDial.value, ...sent, ...choice });
+const previewChange = (choice: DialChoice) => previewDial(choice, sentSettings(parsed.value.values ?? {}));
 async function saveDial(answer: DialAnswer): Promise<void> {
   await grindersApi.update(workspaces.current?.id ?? '', props.id ?? '', { ...parsed.value.values, ...answer });
   await router.push({ name: 'grinders' });
@@ -159,7 +162,7 @@ async function save(): Promise<void> {
       <section v-if="saved" class="card stack offset">
         <CalibrationOffset v-model="form" :learned="newDial ? null : learnedOffset" :turns="form.dialStyle !== 'plain'" :error="parsed.errors.offset" :show-errors="submitted" />
       </section>
-      <p v-if="newDial" class="muted small">If this grinder has saved settings, saving asks what they mean on the new dial.</p>
+      <p v-if="newDial" class="muted small">If this grinder has saved settings, saving asks what they mean on the new dial.<template v-if="parsed.dropsOffset"> Its typed calibration offset goes back to the learned one, unless you type a new one.</template></p>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <p v-else-if="submitted && !parsed.values" class="form-error" role="alert">Fix the highlighted fields to save.</p>
       <div class="buttons">
@@ -174,7 +177,7 @@ async function save(): Promise<void> {
       :dial="newDial"
       :ask-usual="parsed.askUsual"
       :drops-offset="parsed.dropsOffset"
-      :load="previewDial"
+      :load="previewChange"
       :save="saveDial"
       @cancel="asking = false"
     />
