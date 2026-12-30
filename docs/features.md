@@ -165,7 +165,9 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   grinder. The range and starting points are then typed the same way, with a
   line under each saying what was read ("2 turns, 4 clicks"). Brew setup, the
   log form, Quick entry and editing a brew take and fill in the grind setting
-  the same way, and their −/+ buttons move it by 1 click. Picking a grinder
+  the same way, and their −/+ buttons move it by 1 click. So do a recipe's
+  grind starting points and an experiment's base grind, and the recipe list and
+  an experiment's page show their settings like that too. Picking a grinder
   with another dial empties the box, so a setting is never read on the wrong
   dial.
 - **Brewers:** whatever makes the coffee (V60, French press, AeroPress, OXO

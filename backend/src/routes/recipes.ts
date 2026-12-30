@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/mysql-core";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { scalesByDefault, takesPourTemp } from "@barista/shared/brew";
+import type { Dial } from "@barista/shared/grindDial";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
 import { db } from "../db.js";
 import { parseBody, sendError } from "../http.js";
@@ -36,6 +37,7 @@ import {
   type RecipeStyle,
 } from "@barista/shared/schema";
 import { archiveUpdate } from "../archive.js";
+import { dialColumns, grindSettingsError } from "../grindDial.js";
 import { MAX_SEC, recipeWindows } from "../recipeWindows.js";
 import { MAX_TEMP_OFFSET_C, stepOffsetError } from "../stepOffsets.js";
 import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from "../validation.js";
@@ -50,7 +52,7 @@ export interface RecipeDetails extends Omit<Recipe, "brewerId" | "styleId" | "pa
   parent: { id: string; name: string } | null;
   variants: Array<{ id: string; name: string }>;
   style: RecipeStyleSummary | null;
-  grindSettings: Array<{ grinderId: string; grinderName: string; setting: number }>;
+  grindSettings: Array<{ grinderId: string; grinderName: string; setting: number } & Dial>;
   prepToolIds: string[]; // ticked when it's brewed, in checklist order
   steps: Array<Omit<RecipeStep, "recipeId">>;
 }
@@ -343,20 +345,19 @@ async function methodKindInWorkspace(tx: Tx, brewerId: string, workspaceId: stri
   return method?.kind ?? null;
 }
 
-// Same idea for grind starting points: every grinder must be in this workspace
-// (archived ones allowed), locked so a concurrent grinder delete can't race us.
-async function grindersInWorkspace(tx: Tx, grinderIds: string[], workspaceId: string): Promise<boolean> {
-  if (grinderIds.length === 0) return true;
+// Same idea for the default grinder (archived ones allowed), locked so a
+// concurrent grinder delete can't race us.
+async function grinderInWorkspace(tx: Tx, grinderId: string, workspaceId: string): Promise<boolean> {
   const found = await tx
     .select({ id: grinders.id })
     .from(grinders)
-    .where(and(inArray(grinders.id, grinderIds), eq(grinders.workspaceId, workspaceId)))
+    .where(and(eq(grinders.id, grinderId), eq(grinders.workspaceId, workspaceId)))
     .for("update");
-  return found.length === new Set(grinderIds).size;
+  return found.length > 0;
 }
 
 // The recipe's prep: every tool in this workspace (archived ones allowed),
-// locked like the grinders above.
+// locked like the grinder above.
 async function prepToolsInWorkspace(tx: Tx, toolIds: string[], workspaceId: string): Promise<boolean> {
   if (toolIds.length === 0) return true;
   const found = await tx
@@ -478,7 +479,7 @@ async function loadRecipes(workspaceId: string, recipeId?: string): Promise<Reci
   const [steps, grindRows, prepRows, variantRows] = await Promise.all([
     db.select().from(recipeSteps).where(inArray(recipeSteps.recipeId, ids)).orderBy(asc(recipeSteps.stepOrder)),
     db
-      .select({ recipeId: recipeGrindSettings.recipeId, grinderId: grinders.id, grinderName: grinders.name, setting: recipeGrindSettings.setting })
+      .select({ recipeId: recipeGrindSettings.recipeId, grinderId: grinders.id, grinderName: grinders.name, setting: recipeGrindSettings.setting, ...dialColumns })
       .from(recipeGrindSettings)
       .innerJoin(grinders, eq(recipeGrindSettings.grinderId, grinders.id))
       .where(inArray(recipeGrindSettings.recipeId, ids))
@@ -560,10 +561,9 @@ recipesRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Reci
     if (wrongForKind) return wrongForKind;
     const wrongStyle = await styleError(tx, recipeFields.styleId, kind, workspaceId);
     if (wrongStyle) return wrongStyle;
-    if (!(await grindersInWorkspace(tx, grindSettings.map((g) => g.grinderId), workspaceId))) {
-      return "grindSettings: grinderId not a grinder in this workspace";
-    }
-    if (body.defaultGrinderId && !(await grindersInWorkspace(tx, [body.defaultGrinderId], workspaceId))) {
+    const wrongGrind = await grindSettingsError(tx, grindSettings, workspaceId);
+    if (wrongGrind) return wrongGrind;
+    if (body.defaultGrinderId && !(await grinderInWorkspace(tx, body.defaultGrinderId, workspaceId))) {
       return "defaultGrinderId: not a grinder in this workspace";
     }
     if (body.defaultVesselId && !(await vesselInWorkspace(tx, body.defaultVesselId, workspaceId))) {
@@ -671,10 +671,9 @@ recipesRouter.patch("/:recipeId", async (req: Request<RecipeParams>, res: Respon
     if (wrongStyle) return { status: 400, error: wrongStyle } as const;
     const keptStyleWrong = recipeFields.styleId === undefined && (await styleError(tx, existing.styleId, kind, workspaceId));
     const styleUpdate = keptStyleWrong ? { styleId: null } : {};
-    if (grindSettings && !(await grindersInWorkspace(tx, grindSettings.map((g) => g.grinderId), workspaceId))) {
-      return { status: 400, error: "grindSettings: grinderId not a grinder in this workspace" } as const;
-    }
-    if (recipeFields.defaultGrinderId && !(await grindersInWorkspace(tx, [recipeFields.defaultGrinderId], workspaceId))) {
+    const wrongGrind = await grindSettingsError(tx, grindSettings ?? [], workspaceId);
+    if (wrongGrind) return { status: 400, error: wrongGrind } as const;
+    if (recipeFields.defaultGrinderId && !(await grinderInWorkspace(tx, recipeFields.defaultGrinderId, workspaceId))) {
       return { status: 400, error: "defaultGrinderId: not a grinder in this workspace" } as const;
     }
     if (recipeFields.defaultVesselId && !(await vesselInWorkspace(tx, recipeFields.defaultVesselId, workspaceId))) {

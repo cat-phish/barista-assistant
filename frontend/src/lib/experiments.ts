@@ -2,7 +2,7 @@
 // steps to, the order a blind tasting shows its cups in, and each option's
 // results within one run. Unit-tested in experiments.test.ts.
 import type { ExperimentBrew, ExperimentEvidence, ExperimentMode, ExperimentOption, ExperimentVariable, Grinder, TasteAttribute, TemperatureUnit } from '../api/types';
-import { formatGrams, formatGrind, GRIND_SETTING, parseDecimal, parseGrind, type Parsed } from './format';
+import { formatGrams, formatGrind, parseDecimal, parseGrind, type Parsed } from './format';
 import { type Dial, hasTurns } from './grindDial';
 import { formatTemp, parseTemp, tempText } from './units';
 
@@ -202,7 +202,7 @@ export interface BaselineForm {
   ratio: string; // 1:x
   dose: string; // g
   grinderId: string;
-  grind: string;
+  grind: string; // as the grinder's dial writes it
   waterProfileId: string;
 }
 export type BaselineField = keyof BaselineForm;
@@ -227,6 +227,7 @@ export function parseBaseline(
   unit: TemperatureUnit,
   varied: ReadonlySet<BaselineField>,
   grindNeeded: boolean,
+  dial: Dial | null, // the baseline grinder's
 ): { errors: Partial<Record<BaselineField, string>>; values: { grinderId: string | null; baseline: { tempC: number | null; ratio: number | null; doseGrams: number | null; grindSetting: number | null; waterProfileId: string | null } } | null } {
   const errors: Partial<Record<BaselineField, string>> = {};
   const num = (key: BaselineField, parse: (t: string) => Parsed<number>): number | null => {
@@ -238,7 +239,7 @@ export function parseBaseline(
   const tempC = num('temp', (t) => parseTemp(t, unit));
   const ratio = num('ratio', (t) => parseDecimal(t, { scale: 1, min: 0, max: 100, exclusiveMin: true, exclusiveMax: true }));
   const doseGrams = num('dose', (t) => parseDecimal(t, { scale: 1, min: 0, max: 10000, exclusiveMin: true, exclusiveMax: true }));
-  const grindSetting = num('grind', (t) => parseDecimal(t, GRIND_SETTING));
+  const grindSetting = num('grind', (t) => parseGrind(t, dial));
   if (grindNeeded && !f.grinderId) errors.grinderId = 'Pick the grinder the steps are on';
   if (grindNeeded && !f.grind.trim()) errors.grind ||= 'The grind the steps move from';
   if (Object.keys(errors).length) return { errors, values: null };

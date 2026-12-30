@@ -98,7 +98,7 @@ const held = computed(() => {
     b.tempC !== null ? formatTemp(b.tempC, temperatureUnit.value) : '',
     b.ratio !== null ? ratioText(b.ratio) : '',
     b.doseGrams !== null ? `${formatGrams(b.doseGrams)} g` : '',
-    b.grindSetting !== null ? `grind ${formatGrind(b.grindSetting)}${e.grinder ? ` on ${e.grinder.name}` : ''}` : e.grinder ? e.grinder.name : '',
+    b.grindSetting !== null ? `grind ${formatGrind(b.grindSetting, e.grinder)}${e.grinder ? ` on ${e.grinder.name}` : ''}` : e.grinder ? e.grinder.name : '',
     b.waterProfile?.name ?? '',
     e.recipe ? `base recipe ${e.recipe.name}` : '',
   ].filter(Boolean).join(' · ');
@@ -112,7 +112,7 @@ function brewedAt(b: ExperimentBrew): string {
     b.actualTempC !== null ? formatTemp(b.actualTempC, temperatureUnit.value) : '',
     cupRatio(b) !== null ? ratioText(cupRatio(b)) : '',
     `${formatGrams(b.actualDoseGrams)} g`,
-    b.actualGrindSetting !== null ? `grind ${formatGrind(b.actualGrindSetting)}` : '',
+    b.actualGrindSetting !== null ? `grind ${formatGrind(b.actualGrindSetting, b.grinder)}` : '',
     formatTime(b.actualTimeSec),
     b.tdsPercent !== null ? `TDS ${b.tdsPercent}%` : '',
     days !== null ? `${days} days off roast` : '',

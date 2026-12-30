@@ -16,8 +16,10 @@ import { recipesApi } from '../api/recipes';
 import type { Bean, Brewer, BuiltInTemplate, Experiment, ExperimentMode, ExperimentOption, ExperimentTemplate, ExperimentVariable, Grinder, Recipe, WaterProfile } from '../api/types';
 import { waterProfilesApi } from '../api/waterProfiles';
 import AppHeader from '../components/AppHeader.vue';
+import GrindInput from '../components/GrindInput.vue';
 import { usePreferences } from '../composables/usePreferences';
 import { beanLabel } from '../lib/beans';
+import { grindKeeper } from '../lib/dialForm';
 import { EVIDENCE_LABELS, MODE_LABELS, NUMBER_FIELDS, OPTION_KEYS, VARIABLE_LABELS, emptyBaseline, fieldOf, needsGrind, optionRows, parseBaseline, parseOptionRows, variedBaseline, type BaselineForm, type OptionRow } from '../lib/experiments';
 import { formatGrams, formatGrind } from '../lib/format';
 import { TEMPERATURE_LABELS, tempText } from '../lib/units';
@@ -99,13 +101,24 @@ watch(recipeId, (id) => {
     grinderId: baseline.value.grinderId || (r.defaultGrinderId && activeGrinders.value.some((g) => g.id === r.defaultGrinderId) ? r.defaultGrinderId : ''),
   };
 });
+const grinderById = (id: string) => grinders.value.find((g) => g.id === id) ?? null;
+const grinder = computed(() => grinderById(baseline.value.grinderId));
+// Sync: before the last setting, or a variation's own, goes in the box.
+const keepGrind = grindKeeper(grinderById);
+watch(
+  () => baseline.value.grinderId,
+  (now, was) => {
+    baseline.value.grind = keepGrind(was, now, baseline.value.grind);
+  },
+  { flush: 'sync' },
+);
 // The base grind: the last one brewed with this grinder and recipe (experiment cups aside).
 watch([() => baseline.value.grinderId, recipeId], async ([grinderId, recipe]) => {
   const ws = workspaces.current?.id;
   if (filling || !ws || !grinderId || !recipe) return;
   try {
     const last = (await grindersApi.lastSetting(ws, grinderId, recipe)).lastSetting;
-    if (last && baseline.value.grinderId === grinderId) baseline.value.grind = formatGrind(last.grindSetting);
+    if (last && baseline.value.grinderId === grinderId) baseline.value.grind = formatGrind(last.grindSetting, grinder.value);
   } catch {
     // a convenience; the grind can be typed
   }
@@ -120,7 +133,7 @@ const nameOf = (id: string) => recipes.value.find((r) => r.id === id)?.name ?? w
 const parsed = computed(() => (template.value ? parseOptionRows(template.value.variable, rows.value, temperatureUnit.value, true, nameOf) : null));
 const varied = computed(() => (template.value ? variedBaseline(template.value.variable, rows.value) : new Set<keyof BaselineForm>()));
 const grindNeeded = computed(() => !!template.value && needsGrind(template.value.variable, rows.value));
-const parsedBaseline = computed(() => parseBaseline(baseline.value, temperatureUnit.value, varied.value, grindNeeded.value));
+const parsedBaseline = computed(() => parseBaseline(baseline.value, temperatureUnit.value, varied.value, grindNeeded.value, grinder.value));
 const beanError = computed(() => (beanId.value ? '' : 'Pick the coffee'));
 const fieldLabel = (row: OptionRow) => {
   const f = template.value ? fieldOf(template.value.variable, row) : '';
@@ -175,14 +188,15 @@ async function fillFrom(e: Experiment): Promise<void> {
   mode.value = e.mode;
   blind.value = e.blind;
   const b = e.baseline;
-  baseline.value = {
+  // Assigned in order: the grinder, then its setting (see keepGrind).
+  Object.assign(baseline.value, {
     temp: b.tempC !== null ? tempText(b.tempC, temperatureUnit.value) : '',
     ratio: b.ratio !== null ? formatGrams(b.ratio) : '',
     dose: b.doseGrams !== null ? formatGrams(b.doseGrams) : '',
     grinderId: e.grinder?.id ?? '',
-    grind: b.grindSetting !== null ? formatGrind(b.grindSetting) : '',
+    grind: b.grindSetting !== null ? formatGrind(b.grindSetting, e.grinder) : '',
     waterProfileId: b.waterProfile?.id ?? '',
-  };
+  } satisfies BaselineForm);
   await nextTick();
   filling = false;
 }
@@ -334,9 +348,8 @@ async function start(): Promise<void> {
           </div>
           <div class="field">
             <label for="base-grind">{{ grindNeeded ? 'Base grind' : 'Grind' }}<span v-if="grindNeeded" class="req" aria-hidden="true">*</span></label>
-            <input id="base-grind" v-model="baseline.grind" inputmode="decimal" :aria-required="grindNeeded" :aria-invalid="submitted && !!parsedBaseline.errors.grind" />
-            <span v-if="submitted && parsedBaseline.errors.grind" class="field-error">{{ parsedBaseline.errors.grind }}</span>
-            <span v-else-if="grindNeeded" class="hint">The steps move from here</span>
+            <GrindInput id="base-grind" v-model="baseline.grind" :dial="grinder" :error="submitted ? parsedBaseline.errors.grind : ''" :required="grindNeeded" placeholder="" />
+            <span v-if="grindNeeded && !(submitted && parsedBaseline.errors.grind)" class="hint">The steps move from here</span>
           </div>
           <div v-if="!varied.has('waterProfileId')" class="field">
             <label for="base-water">Water profile</label>

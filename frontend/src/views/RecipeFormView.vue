@@ -21,7 +21,7 @@ import { DILUTION_WITH, isColdStyle, isLongStyle, STEEP_TEMPS } from '../lib/col
 import AppHeader from '../components/AppHeader.vue';
 import QuickEntryListDialog from '../components/QuickEntryListDialog.vue';
 import DeleteSection from '../components/DeleteSection.vue';
-import { formatGrams, formatGrind, formatRatio, formatTime, GRIND_SETTING, parseDecimal, type Parsed } from '../lib/format';
+import { formatGrams, formatGrind, formatRatio, formatTime, parseDecimal, parseGrind, type Parsed } from '../lib/format';
 import { parseFinishOffset } from '../lib/finishOffset';
 import { START_TRIGGERS } from '../lib/startTrigger';
 import {
@@ -47,9 +47,11 @@ import { useAiAvailable } from '../composables/useAiAvailable';
 import { usePreferences } from '../composables/usePreferences';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { METHOD_KINDS } from '../lib/equipment';
-import { grinderCanDo, grinderStartingPoint } from '../lib/grinderStart';
+import type { GrindRow } from '../lib/dialForm';
+import { grinderCanDo } from '../lib/grinderStart';
 import { offeredFor, toolsFor } from '../lib/prepTools';
 import { recipeStylesApi } from '../api/recipeStyles';
+import RecipeGrindRows from '../components/RecipeGrindRows.vue';
 import RecipeStepFields from '../components/RecipeStepFields.vue';
 import TimeInput from '../components/TimeInput.vue';
 
@@ -120,7 +122,8 @@ const dilutionRatio = ref('');
 const dilutionWith = ref<DilutionWith | ''>('');
 const defaultGrinderId = ref(''); // '' = none: brewing uses the last grinder
 const defaultVesselId = ref(''); // '' = none: the brewer's default, else the last one if remembered
-const grindRows = ref<Array<{ grinderId: string; setting: string }>>([]);
+const grindRows = ref<GrindRow[]>([]);
+const parseRow = (row: GrindRow) => parseGrind(row.grind, grinders.value.find((g) => g.id === row.grinderId) ?? null);
 const steps = ref<StepDraft[]>([]);
 
 // Inline "add a brewer" (brewers are per-workspace equipment, §3).
@@ -203,8 +206,8 @@ const stepsParsed = computed(() =>
 const grindErrors = computed(() =>
   grindRows.value.map((row, i) => {
     if (!row.grinderId) return 'Choose a grinder';
-    if (!row.setting.trim()) return 'Enter a setting';
-    const setting = parseDecimal(row.setting, GRIND_SETTING);
+    if (!row.grind.trim()) return 'Enter a setting';
+    const setting = parseRow(row);
     if (!setting.ok) return setting.error;
     if (grindRows.value.findIndex((r) => r.grinderId === row.grinderId) !== i) return 'This grinder is already listed';
     return '';
@@ -312,24 +315,9 @@ const warnings = computed(() =>
 );
 
 // Grinders for this recipe's method: active ones that can grind for it
-// (docs/api/grinders.md §3b), plus whatever a row or the default already uses.
+// (docs/api/grinders.md §3b), plus the default already chosen.
 const usableGrinder = (g: Grinder) => !g.archivedAt && grinderCanDo(g, kind.value);
-// Grinder choices for a row: usable grinders, plus whatever this row already uses.
-function grinderOptions(rowIndex: number): Grinder[] {
-  const used = new Set(grindRows.value.filter((_, i) => i !== rowIndex).map((r) => r.grinderId));
-  const current = grindRows.value[rowIndex]?.grinderId;
-  return grinders.value.filter((g) => (usableGrinder(g) || g.id === current) && !used.has(g.id));
-}
-const canAddGrindRow = computed(() => grinders.value.some((g) => usableGrinder(g) && !grindRows.value.some((r) => r.grinderId === g.id)));
 const defaultGrinderChoices = computed(() => grinders.value.filter((g) => usableGrinder(g) || g.id === defaultGrinderId.value));
-// A row with no setting yet starts at the grinder's own starting point for
-// this method or style; a typed setting is never replaced.
-function fillGrindFromGrinder(row: { grinderId: string; setting: string }): void {
-  if (row.setting.trim()) return;
-  const g = grinders.value.find((x) => x.id === row.grinderId);
-  const start = g ? grinderStartingPoint(g, kind.value, brewsLike.value) : null;
-  if (start) row.setting = formatGrind(start.setting);
-}
 
 // Duplicating: the original's name, for the heading.
 const copyOf = ref<string | null>(null);
@@ -370,7 +358,7 @@ function fill(recipe: Recipe): void {
   temp.value = tempText(recipe.targetTempC, temperatureUnit.value);
   defaultGrinderId.value = recipe.defaultGrinderId ?? '';
   defaultVesselId.value = recipe.defaultVesselId ?? '';
-  grindRows.value = recipe.grindSettings.map((g) => ({ grinderId: g.grinderId, setting: formatGrind(g.setting) }));
+  grindRows.value = recipe.grindSettings.map((g) => ({ grinderId: g.grinderId, grind: formatGrind(g.setting, g) }));
   prepToolIds.value = [...recipe.prepToolIds];
   flowUnit.value = recipe.flowUnit;
   scaleTimes.value = recipe.stepTimeScaling !== null;
@@ -603,13 +591,6 @@ async function addMethod(): Promise<void> {
   }
 }
 
-function addGrindRow(): void {
-  const next = grinders.value.find((g) => usableGrinder(g) && !grindRows.value.some((r) => r.grinderId === g.id));
-  const row = { grinderId: next?.id ?? '', setting: '' };
-  fillGrindFromGrinder(row);
-  grindRows.value.push(row);
-}
-
 // What the finish window will be saved as, when only one end is typed.
 const finishHint = computed(() => {
   const w = parsed.value.finish;
@@ -656,7 +637,7 @@ async function save(): Promise<void> {
     prepToolIds: prepToolIds.value,
     // grindErrors has checked every row parses.
     grindSettings: grindRows.value.map((r) => {
-      const setting = parseDecimal(r.setting, GRIND_SETTING);
+      const setting = parseRow(r);
       return { grinderId: r.grinderId, setting: setting.ok ? setting.value : 0 };
     }),
     flowUnit: flowUnit.value,
@@ -902,24 +883,7 @@ async function save(): Promise<void> {
           </select>
           <span class="hint">Selected for you when you brew this recipe.</span>
         </div>
-        <ul v-if="grindRows.length && show('recipe.grindSettings')" class="grind-rows">
-          <li v-for="(row, i) in grindRows" :key="i" class="grind-row">
-            <div class="field">
-              <label :for="`grind-grinder-${i}`" class="visually-hidden">Grinder {{ i + 1 }}</label>
-              <select :id="`grind-grinder-${i}`" v-model="row.grinderId" @change="fillGrindFromGrinder(row)">
-                <option value="" disabled>Grinder…</option>
-                <option v-for="g in grinderOptions(i)" :key="g.id" :value="g.id">{{ g.name }}{{ g.archivedAt ? ' (archived)' : '' }}</option>
-              </select>
-            </div>
-            <div class="field">
-              <label :for="`grind-setting-${i}`" class="visually-hidden">Starting setting for grinder {{ i + 1 }}</label>
-              <input :id="`grind-setting-${i}`" v-model="row.setting" inputmode="decimal" placeholder="≈ setting" />
-            </div>
-            <button class="btn-link danger" type="button" :aria-label="`Remove starting point ${i + 1}`" @click="grindRows.splice(i, 1)">✕</button>
-            <span v-if="submitted && grindErrors[i]" class="field-error full">{{ grindErrors[i] }}</span>
-          </li>
-        </ul>
-        <button v-if="grinders.length && show('recipe.grindSettings')" class="btn btn-secondary" type="button" :disabled="!canAddGrindRow" @click="addGrindRow">Add starting point</button>
+        <RecipeGrindRows v-if="grinders.length && show('recipe.grindSettings')" v-model="grindRows" :grinders="grinders" :kind="kind" :recipe-style="brewsLike" :errors="submitted ? grindErrors : []" />
       </section>
 
       <section v-if="show('recipe.prepTools') && prepTools.length" class="card stack" aria-labelledby="prep-title">
@@ -1055,21 +1019,6 @@ p {
 .full {
   flex-basis: 100%;
   grid-column: 1 / -1;
-}
-.grind-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.grind-row {
-  display: grid;
-  /* Grinder names are long; settings are short ("20", "4.2"). */
-  grid-template-columns: minmax(0, 1fr) 5.5rem auto;
-  align-items: center;
-  gap: var(--space-2);
 }
 .steps-head {
   display: flex;

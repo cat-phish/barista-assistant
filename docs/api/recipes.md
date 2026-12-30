@@ -210,7 +210,7 @@ A prep step's `scalesWithBatch` is always `false`.
   "archivedAt": null,
   "createdAt": "2026-10-19T08:00:00.000Z",
   "grindSettings": [
-    { "grinderId": "uuid", "grinderName": "Comandante C40", "setting": 20 }
+    { "grinderId": "uuid", "grinderName": "Comandante C40", "setting": 20, "dialStyle": "plain", "clicksPerTurn": null, "numbersPerTurn": null, "clicksPerNumber": null, "numbersBackwards": false }
   ],
   "prepToolIds": ["uuid", "uuid"],
   "steps": [
@@ -236,7 +236,9 @@ down to 2 g/s until the shot is done):
 ]
 ```
 
-`grindSettings` are sorted by grinder name and include archived grinders.
+`grindSettings` are sorted by grinder name and include archived grinders. Each
+carries its grinder's dial fields (`grinders.md` §3b, "Dial style"), so a client
+can write `setting` the way the dial does.
 `prepToolIds` are in checklist order (the tools' `position`) and include
 archived tools.
 `steps` are in `stepOrder` and may be empty.
@@ -310,7 +312,9 @@ Creates a recipe, its grind starting points and its steps in one transaction.
   - `grindSettings` (default `[]`): each `grinderId` must be a grinder in this
     workspace (archived allowed), at most once; `setting` is the number on
     the grinder's dial, 0 ≤ x < 10000 with at most 2 decimals (like the
-    grinder's `settingMin`, §3b). Text such as `"18 clicks"` is a `400`.
+    grinder's `settingMin`, §3b). Text such as `"18 clicks"` is a `400`. On
+    a dial with turns (`grinders.md` §3b, "Dial style") it is the total clicks
+    from zero, a whole number from 0 to 9999, else `400`.
   - `defaultGrinderId` (optional, nullable): a grinder in this workspace
     (archived allowed). Deleting the grinder sets it back to `null`.
   - `defaultVesselId` (optional, nullable): a vessel in this workspace
