@@ -129,7 +129,7 @@ export interface WorkspaceSettings {
   chatMaxAttachments: number; // per message, and sent per reply (1–MAX_CHAT_ATTACHMENTS)
   chatPeriodMaxBrews: number; // brews a live Period sends in detail (10–300)
   readLabels: boolean; // "Fill in with AI" on the bean form (bean-label.md §4d)
-  labelWebLookup: boolean; // its "Also look it up on the web" (off by default)
+  labelWebLookup: boolean; // beans and grinders can be looked up on the web (off by default)
   labelWebContext: LabelWebContext; // default 'high'
   // Home roasting (workspaces.md §2): the Brew | Roast switch and roast mode.
   homeRoasting: boolean;

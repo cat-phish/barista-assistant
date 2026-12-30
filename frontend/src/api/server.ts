@@ -42,7 +42,7 @@ export const AI_FEATURES = {
   chat: { label: 'Chat', hint: 'The Chat tab and its summaries.' },
   writing: { label: 'Reviews and recaps', hint: 'Bean reviews and recap summaries.' },
   label: { label: 'Label photos', hint: 'Reads bean labels from photos.' },
-  web: { label: 'Web lookup', hint: 'Looks beans up on the web.' },
+  web: { label: 'Web lookup', hint: 'Looks beans and grinders up on the web.' },
 } as const;
 export type AiFeature = keyof typeof AI_FEATURES;
 export interface AiOverride {

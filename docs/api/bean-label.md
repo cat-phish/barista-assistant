@@ -70,7 +70,7 @@ says something about that field.
 show when it's on (the bean form is for those who can edit).
 
 **Looking it up on the web** (optional): with the workspace's
-`labelWebLookup` (default `false`, same place), the card has **"Also look it
+`labelWebLookup` (default `false`, Settings → AI → **Web lookups**), the card has **"Also look it
 up on the web"**, unticked each time, noting that it takes longer. Ticked,
 once the label is read the browser sends what it says (never the photos,
 the roast date or the batch number) to `POST …/bean-label/web`, its own

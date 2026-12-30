@@ -109,7 +109,8 @@ work is in `roadmap.md`.
   tasting notes, roast date and level, bag weight, website. A field that
   already says something else gets "Label says: X · Use". Nothing saves
   until you save. Owners can turn it off under Settings → AI → Bean labels.
-  They can also allow **Also look it up on the web** (off by default): ticked
+  With **Web lookups** allowed under Settings → AI (off by default), there is
+  also **Also look it up on the web**: ticked
   for a read, it takes longer and searches the roaster's site for what the
   label leaves out; each find shows as "Web says: X · source · Use", never
   filled in by itself. **Look it up on the web** runs the search alone,
@@ -189,8 +190,18 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   be read is shown as "2.75 (old setting)" until you edit it.
   **Typical settings** on a grinder's page is a list of the usual range for each
   brew method or style on that grinder model, such as 22–28 for filter on a C40.
-  You type it yourself; it's kept apart from Starting points, which are your own
-  settings. Changing the dial converts the ranges, and Recalibrate leaves them.
+  You type it yourself or use what the web lookup found; it's kept apart from
+  Starting points, which are your own settings. Changing the dial converts the
+  ranges, and Recalibrate leaves them.
+  **Look up this grinder** on a grinder's page searches the web for its specs
+  (dial style, range, step size, burrs) and typical settings. It lists what it
+  found for boxes that are still blank, each with a link to its page and
+  **Use**, which fills it in on the form. Nothing is saved until you save the
+  grinder. Settings are shown the way your dial writes them: 1Zpresso's 2.3 is
+  2.7.0 on a JX with backward numbers. A range in turns can be used once the
+  clicks per turn are filled in. It's for owners and baristas, needs an AI
+  model, and has to be allowed under Settings → AI → Web lookups. Leaving the
+  page drops the results. (`docs/api/grinders.md` §3b)
   **Calibration offset** says how far your grinder sits from those typical
   settings: "Your grinder runs about 6 clicks coarser than typical, from 3
   well-rated brews by everyone in this workspace." It is learned once 3 brews

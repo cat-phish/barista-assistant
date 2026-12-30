@@ -1213,19 +1213,6 @@ the history of what was built and why; this file is what's next.
   - **Size:** L
   - **Depends on:** nothing.
 
-- B-116 [idea] [medium] (2026-12-29, from grill) Typical grinder settings from the web, and recalibrating a grinder
-  - **Area:** AI suggestions
-  - **Status:** planned (grilled 2026-12-29). Approved spec:
-    [F-GRINDER-DATA](docs/specs/features/F-GRINDER-DATA.md).
-  - **Why:** with no brews or starting point for a recipe on a grinder, a
-    suggestion has to leave the grind blank.
-  - **Approach:** a button looks up the grinder's specs and typical range per
-    method, editable or typed by hand. An offset learned from well-rated brews
-    allows for calibration differences. Recalibrate shifts saved settings after
-    the zero point was moved.
-  - **Size:** L
-  - **Depends on:** B-005, since published settings are often in turns.
-
 ## Issues
 
 - B-111 [bug] [low] (2026-12-28, from B-110) Report to Chromium: Vanadium connects to the scale but often passes no packets on
@@ -1654,6 +1641,15 @@ the history of what was built and why; this file is what's next.
   - **Size:** S to decide; the steps then go in `docs/testing-checklist.md`.
 
 ## Done
+
+- B-116 [idea] (2026-12-29, from grill) Typical grinder settings from the web, and recalibrating a grinder
+  - **Area:** AI suggestions
+  - **Status:** done (2026-12-30): a grinder's page looks up its specs and
+    typical settings on the web, or you type them. A suggestion uses the
+    typical range when there are no brews or starting point, shifted by an
+    offset learned from well-rated brews. Recalibrate shifts saved settings
+    after the zero point moved, and New burrs adds the grinder again. See
+    [F-GRINDER-DATA](docs/specs/features/F-GRINDER-DATA.md).
 
 - B-006 [idea] (2026-11-08, from backlog) Usual grind adjustment: per method, or learned
   - **Area:** Brewing & logging

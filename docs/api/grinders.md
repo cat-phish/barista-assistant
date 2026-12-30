@@ -456,13 +456,16 @@ fills in what the person uses, and the grinder's Save stores it.
   - `specs`: only what was found: `dial`, `stepSize`, `burrType` and
     `burrSizeMm` as `{ value, url }`, and `range` as `{ from, to, published, url }`.
     It can include one for a box that already has a value. The form leaves
-    those out, since it knows what is typed in and not saved yet.
+    those out, since it knows what is typed in and not saved yet. It does the
+    same for a typical setting whose method and style has a row with numbers.
   - `typical`: up to 20 ranges, each (`method`, `style`) once.
   - `from` and `to` are stored settings on the **saved** dial. Both are `null`
     when the published setting can't be converted, most often because the
-    grinder has no clicks per turn yet. `published` is what the page gave, so
-    the form can convert it later with `publishedToSetting`
-    (`shared/src/grindDial.ts`).
+    grinder has no clicks per turn yet. `published` is what the page gave. The
+    form always converts that itself, on the dial that is on the form, with
+    `publishedToSetting` (`shared/src/grindDial.ts`). So a range can be used as
+    soon as the dial's boxes are filled in, and a used one follows a later
+    change of the dial until someone edits it.
   - Published settings count forwards from zero. 2.3 on a JX is
     2 × 30 + 3 × 3 = 69 clicks, which a JX with backward numbers shows as 2.7.0.
   - `sources`: the pages it looked at, at most 8, those with a result first.

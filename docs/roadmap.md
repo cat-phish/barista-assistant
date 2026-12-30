@@ -3300,3 +3300,22 @@ Backlog item 60 (branch `green-received-date`, 2026-12-02).
 - The AI gets the typed **Usual adjustment**, else the learned one for the
   brew's method. There is no typed one per method.
 - See [F-USUAL-GRIND](specs/features/F-USUAL-GRIND.md).
+
+## Typical grinder settings, Recalibrate and New burrs (B-116)
+
+- A grinder has a list of **Typical settings**, the usual range per brew method
+  for its model, typed by hand or taken from a web lookup. It's kept apart from
+  Starting points, which are your own settings. No list of grinders ships with
+  the app.
+- The lookup runs only from its button and only suggests: **Use** fills in the
+  form and Save stores it. The AI copies a setting in the parts the page gives,
+  and the app turns those into clicks. One **Web lookups** switch covers beans
+  and grinders.
+- Without brews or a starting point, a suggestion picks a grind inside the
+  typical range, shifted by the **Calibration offset**. That is learned from
+  everyone's well-rated brews each time and isn't stored; it can be typed.
+- **Recalibrate** shifts saved settings by a fixed amount after the zero point
+  moved, all together or not at all. The opposite change undoes it.
+- **New burrs** are a grinder of their own, since the same setting then grinds
+  differently.
+- See [F-GRINDER-DATA](specs/features/F-GRINDER-DATA.md).
