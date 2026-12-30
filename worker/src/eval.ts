@@ -247,7 +247,8 @@ async function propose(label: string, limit: number, yes: boolean): Promise<void
   const { CHAT_PROMPT_VERSION } = await import("./prompt.js");
   const { buildChatRequest, complete } = await import("./llm.js");
   const { resolveAi } = await import("./ai/resolve.js");
-  const { loadAttachments } = await import("./chat.js");
+  const { dialsIn, loadAttachments } = await import("./chat.js");
+  const { dialLines } = await import("./chatGrind.js");
   const { checkProposals, refTable, splitProposals } = await import("./chatProposals.js");
   // Active recipes, the ones brewed most recently first.
   const picked = await db
@@ -273,7 +274,7 @@ async function propose(label: string, limit: number, yes: boolean): Promise<void
     const base = { recipeId: r.id, recipe: r.name, brewer: r.brewer };
     try {
       const attached = await loadAttachments(attachments, r.workspaceId);
-      const request = buildChatRequest(ai.models.main, [{ role: "user", content: PROPOSE_ASK }], undefined, attached);
+      const request = buildChatRequest(ai.models.main, [{ role: "user", content: PROPOSE_ASK }], undefined, attached, null, null, dialLines((await dialsIn(r.workspaceId)).values()));
       const { message, usage } = await complete(ai, request);
       const { text, blocks } = splitProposals(message?.content ?? "");
       const proposals = checkProposals(blocks, await refTable(attachments, r.workspaceId));

@@ -111,32 +111,6 @@ the history of what was built and why; this file is what's next.
     - Should editing a brew's values stay possible when analyses were made
       from the old ones?
 
-- B-005 [idea] (2026-10-23, from backlog) Grind settings for multi-ring grinders
-  - **Area:** Brewing & logging
-  - **Status:** planned (grilled 2026-12-29). Approved spec:
-    [F-GRIND-DIAL](docs/specs/features/F-GRIND-DIAL.md).
-  - **Why:** grind settings are numbers on the grinder's dial now (roadmap:
-    numeric grind settings), which suits most grinders. Some grinders count in
-    rings instead: a 1Zpresso says "2.1.0" (rotation, number, click), which
-    isn't a decimal.
-  - **Approach:**
-    - A grinder gets a display format, e.g. plain number or rotation.number.click,
-      with the clicks per number and numbers per rotation.
-    - The stored setting stays one number (total clicks), so ranges, steps,
-      last-setting and the AI keep working; the forms and journal show and
-      take it in the grinder's format.
-    - The number pad stays: the grind boxes are text inputs with
-      `inputmode="decimal"`, which picks the keyboard but doesn't limit what's
-      typed, so "2.1.0" goes in. For a ring-format grinder the parser reads it
-      (or "2,1,0", since comma-decimal phones show "," on the pad) as total
-      clicks; other grinders keep the plain-number parse. Don't switch to
-      `type="number"`, which refuses a second dot.
-  - **Size:** S–M
-  - **Depends on:** nothing.
-  - **Open questions:**
-    - Which grinders need it (1Zpresso, Kingrinder, Timemore with a dial)?
-    - Should the AI see the total clicks, the formatted text, or both?
-
 - B-006 [idea] (2026-11-08, from backlog) Usual grind adjustment: per method, or learned
   - **Area:** Brewing & logging
   - **Status:** planned (grilled 2026-12-29). Approved spec:
@@ -1703,6 +1677,14 @@ the history of what was built and why; this file is what's next.
   - **Size:** S to decide; the steps then go in `docs/testing-checklist.md`.
 
 ## Done
+
+- B-005 [idea] (2026-10-23, from backlog) Grind settings for multi-ring grinders
+  - **Area:** Brewing & logging
+  - **Status:** done (2026-12-30): a grinder has a dial style, the stored
+    setting on a dial with turns is its total clicks from zero, and every
+    place that takes or shows a setting uses the dial's way of writing it.
+    The AI works in total clicks. See
+    [F-GRIND-DIAL](docs/specs/features/F-GRIND-DIAL.md).
 
 - B-052 [idea] (2026-10-30, from backlog) Back up every setting
   - **Area:** Backups

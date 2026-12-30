@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { aiChatMessages, aiChats, beans, brewLogs, users, workspaces } from "@barista/shared/schema";
+import { aiChatMessages, aiChats, beans, brewLogs, grinders, users, workspaces } from "@barista/shared/schema";
 import type { ChatStreamEvent } from "@barista/shared/jobs";
 import { UnrecoverableError } from "bullmq";
 import { and, eq } from "drizzle-orm";
@@ -217,6 +217,53 @@ describe("processChatReply", () => {
     expect(await saved()).toMatchObject({ content: "Grind", status: "failed", error: "The AI service refused the request" });
     expect(await redis.get(`aicharge:${replyId}`)).toBeNull();
     expect(events.at(-1)).toEqual({ type: "end" });
+  });
+
+  describe("on a grinder that counts in turns", () => {
+    const reply = (text: string) =>
+      stream.mockImplementationOnce(async (_ai, _request, onText) => {
+        onText(text);
+        return { refusal: null, usage: null };
+      });
+    const sent = () => JSON.stringify(stream.mock.calls[0]![1].messages);
+    let grinderId: string;
+    beforeEach(async () => {
+      grinderId = randomUUID();
+      await db.insert(grinders).values({ id: grinderId, workspaceId, name: "1Zpresso JX", dialStyle: "numbers", clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: true });
+    });
+
+    it("GRIND-DIAL-35, 37: a setting is written the dial's way once, as the reply is saved", async () => {
+      reply('Stay at [[grind 34 | 1Zpresso JX]].\n```proposal\n{"kind":"newRecipe","title":"Try it","why":"At [[grind 36 | 1Zpresso JX]]","recipe":{"name":"R","targetDoseGrams":15}}\n```');
+      await processChatReply({ messageId: replyId, photos: [] }, publisher);
+      expect(text()).toBe("Stay at [[grind 34 | 1Zpresso JX]].");
+      expect(await saved()).toMatchObject({ status: "done", content: "Stay at 1.9.1 (34 clicks).", proposals: [{ why: "At 1.8.0 (36 clicks)" }] });
+      // The dial's setup changes later: the old reply keeps what it said.
+      await db.update(grinders).set({ numbersBackwards: false }).where(eq(grinders.id, grinderId));
+      expect((await saved()).content).toBe("Stay at 1.9.1 (34 clicks).");
+    });
+
+    it("GRIND-DIAL-36: a reply that fails halfway through a setting keeps nothing of it", async () => {
+      stream.mockImplementationOnce(async (_ai, _request, onText) => {
+        onText("From [[grind 34 | 1Zpresso JX]] to [[grind 3");
+        throw new UnrecoverableError("nope");
+      });
+      await processChatReply({ messageId: replyId, photos: [] }, publisher);
+      expect(await saved()).toMatchObject({ status: "failed", content: "From 1.9.1 (34 clicks) to " });
+    });
+
+    it("GRIND-DIAL-38: the AI gets the dial's setup, unless Grinder details is off", async () => {
+      reply("Hi");
+      await processChatReply({ messageId: replyId, photos: [] }, publisher);
+      expect(sent()).toContain("1.9.0 = 33");
+      expect(sent()).toContain("[[grind 34 | 1Zpresso JX]]");
+      stream.mockClear();
+      await db.update(workspaces).set({ settings: { aiHidden: ["grinderDetails"] } }).where(eq(workspaces.id, workspaceId));
+      await db.update(aiChatMessages).set({ status: "pending" }).where(eq(aiChatMessages.id, replyId));
+      reply("Hi");
+      await processChatReply({ messageId: replyId, photos: [] }, publisher);
+      expect(sent()).not.toContain("1.9.0 = 33");
+      expect(sent()).toContain("[[grind 34 | 1Zpresso JX]]");
+    });
   });
 
   it("treats a refusal or an empty reply as failed", async () => {

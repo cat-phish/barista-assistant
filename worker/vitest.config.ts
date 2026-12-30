@@ -5,6 +5,7 @@ import { mockingTests } from "../testing/mockingTests.js";
 const PURE_UNIT = [
   "tests/aiDetails.test.ts",
   "tests/anthropic.test.ts",
+  "tests/chatGrind.test.ts",
   "tests/composeParity.test.ts",
   "tests/evalRatio.test.ts",
   "tests/grindDial.test.ts",

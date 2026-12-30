@@ -618,7 +618,7 @@ onBeforeUnmount(() => {
               <img v-for="p in m.photos" :key="p.id" :src="photoUrl(p.id)" :width="p.width" :height="p.height" alt="Photo you sent" loading="lazy" />
             </div>
             <template v-if="m.content">
-              <ChatMarkdown v-if="m.role === 'assistant'" :source="m.content" />
+              <ChatMarkdown v-if="m.role === 'assistant'" :source="m.content" :streaming="m.status === 'pending'" />
               <p v-else class="text">{{ m.content }}</p>
             </template>
             <span v-if="m.status === 'pending' && !m.content" class="typing" role="status" :aria-label="`${named ? responder.name : 'The AI'} is writing`"><span></span><span></span><span></span></span>

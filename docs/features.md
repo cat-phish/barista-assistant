@@ -184,6 +184,8 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   be read is shown as "2.75 (old setting)" until you edit it.
   The AI works with the total clicks on such a grinder: its text talks in
   changes ("4 clicks finer"), and a setting it suggests is shown the dial's way.
+  In AI chat a setting is shown both ways, "1.9.1 (34 clicks)", and you can type
+  one as your dial shows it; the reply repeats it, so a misreading is easy to see.
 - **Brewers:** whatever makes the coffee (V60, French press, AeroPress, OXO
   Rapid Brewer, an espresso machine). Two separate ideas describe one:
   - **Brew method**, Filter or Espresso: decides the recipe fields, steps

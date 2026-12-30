@@ -77,3 +77,42 @@ export function writeDial(dial: Dial, setting: number): string {
   if (dial.dialStyle === "turns") return `${turns}.${String(rest).padStart(String(dial.clicksPerTurn - 1).length, "0")}`;
   return `${turns}.${flip(dial, Math.floor(rest / dial.clicksPerNumber))}.${rest % dial.clicksPerNumber}`;
 }
+
+// A setting in an AI chat reply, as the AI is told to write it:
+// [[grind 34 | 1Zpresso JX]] (docs/api/chat.md §12, "Grind settings").
+const FORM = /\[\[[ \t]*grind\b((?:(?!\[\[).)*?)\]\](?!\])/gi;
+// A bracket short, or never closed: then only its start is taken, and the
+// text after it stays. One "[" needs the number and the |, or it's a link.
+const BROKEN_FORM = /(?:\[\[[ \t]*grind\b|\[[ \t]*grind(?=[ \t]+\d[\d.,]*[ \t]*\\?\|))(?:([^[\]\n]*)\]{1,2}|([ \t:]*[\d.,]*)(?:[ \t]*\\?\|)?)/gi;
+// The start of one at the end of a text that's still being written.
+const FORM_START = /(?:\[(?:\[[ \t]*)?(?:g(?:r(?:i(?:nd?)?)?)?)?|\[\[[ \t]*grind\b[^\]\n]*\]?|\[[ \t]*grind[ \t]+(?:\d[^\]\n]*\]?)?)$/i;
+export const UNREADABLE_SETTING = "(unreadable setting)";
+
+function formShown(body: string, dialOf: (grinder: string) => Dial | undefined): string {
+  const [left = "", ...name] = body.split(/\\?\|/);
+  const dial = name.length ? dialOf(name.join("|").trim()) : undefined;
+  const setting = left.trim();
+  if (dial && !hasTurns(dial) && /^\d+([.,]\d+)?$/.test(setting)) return setting;
+  // Whole clicks only: 2.42 is the AI writing the dial's style itself, and
+  // "34-36" isn't one setting.
+  const clicks = /^:?\s*(\d+)[.,]?(?![\d.,]|\s*(?:[-–—~/+]|to\b|or\b))/i.exec(setting)?.[1];
+  if (!clicks) return UNREADABLE_SETTING;
+  const total = Number(clicks);
+  const inClicks = `${total} ${total === 1 ? "click" : "clicks"}`;
+  return dial && hasTurns(dial) && setting === clicks && total <= MAX_CLICKS ? `${writeDial(dial, total)} (${inClicks})` : inClicks;
+}
+
+// A reply with each form written out: "1.9.1 (34 clicks)", the number alone
+// on a plain dial, "34 clicks" when the form is broken or dialOf doesn't know
+// the grinder (GRIND-DIAL-35, 36).
+export function writeGrindForms(text: string, dialOf: (grinder: string) => Dial | undefined = () => undefined): string {
+  return text
+    .replace(FORM, (_, body: string) => formShown(body, dialOf))
+    .replace(BROKEN_FORM, (whole: string, closed: string | undefined, open: string | undefined, at: number) => {
+      // A number the text ends on may have been cut short.
+      const cut = closed === undefined && at + whole.length === text.length && /\d$/.test(whole);
+      return formShown(cut ? "" : (closed ?? open ?? ""), () => undefined);
+    });
+}
+// Without a form the text ends in the middle of.
+export const withoutFormStart = (text: string): string => text.replace(FORM_START, "");

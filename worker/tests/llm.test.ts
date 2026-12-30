@@ -816,17 +816,17 @@ describe("research settings", () => {
 // isn't caught, and needs a bump too.
 it("a changed prompt text comes with a new version", () => {
   const hash = (...texts: Array<string | null>) => createHash("sha256").update(JSON.stringify(texts)).digest("hex").slice(0, 12);
-  const chat = buildChatSystem({ prompt: EMPTY_AI_PROMPT, note: null, chatName: "Kim" });
+  const chat = buildChatSystem({ prompt: EMPTY_AI_PROMPT, note: null, chatName: "Kim" }, true);
   expect({
     // Without the research version, which has its own rule (docs/api/llm-contract.md §9).
     analysis: [PROMPT_VERSION.split(".")[0], hash(...PROMPT_SECTION_TEXTS.flatMap((t) => [t.key, t.text]))],
-    chat: [CHAT_PROMPT_VERSION, hash(chat, buildChatData([{}], "summary", ["experiment"]))],
+    chat: [CHAT_PROMPT_VERSION, hash(chat, buildChatData([{}], "summary", ["experiment"], ["dial"]))],
     chatSummary: [CHAT_SUMMARY_PROMPT_VERSION, hash(CHAT_SUMMARY_SYSTEM)],
     recap: [RECAP_PROMPT_VERSION, hash(RECAP_SYSTEM)],
     preferences: [PREFERENCES_PROMPT_VERSION, hash(PREFERENCES_SYSTEM)],
   }).toEqual({
     analysis: ["2026-12-g", "9eb09efaeb32"],
-    chat: ["2026-12-e", "38830ad54fe3"],
+    chat: ["2026-12-f", "a5011967f91b"],
     chatSummary: ["2026-11-a", "0433f8942a84"],
     recap: ["2026-12-a", "cc1817e70671"],
     preferences: ["2026-12-a", "e909c1635ea4"],
