@@ -3,11 +3,12 @@
 // pass on (docs/api/chat.md §12), then saves it on the message.
 import { CHAT_EVENT_FIELD, chatReplyKey, type ChatJobData, type ChatJobPhoto, type ChatStreamEvent } from "@barista/shared/jobs";
 import { aiChatMessages, aiChats, beans, brewLogs, DEFAULT_WORKSPACE_SETTINGS, grinders, recipes, userPreferences, users, withDefaults, workspaces, type ChatAttachment, type ChatProposal } from "@barista/shared/schema";
-import type { Dial } from "@barista/shared/grindDial";
+import { withoutFormStart, type Dial } from "@barista/shared/grindDial";
 import { UnrecoverableError } from "bullmq";
 import { and, asc, eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { loadBean, loadBrewContext, loadRecipe } from "./context.js";
+import { dialLines, grindWriter, writeInBlocks, type ChatGrinder } from "./chatGrind.js";
 import { periodInput, type PeriodOwner } from "./chatPeriodInput.js";
 import { checkProposals, proposalFilter, refOf, refTable, splitProposals, withoutChangedDials } from "./chatProposals.js";
 import { db } from "./db.js";
@@ -37,11 +38,11 @@ export function redisPublisher(redis: Redis): ChatPublisher {
   };
 }
 
-// The workspace's grinders' dials, by id.
+// The workspace's grinders' names and dials, by id.
 type Dials = ReadonlyMap<string, Dial>;
-export async function dialsIn(workspaceId: string): Promise<Dials> {
-  const rows = await db.select({ id: grinders.id, dial: dialColumns }).from(grinders).where(eq(grinders.workspaceId, workspaceId));
-  return new Map(rows.map((g) => [g.id, g.dial]));
+export async function dialsIn(workspaceId: string): Promise<ReadonlyMap<string, ChatGrinder>> {
+  const rows = await db.select({ id: grinders.id, name: grinders.name, ...dialColumns }).from(grinders).where(eq(grinders.workspaceId, workspaceId));
+  return new Map(rows.map(({ id, ...grinder }) => [id, grinder]));
 }
 
 // What the AI is sent: the finished messages before this reply, starting on
@@ -94,10 +95,10 @@ export function attachedIn(messages: readonly StoredTurn[], before: number, max:
   const unique = [...new Map(all.map((a) => [`${a.kind}:${a.id}`, a])).values()];
   return unique.slice(-max);
 }
-async function chatSettings(workspaceId: string): Promise<{ maxAttachments: number; experimentsHidden: boolean }> {
+async function chatSettings(workspaceId: string): Promise<{ maxAttachments: number; experimentsHidden: boolean; grinderDetailsHidden: boolean }> {
   const [row] = await db.select({ settings: workspaces.settings }).from(workspaces).where(eq(workspaces.id, workspaceId));
   const settings = withDefaults(DEFAULT_WORKSPACE_SETTINGS, row?.settings ?? null);
-  return { maxAttachments: settings.chatMaxAttachments, experimentsHidden: settings.aiHidden.includes("experiments") };
+  return { maxAttachments: settings.chatMaxAttachments, experimentsHidden: settings.aiHidden.includes("experiments"), grinderDetailsHidden: settings.aiHidden.includes("grinderDetails") };
 }
 
 // One attachment as the AI sees it, read now and only from this workspace, in
@@ -173,10 +174,12 @@ export async function processChatReply({ messageId, photos }: ChatJobData, publi
 
   const pieces = batched(messageId, publisher);
   let written = "";
+  let writeSettings = grindWriter([]);
   let result: ChatResult = { status: "saved" };
   try {
     // Read before anything with a setting in it: a dial that changes after this counts as changed.
     const dials = await dialsIn(row.chat.workspaceId);
+    writeSettings = grindWriter(dials.values());
     const messages = await db.select().from(aiChatMessages).where(eq(aiChatMessages.chatId, row.chat.id)).orderBy(asc(aiChatMessages.position));
     const ai = await resolveAi(row.chat.workspaceId, "chat");
     const custom = await promptFor(row.chat.userId, null);
@@ -190,7 +193,7 @@ export async function processChatReply({ messageId, photos }: ChatJobData, publi
     const attached = await loadAttachments(attachments, row.chat.workspaceId, await periodOwner(row.chat.userId));
     const turns = chatTurns(messages, row.message.position, photos, row.chat.summary ? (row.chat.summaryThrough ?? 0) : 0, dials);
     const model = turns.some((t) => typeof t.content !== "string") ? ai.models.vision : ai.models.main;
-    const request = buildChatRequest(model, turns, custom, attached, row.chat.summary, experiments);
+    const request = buildChatRequest(model, turns, custom, attached, row.chat.summary, experiments, dialLines(dials.values(), settings.grinderDetailsHidden));
     const shown = proposalFilter((text) => pieces.add(text));
     const reply = await streamReply(ai, request, (text) => {
       written += text;
@@ -199,7 +202,10 @@ export async function processChatReply({ messageId, photos }: ChatJobData, publi
     shown.end();
     await pieces.flush();
     if (reply.refusal) throw new UnrecoverableError(reply.refusal);
-    const { text, blocks } = splitProposals(written);
+    const split = splitProposals(written);
+    // The one time its settings are written the dial's way (GRIND-DIAL-37).
+    const text = writeSettings(split.text);
+    const blocks = writeInBlocks(split.blocks, writeSettings);
     const proposals = checkProposals(blocks, blocks.length ? await refTable(attachments, row.chat.workspaceId) : new Map());
     if (!text && !proposals.length) throw new Error("The AI returned an empty reply");
     await db.transaction(async (tx) => {
@@ -215,7 +221,7 @@ export async function processChatReply({ messageId, photos }: ChatJobData, publi
     result = { status: "failed" };
     await db
       .update(aiChatMessages)
-      .set({ content: splitProposals(written).text, status: "failed", error: failureMessage(err instanceof UnrecoverableError) })
+      .set({ content: writeSettings(withoutFormStart(splitProposals(written).text)), status: "failed", error: failureMessage(err instanceof UnrecoverableError) })
       .where(eq(aiChatMessages.id, messageId));
     await clearAiCharge(messageId);
   }

@@ -225,6 +225,32 @@ recipe (experiments.md §6d, `twoRecipes`).
 AI (§2d), and `503` when the enqueue was refused. If Redis cannot confirm
 acceptance, the turn or summary stays pending so a late job can still finish.
 
+## Grind settings
+
+On a grinder that counts in turns (`grinders.md` §3b, "Dial style"), a reply
+shows a setting both ways: "1.9.1 (34 clicks)". The AI never does that sum. It
+writes the total clicks and the grinder's name in an agreed form, and the app
+adds the dial's part (`writeGrindForms`, `@barista/shared/grindDial`):
+
+| The AI writes | Shown |
+| --- | --- |
+| `[[grind 34 \| 1Zpresso JX]]` | 1.9.1 (34 clicks) |
+| the same for a grinder that isn't in the workspace, or a form with a bracket or the name missing | 34 clicks |
+| the same for a plain number grinder | 34 |
+| a form without whole clicks, such as `[[grind 1.9.1 \| 1Zpresso JX]]` | (unreadable setting) |
+
+- **When it's saved:** the worker replaces each form once, in the text and in
+  the proposals' texts, with the dials the reply was written with. The saved
+  text has no forms, so an old chat keeps what it said when a dial's setup
+  changes later.
+- **While it's written:** the stream carries the form as the AI wrote it, and a
+  piece can end in the middle of one. The client hides it: `ChatMarkdown.vue`
+  with `streaming` shows "34 clicks" for a whole form and holds back one that
+  has only started (`withoutFormStart`). Another client has to do the same.
+- **A failed reply** that ends in the middle of a form is saved without it.
+
+What the AI is told is in `llm-contract.md` §9e, item 8.
+
 ## The Chat tab
 
 Insights → Chat (`frontend/src/views/stats/StatsChatView.vue`) fills the
@@ -312,7 +338,8 @@ what authorizes it.
   (`Last-Event-ID`).
 - `event: done`, data: the finished message (above), `done` or `failed`. Its
   `content` is the reply without its proposal blocks, which never reach the
-  stream, and its `proposals` are the cards to show. The
+  stream, and its `proposals` are the cards to show. Its grind settings are written out
+  ("Grind settings", above), where the pieces still had the AI's form. The
   stream then ends. For a message that has already finished, this is all that's
   sent.
 - A comment line every 10 seconds keeps idle connections open.

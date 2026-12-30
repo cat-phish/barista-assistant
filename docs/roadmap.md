@@ -3277,3 +3277,17 @@ Backlog item 60 (branch `green-received-date`, 2026-12-02).
 - Everything runs in the browser. Only the totals are saved; the weight curve
   is B-106 and more brands are B-105. See
   [F-BT-SCALE](specs/features/F-BT-SCALE.md).
+
+## Grinders that count in turns (B-005)
+
+- A grinder has a **Dial style**: a plain number, turns and clicks (2.42), or
+  turns, numbers and clicks (2.1.0), also with numbers that run backwards
+  within a turn. On the last two the stored setting is the total clicks from
+  zero ([ADR-001](adr/001-grind-settings-as-total-clicks.md)), and every box
+  and page uses the dial's way of writing it.
+- Changing the dial of a grinder with saved settings asks what the saved
+  numbers are, and converts them all at once or not at all.
+- The AI gets total clicks and talks in changes. In a chat it writes a setting
+  as `[[grind 34 | 1Zpresso JX]]`, and the worker turns that into "1.9.1 (34
+  clicks)" when it saves the reply, so the AI never does that sum.
+- See [F-GRIND-DIAL](specs/features/F-GRIND-DIAL.md).

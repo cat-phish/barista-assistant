@@ -2,9 +2,13 @@
 // An AI chat reply, formatted (lib/markdown.ts). Drawn as elements, never
 // v-html: everything the model wrote reaches the page as text.
 import { computed, h, type VNode } from 'vue';
+import { withoutFormStart, writeGrindForms } from '../lib/grindDial';
 import { parseMarkdown, type Block, type Inline, type ListBlock } from '../lib/markdown';
 
-const props = defineProps<{ source: string }>();
+const props = defineProps<{ source: string; streaming?: boolean }>();
+// While a reply is written its grind settings still have the AI's form; the
+// saved one has them in the dial's style (docs/api/chat.md §12).
+const shown = computed(() => (props.streaming ? writeGrindForms(withoutFormStart(props.source)) : props.source));
 
 function inlines(nodes: Inline[]): Array<VNode | string> {
   return nodes.map((n) => {
@@ -54,7 +58,7 @@ function block(b: Block): VNode {
   }
 }
 
-const tree = computed(() => parseMarkdown(props.source).map(block));
+const tree = computed(() => parseMarkdown(shown.value).map(block));
 const Rendered = () => tree.value;
 </script>
 

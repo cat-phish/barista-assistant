@@ -373,7 +373,8 @@ keys apply to suggestions (§9b), bean reviews (§9d) and recap summaries
   `decafBlend` (`decaf`, `blendType`), `batchNumber`.
 - **Recipe and equipment:** `recipeSteps` (with `stepTimeScaling` and each step's `scalesWithBatch`, `pourStyle`, `pourRateGs`, `noteBefore` and `noteAfter`; a step's `kettleSetC`, `tempFollows` and `kettleFollows` go with `temp`, like its `targetTempC`), `grindStartingPoints`,
   `grinderDetails` (everything but the grinder's name and `settingUnit`,
-  usual adjustment included), `machine`.
+  usual adjustment included; in a chat, the setup of the dials that count in
+  turns, §9e), `machine`.
 - **History:** `unratedHistory` leaves earlier brews without a rating out
   of what "Suggest parameters" sends (an analysis sends no earlier brews);
   `analyzeUnrated` stops unrated brews being analyzed:
@@ -423,7 +424,7 @@ The AI gets that number, not the dial's way of writing it
   `heldSteady`, a brew sent for learning (§9g) and an earlier proposal in a
   chat (§9e). A vote's text says "grind 162 clicks from zero". It is always
   sent, with `grinderDetails` hidden too. The dial's own fields are never
-  sent. A plain number grinder has no `settingUnit`, and its input and prompt
+  sent, except as the dial's setup in a chat (§9e, item 8). A plain number grinder has no `settingUnit`, and its input and prompt
   are the same as before dials existed.
 - **Prompt:** the `turnsDial` section goes with it, in an analysis, a
   suggestion and a bean's review, and after `RECAP_SYSTEM` and
@@ -811,7 +812,8 @@ has already read, so a failed reply is marked failed and they send again.
    finished experiment results (§"Experiments", `experimentLines`), unless
    the workspace hides `experiments`; they aren't an attachment, so that
    switch applies (`CHAT_PROMPT_VERSION` 2026-11-e adds the experiments
-   paragraph; 2026-11-f the results and Try as an experiment).
+   paragraph; 2026-11-f the results and Try as an experiment; 2026-12-f the
+   grinders that count in turns, item 8).
 5. **Reply:** text, streamed, no schema (`streamReply`, `worker/src/llm.ts`,
    on both providers). The prompt allows light Markdown (bold, italics,
    lists, tables, code), which the chat shows formatted (`chat.md` §12, "The
@@ -883,11 +885,29 @@ has already read, so a failed reply is marked failed and they send again.
    words, folding the earlier summary in. Cut to 6000 characters and saved
    with `summaryThrough`; a failure marks it `failed` and keeps the old one.
 
+8. **Grinders that count in turns** (`worker/src/chatGrind.ts`,
+   F-GRIND-DIAL), only when the workspace has one:
+   - **The form:** the prompt (`CHAT_GRIND`) has the AI write a setting as
+     `[[grind 34 | 1Zpresso JX]]`, total clicks and the grinder's name, never
+     the dial's way. The app writes it out ("Grind settings" in `chat.md`
+     §12). A change stays in words, and a proposal's `grindSetting` is the
+     total clicks as a number.
+   - **The dial's setup** (`dialLines`), so the AI can read a setting the
+     person types, such as "I'm at 1.9.1": a line in the data turn for each
+     of the workspace's grinders with turns, attached or not, with its
+     clicks per turn, its numbers, whether they run backwards, and one turn's
+     settings in total clicks ("1.9.0 = 33"). The AI is told to repeat a typed
+     setting in its reply, so a misreading is easy to see.
+   - **Grinder details off** (`aiHidden`, `grinderDetails`): no setup is sent.
+     It isn't an attachment, so the switch applies, as `experiments` does. The
+     form's rule stays, and the AI asks for the clicks instead of guessing.
+
 **What the AI sees:** the conversation and what was attached, in full, through
 the same `toLlmInput`, `beanInput` and `recipeInput` as an analysis. **`aiHidden`
 doesn't apply:** it's for fine tuning the automatic analysis and suggestions,
 and chat is for exploring deeper, with the person choosing what to attach
-(checked in `worker/tests/chat.test.ts`).
+(checked in `worker/tests/chat.test.ts`). Two things aren't attached, so their
+switches do apply: finished experiments (item 4) and the dials' setup (item 8).
 
 ## 9f. A recap's summary
 

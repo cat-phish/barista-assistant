@@ -523,3 +523,11 @@ to try on the test server.
 - [ ] Analyze a brew on a plain number grinder: the advice reads as before, and what was sent has no "settingUnit". (947e8ee, 2026-12-30)
 - [ ] With a brew that shows "2.75 (old setting)", preview its analysis: the grind setting isn't in it. (947e8ee, 2026-12-30)
 - [ ] In AI chat, attach a K6 brew and ask for a brew proposal: the card's grind is a setting the dial has. (947e8ee, 2026-12-30)
+
+## 2026-12-30: `a3cc041`
+
+- [ ] In AI chat, attach a brew from your 1Zpresso JX (Turns, numbers and clicks, 10 numbers of 3 clicks, backwards) and ask what to change: a setting in the reply reads like "1.9.1 (34 clicks)", and a change like "4 clicks finer". While the reply is being written it shows only "34 clicks", never `[[grind`. Check one setting against the grinder. (a3cc041, 2026-12-30)
+- [ ] In a new chat with nothing attached, write "I'm at 1.9.1 on my JX and it's sour": the reply repeats "1.9.1 (34 clicks)". (a3cc041, 2026-12-30)
+- [ ] In Settings → AI, turn off **Grinder details** and send that again: the AI asks for the clicks from zero, or doesn't name a setting for 1.9.1. Then turn it back on. (a3cc041, 2026-12-30)
+- [ ] Ask for a table comparing two settings on the K6: the table is whole and each setting has both parts, like "2.42 (162 clicks)". (a3cc041, 2026-12-30)
+- [ ] Ask about a brew on a plain number grinder: its setting is just the number. (a3cc041, 2026-12-30)
