@@ -21,9 +21,11 @@ const found: DialPreview = { counts: { brews: 1, recipes: 0, startingPoints: 2, 
 
 const update = vi.spyOn(grindersApi, 'update');
 const preview = vi.spyOn(grindersApi, 'dialPreview');
+const usualMoves = vi.spyOn(grindersApi, 'usualMoves');
 beforeEach(() => {
   saved = JX;
   preview.mockReset().mockResolvedValue(found);
+  usualMoves.mockReset().mockResolvedValue({ usualMoves: [] });
   setActivePinia(createPinia());
   const workspaces = useWorkspaceStore();
   workspaces.workspaces = [{ id: 'w1', name: 'Home', slug: 'home', isPublicMenuEnabled: false, role: 'owner', settings: DEFAULT_WORKSPACE_SETTINGS, createdAt: '' }];
@@ -131,4 +133,36 @@ it('a failed check of the saved settings saves nothing', async () => {
   await save();
   expect(page.find('[role="alert"]').text()).toBe("Can't reach the server");
   expect(update).not.toHaveBeenCalled();
+});
+
+it('USUAL-GRIND-5, 10: a line for each method under Usual adjustment, also with one typed', async () => {
+  saved = { ...JX, usualAdjustment: 2 };
+  usualMoves.mockResolvedValue({ usualMoves: [{ method: 'filter', move: 3, changes: 8 }, { method: 'espresso', move: 1, changes: 5 }, { method: 'other', move: 2, changes: 5 }] });
+  const { page, set, text } = await edit();
+  const field = page.find('#grinder-usual').element.parentElement!;
+  expect(field.textContent).toContain('You usually move about 3 clicks for filter');
+  expect(field.textContent).toContain('You usually move about 1 click for espresso');
+  expect(field.textContent).toContain('You usually move about 2 clicks for other methods');
+  expect(text('usual')).toBe('2');
+  // They were learned on the saved dial.
+  await set('clicks-per-turn', '40');
+  expect(page.text()).not.toContain('You usually move');
+});
+
+it('USUAL-GRIND-5: a plain number has no unit', async () => {
+  saved = { ...JX, dialStyle: 'plain', clicksPerTurn: null };
+  usualMoves.mockResolvedValue({ usualMoves: [{ method: 'espresso', move: 0.5, changes: 5 }] });
+  const { page } = await edit();
+  expect(page.text()).toContain('You usually move about 0.5 for espresso');
+});
+
+it('USUAL-GRIND-6, 8: nothing learned or a failed load only leaves the lines out', async () => {
+  expect((await edit()).page.text()).not.toContain('You usually move');
+  usualMoves.mockRejectedValue(new ApiError(500, 'Broken'));
+  const { page, text, save } = await edit();
+  expect(page.text()).not.toContain('You usually move');
+  expect(page.find('[role="alert"]').exists()).toBe(false);
+  expect(text('min')).toBe('1.03');
+  await save();
+  expect(update).toHaveBeenCalledOnce();
 });

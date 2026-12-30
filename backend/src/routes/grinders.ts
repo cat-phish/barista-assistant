@@ -12,6 +12,7 @@ import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from ".
 import { emptyAsNull, startingPointsSchema, unavailableMethodsSchema } from "../grinderStart.js";
 import { countsAsBrew } from "@barista/shared/statsRows";
 import { dialError, hasTurns, PLAIN_DIAL, type Dial } from "@barista/shared/grindDial";
+import { usualMoves, type UsualMove } from "@barista/shared/usualMoves";
 import { choiceError, choiceFields, convertSettings, previewDial, type DialPreview } from "../dialConvert.js";
 import { changesSettings, dialColumns, dialFields, hasGrindHistory, nextDial, settingError } from "../grindDial.js";
 
@@ -312,3 +313,15 @@ grindersRouter.get(
     res.json({ lastSetting: last && last.grindSetting !== null ? { ...last, grindSetting: last.grindSetting } : null });
   }
 );
+
+// How far the caller usually moves the dial, per method (docs/specs/features/F-USUAL-GRIND.md).
+grindersRouter.get("/:grinderId/usual-moves", async (req: Request<GrinderParams>, res: Response<{ usualMoves: UsualMove[] }>) => {
+  const userId = authedUserId(req);
+  if (!(await requireMembership(res, userId, req.params.workspaceId))) return;
+  const [grinder] = await db.select({ id: grinders.id, stepSize: grinders.stepSize, ...dialColumns }).from(grinders).where(inWorkspace(req.params));
+  if (!grinder) {
+    sendError(res, 404, "Grinder not found");
+    return;
+  }
+  res.json({ usualMoves: await usualMoves(db, grinder, userId) });
+});

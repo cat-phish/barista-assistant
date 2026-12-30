@@ -174,6 +174,10 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   Picking a grinder
   with another dial empties the box, so a setting is never read on the wrong
   dial.
+  Under **Usual adjustment**, the page shows how far you usually move the dial
+  for each method, learned from your own brews: "You usually move about 3
+  clicks for filter". It appears after 5 changes of the grind between brews of
+  the same coffee and recipe.
   Changing the dial of a grinder with saved settings opens a dialog that asks
   what the saved numbers are: settings as the old dial wrote them, which are
   converted (2.42 becomes 162 clicks), or already total clicks, which stay. It

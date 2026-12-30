@@ -243,6 +243,28 @@ What deleting it would take with it (see README, "Deleting").
 - **Success (`200 OK`):** `{ "brewLogCount": 12, "recipeCount": 2 }`: brews made with it, and recipes with a grind setting for it or it as their default grinder.
 - **Errors:** `404` not in this workspace.
 
+## `GET /api/workspaces/:workspaceId/grinders/:grinderId/usual-moves`
+
+How far the caller usually moves the dial for each method, learned from their
+own brews (`docs/specs/features/F-USUAL-GRIND.md`). The grinder's page shows
+it under **Usual adjustment**. Nothing is stored.
+
+- **Auth Required:** `true` (any member)
+- **Success (`200 OK`):**
+  `{ "usualMoves": [ { "method": "filter", "move": 3, "changes": 8 } ] }`
+  - `method` is one of `METHOD_KINDS`, in that order. Only methods with at
+    least 5 changes are listed.
+  - `move` is the median change: whole clicks on a dial with turns, else
+    rounded to `stepSize` (0.01 without one). Never less than one step.
+  - `changes` is how many it was learned from. A change is two brews in a row
+    with the same coffee (roaster and name, any bag) and recipe but another
+    grind setting.
+  - Left out: brews without a recipe or grind setting, brews still steeping,
+    experiment cups kept apart, and old settings.
+- **Errors:** `404` not in this workspace.
+
+The calculation is `usualMoves` in `shared/src/usualMoves.ts`.
+
 ## `DELETE /api/workspaces/:workspaceId/grinders/:grinderId`
 
 Brews made with it are kept, with `grinderId` set to `null` (their grind

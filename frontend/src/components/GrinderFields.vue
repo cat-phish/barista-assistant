@@ -10,7 +10,8 @@ import DialReading from './DialReading.vue';
 import GrinderDialFields from './GrinderDialFields.vue';
 
 const form = defineModel<GrinderForm>({ required: true });
-defineProps<{ idPrefix: string; errors: GrinderFormErrors; showErrors: boolean }>();
+// usualMoves: lines under Usual adjustment, "You usually move about 3 clicks for filter".
+defineProps<{ idPrefix: string; errors: GrinderFormErrors; showErrors: boolean; usualMoves?: string[] }>();
 
 // A dial with turns, once its boxes are filled in: settings are typed its way.
 const turnsDial = computed(() => {
@@ -81,6 +82,7 @@ function addStartRow(): void {
       <input :id="`${idPrefix}-usual`" v-model="form.usualAdjustment" :inputmode="plain ? 'decimal' : 'numeric'" :placeholder="plain ? 'e.g. 2' : 'e.g. 3'" :aria-invalid="showErrors && !!errors.usualAdjustment" />
       <span v-if="showErrors && errors.usualAdjustment" class="field-error">{{ errors.usualAdjustment }}</span>
       <span v-else class="hint">How far you usually move the dial when dialing in, in {{ plain ? 'its units' : 'clicks' }}. The AI sizes its grind suggestions by it.</span>
+      <span v-for="line in usualMoves" :key="line" class="hint">{{ line }}</span>
     </div>
     <fieldset class="range">
       <legend>Starting points</legend>
