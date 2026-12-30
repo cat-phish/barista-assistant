@@ -119,6 +119,11 @@ queue:
      agrees, else it's just the label. `[]` means none were picked. Like `rating`
      and `tastingNotes`, they're the coffee on its own; the prompt's
      `flavors` section says how to read them.
+   - The brew includes `quickTastes`: easy mode's one-tap verdicts (§6) in
+     words, such as `["too sour / acidic", "too weak"]` or `["just right"]`.
+     `[]` means none were picked. For a drink with ingredients they're about
+     the finished drink, else the coffee; the prompt's `quickTastes` section
+     says so.
    - The brew includes its `drink` (or `null`): name, `servingSize` (the size
      made, else the drink's default, e.g. `"12 fl oz"`, or `null`) and
      ingredients (name, type, amount scaled to that size such as
@@ -216,6 +221,7 @@ queue:
    | `prepTools` | the brew lists prep tools | a tool not listed may still have been used |
    | `problems` | a brew lists problems | the clearest clues, explained first |
    | `flavors` | a brew has wheel flavors | the wheel can be the workspace's own; a place reads broadest group first and a flavor belongs to every group in it; go by meaning, not group names; read with the tasting notes; a broader pick is less specific, not weaker; sour, fermented or green picks often mean under-extraction, harsh, ashy or bitter ones over-extraction or the roast, off flavors (papery, musty) the beans or filter; compare with `flavorProfile` |
+   | `quickTastes` | a brew has quick tastes | one-tap verdicts, read with the rating and tasting notes; they give the direction, not the size, of a change; "just right" needs no change; about the finished drink when it has ingredients |
    | `rpm` | a brew has `grindRpm` | speed is part of the grind |
    | `usualAdjustment` | a grinder in `equipment` has `usualAdjustment` | size a grind change by it: about that for a clear miss, more for a big one, less (down to one step) when nearly there |
    | `turnsDial` | something in the input is in `clicks from zero` ("Grinders that count in turns" below) | such a setting is the total clicks, a whole number, higher is coarser; talk only in changes ("4 clicks finer"), never name a setting or guess how the dial writes it; an answer field with a setting takes the total clicks |
@@ -395,7 +401,7 @@ keys apply to suggestions (§9b), bean reviews (§9d) and recap summaries
 
 Always sent: the bean and roaster names, roast date and age, dose, water,
 ice (flash chilled), yield, a cold batch's jar water (`jarWaterGrams`), time, grind setting (with its `settingUnit` on a grinder that counts in turns), ratio, rating, tasting notes and
-wheel flavors (`flavors`, part of the tasting), and the recipe's targets. Ratings are sent as stored, 0.5–5 in half steps (`ratingScale`
+wheel flavors (`flavors`, part of the tasting), quick tastes (`quickTastes`, part of it too), and the recipe's targets. Ratings are sent as stored, 0.5–5 in half steps (`ratingScale`
 `"0.5-5"`).
 
 **Keeping it in step:** every field the analysis context can send is
@@ -786,7 +792,7 @@ backend waits for the answer, nothing is stored.
    compacted as in step 2, with what the workspace keeps from the AI
    (`aiHidden`) left out the same way.
 3. **Prompt** (`BEAN_REVIEW_SECTIONS`): `reviewCore`, `reviewOutput`, `drink`,
-   `turnsDial`, the asker's `instructions` and `note`, and `end`.
+   `quickTastes`, `turnsDial`, the asker's `instructions` and `note`, and `end`.
 4. **Schema** (`BEAN_REVIEW_JSON_SCHEMA`, strict): `review` (string) and
    `suggestedRating` (number), both required. After parsing, `review` is cut
    to 2000 characters and `suggestedRating` rounded to a half step within
@@ -853,7 +859,7 @@ has already read, so a failed reply is marked failed and they send again.
    the workspace hides `experiments`; they aren't an attachment, so that
    switch applies (`CHAT_PROMPT_VERSION` 2026-11-e adds the experiments
    paragraph; 2026-11-f the results and Try as an experiment; 2026-12-f the
-   grinders that count in turns, item 8).
+   grinders that count in turns, item 8; 2026-12-g the brews' quick tastes).
 5. **Reply:** text, streamed, no schema (`streamReply`, `worker/src/llm.ts`,
    on both providers). The prompt allows light Markdown (bold, italics,
    lists, tables, code), which the chat shows formatted (`chat.md` §12, "The
@@ -1006,7 +1012,7 @@ already `pending`; the result goes back into it.
    changed, then up to four short highlights, the last one thing to try,
    using only what's in the data; for Your Year in Coffee, a celebration
    of the year from its highlights, the last highlight one thing to try
-   next year. `RECAP_PROMPT_VERSION` (2026-12-a, a week, month or year;
+   next year. `RECAP_PROMPT_VERSION` (2026-12-b, a week, month or year;
    `+custom` with instructions) is saved on the row.
 4. **Schema** (`RECAP_JSON_SCHEMA`, strict): `summary` (string) and
    `highlights` (string array), both required. After parsing, `summary` is
@@ -1044,7 +1050,7 @@ from what they did in one workspace.
     the advice (next step) and the reason;
   - `brews`: up to 10 of their rated brews made or analyzed since, with
     rating, method, recipe, dose, water, temperature, grind, time, tasting
-    notes, the route it came from and the analysis's summary;
+    notes, quick tastes, the route it came from and the analysis's summary;
   - `profile`: the brew profile lines (as above) for their latest brew;
   - `experiments`: up to 10 experiments they concluded since (not when
     `experiments` is hidden), each with its name, variable, the preferred

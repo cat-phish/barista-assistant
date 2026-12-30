@@ -16,6 +16,9 @@ export const QUICK_TASTE_LABELS: Record<QuickTaste, string> = {
   too_strong: "Too strong",
 };
 
+// As the AI reads them (docs/api/llm-contract.md §9): "too sour / acidic".
+export const quickTasteWords = (tastes: readonly QuickTaste[] | null): string[] => (tastes ?? []).map((t) => QUICK_TASTE_LABELS[t].toLowerCase());
+
 // Opposites, too much first: a brew has at most one side of each.
 export const QUICK_TASTE_PAIRS: ReadonlyArray<readonly [QuickTaste, QuickTaste]> = [
   ["too_sour", "not_sour_enough"],

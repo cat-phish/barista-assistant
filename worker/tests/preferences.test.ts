@@ -155,6 +155,12 @@ describe("loading and learning", () => {
     expect((await learned()).brews[0]!.grindSetting).toBeNull();
   });
 
+  it("EASY-MODE-43: a brew's quick tastes are sent in words", async () => {
+    await db.update(brewLogs).set({ quickTastes: ["just_right"] }).where(eq(brewLogs.id, brewId));
+    const learned = await learnInput(userId, workspaceId, new Date(Date.now() - 24 * 3600_000), new Set(), [], EMPTY_AI_PREFERENCES);
+    expect(learned!.brews[0]!.quickTastes).toEqual(["just right"]);
+  });
+
   it("loadPreferences sends the person's lines, the workspace's and, for suggestions, recent votes", async () => {
     await setPrefs({ items: [item("a", "Prefers 19-20% EY"), item("p", "No cooler water", { source: "person", basis: 0 })] });
     const prefs = await loadPreferences({ personId: userId, workspaceId }, new Set(), { votes: true });
