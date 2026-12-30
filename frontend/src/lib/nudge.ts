@@ -3,6 +3,7 @@
 // and how a tap changes the text in the box. Pure, tested in nudge.test.ts.
 import type { NudgeKey } from '../api/types';
 import { formatGrams, formatTime, parseTime } from './format';
+import { type Dial, hasTurns, readDial, writeDial } from './grindDial';
 
 // In Settings → Brew setup's order.
 export const NUDGE_OPTIONS: readonly { key: NudgeKey; label: string }[] = [
@@ -61,6 +62,17 @@ const decimal = (steps: readonly number[], unit: string, fromZero = false): Nudg
   fromZero,
 });
 
+// The grind's depends on the grinder: a dial with turns moves by 1 click
+// (GRIND-DIAL-14), a plain number (or no grinder) by 1 and 5.
+export function grindNudge(dial: Dial | null): NudgeSpec {
+  if (!dial || !hasTurns(dial)) return decimal([1, 5], '');
+  const parse = (text: string) => {
+    const read = readDial(dial, text);
+    return read.ok ? read.value : null;
+  };
+  return { steps: [1], unit: 'click', parse, format: (n) => writeDial(dial, n), stepText: String };
+}
+
 // Temp works in the person's unit (the box's text), so its unit is passed in.
 export function nudgeSpec(key: NudgeKey, tempUnit = '°C'): NudgeSpec {
   switch (key) {
@@ -79,7 +91,7 @@ export function nudgeSpec(key: NudgeKey, tempUnit = '°C'): NudgeSpec {
     case 'temp':
       return decimal([1, 5], tempUnit);
     case 'grind':
-      return decimal([1, 5], '');
+      return grindNudge(null);
   }
 }
 

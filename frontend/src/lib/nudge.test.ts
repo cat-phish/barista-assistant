@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../composables/usePreferences';
-import { NUDGE_OPTIONS, nudgeAllState, nudgeMode, nudgeSpec, nudgeText, withNudge } from './nudge';
+import { PLAIN_DIAL } from './grindDial';
+import { grindNudge, NUDGE_OPTIONS, nudgeAllState, nudgeMode, nudgeSpec, nudgeText, withNudge } from './nudge';
 
 describe('nudge preference list', () => {
   it('offers every key once, and the default is dose and water', () => {
@@ -63,5 +64,16 @@ describe('nudgeText', () => {
     expect(nudgeText('199.4', nudgeSpec('temp', '°F'), -5)).toBe('194.4');
     expect(nudgeText('20', nudgeSpec('grind'), -1)).toBe('19');
     expect(nudgeText('4.25', nudgeSpec('grind'), 5)).toBe('9.25');
+  });
+  it('GRIND-DIAL-14: a grind on a dial with turns moves by 1 click, also over a turn', () => {
+    const k6 = grindNudge({ ...PLAIN_DIAL, dialStyle: 'turns', clicksPerTurn: 60 });
+    expect(k6.steps).toEqual([1]);
+    expect(nudgeText('2.59', k6, 1)).toBe('3.00');
+    expect(nudgeText('2,4', k6, -1)).toBe('2.03');
+    expect(nudgeText('0', k6, -1)).toBe('0.00');
+    const jx = grindNudge({ dialStyle: 'numbers', clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: true });
+    expect(nudgeText('1.9.2', jx, 1)).toBe('1.8.0');
+    for (const unread of ['', '2.75']) expect(nudgeText(unread, k6, 1), unread).toBeNull();
+    expect(grindNudge(PLAIN_DIAL).steps).toEqual([1, 5]);
   });
 });

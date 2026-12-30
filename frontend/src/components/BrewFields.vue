@@ -6,6 +6,7 @@ import type { BrewProblem, FlavorPick, Grinder, Guest, MethodKind, PrepTool, Rec
 import { netYield, setGroundOut, type BrewDraft, type BrewDraftErrors } from '../lib/brewDraft';
 import { brixToTds, DEFAULT_EY_ESPRESSO, DEFAULT_EY_FILTER, expectedBrix, expectedTds, extractionHint, usesWater } from '../lib/extraction';
 import { DILUTION_WITH, isColdStyle, STEEP_TEMPS } from '../lib/coldBrew';
+import { sameDial } from '../lib/dialForm';
 import { formatGrams } from '../lib/format';
 import { grinderRetentionText } from '../lib/grinderRetention';
 import { grinderChoices } from '../lib/grinderStart';
@@ -19,6 +20,7 @@ import type { ScaleFilled } from '../composables/useScaleFill';
 import RatingInput from './RatingInput.vue';
 import TasteAttributesInput from './TasteAttributesInput.vue';
 import FlavorWheel from './FlavorWheel.vue';
+import GrindInput from './GrindInput.vue';
 import VesselField from './VesselField.vue';
 import NudgeButtons from './NudgeButtons.vue';
 import BrewForWho from './BrewForWho.vue';
@@ -174,7 +176,6 @@ const specs = computed(() => ({
   tds: nudgeSpec('tds'),
   time: nudgeSpec('time'),
   temp: nudgeSpec('temp', TEMPERATURE_LABELS[temperatureUnit.value]),
-  grind: nudgeSpec('grind'),
 }));
 // In a vessel the box holds the total, so there's no estimate for it.
 const expectedYieldBox = computed(() => (draft.value.vesselId ? null : props.batch ? (props.batchEstimateGrams ?? null) : (props.expectedYieldGrams ?? null)));
@@ -216,10 +217,25 @@ watch(
 // Active grinders that can grind for the recipe's method, plus the brew's own
 // even if it's since been archived or marked as not for it.
 const grinderOptions = computed(() => grinderChoices(props.grinders, props.methodKind, draft.value.grinderId));
+const grinderById = (id: string) => props.grinders.find((g) => g.id === id) ?? null;
+const grinder = computed(() => grinderById(draft.value.grinderId));
+// A setting typed for one dial would be read as another on a different one, so
+// it's put aside with its grinder, and comes back if that is picked again.
+// Sync: before anything else reads or fills in the box.
+const putAside = new Map<string, string>();
+watch(
+  () => draft.value.grinderId,
+  (now, was) => {
+    if (sameDial(grinderById(now), grinderById(was))) return;
+    putAside.set(was, draft.value.grind);
+    draft.value.grind = putAside.get(now) ?? '';
+  },
+  { flush: 'sync' },
+);
 // Weighing the beans before and after grinding shows what the grinder kept.
 const retentionHint = computed(() => grinderRetentionText(num(draft.value.beanIn), num(draft.value.groundOut)));
 // The speed is asked for only on a variable-speed grinder (docs/api/grinders.md §3b).
-const speedGrinder = computed(() => props.grinders.find((g) => g.id === draft.value.grinderId && g.variableSpeed) ?? null);
+const speedGrinder = computed(() => (grinder.value?.variableSpeed ? grinder.value : null));
 const rpmPlaceholder = computed(() => {
   const g = speedGrinder.value;
   return g?.rpmMin != null && g.rpmMax != null ? `${g.rpmMin}–${g.rpmMax}` : 'e.g. 900';
@@ -349,9 +365,7 @@ const waterOptions = computed(() => (props.waterProfiles ?? []).filter((w) => !w
       </div>
       <div v-if="show('brew.grind')" class="field">
         <label for="brew-grind">Grind setting</label>
-        <input id="brew-grind" v-model="draft.grind" inputmode="decimal" placeholder="e.g. 20" :aria-invalid="showErrors && !!errors.grind" />
-        <NudgeButtons v-if="nudges.has('grind')" v-model="draft.grind" :spec="specs.grind" label="Adjust the grind setting" />
-        <span v-if="showErrors && errors.grind" class="field-error">{{ errors.grind }}</span>
+        <GrindInput id="brew-grind" v-model="draft.grind" :dial="grinder" :error="showErrors ? errors.grind : ''" :nudge="nudges.has('grind')" />
       </div>
       <div v-if="speedGrinder && show('brew.rpm')" class="field">
         <label for="brew-rpm">Speed (RPM)</label>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExperimentBrew } from '../api/types';
+import { PLAIN_DIAL } from './grindDial';
 import { blindOrder, emptyBaseline, needsGrind, optionResults, parseBaseline, parseOptionRows, stepGrind, variedBaseline } from './experiments';
 
 const brew = (fields: Partial<ExperimentBrew>): ExperimentBrew => ({
@@ -10,12 +11,17 @@ const brew = (fields: Partial<ExperimentBrew>): ExperimentBrew => ({
 
 describe('stepGrind', () => {
   it("moves by the grinder's usual adjustment, else its step, else 1", () => {
-    expect(stepGrind('20', -1, { usualAdjustment: 2, stepSize: 1 })).toBe('18');
-    expect(stepGrind('2.5', 1, { usualAdjustment: null, stepSize: 0.25 })).toBe('2.75');
+    expect(stepGrind('20', -1, { ...PLAIN_DIAL, usualAdjustment: 2, stepSize: 1 })).toBe('18');
+    expect(stepGrind('2.5', 1, { ...PLAIN_DIAL, usualAdjustment: null, stepSize: 0.25 })).toBe('2.75');
     expect(stepGrind('20', 2, null)).toBe('22');
     expect(stepGrind('0.5', -1, null)).toBe('0'); // never below 0
     expect(stepGrind('', 1, null)).toBeNull();
     expect(stepGrind('fine', 1, null)).toBeNull();
+  });
+  it('GRIND-DIAL-15: moves a dial with turns by clicks, in its own style', () => {
+    const k6 = { ...PLAIN_DIAL, dialStyle: 'turns' as const, clicksPerTurn: 60, stepSize: null };
+    expect(stepGrind('2.58', 1, { ...k6, usualAdjustment: 3 })).toBe('3.01');
+    expect(stepGrind('2.00', -1, { ...k6, usualAdjustment: null })).toBe('1.59');
   });
 });
 

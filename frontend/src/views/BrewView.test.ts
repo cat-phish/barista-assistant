@@ -2,9 +2,12 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
-import type { Brewer, BrewLog, Recipe, RecipeStep } from '../api/types';
+import type { ChatProposal } from '../api/chats';
+import type { Brewer, BrewLog, Grinder, Recipe, RecipeStep } from '../api/types';
 import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
 import { fakeBluetooth, fakeScale, weighing } from '../lib/btScale/fakeScale.testing';
+import { type Dial, PLAIN_DIAL } from '../lib/grindDial';
+import { useChatProposalStore } from '../stores/chatProposal';
 import { useScaleStore } from '../stores/scale';
 import { useWorkspaceStore } from '../stores/workspace';
 import BrewView from './BrewView.vue';
@@ -15,6 +18,8 @@ let brewerTrigger: Brewer['startTrigger'];
 let recipeTrigger: Recipe['startTrigger'];
 let recipeSteps: RecipeStep[];
 let recipeStyle: Recipe['style'];
+let grinders: Grinder[];
+let lastSetting: { grindSetting: number; grindRpm: null; timestamp: string } | null;
 const brewer = (kind: 'filter' | 'espresso') => ({ id: kind, name: kind, kind, method: kind, archivedAt: null, startTrigger: brewerTrigger }) as unknown as Brewer;
 const recipe = (kind: 'filter' | 'espresso') =>
   ({
@@ -32,6 +37,8 @@ beforeEach(async () => {
   brewerTrigger = recipeTrigger = null;
   recipeSteps = [];
   recipeStyle = null;
+  grinders = [];
+  lastSetting = null;
   setActivePinia(createPinia());
   Object.defineProperty(navigator, 'bluetooth', { value: fakeBluetooth(scale), configurable: true });
   useScaleStore().setSwitch(true);
@@ -56,9 +63,9 @@ const hold = async (grams: number, seconds = 2) => {
 
 const weightButtons = (page: VueWrapper) => page.findAll('button[aria-label^="Use weight"]').map((b) => b.attributes('aria-label')!.replace('Use weight: ', ''));
 
-async function start(kind: 'filter' | 'espresso', withRecipe = true, repeated: Partial<BrewLog> | null = null) {
+async function start(kind: 'filter' | 'espresso', withRecipe = true, repeated: Partial<BrewLog> | null = null, path = repeated ? '/brew?repeat=old' : '/brew') {
   const lists = {
-    beans: [{ id: 'b1', beanName: 'Kenya', roasterName: 'Onyx', archivedAt: null, restingUntil: null }], recipes: withRecipe ? [recipe(kind)] : [], grinders: [], brewers: [brewer(kind)],
+    beans: [{ id: 'b1', beanName: 'Kenya', roasterName: 'Onyx', archivedAt: null, restingUntil: null }], recipes: withRecipe ? [recipe(kind)] : [], grinders, lastSetting, brewers: [brewer(kind)],
     drinks: [], categories: [], waterProfiles: [], tools: [], methods: [], problems: [], vessels: [], guests: [], brewLogs: [], channels: [], pushDevices: [],
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
@@ -67,7 +74,7 @@ async function start(kind: 'filter' | 'espresso', withRecipe = true, repeated: P
     return Response.json({ brewLog: { id: 'log1', analysisDueAt: null } });
   }));
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', name: 'brew', component: BrewView }] });
-  await router.push(repeated ? '/brew?repeat=old' : '/brew');
+  await router.push(path);
   const page = mount(RouterView, { global: { plugins: [router], stubs: { RouterLink: true } } });
   await flushPromises();
   await page.get('#bean').setValue('b1');
@@ -371,4 +378,56 @@ it("STEP-TEMPS-20: repeating a brew uses the current recipe's steps with the rep
   expect(page.text()).toContain('Step temps −3 °C');
   await press('Open');
   expect(page.text()).toContain('Set kettle to 92 °C');
+});
+
+const K6: Dial = { ...PLAIN_DIAL, dialStyle: 'turns', clicksPerTurn: 60 };
+const grinder = (id: string, dial: Dial) =>
+  ({ id, name: id, archivedAt: null, variableSpeed: false, rpmMin: null, rpmMax: null, unavailableMethods: null, startingSetting: null, startingPoints: null, usualAdjustment: null, stepSize: null, ...dial }) as Grinder;
+
+it('GRIND-DIAL-10 to 12: the last setting fills in as the dial writes it, and what is typed is saved in clicks', async () => {
+  grinders = [grinder('K6', K6), grinder('C40', PLAIN_DIAL)];
+  lastSetting = { grindSetting: 162, grindRpm: null, timestamp: '2026-10-21T08:00:00.000Z' };
+  const { page, press, value, save } = await start('filter');
+  await page.get('#grinder').setValue('K6');
+  await flushPromises();
+  expect(value('#setup-grind')).toBe('2.42');
+  expect(page.get('.grind-hint').text()).toContain('Last time with K6 on House: 2.42 (');
+  await page.get('#setup-grind').setValue('2,4');
+  expect(page.get('#setup-grind-reading').text()).toBe('2 turns, 4 clicks');
+  expect(page.find('.grind-hint').exists()).toBe(false); // typed, so no longer the last one
+  await press('Log a brew');
+  expect(value('#brew-grind')).toBe('2,4');
+  await page.get('#brew-time').setValue('3:00');
+  await save();
+  expect(saved).toMatchObject({ grinderId: 'K6', actualGrindSetting: 124 });
+});
+
+it("another grinder never reads the setting typed for the first one's dial", async () => {
+  grinders = [grinder('K6', K6), grinder('C40', PLAIN_DIAL)];
+  const { page, value } = await start('filter');
+  await page.get('#grinder').setValue('K6');
+  await flushPromises();
+  await page.get('#setup-grind').setValue('2.42');
+  vi.mocked(fetch).mockReturnValue(new Promise(() => {})); // the last setting is slow to come
+  await page.get('#grinder').setValue('C40');
+  expect(value('#setup-grind')).toBe('');
+});
+
+it("GRIND-DIAL-10: a chat proposal and a repeated brew fill in the dial's style", async () => {
+  grinders = [grinder('K6', K6)];
+  useChatProposalStore().give({ kind: 'brew', title: 'Finer', beanId: null, recipeId: 'r1', grinderId: 'K6', grindSetting: 159, tempC: null, ratio: null } as unknown as ChatProposal);
+  const chat = await start('filter', true, null, '/brew?proposal=1');
+  await flushPromises();
+  expect(chat.value('#setup-grind')).toBe('2.39');
+  chat.page.unmount();
+
+  const old = {
+    id: 'old', timestamp: '2026-10-21T08:00:00.000Z', beanId: 'b1', bean: { id: 'b1', roasterName: 'Onyx', beanName: 'Kenya', batchNumber: null }, recipeId: 'r1', recipe: { id: 'r1', name: 'House' },
+    brewerId: 'filter', brewer: { id: 'filter', name: 'filter', kind: 'filter' }, drinkId: null, drink: null, grinderId: 'K6', grinder: { id: 'K6', name: 'K6', ...K6 }, actualGrindSetting: 65, grindRpm: null,
+    actualDoseGrams: 18, actualWaterGrams: 250, actualIceGrams: null, targetDoseGrams: null, targetWaterGrams: null, targetIceGrams: null, actualTempC: 94, tools: [], guests: [], unnamedGuests: 0, forMe: true,
+  } as unknown as BrewLog;
+  const repeat = await start('filter', true, old);
+  await flushPromises();
+  expect(repeat.value('#setup-grind')).toBe('1.05');
+  expect(repeat.page.get('.grind-hint').text()).toContain("From the brew you're repeating");
 });

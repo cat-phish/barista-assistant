@@ -1,4 +1,5 @@
 // Pure parsing/formatting helpers shared by the forms. Unit-tested in format.test.ts.
+import { type Dial, hasTurns, readDial, writeDial } from './grindDial';
 import { ratioWater } from './scale';
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -122,13 +123,18 @@ export function nudgeGrams(text: string, delta: number): string {
   return next > 0 ? formatGrams(next) : '';
 }
 
-// A grind setting, the number on the grinder's dial: "20", "4.25".
-export function formatGrind(value: number): string {
-  return formatGrams(value);
+// A grind setting as the grinder's dial writes it: "20", "4.25", or "2.42" for
+// 162 clicks on a dial with turns. No dial: a plain number.
+export function formatGrind(value: number, dial: Dial | null = null): string {
+  return dial && hasTurns(dial) ? writeDial(dial, value) : formatGrams(value);
 }
 
 // The grind setting rules (docs/api/brew-logs.md §6), for parseDecimal.
 export const GRIND_SETTING = { scale: 2, min: 0, max: 10000, exclusiveMax: true } as const;
+// A typed setting as the API stores it, the other way round from formatGrind.
+export function parseGrind(text: string, dial: Dial | null = null): Parsed<number> {
+  return dial && hasTurns(dial) ? readDial(dial, text) : parseDecimal(text, GRIND_SETTING);
+}
 
 // Today's date in the user's timezone, as YYYY-MM-DD (for <input type="date">).
 export function localDateInput(now: Date = new Date()): string {

@@ -242,7 +242,7 @@ describe("brew logs with grinders", () => {
 
     await owner.agent.patch(`${base}/${c40}`).send({ archived: true });
     const shown = await owner.agent.get(`/api/workspaces/${ws.id}/brew-logs/${created.body.brewLog.id}`);
-    expect(shown.body.brewLog.grinder).toEqual({ id: c40, name: "Comandante C40" }); // history keeps it
+    expect(shown.body.brewLog.grinder).toEqual({ id: c40, name: "Comandante C40", dialStyle: "plain", clicksPerTurn: null, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false }); // history keeps it
     expect((await brew(owner, ws.id, { beanId: bean, grinderId: c40 })).status).toBe(201); // backdated logging allowed
 
     const other = await newUser();

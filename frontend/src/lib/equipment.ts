@@ -2,9 +2,9 @@
 import type { BrewerInput } from '../api/brewers';
 import type { Brewer, BurrType, Grinder, GrinderAdjustment, GrinderDetails, GrinderPower, GrinderStartingPoint, MachineCapabilities, MethodKind, Preinfusion, ProfileControl, RecipeStyle, StartTrigger } from '../api/types';
 import { type DialForm, type DialFormErrors, dialForm, parseDial } from './dialForm';
-import { formatGrams, type Parsed, parseDecimal } from './format';
+import { formatGrams, type Parsed, parseDecimal, parseGrind } from './format';
 import { parseFinishOffset } from './finishOffset';
-import { hasTurns, PLAIN_DIAL, readDial, writeDial } from './grindDial';
+import { hasTurns, PLAIN_DIAL, writeDial } from './grindDial';
 
 // The brew method (docs/api/brewers.md §3): how brewers are grouped, and it
 // decides recipe fields, steps, the timer, and which drinks a brewer can make.
@@ -141,11 +141,7 @@ export function parseGrinderForm(f: GrinderForm): { errors: GrinderFormErrors; v
   if (!f.name.trim()) errors.name = 'Required';
   const optional = (text: string, opts: Parameters<typeof parseDecimal>[1]) => (text.trim() ? parseDecimal(text, opts) : null);
   // Settings are read the way the dial writes them, once the dial itself is filled in.
-  const turns = dial && hasTurns(dial) ? dial : null;
-  const readSetting = (text: string): Parsed<number> => {
-    if (!dial) return { ok: true, value: 0 };
-    return turns ? readDial(turns, text) : parseDecimal(text, { scale: 2, min: 0, max: 10000, exclusiveMax: true });
-  };
+  const readSetting = (text: string): Parsed<number> => (dial ? parseGrind(text, dial) : { ok: true, value: 0 });
   const optionalSetting = (text: string) => (text.trim() ? readSetting(text) : null);
   const min = optionalSetting(f.settingMin);
   const max = optionalSetting(f.settingMax);

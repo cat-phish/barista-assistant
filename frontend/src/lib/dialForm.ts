@@ -46,6 +46,10 @@ export function parseDial(f: DialForm): { dial: Dial | null; errors: DialFormErr
   return { dial: { dialStyle: 'numbers', clicksPerTurn: numbersPerTurn * clicksPerNumber, numbersPerTurn, clicksPerNumber, numbersBackwards: f.numbersBackwards }, errors };
 }
 
+// Whether a typed setting means the same on both. No grinder is a plain number.
+export const sameDial = (a: Dial | null, b: Dial | null): boolean =>
+  (Object.keys(PLAIN_DIAL) as Array<keyof Dial>).every((key) => (a ?? PLAIN_DIAL)[key] === (b ?? PLAIN_DIAL)[key]);
+
 // A few settings from fine to coarse: the start of turn 1, and where its
 // clicks run over into the next number (or turn).
 export function dialExamples(dial: TurnsDial): string {

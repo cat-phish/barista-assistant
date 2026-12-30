@@ -835,7 +835,7 @@ export interface BrewLog {
   tdsPercent: number | null; // refractometer reading; extraction yield is worked out (lib/extraction.ts)
   actualTempC: number | null;
   stepTempShiftC: number | null; // how far the step temps that follow the water temp moved; null = none did
-  actualGrindSetting: number | null; // the number on the grinder's dial
+  actualGrindSetting: number | null; // the number on the grinder's dial, or total clicks (formatGrind)
   grindRpm: number | null; // grinder speed, variable-speed grinders only
   beanWeightInGrams: number | null; // weighed before grinding; retention = in − out (lib/grinderRetention.ts)
   groundWeightOutGrams: number | null; // what came out of the grinder
@@ -857,7 +857,7 @@ export interface BrewLog {
   drinkTastingNotes: string | null;
   bean: { id: string; roasterName: string; beanName: string; batchNumber: string | null; decaf: boolean; species: CoffeeSpecies[] | null; roastLevel: RoastLevel | null };
   recipe: { id: string; name: string; expectedYieldGrams: number | null; style: StyleRef | null; methodKind: MethodKind } | null;
-  grinder: { id: string; name: string } | null;
+  grinder: import('./equipmentTypes').GrinderRef | null;
   waterProfile: { id: string; name: string } | null; // archived ones included
   vessel: { id: string; name: string } | null; // archived ones included
   brewer: BrewerRef | null; // archived ones included

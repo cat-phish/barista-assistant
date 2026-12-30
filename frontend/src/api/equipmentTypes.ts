@@ -37,6 +37,8 @@ export interface Grinder extends GrinderDetails {
   archivedAt: string | null; // set = archived (hidden from pickers, kept in history)
   createdAt: string; // date added (ISO)
 }
+// The grinder of something with a grind setting, and the dial that writes it.
+export type GrinderRef = Pick<Grinder, 'id' | 'name'> & Dial;
 
 // docs/api/roasting-machines.md §3f: what a home roaster roasts on.
 export interface RoastingMachine {

@@ -2,7 +2,8 @@
 // steps to, the order a blind tasting shows its cups in, and each option's
 // results within one run. Unit-tested in experiments.test.ts.
 import type { ExperimentBrew, ExperimentEvidence, ExperimentMode, ExperimentOption, ExperimentVariable, Grinder, TasteAttribute, TemperatureUnit } from '../api/types';
-import { formatGrams, formatGrind, GRIND_SETTING, parseDecimal, type Parsed } from './format';
+import { formatGrams, formatGrind, GRIND_SETTING, parseDecimal, parseGrind, type Parsed } from './format';
+import { type Dial, hasTurns } from './grindDial';
 import { formatTemp, parseTemp, tempText } from './units';
 
 export const VARIABLE_LABELS: Record<ExperimentVariable, string> = {
@@ -45,13 +46,14 @@ export const VARIABLE_FIELD: Record<Exclude<ExperimentVariable, 'mixed'>, keyof 
 export const picksPerRun = (v: ExperimentVariable) => v === 'recipe' || v === 'waterProfile';
 
 // The grind an option's steps move to: the base setting plus steps of the
-// grinder's usual adjustment (else its step size, else 1). Null when the
-// base isn't a number.
-export function stepGrind(base: string, steps: number, grinder: Pick<Grinder, 'usualAdjustment' | 'stepSize'> | null): string | null {
-  const parsed = parseDecimal(base, GRIND_SETTING);
-  if (!parsed.ok || parsed.value === null) return null;
+// grinder's usual adjustment (else its step size, else 1), in whole clicks on
+// a dial with turns. Null when the base can't be read.
+export function stepGrind(base: string, steps: number, grinder: (Pick<Grinder, 'usualAdjustment' | 'stepSize'> & Dial) | null): string | null {
+  const parsed = parseGrind(base, grinder);
+  if (!parsed.ok) return null;
   const step = grinder?.usualAdjustment ?? grinder?.stepSize ?? 1;
-  return formatGrind(Math.max(0, Math.round((parsed.value + steps * step) * 100) / 100));
+  const per = grinder && hasTurns(grinder) ? 1 : 100;
+  return formatGrind(Math.max(0, Math.round((parsed.value + steps * step) * per) / per), grinder);
 }
 
 // A blind tasting's order: shuffled, but the same every time for the same

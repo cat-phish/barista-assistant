@@ -63,6 +63,7 @@ import { grinderCanDo, grinderChoices, grinderStartingPoint, startPointLabel } f
 import { convertSize, defaultSize, formatSize, SERVING_UNITS, sizeFactor, type Size } from '../lib/servings';
 import AppHeader from '../components/AppHeader.vue';
 import BrewFields from '../components/BrewFields.vue';
+import GrindInput from '../components/GrindInput.vue';
 import QuickEntryDialog from '../components/QuickEntryDialog.vue';
 import { quickSteps } from '../lib/quickEntry';
 import BrewTimer from '../components/BrewTimer.vue';
@@ -771,7 +772,8 @@ async function refreshGrind(): Promise<void> {
   const rpm = choice.source === 'last' ? last?.grindRpm : choice.source === 'suggestion' ? usedSuggestion.value?.grindRpm : null;
   draft.rpm = rpm != null ? String(rpm) : '';
 }
-watch([recipeId, () => draft.grinderId], () => {
+watch([recipeId, () => draft.grinderId], ([, now], [, was]) => {
+  if (now !== was) draft.grind = ''; // typed for the other grinder's dial
   if (draft.grinderId !== NEW_GRINDER) void refreshGrind();
 });
 // What the grinder's starting point was for: "cold brew", "espresso", "every method".
@@ -780,9 +782,6 @@ const grinderStartFor = computed(() => {
   const start = g ? grinderStartingPoint(g, brewKind.value, recipe.value?.style?.brewsLike ?? null) : null;
   return startPointLabel(start?.point ?? null);
 });
-const grindPlaceholder = computed(() =>
-  'e.g. 20',
-);
 // The grinder the suggestion was asked for, when it isn't the one chosen now.
 const suggestedFor = computed(() => {
   const s = suggestion.value;
@@ -901,7 +900,7 @@ async function loadSent() {
 // A route's grind and temperature, shown before they're used.
 function routeValues(p: RouteValues): string {
   const parts: string[] = [];
-  if (p.grindSetting !== null) parts.push(`Grind ${formatGrind(p.grindSetting)}${p.grindRpm !== null ? ` at ${p.grindRpm} rpm` : ''}`);
+  if (p.grindSetting !== null) parts.push(`Grind ${formatGrind(p.grindSetting, grinders.value.find((g) => g.id === suggestion.value?.grinderId))}${p.grindRpm !== null ? ` at ${p.grindRpm} rpm` : ''}`);
   if (p.tempC !== null) parts.push(formatTemp(p.tempC, temperatureUnit.value));
   return parts.join(' · ');
 }
@@ -1414,7 +1413,7 @@ async function applyExperiment(e: Experiment, o: ExperimentOption): Promise<void
   // The grind: the base, moved by the option's steps (after the grinder's own pre-fill).
   if (b.grindSetting !== null && draft.grinderId === e.grinder?.id) {
     await refreshGrind();
-    const base = formatGrind(b.grindSetting);
+    const base = formatGrind(b.grindSetting, grinder.value);
     draft.grind = o.grindSteps !== undefined ? (stepGrind(base, o.grindSteps, grinder.value) ?? base) : base;
     draft.rpm = '';
     grindSource.value = 'none';
@@ -1456,7 +1455,7 @@ async function applyProposal(p: ChatBrewProposal): Promise<void> {
   if (p.grinderId && p.grindSetting !== null) {
     if (activeGrinders.value.some((g) => g.id === p.grinderId)) {
       draft.grinderId = p.grinderId;
-      proposalGrind.value = { grinderId: p.grinderId, recipeId: recipeId.value, grind: formatGrind(p.grindSetting) };
+      proposalGrind.value = { grinderId: p.grinderId, recipeId: recipeId.value, grind: formatGrind(p.grindSetting, grinder.value) };
     } else missing.push(`The grinder (${p.grinderLabel ?? 'unnamed'}) is gone or archived, so the grind isn't set.`);
   }
   await nextTick();
@@ -1516,7 +1515,7 @@ async function applyRepeat(log: BrewLog): Promise<void> {
   repeatFrom.value = { log, missing: repeatMissing(plan, kept) };
   repeatGrind.value =
     plan.grinderId && log.actualGrindSetting !== null
-      ? { grinderId: plan.grinderId, recipeId: plan.recipeId, grind: formatGrind(log.actualGrindSetting), rpm: log.grindRpm === null ? '' : String(log.grindRpm) }
+      ? { grinderId: plan.grinderId, recipeId: plan.recipeId, grind: formatGrind(log.actualGrindSetting, log.grinder), rpm: log.grindRpm === null ? '' : String(log.grindRpm) }
       : null;
   // The bean and recipe are choices too; left out, setup keeps its bean and
   // the brewer's watcher picks its last recipe, as for a new brew.
@@ -1972,13 +1971,12 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
           </div>
           <div v-if="show('brew.grind')" class="field">
             <label for="setup-grind">Grind setting</label>
-            <input id="setup-grind" v-model="draft.grind" inputmode="decimal" :placeholder="grindPlaceholder" :aria-invalid="!!setupGrindError" @input="grindSource = 'none'" />
-            <span v-if="setupGrindError" class="field-error">{{ setupGrindError }}</span>
+            <GrindInput id="setup-grind" v-model="draft.grind" :dial="grinder" :error="setupGrindError" @update:model-value="grindSource = 'none'" />
           </div>
         </div>
         <template v-if="show('brew.grind')">
           <p v-if="grindSource === 'last' && lastSetting" class="muted small grind-hint">
-            Last time with {{ grinder?.name }} on {{ recipe?.name }}: {{ formatGrind(lastSetting.grindSetting) }} ({{ formatDay(lastSetting.timestamp) }})
+            Last time with {{ grinder?.name }} on {{ recipe?.name }}: {{ formatGrind(lastSetting.grindSetting, grinder) }} ({{ formatDay(lastSetting.timestamp) }})
           </p>
           <p v-else-if="grindSource === 'suggestion'" class="muted small grind-hint">The suggested grind for {{ grinder?.name }}.</p>
           <p v-else-if="grindSource === 'repeat' && repeatFrom" class="muted small grind-hint">
@@ -2160,7 +2158,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       </section>
       <section class="card">
         <p v-if="stepMarksLine" class="muted small marks-line">{{ stepMarksLine }}</p>
-        <QuickEntryDialog :model-value="draft" :open="quickOpen" :steps="quickEntrySteps" :espresso="espresso" :recipe-style="recipe?.style?.brewsLike ?? null" :vessels="vessels" :saving="saving" :from-scale="fromScale" :weigh="brewKind === 'filter'" @save="quickSave" @full-form="quickOpen = false" />
+        <QuickEntryDialog :model-value="draft" :grinder="grinder" :open="quickOpen" :steps="quickEntrySteps" :espresso="espresso" :recipe-style="recipe?.style?.brewsLike ?? null" :vessels="vessels" :saving="saving" :from-scale="fromScale" :weigh="brewKind === 'filter'" @save="quickSave" @full-form="quickOpen = false" />
         <BrewFields :model-value="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="recipe?.brewer.kind ?? null" :brewer-id="recipe?.brewer.id ?? null" :expected-yield-grams="expectedYield" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="recipe?.style?.brewsLike ?? null" :iced="recipe?.targetIceGrams != null" :concentrate="recipe?.dilutionRatio != null" :expected-ey="nudgeEy" :expected-time-sec="nudgeTimeSec" :expected-temp-c="nudgeTempC" :experiment="!!experimentCup" :from-scale="fromScale" :weigh="brewKind === 'filter' && !saving">
           <template #time-note>
             <span v-if="finishOffsetNote" class="hint offset-note" aria-live="polite">

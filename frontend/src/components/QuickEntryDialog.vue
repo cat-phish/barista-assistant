@@ -5,7 +5,7 @@
 // Full form closes it with what was typed kept. Built on the native <dialog>
 // like ConfirmDialog.vue.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import type { QuickKey, RecipeStyle, Vessel } from '../api/types';
+import type { Grinder, QuickKey, RecipeStyle, Vessel } from '../api/types';
 import { netYield, setGroundOut, type BrewDraft } from '../lib/brewDraft';
 import { brixToTds, extractionHint } from '../lib/extraction';
 import { formatGrams } from '../lib/format';
@@ -15,6 +15,7 @@ import { TEMPERATURE_LABELS } from '../lib/units';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { usePreferences } from '../composables/usePreferences';
 import type { ScaleFilled } from '../composables/useScaleFill';
+import GrindInput from './GrindInput.vue';
 import NudgeButtons from './NudgeButtons.vue';
 import RatingInput from './RatingInput.vue';
 import ScaleBar from './ScaleBar.vue';
@@ -25,7 +26,7 @@ import WeighSteps from './WeighSteps.vue';
 
 // Its fields are changed in place and it's never replaced, so views pass :model-value alone.
 const draft = defineModel<BrewDraft>({ required: true });
-const props = defineProps<{ open: boolean; steps: QuickKey[]; espresso: boolean; vessels: Vessel[]; recipeStyle: RecipeStyle | null; saving?: boolean; fromScale?: ScaleFilled | null; weigh?: boolean }>(); // weigh: offer it on the yield, for a filter brew
+const props = defineProps<{ open: boolean; steps: QuickKey[]; espresso: boolean; vessels: Vessel[]; recipeStyle: RecipeStyle | null; grinder?: Grinder | null; saving?: boolean; fromScale?: ScaleFilled | null; weigh?: boolean }>(); // grinder: the brew's, whose dial reads the grind; weigh: offer it on the yield, for a filter brew
 const emit = defineEmits<{ (e: 'save'): void; (e: 'full-form'): void }>();
 const { prefs, temperatureUnit } = usePreferences();
 const { show } = useFieldVisibility();
@@ -52,7 +53,7 @@ const label = computed(() => {
   }
 });
 // The text fields a step edits directly (the others have their own inputs).
-const TEXT: Partial<Record<QuickKey, 'water' | 'yieldGrams' | 'tds' | 'temp' | 'grind' | 'firstDrop'>> = { water: 'water', yield: 'yieldGrams', tds: 'tds', temp: 'temp', grind: 'grind', firstDrop: 'firstDrop' };
+const TEXT: Partial<Record<QuickKey, 'water' | 'yieldGrams' | 'tds' | 'temp' | 'firstDrop'>> = { water: 'water', yield: 'yieldGrams', tds: 'tds', temp: 'temp', firstDrop: 'firstDrop' };
 const textField = computed(() => TEXT[key.value]);
 // The page's own scale bar is out of reach behind the dialog (BT-SCALE-5).
 const weighed = computed(() => ['water', 'yield', 'grinderWeights'].includes(key.value));
@@ -114,6 +115,10 @@ function onEnter(e: KeyboardEvent): void {
         <input id="quick-brix" v-model="brix" inputmode="decimal" :aria-label="label" aria-describedby="quick-brix-hint" />
         <span id="quick-brix-hint" class="muted small">Fills in TDS{{ draft.tds ? ` (now ${draft.tds}%)` : '' }}</span>
       </template>
+      <template v-else-if="key === 'grind'">
+        <label class="visually-hidden" for="quick-grind">{{ label }}</label>
+        <GrindInput id="quick-grind" v-model="draft.grind" :dial="grinder ?? null" :nudge="nudges.has('grind')" />
+      </template>
       <TimeInput v-else-if="key === 'time'" id="quick-time" v-model="draft.time" placeholder="m:ss" :aria-label="label" />
       <template v-else-if="key === 'grinderWeights'">
         <label for="quick-bean-in">Beans in (g)</label>
@@ -170,7 +175,8 @@ h2 {
 .scale {
   margin-bottom: var(--space-3);
 }
-.step input {
+.step input,
+.step :deep(#quick-grind) {
   font-size: 1.4rem;
 }
 .small {
