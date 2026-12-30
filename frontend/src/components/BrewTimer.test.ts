@@ -28,6 +28,8 @@ const open = (props: Partial<InstanceType<typeof BrewTimer>['$props']> = {}) =>
 let scale: ReturnType<typeof fakeScale>;
 const sent = () => scale.command.writeValueWithResponse.mock.calls.map(([bytes]) => bytes);
 const seconds = (n: number) => vi.advanceTimersByTimeAsync(n * 1000);
+// Moves the brew's clock without drawing the frames between: 30 s of them takes over half a second.
+const skip = (n: number) => vi.setSystemTime(Date.now() + n * 1000);
 async function weigh(grams: number, flowGs?: number): Promise<void> {
   scale.send(weighing(grams, undefined, flowGs));
   await seconds(0.05); // the next frame
@@ -232,17 +234,17 @@ describe('the live pour rate and the bigger readout (F-POUR-RATE)', () => {
     const shown = () => [timer.get('.current .label').text().slice(0, 9), timer.get('.readout .weight').text(), rate(timer), timer.get('.instruction').text()];
     await weigh(48.2);
     expect(shown()).toEqual(['Step 1 of', '48.2 / 50 g', '4.5 / 5.0 g/s', 'Pour to 50 g (+50)']);
-    await seconds(30);
+    skip(30);
     await weigh(48.2);
     expect(shown()).toEqual(['Step 2 of', '48.2 / 50 g', '4.5 g/s', 'Wait / drawdown']);
     expect(colour(timer)).toEqual([]);
-    await seconds(30);
+    skip(30);
     await weigh(60);
     expect(shown().slice(0, 2)).toEqual(['Step 3 of', '60.0 / 150 g']);
-    await seconds(30);
+    skip(30);
     await weigh(148.9);
     expect(shown()).toEqual(['Step 4 of', '148.9 / 150 g', '4.5 g/s', 'Swirl']);
-    await seconds(30);
+    skip(30);
     await weigh(149);
     expect(shown()).toEqual(['All steps', '149.0 / 150 g', '4.5 g/s', 'Drawdown / finishing']);
   });
