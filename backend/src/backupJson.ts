@@ -23,7 +23,7 @@ import {
 } from "@barista/shared/schema";
 import { savedAiRequestSchema } from "./aiRequest.js";
 import { startingPointsSchema, typicalSettingsSchema, unavailableMethodsSchema } from "./grinderStart.js";
-import { noteBlocksSchema } from "./validation.js";
+import { noteBlocksSchema, quickTastesSchema } from "./validation.js";
 
 // JSON columns, checked by what the API accepts.
 const suggestionVote = z.object({ vote: z.enum(SUGGESTION_VOTES), reason: z.string().max(MAX_FEEDBACK_REASON).nullable() }).strict();
@@ -101,6 +101,7 @@ const templateOption = z
 export const JSON_SCHEMAS: Record<string, z.ZodType> = {
   "experiment_templates.options": z.array(templateOption).min(2).max(OPTION_KEYS.length),
   "brew_logs.recipeCopy": recipeCopySchema,
+  "brew_logs.quickTastes": quickTastesSchema,
   "grinders.startingPoints": startingPointsSchema.nullable(),
   "grinders.typicalSettings": typicalSettingsSchema.nullable(),
   "grinders.unavailableMethods": unavailableMethodsSchema.nullable(),

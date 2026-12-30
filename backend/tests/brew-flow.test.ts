@@ -251,6 +251,54 @@ describe("brew logs", () => {
   });
 });
 
+describe("quick tastes (docs/api/brew-logs.md §6)", () => {
+  const brew = (beanId: string) => ({ beanId, actualDoseGrams: 15, actualWaterGrams: 250, actualTimeSec: 150 });
+
+  it("EASY-MODE-24: takes one side of each pair, or Just right alone", async () => {
+    const { owner, ws } = await setup();
+    const bean = await newBean(owner, ws.id);
+    const base = `/api/workspaces/${ws.id}/brew-logs`;
+    for (const good of [["just_right"], ["too_sour", "not_bitter_enough", "too_sweet", "too_weak"]]) {
+      const made = await owner.agent.post(base).send({ ...brew(bean), quickTastes: good });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      expect(made.body.brewLog.quickTastes).toEqual(good);
+    }
+    const id = await newBrewLog(owner, ws.id, bean);
+    const bad = [["too_sour", "not_sour_enough"], ["too_bitter", "not_bitter_enough"], ["too_sweet", "not_sweet_enough"], ["too_strong", "too_weak"], ["just_right", "too_weak"], ["too_weak", "too_weak"], ["too_salty"], "too_weak"];
+    for (const quickTastes of bad) {
+      expect((await owner.agent.post(base).send({ ...brew(bean), quickTastes })).status, `POST ${quickTastes}`).toBe(400);
+      expect((await owner.agent.patch(`${base}/${id}`).send({ quickTastes })).status, `PATCH ${quickTastes}`).toBe(400);
+    }
+  });
+
+  it("EASY-MODE-42: an edit that doesn't send them keeps them; [] is stored as null", async () => {
+    const { owner, ws } = await setup();
+    const bean = await newBean(owner, ws.id);
+    const base = `/api/workspaces/${ws.id}/brew-logs`;
+    const stored = async (id: string) => (await db.select({ q: brewLogs.quickTastes }).from(brewLogs).where(eq(brewLogs.id, id)))[0]!.q;
+    const id = await newBrewLog(owner, ws.id, bean, { quickTastes: ["too_weak"] });
+    expect((await owner.agent.patch(`${base}/${id}`).send({ tastingNotes: "Thin" })).body.brewLog.quickTastes).toEqual(["too_weak"]);
+    expect((await owner.agent.get(`${base}/${id}`)).body.brewLog.quickTastes).toEqual(["too_weak"]);
+    expect((await owner.agent.patch(`${base}/${id}`).send({ quickTastes: [] })).body.brewLog.quickTastes).toBeNull();
+    expect(await stored(id)).toBeNull();
+    expect(await stored(await newBrewLog(owner, ws.id, bean, { quickTastes: [] }))).toBeNull();
+    expect((await owner.agent.get(`${base}/${await newBrewLog(owner, ws.id, bean)}`)).body.brewLog.quickTastes).toBeNull();
+  });
+
+  it("EASY-MODE-32: a brew with only quick tastes is still unrated, in the filter and for automatic analysis", async () => {
+    const { owner, ws } = await setup();
+    const bean = await newBean(owner, ws.id);
+    const base = `/api/workspaces/${ws.id}/brew-logs`;
+    expect((await owner.agent.patch(`/api/workspaces/${ws.id}/settings`).send({ autoAnalyze: true })).status).toBe(200);
+    const id = await newBrewLog(owner, ws.id, bean, { quickTastes: ["just_right"] });
+    const listed = (await owner.agent.get(`${base}?status=unrated`)).body.brewLogs as Array<{ id: string }>;
+    expect(listed.map((l) => l.id)).toEqual([id]);
+    expect(await brewAnalysisQueue.getJob(brewAnalysisJobId(id))).toBeUndefined();
+    expect((await owner.agent.patch(`${base}/${id}`).send({ quickTastes: ["too_weak"] })).status).toBe(200);
+    expect(await brewAnalysisQueue.getJob(brewAnalysisJobId(id))).toBeUndefined();
+  });
+});
+
 describe("suggestions and analysis", () => {
   it("analyze queues one job per brew log, and repeat requests reuse it", async () => {
     const { owner, ws } = await setup();

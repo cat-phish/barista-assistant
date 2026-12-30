@@ -59,6 +59,7 @@ out to keep the reply small.
       "tdsPercent": 1.38,
       "rating": 4,
       "drinkRating": null,
+      "quickTastes": null,
       "forMe": true,
       "guestIds": ["uuid"],
       "unnamedGuests": 0,
@@ -121,6 +122,8 @@ out to keep the reply small.
     (§5c), used when the brew didn't record its own.
   - `forMe`, `guestIds` and `unnamedGuests`: who it was for (§6, "Who
     it's for"; guests, §2d).
+  - `quickTastes`: easy mode's one-tap verdicts (§6), such as
+    `["too_weak"]`; `null` with none.
   - `servings`: a cold brew batch's servings, oldest first, as
     `{ guestId, forGuest, concentrateGrams }` (§6c, "Who drank it");
     empty for any other brew.

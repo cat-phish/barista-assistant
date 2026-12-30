@@ -6,6 +6,7 @@ import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, typ
 import type { MySql2Database } from "drizzle-orm/mysql2";
 import { zoneOffsetMinutes } from "./localDate.js";
 import { isOldSetting, type Dial } from "./grindDial.js";
+import type { QuickTaste } from "./quickTastes.js";
 import { settingsZone } from "./zone.js";
 import * as schema from "./schema.js";
 import {
@@ -89,6 +90,7 @@ export interface StatsBrew {
   tdsPercent: number | null;
   rating: number | null;
   drinkRating: number | null;
+  quickTastes: QuickTaste[] | null;
 }
 
 export type StatsBean = Pick<
@@ -229,6 +231,7 @@ async function loadBrews(db: Database, workspaceId: string, callerId: string, q:
       tdsPercent: brewLogs.tdsPercent,
       rating: brewLogs.rating,
       drinkRating: brewLogs.drinkRating,
+      quickTastes: brewLogs.quickTastes,
       forMe: brewLogs.forMe,
       unnamedGuests: brewLogs.unnamedGuests,
     })

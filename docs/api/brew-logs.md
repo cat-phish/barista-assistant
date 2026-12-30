@@ -54,6 +54,7 @@ created it and can't be changed.
   "tastingNotes": "Sour, thin body",
   "drinkRating": null,
   "drinkTastingNotes": null,
+  "quickTastes": null,
   "bean": { "id": "uuid", "roasterName": "Onyx Coffee Lab", "beanName": "Southern Weather", "batchNumber": null, "decaf": false, "species": ["arabica"], "roastLevel": "light" },
   "recipe": { "id": "uuid", "name": "House V60", "expectedYieldGrams": 220, "style": { "id": "uuid", "name": "Pour over", "brewsLike": "pour_over" }, "methodKind": "filter" },
   "grinder": { "id": "uuid", "name": "Comandante C40", "dialStyle": "plain", "clicksPerTurn": null, "numbersPerTurn": null, "clicksPerNumber": null, "numbersBackwards": false },
@@ -447,6 +448,16 @@ SQL, so only the picked brews are sent.
     clearing the drink means clearing these too). Clients show both groups when
     the drink has ingredients; for a milk drink the straight tasting is
     optional (only if the shot was tasted on its own).
+  - `quickTastes` (optional, nullable): easy mode's one-tap verdicts
+    (`docs/specs/features/F-EASY-MODE.md`), a list of `just_right`,
+    `too_sour`, `not_sour_enough`, `too_bitter`, `not_bitter_enough`,
+    `too_sweet`, `not_sweet_enough`, `too_weak`, `too_strong`, such as
+    `["too_sour", "too_weak"]`. Each at most once. `just_right` with another,
+    or both sides of a pair (`too_strong` and `too_weak`), is a `400`. `[]`
+    is stored as `null`. On `PATCH` a sent list replaces the old one; left
+    out, the brew keeps its own. They are not a rating: a brew with only
+    quick tastes is still `unrated` in the list's `status` filter and isn't
+    analyzed automatically.
   - `remindToRate` (optional boolean, `POST` only, not stored): **Rate
     later**. Queues a reminder to rate this brew after the caller's delay
     (§1b), if they have reminders on and an enabled channel. The reply then

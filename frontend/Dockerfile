@@ -14,9 +14,10 @@ COPY worker/package.json worker/
 COPY frontend/package.json frontend/
 RUN npm ci -w frontend
 COPY frontend/ frontend/
-# Bundled as source: the release notes (src/lib/whatsNew.ts) and the dial's
-# way of writing grind settings (src/lib/grindDial.ts).
-COPY shared/src/whatsNew.ts shared/src/grindDial.ts shared/src/
+# Bundled as source: the release notes (src/lib/whatsNew.ts), the dial's way
+# of writing grind settings (src/lib/grindDial.ts) and the quick tastes
+# (src/lib/quickTastes.ts).
+COPY shared/src/whatsNew.ts shared/src/grindDial.ts shared/src/quickTastes.ts shared/src/
 WORKDIR /app/frontend
 RUN npm run build
 

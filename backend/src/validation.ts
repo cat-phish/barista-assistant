@@ -1,6 +1,7 @@
 import { MAX_PREFERENCE_TEXT, MAX_PREFERENCES } from "@barista/shared/aiPreferences";
 import { z } from "zod";
 import { DEFAULT_CONTAINER_STATES, type RecapSwitches } from "@barista/shared/schema";
+import { QUICK_TASTES, quickTastesError } from "@barista/shared/quickTastes";
 import { BEAN_CARRY_KEYS } from "@barista/shared/beanCarry";
 import { CHAT_PERIOD_BREWS_MAX, CHAT_PERIOD_BREWS_MIN } from "@barista/shared/chatPeriod";
 import { ALTITUDE_UNITS, AUTO_ANALYZE_DELAYS, LABEL_WEB_CONTEXTS, MAX_AUTO_ANALYZE_DAILY_CAP, MAX_CHAT_ATTACHMENTS, MAX_REST_DAYS, MAX_REVIEW_BREWS, MAX_QUICK_OVERRIDES, MAX_SUGGEST_BREWS, NUDGE_KEYS, QUICK_KEYS, REMEMBER_KEYS, REPEAT_BUTTON_GROUPS, REPEAT_KEEPS, RATING_STEPS, ROAST_LEVELS, ROAST_SCALES, ROAST_TYPES, type RoastType, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, TEMPERATURE_UNITS, THEMES, VOLUME_UNITS } from "@barista/shared/schema";
@@ -220,6 +221,16 @@ export function optionalText(max: number) {
 }
 
 // For PATCH bodies: reject {} and unknown keys.
+// A brew's quick tastes (docs/api/brew-logs.md §6); [] is none, stored as null.
+export const quickTastesSchema = z
+  .array(z.enum(QUICK_TASTES))
+  .superRefine((tastes, ctx) => {
+    const error = quickTastesError(tastes);
+    if (error) ctx.addIssue({ code: "custom", message: error });
+  })
+  .transform((tastes) => (tastes.length > 0 ? tastes : null))
+  .nullable();
+
 export function updateSchema<T extends z.ZodRawShape>(shape: T) {
   return z
     .object(shape)

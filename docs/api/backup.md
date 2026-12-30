@@ -210,6 +210,9 @@ in every file. It's checked against `RecipeCopy` like any JSON column
 (`JSON_SCHEMAS`). A file from before migration 0109 has none, and those
 brews are read against their live recipe, as before.
 
+**A brew's quick tastes** (`brew_logs.quickTastes`, `brew-logs.md` §6) are
+checked by the API's rules. A file from before migration 0159 has none.
+
 **Who gave an analysis feedback, and why** (`feedbackBy`,
 `feedbackReason` on `llm_analyses`) is never in a file
 (`PERSONAL_COLUMNS`): it only teaches that person's learned preferences,

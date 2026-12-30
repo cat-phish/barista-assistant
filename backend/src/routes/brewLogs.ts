@@ -55,7 +55,7 @@ import { flavorPicks, resolveSaved, type SavedPick } from "../flavorPicks.js";
 import type { Dial } from "@barista/shared/grindDial";
 import { grindError, rpmError } from "../brewGrinder.js";
 import { dialColumns } from "../grindDial.js";
-import { decimalSchema, grindSettingSchema, optionalText, ratingSchema, updateSchema } from "../validation.js";
+import { decimalSchema, grindSettingSchema, optionalText, quickTastesSchema, ratingSchema, updateSchema } from "../validation.js";
 import { ANALYSIS_COLUMNS, type AnalysisRow } from "../aiRequest.js";
 import { alertRoastedLow, remindToRate, remindWhenSteeped, type ReminderOutcome } from "../reminders.js";
 import { autoAnalyzeOnEdited, autoAnalyzeOnSave } from "../autoAnalyze.js";
@@ -223,6 +223,7 @@ const brewLogFields = {
   // The finished drink: only for a brew made for a drink (drinkOnlyError).
   drinkRating: ratingSchema.nullable().optional(),
   drinkTastingNotes: optionalText(5000),
+  quickTastes: quickTastesSchema.optional(),
   // The Suggest parameters route whose values it used: both or neither,
   // sent together (suggestionError).
   suggestionId: z.uuid().nullable().optional(),
@@ -634,6 +635,7 @@ export async function loadBrewLogs(where: SQL | undefined, limit = 1, offset = 0
       tastingNotes: brewLogs.tastingNotes,
       drinkRating: brewLogs.drinkRating,
       drinkTastingNotes: brewLogs.drinkTastingNotes,
+      quickTastes: brewLogs.quickTastes,
       batchFinishedAt: brewLogs.batchFinishedAt,
       suggestionId: brewLogs.suggestionId,
       suggestionRoute: brewLogs.suggestionRoute,

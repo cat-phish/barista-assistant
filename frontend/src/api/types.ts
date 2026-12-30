@@ -850,6 +850,7 @@ export interface BrewLog {
   tastingNotes: string | null;
   drinkRating: number | null; // the finished drink (drink brews only)
   drinkTastingNotes: string | null;
+  quickTastes: import('../lib/quickTastes').QuickTaste[] | null; // easy mode's one-tap verdicts; null = none
   bean: { id: string; roasterName: string; beanName: string; batchNumber: string | null; decaf: boolean; species: CoffeeSpecies[] | null; roastLevel: RoastLevel | null };
   recipe: { id: string; name: string; expectedYieldGrams: number | null; style: StyleRef | null; methodKind: MethodKind } | null;
   grinder: import('./equipmentTypes').GrinderRef | null;
@@ -1220,6 +1221,7 @@ export interface StatsBrew {
   tdsPercent: number | null;
   rating: number | null;
   drinkRating: number | null;
+  quickTastes: BrewLog['quickTastes'];
   // Who it was for, and a batch's servings by who drank them (stats.md §11).
   forMe: boolean;
   guestIds: string[];
