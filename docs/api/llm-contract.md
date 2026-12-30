@@ -720,7 +720,8 @@ is written to the database, and it isn't retried. `worker/src/label.ts`:
      must be http(s) and the same page as one the search visited or cited
      (its `sources` and `url_citation`s), compared without `www.`,
      trailing slashes, `utm_` parameters or a #fragment, as `webSources`
-     normalizes; the host alone isn't enough. It must be on the roaster's
+     normalizes; the host alone isn't enough. The visited page's address is
+     what's kept, as the AI may write another port or `http`. It must be on the roaster's
      site when the search was limited to it; otherwise dropped. A
      `website` value's host must be on the roaster's site, or without one
      on the host of the page it was read from. A matched `processName`

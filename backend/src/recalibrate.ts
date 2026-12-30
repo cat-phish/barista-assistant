@@ -4,7 +4,6 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { hasTurns, isOldSetting, MAX_CLICKS } from "@barista/shared/grindDial";
-import { localBrewDate } from "@barista/shared/localDate";
 import { brewLogs, experiments, grinders, type Grinder } from "@barista/shared/schema";
 import { heldSettings, mayRewrite, rewriteHeld, type HeldSetting, type Tx } from "./grinderRewrite.js";
 import { decimalSchema } from "./validation.js";
@@ -32,22 +31,17 @@ const MAX_EXAMPLES = 5;
 
 // For a locked grinder. Writes only when it isn't a dry run, the person may,
 // and nothing is in the way; the caller tells from the answer.
-export async function recalibrate(tx: Tx, grinder: Grinder, { shift, from, to, includeRecipes, dryRun }: z.infer<typeof recalibrateSchema>, who: Parameters<typeof mayRewrite>[2], zone: string | null): Promise<Recalibration> {
+export async function recalibrate(tx: Tx, grinder: Grinder, { shift, from, to, includeRecipes, dryRun }: z.infer<typeof recalibrateSchema>, who: Parameters<typeof mayRewrite>[2]): Promise<Recalibration> {
   const brews = await tx
-    .select({ id: brewLogs.id, userId: brewLogs.userId, timestamp: brewLogs.timestamp, utcOffsetMinutes: brewLogs.utcOffsetMinutes })
+    .select({ id: brewLogs.id, userId: brewLogs.userId })
     .from(brewLogs)
     .where(and(eq(brewLogs.grinderId, grinder.id), isNotNull(brewLogs.actualGrindSetting)));
-  const inRange = brews.filter((b) => {
-    const day = localBrewDate(b.timestamp, b.utcOffsetMinutes, zone);
-    return (!from || day >= from) && (!to || day <= to);
-  });
   const open = await tx.select({ id: experiments.id }).from(experiments).where(and(eq(experiments.grinderId, grinder.id), eq(experiments.status, "open"))).for("update");
-  const brewIds = new Set(inRange.map((b) => b.id));
   const openIds = new Set(open.map((e) => e.id));
 
   const covers = (h: HeldSetting): boolean => {
     if (isOldSetting(grinder, h.setting)) return false; // GRINDER-DATA-38
-    if (h.kind === "brew") return brewIds.has(h.id!);
+    if (h.kind === "brew") return (!from || h.day! >= from) && (!to || h.day! <= to);
     if (h.kind === "settingMin" || h.kind === "settingMax" || h.kind === "typicalSetting") return false; // counted from the true zero (GRINDER-DATA-34)
     return includeRecipes && (h.kind !== "experiment" || openIds.has(h.id!));
   };
@@ -68,7 +62,7 @@ export async function recalibrate(tx: Tx, grinder: Grinder, { shift, from, to, i
     },
     examples: [...new Set(held.map((h) => h.setting))].filter(fits).slice(0, MAX_EXAMPLES).map((before) => ({ before, after: next(before) })),
     inTheWay: held.filter((h) => !fits(h.setting)),
-    mayApply: await mayRewrite(tx, grinder.id, who, [...moving]),
+    mayApply: await mayRewrite(tx, grinder.id, who, { brews: [...moving], experiments: idsOf("experiment") }),
   };
   if (dryRun || !result.mayApply || result.inTheWay.length > 0) return result;
 

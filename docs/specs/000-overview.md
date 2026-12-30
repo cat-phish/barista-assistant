@@ -18,6 +18,6 @@ Index of specs. Each row's status must match the spec file.
 | [F-STEP-TEMPS](features/F-STEP-TEMPS.md) | Step temperatures that follow the target | none | none | Implemented |
 | [F-POUR-RATE](features/F-POUR-RATE.md) | Pour rate and the live readout | none | none | Implemented |
 | [F-EASY-MODE](features/F-EASY-MODE.md) | Easy mode | B-115 | none | Approved |
-| [F-GRIND-DIAL](features/F-GRIND-DIAL.md) | Grind settings for grinders that count in turns | B-005 | none | Approved |
-| [F-GRINDER-DATA](features/F-GRINDER-DATA.md) | Typical grinder settings from the web, Recalibrate and New burrs | B-116 | none | Approved |
-| [F-USUAL-GRIND](features/F-USUAL-GRIND.md) | Usual grind adjustment, learned per method | B-006 | none | Approved |
+| [F-GRIND-DIAL](features/F-GRIND-DIAL.md) | Grind settings for grinders that count in turns | B-005 | none | Implemented |
+| [F-GRINDER-DATA](features/F-GRINDER-DATA.md) | Typical grinder settings from the web, Recalibrate and New burrs | B-116 | none | Implemented |
+| [F-USUAL-GRIND](features/F-USUAL-GRIND.md) | Usual grind adjustment, learned per method | B-006 | none | Implemented |

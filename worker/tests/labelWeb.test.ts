@@ -78,11 +78,15 @@ describe("looking a bean up on the web (docs/api/llm-contract.md §9c)", () => {
       processName: { value: "Natural", url: page },
     });
     // Unlimited search: any page it visited, but that page (however written), not just its host.
+    // The link is the visited page's, not the AI's way of writing it.
     const cited = "https://www.shop.example.com/elida/?utm_source=openai#:~:text=Boquete";
     expect(parseWebReply(reply({ ...none, region: { value: "Boquete", url: "https://shop.example.com/elida" } }, [cited]), PROCESSES, null)).toEqual({
-      region: { value: "Boquete", url: "https://shop.example.com/elida" },
+      region: { value: "Boquete", url: "https://www.shop.example.com/elida/" },
     });
     expect(parseWebReply(reply({ ...none, region: { value: "Boquete", url: "https://shop.example.com/elida" } }, ["https://shop.example.com/"]), PROCESSES, null)).toEqual({});
+    expect(parseWebReply(reply({ ...none, region: { value: "Boquete", url: "http://shop.example.com:8080/elida" } }, ["https://shop.example.com/elida"]), PROCESSES, null)).toEqual({
+      region: { value: "Boquete", url: "https://shop.example.com/elida" },
+    });
   });
 
   it("fails on a refusal or a reply that isn't JSON", () => {

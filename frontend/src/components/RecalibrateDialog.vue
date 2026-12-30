@@ -136,7 +136,7 @@ async function confirm(): Promise<void> {
         <p class="form-error" role="alert">These would go below 0 or above {{ MAX_CLICKS }}, so nothing can be changed:</p>
         <HeldSettingList class="in-the-way" :settings="preview.inTheWay" :dial="grinder" />
       </template>
-      <p v-if="!preview.mayApply" class="form-error" role="alert">Some of these brews, or experiments on this grinder, are someone else's, so an owner has to do this.</p>
+      <p v-if="!preview.mayApply" class="form-error" role="alert">Some of these brews or experiments are someone else's, so an owner has to do this.</p>
       <label v-if="possible" class="checkbox">
         <input v-model="understood" type="checkbox" :disabled="busy || loading" />
         I understand

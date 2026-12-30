@@ -3,9 +3,11 @@
 // transaction with the grinder locked: every save of a setting locks it too.
 import { and, desc, eq, inArray, isNotNull, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
 import type { MySqlColumn } from "drizzle-orm/mysql-core";
+import { localBrewDate } from "@barista/shared/localDate";
 import { aiChatMessages, aiChats, beans, brewLogs, experiments, parameterSuggestions, recipeGrindSettings, recipes, type ChatBrewProposal, type ChatProposal, type Grinder } from "@barista/shared/schema";
 import type { Role } from "./auth/membership.js";
 import type { db } from "./db.js";
+import { workspaceZone } from "./zone.js";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -15,14 +17,15 @@ export interface HeldSetting {
   kind: "brew" | "recipe" | "experiment" | "startingSetting" | "startingPoint" | "typicalSetting" | "settingMin" | "settingMax";
   id: string | null;
   name: string | null; // a starting point's or typical setting's method and style
-  timestamp: Date | null; // a brew's
+  day: string | null; // a brew's own local day (CLAUDE.md rule 16)
   setting: number;
 }
 
 // Newest brew first, then recipes, experiments and the grinder's own.
 export async function heldSettings(tx: Tx, grinder: Grinder): Promise<HeldSetting[]> {
+  const zone = await workspaceZone(grinder.workspaceId, tx);
   const brews = await tx
-    .select({ id: brewLogs.id, roaster: beans.roasterName, bean: beans.beanName, timestamp: brewLogs.timestamp, setting: brewLogs.actualGrindSetting })
+    .select({ id: brewLogs.id, roaster: beans.roasterName, bean: beans.beanName, timestamp: brewLogs.timestamp, utcOffsetMinutes: brewLogs.utcOffsetMinutes, setting: brewLogs.actualGrindSetting })
     .from(brewLogs)
     .innerJoin(beans, eq(beans.id, brewLogs.beanId))
     .where(and(eq(brewLogs.grinderId, grinder.id), isNotNull(brewLogs.actualGrindSetting)))
@@ -39,11 +42,11 @@ export async function heldSettings(tx: Tx, grinder: Grinder): Promise<HeldSettin
     .where(and(eq(experiments.grinderId, grinder.id), isNotNull(experiments.baseGrindSetting)))
     .orderBy(desc(experiments.createdAt));
   const target = (p: { method: string; style: string | null }) => (p.style ? `${p.method} ${p.style}` : p.method);
-  const own = (kind: HeldSetting["kind"], setting: number | null, name: string | null = null): HeldSetting[] => (setting === null ? [] : [{ kind, id: null, name, timestamp: null, setting }]);
+  const own = (kind: HeldSetting["kind"], setting: number | null, name: string | null = null): HeldSetting[] => (setting === null ? [] : [{ kind, id: null, name, day: null, setting }]);
   return [
-    ...brews.map(({ roaster, bean, setting, ...b }): HeldSetting => ({ kind: "brew", ...b, name: `${roaster} ${bean}`, setting: setting! })),
-    ...inRecipes.map((r): HeldSetting => ({ kind: "recipe", ...r, timestamp: null })),
-    ...runs.map((r): HeldSetting => ({ kind: "experiment", ...r, timestamp: null, setting: r.setting! })),
+    ...brews.map((b): HeldSetting => ({ kind: "brew", id: b.id, name: `${b.roaster} ${b.bean}`, day: localBrewDate(b.timestamp, b.utcOffsetMinutes, zone), setting: b.setting! })),
+    ...inRecipes.map((r): HeldSetting => ({ kind: "recipe", ...r, day: null })),
+    ...runs.map((r): HeldSetting => ({ kind: "experiment", ...r, day: null, setting: r.setting! })),
     ...own("startingSetting", grinder.startingSetting),
     ...(grinder.startingPoints ?? []).flatMap((p) => own("startingPoint", p.setting, target(p))),
     ...(grinder.typicalSettings ?? []).flatMap((t) => [...own("typicalSetting", t.from, target(t)), ...own("typicalSetting", t.to, target(t))]),
@@ -54,12 +57,12 @@ export async function heldSettings(tx: Tx, grinder: Grinder): Promise<HeldSettin
 
 // Owners always; a barista only when every brew and experiment with a setting
 // is their own (GRIND-DIAL-26, GRINDER-DATA-37). One whose person deleted
-// their account is nobody's. brewIds: only these brews are rewritten.
-export async function mayRewrite(tx: Tx, grinderId: string, who: { userId: string; role: Role }, brewIds?: string[]): Promise<boolean> {
+// their account is nobody's. only: the ids of what is rewritten, when that isn't all of it.
+export async function mayRewrite(tx: Tx, grinderId: string, who: { userId: string; role: Role }, only?: { brews: string[]; experiments: string[] }): Promise<boolean> {
   if (who.role === "owner") return true;
   const notMine = (column: MySqlColumn) => or(isNull(column), ne(column, who.userId));
-  const [brew] = await tx.select({ id: brewLogs.id }).from(brewLogs).where(and(eq(brewLogs.grinderId, grinderId), isNotNull(brewLogs.actualGrindSetting), notMine(brewLogs.userId), brewIds && inArray(brewLogs.id, brewIds))).limit(1);
-  const [run] = await tx.select({ id: experiments.id }).from(experiments).where(and(eq(experiments.grinderId, grinderId), isNotNull(experiments.baseGrindSetting), notMine(experiments.userId))).limit(1);
+  const [brew] = await tx.select({ id: brewLogs.id }).from(brewLogs).where(and(eq(brewLogs.grinderId, grinderId), isNotNull(brewLogs.actualGrindSetting), notMine(brewLogs.userId), only && inArray(brewLogs.id, only.brews))).limit(1);
+  const [run] = await tx.select({ id: experiments.id }).from(experiments).where(and(eq(experiments.grinderId, grinderId), isNotNull(experiments.baseGrindSetting), notMine(experiments.userId), only && inArray(experiments.id, only.experiments))).limit(1);
   return !brew && !run;
 }
 

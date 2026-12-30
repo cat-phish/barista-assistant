@@ -1,9 +1,9 @@
 // Saving a new dial for a grinder with saved settings (docs/api/grinders.md
 // §3b, "Changing the dial"): what the form sends, and the dialog's lines.
-import type { DialPreview, HeldSetting } from '../api/grinders';
+import type { DialPreview, HeldSetting, SentSettings } from '../api/grinders';
 import type { Grinder, GrinderDetails, MethodKind, RecipeStyle } from '../api/types';
 import { type GrinderForm, type GrinderFormErrors, grinderForm, parseGrinderForm } from './equipment';
-import { formatAdded } from './format';
+import { formatListDay } from './format';
 import { startPointLabel } from './grinderStart';
 
 export interface ParsedGrinder {
@@ -14,21 +14,28 @@ export interface ParsedGrinder {
 }
 const MIXED = "Write all of these the new dial's way, or save the new dial first";
 
+// Whether a typed calibration offset nobody changed is from a plain number,
+// so not in clicks (GRINDER-DATA-28).
+export const dropsOffset = (form: GrinderForm, saved: Grinder): boolean =>
+  saved.dialStyle === 'plain' && form.dialStyle !== 'plain' && saved.offsetMode === 'typed' && form.offsetValue === grinderForm(saved).offsetValue;
+
+// What the preview needs of what will be saved.
+export const sentSettings = ({ settingMin, settingMax, startingSetting, startingPoints, typicalSettings }: Partial<GrinderDetails>): SentSettings => ({ settingMin, settingMax, startingSetting, startingPoints, typicalSettings });
+
 // The form when its dial gives the saved settings another meaning. The range,
 // starting points and typical settings nobody changed are still written the old dial's way:
 // they're not checked or sent, and the server converts them. A changed one is
 // sent as the new dial reads it, so it can't be mixed with old ones.
 export function parseDialChange(form: GrinderForm, saved: Grinder): ParsedGrinder {
   const was = grinderForm(saved);
-  const same = (key: 'settingMin' | 'settingMax' | 'startingSetting' | 'usualAdjustment' | 'offsetValue') => form[key] === was[key];
+  const same = (key: 'settingMin' | 'settingMax' | 'startingSetting' | 'usualAdjustment') => form[key] === was[key];
   const oldRow = (row: GrinderForm['startRows'][number]) => was.startRows.some((r) => r.target === row.target && r.setting === row.setting);
   const keptRange = same('settingMin') && same('settingMax');
   const keptRows = form.startRows.length === was.startRows.length && form.startRows.every(oldRow);
   const wasTypical = (row: GrinderForm['typicalRows'][number]) => was.typicalRows.find((r) => r.target === row.target);
   const keptTypical = form.typicalRows.length === was.typicalRows.length && form.typicalRows.every((row) => row.from === wasTypical(row)?.from && row.to === wasTypical(row)?.to);
-  const toTurns = saved.dialStyle === 'plain' && form.dialStyle !== 'plain';
-  const askUsual = toTurns && saved.usualAdjustment !== null && same('usualAdjustment');
-  const dropsOffset = toTurns && saved.offsetMode === 'typed' && same('offsetValue');
+  const askUsual = saved.dialStyle === 'plain' && form.dialStyle !== 'plain' && saved.usualAdjustment !== null && same('usualAdjustment');
+  const offsetDropped = dropsOffset(form, saved);
 
   const { errors, values } = parseGrinderForm({
     ...form,
@@ -37,7 +44,7 @@ export function parseDialChange(form: GrinderForm, saved: Grinder): ParsedGrinde
     ...(keptRows ? { startRows: [] } : {}),
     ...(keptTypical ? { typicalRows: [] } : {}),
     ...(askUsual ? { usualAdjustment: '' } : {}),
-    ...(dropsOffset ? { offsetMode: 'learned' } : {}),
+    ...(offsetDropped ? { offsetMode: 'learned' } : {}),
   });
   if (!keptRange && form.settingMin.trim() && form.settingMax.trim() && (same('settingMin') || same('settingMax'))) errors.range = MIXED;
   if (!keptRows) {
@@ -50,7 +57,7 @@ export function parseDialChange(form: GrinderForm, saved: Grinder): ParsedGrinde
       if (row.from === wasTypical(row)?.from || row.to === wasTypical(row)?.to) errors.typicalRows = { ...errors.typicalRows, [i]: MIXED };
     });
   }
-  if (!values || Object.keys(errors).length) return { errors, values: null, askUsual, dropsOffset };
+  if (!values || Object.keys(errors).length) return { errors, values: null, askUsual, dropsOffset: offsetDropped };
   const sent: ParsedGrinder['values'] = { ...values };
   if (keptRange) {
     delete sent.settingMin;
@@ -59,7 +66,7 @@ export function parseDialChange(form: GrinderForm, saved: Grinder): ParsedGrinde
   if (same('startingSetting')) delete sent.startingSetting;
   if (keptRows) delete sent.startingPoints;
   if (keptTypical) delete sent.typicalSettings;
-  return { errors, values: sent, askUsual, dropsOffset };
+  return { errors, values: sent, askUsual, dropsOffset: offsetDropped };
 }
 
 // "12 brews, 2 recipes, 1 starting point"
@@ -70,7 +77,7 @@ export function coveredText({ brews, recipes, startingPoints, experiments }: Dia
 
 // Where a saved setting is: "Brew of Onyx Guji, Oct 12".
 export function settingLabel(u: HeldSetting): string {
-  if (u.kind === 'brew') return `Brew of ${u.name}${u.timestamp ? `, ${formatAdded(u.timestamp)}` : ''}`;
+  if (u.kind === 'brew') return `Brew of ${u.name}${u.day ? `, ${formatListDay(u.day)}` : ''}`;
   if (u.kind === 'recipe') return `Recipe ${u.name}`;
   if (u.kind === 'experiment') return `Experiment ${u.name}`;
   if (u.kind === 'settingMin') return 'Setting range, from';

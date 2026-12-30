@@ -1,6 +1,6 @@
 # F-GRINDER-DATA: Typical grinder settings from the web, Recalibrate and New burrs
 
-Status: Approved
+Status: Implemented
 Milestone: none
 
 Backlog: B-116 (also covers "typical settings for well-known grinders", once part of B-010).
@@ -118,8 +118,10 @@ Recalibrate
   recipes or starting points in the way are listed. So the opposite change on the same range
   undoes it exactly.
 - GRINDER-DATA-36: It needs a red button and the **I understand** checkbox (CLAUDE.md rule 7).
-- GRINDER-DATA-37: Owners can always do it. A barista can only when every brew it covers, and
-  every experiment, is their own. Otherwise the dialog says that an owner has to do it.
+- GRINDER-DATA-37: Owners can always do it. A barista can only when every brew and
+  every experiment it changes is their own. A finished experiment is never changed, and an open one
+  only with **Also update recipes and starting points** ticked. Otherwise the dialog says that an
+  owner has to do it (changed 2026-12-30).
 - GRINDER-DATA-38: All changes are saved together or not at all. Old settings that couldn't be
   read (GRIND-DIAL-24) are left alone.
 
@@ -224,16 +226,16 @@ Decided while drafting; say so if one is wrong:
 
 ## Tasks
 
-- [ ] Recalibrate (GRINDER-DATA-30 to 38), with tests for the exact undo, a date range in a time
+- [x] Recalibrate (GRINDER-DATA-30 to 38), with tests for the exact undo, a date range in a time
   zone far from UTC, a setting below zero, and a barista with someone else's brew.
-- [ ] New burrs (GRINDER-DATA-39 to 44).
-- [ ] Typical settings by hand (GRINDER-DATA-16 to 19): migration, API, form and backup.
-- [ ] The offset (GRINDER-DATA-24 to 29).
-- [ ] Suggestions (GRINDER-DATA-20 to 23), with tests that the range is never sent when the recipe
+- [x] New burrs (GRINDER-DATA-39 to 44).
+- [x] Typical settings by hand (GRINDER-DATA-16 to 19): migration, API, form and backup.
+- [x] The offset (GRINDER-DATA-24 to 29).
+- [x] Suggestions (GRINDER-DATA-20 to 23), with tests that the range is never sent when the recipe
   has a brew or starting point on the grinder, or with Grinder details off.
-- [ ] The lookup and the shared setting (GRINDER-DATA-1 to 15), with tests for no answer, an empty
+- [x] The lookup and the shared setting (GRINDER-DATA-1 to 15), with tests for no answer, an empty
   answer, a link to a page that wasn't visited, and published settings without clicks per turn.
-- [ ] In the PR that adds Recalibrate: "Major action" in `docs/glossary.md`.
-- [ ] In the PR that changes each part: `docs/schema.md`, the API files named above,
+- [x] In the PR that adds Recalibrate: "Major action" in `docs/glossary.md`.
+- [x] In the PR that changes each part: `docs/schema.md`, the API files named above,
   `docs/api/bean-label.md` §4d, `docs/glossary.md`, `docs/features.md`, and
   `docs/testing-checklist.md` when it goes to `testing`.

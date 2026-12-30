@@ -7,7 +7,7 @@ import { db } from "./db.js";
 
 export { settingsZone };
 
-export async function workspaceZone(workspaceId: string): Promise<string | null> {
-  const [ws] = await db.select({ settings: workspaces.settings }).from(workspaces).where(eq(workspaces.id, workspaceId));
+export async function workspaceZone(workspaceId: string, tx: Pick<typeof db, "select"> = db): Promise<string | null> {
+  const [ws] = await tx.select({ settings: workspaces.settings }).from(workspaces).where(eq(workspaces.id, workspaceId));
   return settingsZone(ws?.settings);
 }

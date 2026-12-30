@@ -47,14 +47,16 @@ function normalizePage(address: string): Page | null {
   return { host, key: `${host}${url.pathname.replace(/\/+$/, "")}${url.search}`, href: url.href };
 }
 
-// The page a value names, only when the search really visited that page (not
-// just its host), and on `site` when the search was limited to it. For the
-// bean and the grinder lookup.
+// The page a value names, as the search visited it (the AI may write another
+// port or http), and only when it really visited that page, not just its host,
+// and on `site` when the search was limited to it. For the bean and the
+// grinder lookup.
 export function visitedPages(visited: readonly string[], site: string | null = null): (url: unknown) => Page | null {
-  const keys = new Set(visited.flatMap((address) => normalizePage(address)?.key ?? []));
+  const pages = new Map<string, Page>();
+  for (const page of visited.map(normalizePage)) if (page && !pages.has(page.key)) pages.set(page.key, page);
   return (url) => {
-    const page = typeof url === "string" ? normalizePage(url) : null;
-    return page && keys.has(page.key) && (!site || onSite(page.host, site)) ? page : null;
+    const page = pages.get((typeof url === "string" && normalizePage(url)?.key) || "");
+    return page && (!site || onSite(page.host, site)) ? page : null;
   };
 }
 
@@ -151,7 +153,7 @@ export function parseWebReply(reply: WebReply, processes: readonly string[], sit
       const own = typeof checked === "string" ? hostOf(checked) : null;
       if (!own || !onSite(own, site ?? page.host)) continue;
     }
-    if (checked !== null) finds[field] = { value: checked, url: url as string };
+    if (checked !== null) finds[field] = { value: checked, url: page.href };
   }
   // A process that matched isn't repeated as text.
   if (finds.processName) delete finds.processText;

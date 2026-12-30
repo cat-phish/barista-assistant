@@ -413,6 +413,25 @@ it("another grinder never reads the setting typed for the first one's dial", asy
   expect(value('#setup-grind')).toBe('');
 });
 
+it('GRIND-DIAL-12: on the log form another grinder never brings its last setting, and the one brewed on gets its own back', async () => {
+  grinders = [grinder('K6', K6), grinder('C40', PLAIN_DIAL), grinder('Ode', PLAIN_DIAL)];
+  lastSetting = { grindSetting: 99, grindRpm: null, timestamp: '2026-10-21T08:00:00.000Z' };
+  const { page, press, value } = await start('filter');
+  await page.get('#grinder').setValue('K6');
+  await flushPromises();
+  await page.get('#setup-grind').setValue('2.42');
+  await press('Log a brew');
+  const pick = async (id: string) => {
+    await page.get('#brew-grinder').setValue(id);
+    await flushPromises();
+    return value('#brew-grind');
+  };
+  expect(await pick('C40')).toBe('');
+  await page.get('#brew-grind').setValue('22');
+  expect(await pick('Ode')).toBe('22'); // the same kind of dial
+  expect(await pick('K6')).toBe('2.42');
+});
+
 it("GRIND-DIAL-10: a chat proposal and a repeated brew fill in the dial's style", async () => {
   grinders = [grinder('K6', K6)];
   useChatProposalStore().give({ kind: 'brew', title: 'Finer', beanId: null, recipeId: 'r1', grinderId: 'K6', grindSetting: 159, tempC: null, ratio: null } as unknown as ChatProposal);

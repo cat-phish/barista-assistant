@@ -14,6 +14,8 @@ Settings → Containers records the empty weights of containers used to store co
 
 Settings → Brew setup → Bluetooth scale lets the browser connect to a Bookoo scale, for one device at a time. It needs Web Bluetooth (Chrome or Edge on Android or a computer) and HTTPS. See [timer architecture](timer_architecture.md) §4.
 
+A grinder can count in turns (such as a Kingrinder K6 or a 1Zpresso). Its settings are stored as total clicks from zero and are typed and shown the way its dial writes them ("2.42", "1.9.1"). A grinder's page can also look up its specs and typical settings on the web, learn how far it sits from those typical settings and how far you usually move the dial, shift its saved settings after its zero point moved (Recalibrate), and add new burrs as a grinder of their own. See [grinders](api/grinders.md).
+
 ## Architecture at a Glance
 See [architecture.md](architecture.md) and [glossary.md](glossary.md).
 

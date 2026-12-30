@@ -24,11 +24,13 @@ export interface DialPreview {
   unreadable: UnreadableSetting[];
   emptied: number; // settings on AI suggestions and chat cards that would block, but nobody can edit
   oneDecimal: { setting: number; tens: number | null; units: number | null } | null; // ask what it means
+  high: Array<HeldSetting & { after: number }>; // come out above HIGH_TURNS, which is seldom meant (GRIND-DIAL-41)
   mayApply: boolean;
 }
 type Person = Parameters<typeof mayRewrite>[2];
 
 const MAX_EXAMPLES = 5;
+const HIGH_TURNS = 10;
 
 export function choiceError(from: Dial, to: Dial, { oldSettings }: DialChoice): string | null {
   return oldSettings === "read" && !hasTurns(to) && changesSettings(from, to) ? "oldSettings: a plain number dial can only keep the total clicks" : null;
@@ -48,19 +50,39 @@ function convert(from: Dial, to: Dial, choice: DialChoice, setting: number): num
   return result.ok ? result.value : null;
 }
 
-async function plan(tx: Tx, grinder: Grinder, to: Dial, choice: DialChoice, held: HeldSetting[]) {
+// The grinder without the settings a body sends: those are already on the new
+// dial and replace its own.
+function withoutSent(grinder: Grinder, sent: Partial<Grinder>): Grinder {
+  const old: Grinder = { ...grinder };
+  if (sent.settingMin !== undefined) old.settingMin = old.settingMax = null;
+  if (sent.startingSetting !== undefined) old.startingSetting = null;
+  if (sent.startingPoints !== undefined) old.startingPoints = null;
+  if (sent.typicalSettings !== undefined) old.typicalSettings = null;
+  return old;
+}
+
+async function plan(tx: Tx, grinder: Grinder, to: Dial, choice: DialChoice, sent: Partial<Grinder>) {
+  const old = withoutSent(grinder, sent);
+  const held = await heldSettings(tx, old);
   const read = (setting: number) => convert(grinder, to, choice, setting);
   // Left alone, 2.75 is still seen to be an old setting. A whole number would
   // look like a normal one on the new dial (GRIND-DIAL-24, 39).
   const blocks = (setting: number) => read(setting) === null && Number.isInteger(setting);
+  // Both ends of a range that would become the same setting (GRIND-DIAL-40).
+  // heldSettings lists the two ends one after the other.
+  const ends = held.filter((h) => h.kind === "typicalSetting" || h.kind === "settingMin" || h.kind === "settingMax");
+  const broken = new Set<HeldSetting>();
+  for (let i = 0; i + 1 < ends.length; i += 2) {
+    const [min, max] = [ends[i]!, ends[i + 1]!];
+    if (min.setting < max.setting && read(min.setting) !== null && read(min.setting) === read(max.setting)) broken.add(min).add(max);
+  }
   const ai = await aiSettings(tx, grinder);
-  const unreadable = held.flatMap((h): UnreadableSetting[] => (read(h.setting) === null ? [{ ...h, blocks: blocks(h.setting) }] : []));
-  return { read, blocks, ai, unreadable };
+  const unreadable = held.flatMap((h): UnreadableSetting[] => (read(h.setting) === null || broken.has(h) ? [{ ...h, blocks: broken.has(h) || blocks(h.setting) }] : []));
+  return { old, held, read, blocks, ai, unreadable };
 }
 
-export async function previewDial(tx: Tx, grinder: Grinder, to: Dial, choice: DialChoice, who: Person): Promise<DialPreview> {
-  const held = await heldSettings(tx, grinder);
-  const { read, blocks, ai, unreadable } = await plan(tx, grinder, to, choice, held);
+export async function previewDial(tx: Tx, grinder: Grinder, to: Dial, choice: DialChoice, who: Person, sent: Partial<Grinder>): Promise<DialPreview> {
+  const { held, read, blocks, ai, unreadable } = await plan(tx, grinder, to, choice, sent);
   const count = (...kinds: Array<HeldSetting["kind"]>) => held.filter((h) => kinds.includes(h.kind)).length;
   const settings = [...new Set(held.map((h) => h.setting))];
 
@@ -76,6 +98,10 @@ export async function previewDial(tx: Tx, grinder: Grinder, to: Dial, choice: Di
     unreadable,
     emptied: ai.settings.filter(blocks).length,
     oneDecimal: asked === undefined ? null : { setting: asked, tens: reading("tens", asked), units: reading("units", asked) },
+    high: held.flatMap((h) => {
+      const after = read(h.setting);
+      return choice.oldSettings === "read" && hasTurns(to) && after !== null && after > HIGH_TURNS * to.clicksPerTurn ? [{ ...h, after }] : [];
+    }),
     mayApply: choice.oldSettings === "totals" || (await mayRewrite(tx, grinder.id, who)),
   };
 }
@@ -86,14 +112,7 @@ export async function previewDial(tx: Tx, grinder: Grinder, to: Dial, choice: Di
 export async function convertSettings(tx: Tx, grinder: Grinder, to: Dial, choice: DialChoice, who: Person, sent: Partial<Grinder>): Promise<{ ok: true; own: Partial<Grinder> } | { ok: false; forbidden: true } | { ok: false; forbidden: false; unreadable: UnreadableSetting[] }> {
   if (choice.oldSettings === "totals") return { ok: true, own: {} };
   if (!(await mayRewrite(tx, grinder.id, who))) return { ok: false, forbidden: true };
-  const old: Grinder = { ...grinder };
-  if (sent.settingMin !== undefined) old.settingMin = old.settingMax = null;
-  if (sent.startingSetting !== undefined) old.startingSetting = null;
-  if (sent.startingPoints !== undefined) old.startingPoints = null;
-  if (sent.typicalSettings !== undefined) old.typicalSettings = null;
-
-  const held = await heldSettings(tx, old);
-  const { read, blocks, ai, unreadable } = await plan(tx, grinder, to, choice, held);
+  const { old, held, read, blocks, ai, unreadable } = await plan(tx, grinder, to, choice, sent);
   const stuck = unreadable.filter((u) => u.blocks);
   if (stuck.length > 0) return { ok: false, forbidden: false, unreadable: stuck };
   const next = (setting: number) => read(setting) ?? setting;

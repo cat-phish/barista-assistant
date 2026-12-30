@@ -9,9 +9,9 @@ import DialChangeDialog from './DialChangeDialog.vue';
 const K6: Dial = { ...PLAIN_DIAL, dialStyle: 'turns', clicksPerTurn: 60 };
 const grinder = (dial: Dial) => ({ id: 'g', name: 'K6', ...dial, usualAdjustment: 0.03, offsetValue: 0.05 }) as unknown as Grinder;
 const preview = (change: Partial<DialPreview> = {}): DialPreview => ({
-  counts: { brews: 12, recipes: 1, startingPoints: 0, experiments: 0 }, examples: [{ before: 2.42, after: 162 }], unreadable: [], emptied: 0, oneDecimal: null, mayApply: true, ...change,
+  counts: { brews: 12, recipes: 1, startingPoints: 0, experiments: 0 }, examples: [{ before: 2.42, after: 162 }], unreadable: [], emptied: 0, oneDecimal: null, high: [], mayApply: true, ...change,
 });
-const stuck = (change: Partial<UnreadableSetting>): UnreadableSetting => ({ kind: 'brew', id: 'b1', name: 'Onyx Guji', timestamp: '2026-10-12T12:00:00.000Z', setting: 2.75, blocks: false, ...change });
+const stuck = (change: Partial<UnreadableSetting>): UnreadableSetting => ({ kind: 'brew', id: 'b1', name: 'Onyx Guji', day: '2026-10-12', setting: 2.75, blocks: false, ...change });
 
 beforeEach(() => {
   // jsdom has no modal dialogs.
@@ -72,7 +72,7 @@ it('GRIND-DIAL-22: back to a plain number only keeps the total clicks', async ()
 });
 
 it('GRIND-DIAL-24, 39: lists what stays an old setting, and refuses while a setting blocks', async () => {
-  let unreadable = [stuck({}), stuck({ kind: 'startingPoint', id: null, name: 'filter cold_brew', timestamp: null })];
+  let unreadable = [stuck({}), stuck({ kind: 'startingPoint', id: null, name: 'filter cold_brew', day: null })];
   const { page, pick, understand, blocked } = await open(async () => preview({ unreadable, emptied: 2 }));
   expect(page.findAll('.left-alone li').map((l) => l.text())).toEqual(['2.75: Brew of Onyx Guji, Oct 12', '2.75: Starting point for cold brew']);
   expect(page.findComponent(RouterLinkStub).props('to')).toEqual({ name: 'journal-entry', params: { id: 'b1' } });
@@ -80,12 +80,21 @@ it('GRIND-DIAL-24, 39: lists what stays an old setting, and refuses while a sett
   await understand()!.find('input').setValue(true);
   expect(blocked()).toBe(false);
 
-  unreadable = [stuck({ kind: 'recipe', id: 'r1', name: 'House', timestamp: null, setting: 200, blocks: true })];
+  unreadable = [stuck({ kind: 'recipe', id: 'r1', name: 'House', day: null, setting: 200, blocks: true })];
   await pick('totals');
   await pick('read');
   expect(page.findAll('.blocking li').map((l) => l.text())).toEqual(['200: Recipe House']);
   expect(understand()).toBeUndefined();
   expect(blocked()).toBe(true);
+});
+
+it('GRIND-DIAL-41: lists what comes out above 10 turns with its brew, and still saves', async () => {
+  const { page, understand, blocked } = await open(async () => preview({ high: [{ ...stuck({ setting: 162 }), after: 9720 }] }));
+  expect(page.text()).toContain('above 10 turns');
+  expect(page.findAll('.high li').map((l) => l.text())).toEqual(['162 → 162.00 (9720 clicks): Brew of Onyx Guji, Oct 12']);
+  await understand()!.find('input').setValue(true);
+  expect(blocked()).toBe(false);
+  expect((await open(async () => preview())).page.text()).not.toContain('above 10 turns');
 });
 
 it('GRIND-DIAL-33: asks what an old 2.4 means only when it applies, starting on 40', async () => {

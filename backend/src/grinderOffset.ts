@@ -25,5 +25,7 @@ export function nextOffset(current: Dial & Offset, dial: Dial, body: Partial<Off
 export function offsetError(dial: Dial, { offsetMode, offsetValue }: Offset): string | null {
   if (offsetMode !== "typed") return offsetValue === null ? null : "offsetValue: only for a typed offset";
   if (offsetValue === null) return "offsetValue: needed for a typed offset";
+  const checked = offsetFields.offsetValue.safeParse(offsetValue); // a backup's or a list's isn't checked yet
+  if (!checked.success) return `offsetValue: ${checked.error.issues[0]!.message}`;
   return hasTurns(dial) && !Number.isInteger(offsetValue) ? "offsetValue: must be whole clicks on a dial with turns" : null;
 }

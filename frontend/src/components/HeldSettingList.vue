@@ -4,9 +4,11 @@
 import type { HeldSetting } from '../api/grinders';
 import { settingLabel } from '../lib/dialChange';
 import { formatGrind } from '../lib/format';
+import { grindCell } from '../lib/grindChart';
 import type { Dial } from '../lib/grindDial';
 
-defineProps<{ settings: HeldSetting[]; dial: Dial }>(); // dial: the one they're written in
+// dial: the one they're written in. newDial: also shows what each becomes there.
+defineProps<{ settings: Array<HeldSetting & { after?: number }>; dial: Dial; newDial?: Dial }>();
 
 function linkTo(s: HeldSetting) {
   if (!s.id) return null;
@@ -18,7 +20,7 @@ function linkTo(s: HeldSetting) {
 <template>
   <ul>
     <li v-for="(s, i) in settings" :key="i">
-      {{ formatGrind(s.setting, dial) }}:
+      {{ formatGrind(s.setting, dial) }}{{ newDial && s.after !== undefined ? ` → ${grindCell(s.after, newDial)}` : '' }}:
       <RouterLink v-if="linkTo(s)" :to="linkTo(s)!">{{ settingLabel(s) }}</RouterLink>
       <template v-else>{{ settingLabel(s) }}</template>
     </li>

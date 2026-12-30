@@ -135,9 +135,16 @@ own, else `403`.
   from 60 to 40 clicks per turn, or 200 on a plain K6, which would be 200
   turns. On a saved suggestion or a chat card, which nobody can edit, such a
   setting is emptied instead.
+- **A range whose two ends become the same setting** (the dial's range or a
+  typical setting): also `dial_unreadable`, with both ends in the list.
+  Example: 2.04 to 2.4 with 60 clicks per turn and `oneDecimal: "units"` would
+  be 124 to 124.
+- **A setting that comes out above 10 turns** isn't refused, but the preview
+  lists it in `high`. An old 162 that was already total clicks would become
+  162 turns, 9720 clicks.
 - **Settings sent in the same `PATCH`** (range, starting points, typical settings) are already on
   the new dial. They replace the old ones and aren't converted, so don't send
-  the ones that didn't change.
+  the ones that didn't change. Send the same ones to `dial-preview`.
 - **From `plain` with `read`**, `usualAdjustment` and `stepSize` are cleared
   unless they're sent: they're distances on the old dial, not clicks.
 - **From `plain` to a dial with turns**, with `read` or `totals` or without
@@ -147,7 +154,8 @@ own, else `403`.
 In the app, the grinder form asks for this in a dialog
 (`DialChangeDialog.vue`). It opens when a preview has any `examples` or
 `unreadable`, so when something holds a setting. The form then sends only the
-range, starting points and typical settings the person changed, and `usualAdjustment` as typed in
+range, starting points and typical settings the person changed (the dialog's
+preview gets them too), and `usualAdjustment` as typed in
 the dialog when the old dial was a plain number. The dialog says when a typed
 calibration offset isn't kept.
 
@@ -242,8 +250,8 @@ the brews made with it (see `DELETE` below).
   settings; `404` not in this workspace; `409` name taken, or with a `code`:
   - `dial_needs_choice`: a dial change on a grinder with history, without
     `oldSettings`.
-  - `dial_unreadable`: some settings can't exist on the new dial. `unreadable`
-    lists them, as in the preview below.
+  - `dial_unreadable`: some settings can't exist on the new dial, or a range's
+    ends would become the same. `unreadable` lists them, as in the preview below.
 
 ## `POST /api/workspaces/:workspaceId/grinders/:grinderId/dial-preview`
 
@@ -251,7 +259,9 @@ What a dial change would do to the saved settings. It changes nothing.
 
 - **Auth Required:** `true` (role `owner` or `barista`)
 - **Body:** the new dial's fields, `oldSettings` (required) and `oneDecimal`,
-  as for `PATCH`. No other fields.
+  as for `PATCH`. Also the `settingMin`, `settingMax`, `startingSetting`,
+  `startingPoints` and `typicalSettings` the same `PATCH` will send: what they
+  replace is left out of the answer. No other fields.
 - **Success (`200 OK`):**
 
 ```json
@@ -259,10 +269,13 @@ What a dial change would do to the saved settings. It changes nothing.
   "counts": { "brews": 12, "recipes": 2, "startingPoints": 1, "experiments": 0 },
   "examples": [{ "before": 2.42, "after": 162 }],
   "unreadable": [
-    { "kind": "brew", "id": "uuid", "name": "Onyx Southern Weather", "timestamp": "2026-10-12T08:00:00.000Z", "setting": 2.75, "blocks": false }
+    { "kind": "brew", "id": "uuid", "name": "Onyx Southern Weather", "day": "2026-10-12", "setting": 2.75, "blocks": false }
   ],
   "emptied": 0,
   "oneDecimal": { "setting": 2.4, "tens": 160, "units": 124 },
+  "high": [
+    { "kind": "brew", "id": "uuid", "name": "Onyx Southern Weather", "day": "2026-10-14", "setting": 162, "after": 9720 }
+  ],
   "mayApply": true
 }
 ```
@@ -276,15 +289,18 @@ What a dial change would do to the saved settings. It changes nothing.
     `startingPoint`, `typicalSetting`, `settingMin` or `settingMax`. `id` is the brew's, recipe's
     or experiment's, else `null`. `name` is the brew's coffee, the recipe's or
     experiment's name, or a starting point's or typical setting's method and style
-    (`"filter cold_brew"`). `timestamp` is the brew's. `blocks: true` is a
-    whole number, which refuses the change; the others are left alone.
+    (`"filter cold_brew"`). `day` is the brew's own local day, else `null`.
+    `blocks: true` refuses the change: a whole number, or an end of a range
+    whose ends would become the same. The others are left alone.
   - `emptied`: how many settings on suggestions and chat cards would be
     emptied. Only the number, since chats are private.
   - `oneDecimal`: set when the saved settings include an old "2.4" (above),
     with one as the example and what it would become. `null` for a reading its
     dial doesn't have, and when there's nothing to ask.
+  - `high`: with `read`, every setting that comes out above 10 turns, as in
+    `unreadable`, with `after` as stored. Only a warning.
   - `mayApply`: whether the caller may save this choice.
-- **Errors:** `400` a wrong dial, or `read` for a `plain` one; `403` viewer;
+- **Errors:** `400` a wrong dial or setting, or `read` for a `plain` one; `403` viewer;
   `404` not in this workspace.
 
 ## `POST /api/workspaces/:workspaceId/grinders/:grinderId/recalibrate`
@@ -293,8 +309,9 @@ Shifts the grinder's saved settings by a fixed amount, for when its zero point
 was moved (`docs/specs/features/F-GRINDER-DATA.md`). With −3, an old 20 becomes
 17. The opposite shift with the same range undoes it.
 
-- **Auth Required:** `true` (role `owner`; a `barista` only when every brew it
-  covers, and every experiment with a setting for the grinder, is their own)
+- **Auth Required:** `true` (role `owner`; a `barista` only when every brew and
+  experiment it changes is their own. A finished experiment is never changed,
+  and an open one only with `includeRecipes`)
 - **Body**, every field required:
   `{ "shift": -3, "from": "2026-12-01", "to": null, "includeRecipes": true, "dryRun": true }`
   - `shift`: positive is coarser. −9999 to 9999 with ≤ 2 decimals, not 0; whole
@@ -323,7 +340,7 @@ was moved (`docs/specs/features/F-GRINDER-DATA.md`). With −3, an old 20 become
   - `examples`: up to five different settings, the newest brews' first, as
     stored.
   - `inTheWay`: the settings that would go below 0 or above 9999, each
-    `{ kind, id, name, timestamp, setting }` as in `unreadable` above. Any of
+    `{ kind, id, name, day, setting }` as in `unreadable` above. Any of
     them stops the change.
   - `mayApply`: whether the caller may do it.
 - **Errors:** `400` invalid body; `403` viewer, or a barista who may not

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Asks what a grinder's saved settings are when its dial changes, and shows
 // what each answer does before it's saved (docs/api/grinders.md §3b,
-// "Changing the dial"; GRIND-DIAL-20 to 26, 33, 34, 39).
+// "Changing the dial"; GRIND-DIAL-20 to 26, 33, 34, 39 to 41).
 import { computed, ref, watch } from 'vue';
 import { errorMessage } from '../api/client';
 import type { DialChoice, DialPreview } from '../api/grinders';
@@ -133,8 +133,12 @@ async function confirm(): Promise<void> {
         </ul>
       </template>
       <template v-if="blocking.length">
-        <p class="form-error" role="alert">These don't exist on the new dial, so nothing can be converted. Fix them first{{ blocking.some((u) => u.kind === 'experiment') ? ' (an experiment has to be deleted)' : '' }}:</p>
+        <p class="form-error" role="alert">These don't exist on the new dial, or both ends of a range become the same there, so nothing can be converted. Fix them first{{ blocking.some((u) => u.kind === 'experiment') ? ' (an experiment has to be deleted)' : '' }}:</p>
         <HeldSettingList class="blocking" :settings="blocking" :dial="grinder" />
+      </template>
+      <template v-if="preview.high.length">
+        <p>These come out above 10 turns. If that's too high, they may already be total clicks:</p>
+        <HeldSettingList class="high" :settings="preview.high" :dial="grinder" :new-dial="dial" />
       </template>
       <template v-if="leftAlone.length">
         <p>These can't be read on the new dial. They stay as they are, marked "(old setting)", and aren't used until you edit them:</p>

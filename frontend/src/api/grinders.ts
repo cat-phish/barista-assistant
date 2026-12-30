@@ -14,9 +14,11 @@ export interface HeldSetting {
   kind: 'brew' | 'recipe' | 'experiment' | 'startingSetting' | 'startingPoint' | 'typicalSetting' | 'settingMin' | 'settingMax';
   id: string | null;
   name: string | null; // a starting point's or typical setting's method and style: "filter cold_brew"
-  timestamp: string | null;
+  day: string | null; // a brew's own local day: "2026-10-12"
   setting: number;
 }
+// The grinder's own settings changed in the same edit, on the new dial.
+export type SentSettings = Partial<Pick<GrinderDetails, 'settingMin' | 'settingMax' | 'startingSetting' | 'startingPoints' | 'typicalSettings'>>;
 export interface UnreadableSetting extends HeldSetting {
   blocks: boolean; // refuses the change; else it's left alone
 }
@@ -26,6 +28,7 @@ export interface DialPreview {
   unreadable: UnreadableSetting[];
   emptied: number;
   oneDecimal: { setting: number; tens: number | null; units: number | null } | null;
+  high: Array<HeldSetting & { after: number }>; // above 10 turns on the new dial, which is seldom meant
   mayApply: boolean;
 }
 
@@ -96,7 +99,7 @@ export const grindersApi = {
   update: (workspaceId: string, id: string, input: Partial<GrinderDetails> & Partial<DialChoice> & { name?: string; archived?: boolean }) =>
     api.patch<{ grinder: Grinder }>(`${base(workspaceId)}/${id}`, input),
   // What a dial change would do to the saved settings. Changes nothing.
-  dialPreview: (workspaceId: string, id: string, input: Partial<Dial> & DialChoice) => api.post<DialPreview>(`${base(workspaceId)}/${id}/dial-preview`, input),
+  dialPreview: (workspaceId: string, id: string, input: Partial<Dial> & SentSettings & DialChoice) => api.post<DialPreview>(`${base(workspaceId)}/${id}/dial-preview`, input),
   recalibrate: (workspaceId: string, id: string, input: Recalibrate) => api.post<Recalibration>(`${base(workspaceId)}/${id}/recalibrate`, input),
   newBurrs: (workspaceId: string, id: string, input: NewBurrs) => api.post<{ grinder: Grinder }>(`${base(workspaceId)}/${id}/new-burrs`, input),
   usualMoves: (workspaceId: string, id: string) => api.get<{ usualMoves: UsualMove[] }>(`${base(workspaceId)}/${id}/usual-moves`),

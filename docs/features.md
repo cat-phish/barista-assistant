@@ -185,7 +185,8 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   converted (2.42 becomes 162 clicks), or already total clicks, which stay. It
   shows up to five settings before and after, how many brews, recipes and
   starting points it covers, and which can't be read. If an old "2.4" can mean
-  40 clicks or 4, it asks which. Converting needs **I understand**, and a
+  40 clicks or 4, it asks which. It also lists every setting that comes out
+  above 10 turns, since that one may already be total clicks. Converting needs **I understand**, and a
   barista can do it only when all the brews are their own. A setting that can't
   be read is shown as "2.75 (old setting)" until you edit it.
   **Typical settings** on a grinder's page is a list of the usual range for each
@@ -218,7 +219,8 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   points and open experiments. The dialog first shows some settings before and
   after, how many it covers and how many of the brews are other people's. It
   needs **I understand**, changes nothing if a setting would go below 0, and a
-  barista can do it only when the brews and experiments are their own. The
+  barista can do it only when the brews and experiments it changes are their
+  own. The
   opposite change with the same dates puts them back.
   **New burrs** on a grinder's page adds the grinder again with other burrs, such
   as "DF64 (SSP MP)", so settings from the two never mix. The new one gets the

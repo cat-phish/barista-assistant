@@ -1213,6 +1213,17 @@ the history of what was built and why; this file is what's next.
   - **Size:** L
   - **Depends on:** nothing.
 
+- B-130 [idea] [medium] (2026-12-30, from cycle audit) A note on an AI chat card when its grinder was recalibrated after the message
+  - **Area:** AI suggestions
+  - **Status:** planned (decided 2026-12-30), as its own small PR.
+  - **Why:** Recalibrate doesn't shift the grind settings on old chat cards, so
+    an old card gives a setting from before the shift.
+  - **Approach:** store when a grinder was last recalibrated (a new column on
+    `grinders`, a migration and the workspace backup). A card whose message is
+    older than that shows a small note. The setting on the card isn't changed,
+    and AI suggestions get no note.
+  - **Size:** S
+
 ## Issues
 
 - B-111 [bug] [low] (2026-12-28, from B-110) Report to Chromium: Vanadium connects to the scale but often passes no packets on
@@ -1558,6 +1569,32 @@ the history of what was built and why; this file is what's next.
   - **Why:** two Cooldown audits running (2026-12-14, 2026-12-22) found new imports of one route module from another, or from a service module into a route. The fix each time was moving the shared piece to a non-route module by hand. About 15 such imports are left today, e.g. `routes/server.ts` -> `./auth.js` (`loginLimiter`), `routes/analyze.ts` -> `./aiPrompt.js` and `./aiPreferences.js`, `csv.ts` -> `./routes/brewLogs.js`, `photos.ts` -> `./routes/yearSong.js`.
   - **Approach:** move each shared export into a non-route module under `backend/src/` (as `insightCharts.ts` and `notificationChannels.ts` did), then add a Biome `noRestrictedImports` override (`patterns`) so files in `backend/src/routes/` can't import sibling routes and other `backend/src/` files except `app.ts` and `index.ts` can't import `routes/`.
   - **Size:** M
+
+- B-117 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Don't lock AI suggestions and chat messages for a dial preview, and write only the rows whose settings change (`backend/src/grinderRewrite.ts:71`, `backend/src/grinderRewrite.ts:112`).
+
+- B-118 [debt] [low] (2026-12-30, from slop-audit) Quick fix: On a dial with turns, the grinder API should refuse a usual adjustment that isn't whole clicks and clear the step size, also after "keep the total clicks" (`backend/src/routes/grinders.ts:93`, `backend/src/dialConvert.ts:113`).
+
+- B-119 [debt] [low] (2026-12-30, from slop-audit) Quick fix: `publishedToSetting` should treat 0 turns like any other turn, not as "nothing given" (`shared/src/grindDial.ts:94`).
+
+- B-120 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Limit the dial setups sent with each chat reply: no archived grinders that aren't attached, no examples above 9999 clicks (`worker/src/chatGrind.ts:24`).
+
+- B-121 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Learn the calibration offset without copying the list for every brew, and skip it when a typed offset is used or it is off (`shared/src/calibrationOffset.ts:42`, `worker/src/typicalGrind.ts:21`).
+
+- B-122 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Wait until typing stops before the Recalibrate dialog asks for a new preview (`frontend/src/components/RecalibrateDialog.vue:73`).
+
+- B-123 [debt] [low] (2026-12-30, from slop-audit) Editing a brew and changing its grinder's dial take their locks in opposite orders, so one of two requests at the same moment can fail with a server error (`backend/src/routes/brewLogs.ts:1043`, `backend/src/brewGrinder.ts:31`).
+
+- B-124 [debt] [low] (2026-12-30, from slop-audit) A list import checks a grinder's dial without locking it, so a dial change at the same moment could give imported settings another meaning (`backend/src/listImport.ts:193`).
+
+- B-125 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Stop a grinder lookup after 120 seconds in the browser too, for a stalled connection or a proxy with a shorter limit (`frontend/src/components/GrinderLookup.vue:28`).
+
+- B-126 [debt] [low] (2026-12-30, from slop-audit) Return only the published parts from the grinder lookup, since the page converts them itself (`worker/src/grinderWeb.ts:109`, `frontend/src/lib/grinderLookup.ts:41`).
+
+- B-127 [debt] [low] (2026-12-30, from slop-audit) Keep the dial's column list, dial comparison and median in one shared place each (`backend/src/grindDial.ts:18`, `worker/src/equipment.ts:19`, `shared/src/statsRows.ts:225`, `frontend/src/lib/dialForm.ts:50`, `shared/src/usualMoves.ts:20`).
+
+- B-128 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Expect exactly 404 for an outsider in the grinder lookup test, and give the Web lookups settings test a complete AI configuration so it mounts without Vue warnings (`backend/tests/grinder-lookup.test.ts:81`, `frontend/src/views/SettingsAiView.test.ts:17`).
+
+- B-129 [debt] [low] (2026-12-30, from slop-audit) Quick fix: On a plain dial, a setting between 9999 and 10000 can be shifted down by Recalibrate but not back up (`backend/src/recalibrate.ts:49`).
 
 ## Questions
 

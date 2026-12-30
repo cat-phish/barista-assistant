@@ -137,7 +137,7 @@ describe("a dial change with old settings", () => {
     // One the new dial doesn't have refuses the change: 162 is 2.42.
     const refused = await s.patch({ clicksPerTurn: 40, ...read });
     expect(refused.status).toBe(409);
-    expect(refused.body.unreadable).toEqual([{ kind: "typicalSetting", id: null, name: "filter", timestamp: null, setting: 162, blocks: true }]);
+    expect(refused.body.unreadable).toEqual([{ kind: "typicalSetting", id: null, name: "filter", day: null, setting: 162, blocks: true }]);
     expect((await s.patch({ clicksPerTurn: 40, ...totals })).body.grinder.typicalSettings).toEqual([row(120, 162)]);
   });
 
@@ -176,8 +176,8 @@ describe("a dial change with old settings", () => {
     const suggestion = await s.suggestion(2.75, null);
     const { body } = await s.preview({ ...K6, ...read });
     expect(body.unreadable).toEqual([
-      { kind: "brew", id: odd, name: "Onyx Southern Weather", timestamp: "2026-10-12T08:00:00.000Z", setting: 2.75, blocks: false },
-      { kind: "recipe", id: recipe, name: "Odd", timestamp: null, setting: 2.75, blocks: false },
+      { kind: "brew", id: odd, name: "Onyx Southern Weather", day: "2026-10-12", setting: 2.75, blocks: false },
+      { kind: "recipe", id: recipe, name: "Odd", day: null, setting: 2.75, blocks: false },
     ]);
     expect(body.examples).toEqual([{ before: 2.42, after: 162 }]);
     expect((await s.patch({ ...K6, ...read })).status).toBe(200);
@@ -213,6 +213,24 @@ describe("a dial change with old settings", () => {
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     expect(saved.body.grinder).toMatchObject({ clicksPerTurn: 40, startingSetting: 39 });
     expect([await s.settingOf(fine), await s.settingOf(odd), await recipeSetting(s, recipe)]).toEqual([110, 115, 70]);
+  });
+
+  it("test_GRIND_DIAL_40_a_range_whose_ends_would_meet_refuses_and_is_listed", async () => {
+    const row = { method: "filter", style: null, from: 2.04, to: 2.4, url: null };
+    const s = await setup({ settingMin: 2.04, settingMax: 2.4, typicalSettings: [row] });
+    const units = { ...K6, ...read, oneDecimal: "units" }; // both become 124
+    const listed = [["typicalSetting", 2.04, true], ["typicalSetting", 2.4, true], ["settingMin", 2.04, true], ["settingMax", 2.4, true]];
+    const seen = (list: Array<{ kind: string; setting: number; blocks: boolean }>) => list.map((u) => [u.kind, u.setting, u.blocks]);
+    expect(seen((await s.preview(units)).body.unreadable)).toEqual(listed);
+    const refused = await s.patch(units);
+    expect([refused.status, refused.body.code]).toEqual([409, "dial_unreadable"]);
+    expect(seen(refused.body.unreadable)).toEqual(listed);
+    expect(await s.grinder()).toMatchObject({ dialStyle: "plain", settingMin: 2.04, settingMax: 2.4, typicalSettings: [row] });
+    // Read as 40 they're apart, and "already total clicks" rewrites nothing.
+    expect((await s.preview({ ...units, oneDecimal: "tens" })).body.unreadable).toEqual([]);
+    // Corrected in the same change, it saves.
+    const fixed = await s.patch({ ...units, settingMin: 124, settingMax: 160, typicalSettings: null });
+    expect(fixed.body.grinder).toMatchObject({ dialStyle: "turns", settingMin: 124, settingMax: 160, typicalSettings: null });
   });
 
   it("test_GRIND_DIAL_24_39_a_whole_old_number_that_is_too_high_refuses_too", async () => {
@@ -301,12 +319,39 @@ describe("the preview", () => {
       unreadable: [],
       emptied: 0,
       oneDecimal: { setting: 2.3, tens: 150, units: 123 },
+      high: [],
       mayApply: true,
     });
     expect(await s.settingOf(logs[0]!)).toBe(2.11);
     expect(await recipeSetting(s, recipe)).toBe(2.42);
     expect((await s.cards(message)).proposals).toEqual([s.card(2.42)]);
     expect(await s.grinder()).toMatchObject({ dialStyle: "plain", startingSetting: 2.3 });
+  });
+
+  it("test_GRIND_DIAL_39_settings_corrected_in_the_same_edit_are_left_out", async () => {
+    const row = { method: "filter", style: null, from: 55, to: 59, url: null };
+    const s = await setup({ ...K6, settingMin: 0, settingMax: 119, startingSetting: 59, startingPoints: [{ method: "filter", style: null, setting: 58 }], typicalSettings: [row] });
+    const body = { clicksPerTurn: 40, ...read };
+    expect((await s.preview(body)).body.unreadable).toHaveLength(5);
+    const fixed = { settingMin: 0, settingMax: 79, startingSetting: 39, startingPoints: [{ method: "filter", style: null, setting: 38 }], typicalSettings: null };
+    const res = await s.preview({ ...body, ...fixed });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({ unreadable: [], examples: [], counts: { startingPoints: 0 } });
+    expect((await s.patch({ ...body, ...fixed })).status).toBe(200);
+    // They're on the new dial, and checked as for the change.
+    expect((await s.preview({ clicksPerTurn: 60, ...read, startingSetting: 1.5 })).status).toBe(400);
+    expect((await s.preview({ clicksPerTurn: 60, ...read, settingMin: 9, settingMax: 5 })).status).toBe(400);
+  });
+
+  it("test_GRIND_DIAL_41_lists_every_setting_that_comes_out_above_10_turns", async () => {
+    const s = await setup({ startingSetting: 11 });
+    const [log, recipe] = [await s.brew(162), await s.recipe(12)];
+    await s.brew(10); // exactly 10 turns isn't
+    await s.brew(2.42);
+    const high = (await s.preview({ ...K6, ...read })).body.high as Array<Record<string, unknown>>;
+    expect(high.map((h) => [h.kind, h.id, h.setting, h.after])).toEqual([["brew", log, 162, 9720], ["recipe", recipe, 12, 720], ["startingSetting", null, 11, 660]]);
+    expect((await s.preview({ ...K6, ...totals })).body.high).toEqual([]);
+    expect((await s.patch({ ...K6, ...read })).status).toBe(200); // a warning only
   });
 
   it("lists others' brews, but never what's in their private chats", async () => {

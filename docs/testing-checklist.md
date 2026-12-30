@@ -601,3 +601,14 @@ to try on the test server.
 - [ ] Look up a grinder with a made-up name: it says "Nothing found for this grinder. You can type its settings yourself.", and lists the pages it looked at. (006208c, 2026-12-30)
 - [ ] The lookup card is gone with Web lookups off, without an AI model, for a viewer, and on Add grinder. (006208c, 2026-12-30)
 - [ ] On a phone, the results, links and Use buttons fit. (006208c, 2026-12-30)
+
+## 2026-12-30: `711db87`
+
+- [ ] On a plain number grinder with a starting point of 200, change the dial to Turns and clicks with 60 clicks per turn, type 2.42 as the starting point in the same edit and save: the dialog doesn't list the 200, and **Convert and save** works after **I understand**. (711db87, 2026-12-30)
+- [ ] On a plain number grinder with a setting range of 2.04 to 2.4 and nothing else saved, change the dial to 60 clicks per turn. In the dialog pick "2 turns, 4 clicks" for the old 2.4: both ends of the range are listed and it can't be saved. Pick "2 turns, 40 clicks": it can. (711db87, 2026-12-30)
+- [ ] Give a plain number grinder a brew at 162 and change its dial to 60 clicks per turn: under "These come out above 10 turns" the dialog lists "162 → 162.00 (9720 clicks)" with a link to the brew. It can still be saved. Press Cancel, or pick "They're already total clicks": the list is gone. (711db87, 2026-12-30)
+- [ ] On a plain number grinder without any saved settings, type an offset of 0.5 and save. Change the dial to Turns and clicks: the page says the typed offset goes back to the learned one, and saving works. (711db87, 2026-12-30)
+- [ ] Brew on one grinder, and on the log form pick another with a different dial: the grind box is empty and stays empty. Pick the first one again: its setting is back. Repeat a brew, and use a proposal from AI chat: both still fill in the grind on brew setup. (711db87, 2026-12-30)
+- [ ] As a barista, open **Recalibrate** on a grinder with only your own brews and someone else's finished experiment: you can do it. With someone else's open experiment you can only after unticking **Also update recipes and starting points**. (711db87, 2026-12-30)
+- [ ] Recalibrate far enough down that a brew would go below 0: the brew is listed with the same day the Journal shows for it. (711db87, 2026-12-30)
+- [ ] Look up a bean or a grinder on the web: every link beside a value opens the page the value came from. (711db87, 2026-12-30)
