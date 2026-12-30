@@ -9,12 +9,15 @@ export interface DialChoice {
   oldSettings: 'read' | 'totals';
   oneDecimal?: 'tens' | 'units';
 }
-export interface UnreadableSetting {
+// One saved setting of a grinder, and where it is.
+export interface HeldSetting {
   kind: 'brew' | 'recipe' | 'experiment' | 'startingSetting' | 'startingPoint' | 'settingMin' | 'settingMax';
   id: string | null;
   name: string | null; // a starting point's method and style: "filter cold_brew"
   timestamp: string | null;
   setting: number;
+}
+export interface UnreadableSetting extends HeldSetting {
   blocks: boolean; // refuses the change; else it's left alone
 }
 export interface DialPreview {
@@ -23,6 +26,22 @@ export interface DialPreview {
   unreadable: UnreadableSetting[];
   emptied: number;
   oneDecimal: { setting: number; tens: number | null; units: number | null } | null;
+  mayApply: boolean;
+}
+
+// Shifting the saved settings after the zero point moved (docs/api/grinders.md
+// §3b). from and to are the first and last day of the brews; null = no limit.
+export interface Recalibrate {
+  shift: number;
+  from: string | null;
+  to: string | null;
+  includeRecipes: boolean;
+  dryRun: boolean; // changes nothing
+}
+export interface Recalibration {
+  counts: DialPreview['counts'] & { othersBrews: number };
+  examples: DialPreview['examples'];
+  inTheWay: HeldSetting[]; // would go below 0 or above 9999, which stops the change
   mayApply: boolean;
 }
 
@@ -44,6 +63,7 @@ export const grindersApi = {
     api.patch<{ grinder: Grinder }>(`${base(workspaceId)}/${id}`, input),
   // What a dial change would do to the saved settings. Changes nothing.
   dialPreview: (workspaceId: string, id: string, input: Partial<Dial> & DialChoice) => api.post<DialPreview>(`${base(workspaceId)}/${id}/dial-preview`, input),
+  recalibrate: (workspaceId: string, id: string, input: Recalibrate) => api.post<Recalibration>(`${base(workspaceId)}/${id}/recalibrate`, input),
   usualMoves: (workspaceId: string, id: string) => api.get<{ usualMoves: UsualMove[] }>(`${base(workspaceId)}/${id}/usual-moves`),
   // What a delete would unlink or remove (README, "Archiving and deleting").
   usage: (workspaceId: string, id: string) => api.get<Usage>(`${base(workspaceId)}/${id}/usage`),

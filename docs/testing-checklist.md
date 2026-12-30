@@ -543,3 +543,13 @@ to try on the test server.
 - [ ] On a grinder whose page says "You usually move about 3 clicks for filter", leave **Usual adjustment** empty and preview an analysis of one of your filter brews on it: `usualAdjustment` is 3 under `equipment`. The preview for **Suggest parameters** on that grinder shows the same. (a1abc4f, 2026-12-30)
 - [ ] Type 2 as its Usual adjustment and preview again: it is 2, and the page still shows the learned line. (a1abc4f, 2026-12-30)
 - [ ] In Settings → AI, turn off **Grinder details** and preview again: there is no `usualAdjustment`. Then turn it back on. (a1abc4f, 2026-12-30)
+
+## 2026-12-30: `eab69dc`
+
+- [ ] Edit a grinder with brews, a recipe and a starting point, and press **Recalibrate**. Choose − and 1: the dialog shows some of your settings before and after ("An old setting of 20 is now 19") and how many brews, recipes and starting points it covers. The red **Recalibrate** button works only after **I understand**. Afterwards the Journal, the recipe and the grinder's page show the new settings. Then do + and 1: they are all back. (eab69dc, 2026-12-30)
+- [ ] Set **Brews from** and **Brews to** to one day and untick **Also update recipes and starting points**: only that day's brews are counted, and only they change. (eab69dc, 2026-12-30)
+- [ ] Type 0 as the amount: it is refused. Type an amount larger than your lowest setting with −: the dialog lists the brews in the way, with links, and can't be confirmed. (eab69dc, 2026-12-30)
+- [ ] On a K6 (Turns and clicks), the amount is in whole clicks and the settings read like "An old setting of 2.42 is now 2.39". (eab69dc, 2026-12-30)
+- [ ] Change something on the grinder's page without saving: **Recalibrate** can't be pressed until you save or put it back. (eab69dc, 2026-12-30)
+- [ ] As a barista, on a grinder with someone else's brews: the dialog says an owner has to do it. As an owner, it says how many of the brews were made by other people. (eab69dc, 2026-12-30)
+- [ ] On a phone, open the dialog: the two dates and all buttons fit, and it scrolls when the list is long. (eab69dc, 2026-12-30)

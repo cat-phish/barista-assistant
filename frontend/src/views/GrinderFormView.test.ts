@@ -6,6 +6,7 @@ import { ApiError } from '../api/client';
 import { type DialPreview, grindersApi } from '../api/grinders';
 import type { Grinder } from '../api/types';
 import DialChangeDialog from '../components/DialChangeDialog.vue';
+import RecalibrateDialog from '../components/RecalibrateDialog.vue';
 import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
 import { useWorkspaceStore } from '../stores/workspace';
 import GrinderFormView from './GrinderFormView.vue';
@@ -36,7 +37,7 @@ beforeEach(() => {
 
 async function edit() {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)*', name: 'grinders', component: { template: '<i />' } }] });
-  const page = mount(GrinderFormView, { props: { id: 'g' }, global: { plugins: [router], stubs: { AppHeader: true, DeleteSection: true, DialChangeDialog: true } } });
+  const page = mount(GrinderFormView, { props: { id: 'g' }, global: { plugins: [router], stubs: { AppHeader: true, DeleteSection: true, DialChangeDialog: true, RecalibrateDialog: true } } });
   await flushPromises();
   const set = (id: string, value: string | boolean) => page.find(`#grinder-${id}`).setValue(value);
   const text = (id: string) => (page.find(`#grinder-${id}`).element as HTMLInputElement).value;
@@ -44,7 +45,7 @@ async function edit() {
     await page.find('form').trigger('submit');
     await flushPromises();
   };
-  return { page, set, text, save };
+  return { page, router, set, text, save };
 }
 
 it('GRIND-DIAL-19: a switch between the styles with turns rewrites the saved settings and keeps their clicks', async () => {
@@ -165,4 +166,30 @@ it('USUAL-GRIND-6, 8: nothing learned or a failed load only leaves the lines out
   expect(text('min')).toBe('1.03');
   await save();
   expect(update).toHaveBeenCalledOnce();
+});
+
+it('GRINDER-DATA-30: Recalibrate works on the saved grinder, so changes on the form are saved first', async () => {
+  const recalibrate = vi.spyOn(grindersApi, 'recalibrate').mockResolvedValue({ counts: { brews: 1, othersBrews: 0, recipes: 0, startingPoints: 0, experiments: 0 }, examples: [], inTheWay: [], mayApply: true });
+  const { page, router, set } = await edit();
+  const button = page.find<HTMLButtonElement>('.recalibrate button');
+  await set('starting', '1.05');
+  expect(button.element.disabled).toBe(true);
+  expect(page.text()).toContain('Save your changes on this page first');
+  await set('starting', '1.04');
+  expect(button.element.disabled).toBe(false);
+  await button.trigger('click');
+  const dialog = page.findComponent(RecalibrateDialog);
+  expect(dialog.props()).toMatchObject({ open: true, grinder: { id: 'g' } });
+  const body = { shift: -3, from: null, to: null, includeRecipes: true, dryRun: true };
+  await dialog.props('run')(body);
+  expect(recalibrate).toHaveBeenCalledWith('w1', 'g', body);
+  // Leaves the page: its form still holds the old starting points.
+  const push = vi.spyOn(router, 'push');
+  dialog.vm.$emit('done');
+  expect(push).toHaveBeenCalledWith({ name: 'grinders' });
+});
+
+it('a viewer has no Recalibrate', async () => {
+  useWorkspaceStore().workspaces[0]!.role = 'viewer';
+  expect((await edit()).page.find('.recalibrate').exists()).toBe(false);
 });

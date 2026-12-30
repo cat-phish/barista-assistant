@@ -187,8 +187,17 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   40 clicks or 4, it asks which. Converting needs **I understand**, and a
   barista can do it only when all the brews are their own. A setting that can't
   be read is shown as "2.75 (old setting)" until you edit it.
-  The AI works with the total clicks on such a grinder: its text talks in
-  changes ("4 clicks finer"), and a setting it suggests is shown the dial's way.
+  **Recalibrate** on a grinder's page shifts its saved settings after you moved
+  its zero point: with − and 3, an old 20 becomes 17. It covers all brews or
+  those between two days, and, unless you untick it, the recipes, starting
+  points and open experiments. The dialog first shows some settings before and
+  after, how many it covers and how many of the brews are other people's. It
+  needs **I understand**, changes nothing if a setting would go below 0, and a
+  barista can do it only when the brews and experiments are their own. The
+  opposite change with the same dates puts them back.
+  The AI works with the total clicks on a grinder whose dial has turns: its text
+  talks in changes ("4 clicks finer"), and a setting it suggests is shown the
+  dial's way.
   In AI chat a setting is shown both ways, "1.9.1 (34 clicks)", and you can type
   one as your dial shows it; the reply repeats it, so a misreading is easy to see.
 - **Brewers:** whatever makes the coffee (V60, French press, AeroPress, OXO
