@@ -163,6 +163,38 @@ describe("brew logs", () => {
     expect(await copyOf(plain.body.brewLog.id)).toBeNull();
   });
 
+  it("GRIND-DIAL-6, 17: a grind setting is whole clicks from 0 to 9999 on a dial with turns, and comes with the dial", async () => {
+    const { owner, ws } = await setup();
+    const bean = await newBean(owner, ws.id);
+    const logs = `/api/workspaces/${ws.id}/brew-logs`;
+    const addGrinder = async (body: object) => (await owner.agent.post(`/api/workspaces/${ws.id}/grinders`).send(body).expect(201)).body.grinder.id as string;
+    const k6 = await addGrinder({ name: "K6", dialStyle: "turns", clicksPerTurn: 60 });
+    const plain = await addGrinder({ name: "C40" });
+    const body = { beanId: bean, actualDoseGrams: 15, actualWaterGrams: 250, actualTimeSec: 180 };
+    const log = (grinderId: string | null, actualGrindSetting: number | null) => owner.agent.post(logs).send({ ...body, grinderId, actualGrindSetting });
+
+    for (const bad of [2.42, -1, 10000]) {
+      const refused = await log(k6, bad);
+      expect(refused.status, String(bad)).toBe(400);
+      expect(refused.body.error).toMatch(/^actualGrindSetting/);
+    }
+    for (const good of [0, 162, 9999, null]) expect((await log(k6, good)).status, String(good)).toBe(201);
+    const saved = (await log(k6, 162)).body.brewLog;
+    expect(saved).toMatchObject({ actualGrindSetting: 162, grinder: { id: k6, name: "K6", dialStyle: "turns", clicksPerTurn: 60, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false } });
+    // A plain number, and no grinder at all, take decimals as before.
+    const onPlain = (await log(plain, 2.42)).body.brewLog;
+    expect(onPlain).toMatchObject({ actualGrindSetting: 2.42, grinder: { dialStyle: "plain", clicksPerTurn: null } });
+    expect((await log(null, 2.42)).body.brewLog).toMatchObject({ actualGrindSetting: 2.42, grinder: null });
+
+    // PATCH checks the brew after the change, and only when it touches the setting or the grinder.
+    const patch = (id: string, change: object) => owner.agent.patch(`${logs}/${id}`).send(change);
+    expect((await patch(saved.id, { actualGrindSetting: 2.42 })).body.error).toMatch(/^actualGrindSetting/);
+    expect((await patch(onPlain.id, { grinderId: k6 })).body.error).toMatch(/^actualGrindSetting/);
+    expect((await patch(onPlain.id, { grinderId: k6, actualGrindSetting: 163 })).body.brewLog).toMatchObject({ actualGrindSetting: 163, grinder: { id: k6 } });
+    await db.update(brewLogs).set({ actualGrindSetting: 2.75 }).where(eq(brewLogs.id, saved.id)); // an old setting left alone (GRIND-DIAL-24)
+    expect((await patch(saved.id, { rating: 4 })).body.brewLog).toMatchObject({ rating: 4, actualGrindSetting: 2.75 });
+  });
+
   it("records the device's UTC offset for the local brew date", async () => {
     const { owner, ws } = await setup();
     const bean = await newBean(owner, ws.id);

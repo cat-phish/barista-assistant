@@ -163,7 +163,11 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   a 1Zpresso), also for dials whose numbers run backwards within a turn. The
   form shows a few settings from fine to coarse to check it against the
   grinder. The range and starting points are then typed the same way, with a
-  line under each saying what was read ("2 turns, 4 clicks").
+  line under each saying what was read ("2 turns, 4 clicks"). Brew setup, the
+  log form, Quick entry and editing a brew take and fill in the grind setting
+  the same way, and their −/+ buttons move it by 1 click. Picking a grinder
+  with another dial empties the box, so a setting is never read on the wrong
+  dial.
 - **Brewers:** whatever makes the coffee (V60, French press, AeroPress, OXO
   Rapid Brewer, an espresso machine). Two separate ideas describe one:
   - **Brew method**, Filter or Espresso: decides the recipe fields, steps

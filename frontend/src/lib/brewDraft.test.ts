@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BrewLog } from '../api/types';
 import { draftFromLog, emptyDraft, netYield, parseBrewDraft, setVessel } from './brewDraft';
+import { type Dial, PLAIN_DIAL } from './grindDial';
 
 describe('parseBrewDraft', () => {
   it('parses a complete draft, trimming text and blanking empty optionals', () => {
@@ -37,7 +38,7 @@ describe('parseBrewDraft', () => {
 
 describe('grind speed', () => {
   const base = { ...emptyDraft(), dose: '15', water: '250', time: '3:00', rpm: '900' };
-  const ek = { variableSpeed: true, rpmMin: 300, rpmMax: 1500 };
+  const ek = { ...PLAIN_DIAL, variableSpeed: true, rpmMin: 300, rpmMax: 1500 };
   it('is sent only for a variable-speed grinder', () => {
     expect(parseBrewDraft(base, null, false, 'c', ek).values).toMatchObject({ grindRpm: 900 });
     expect(parseBrewDraft(base, null, false, 'c', { ...ek, variableSpeed: false }).values).toMatchObject({ grindRpm: null });
@@ -59,6 +60,25 @@ describe('grind setting', () => {
     expect(parseBrewDraft({ ...base, grind: '0' }).values).toMatchObject({ actualGrindSetting: 0 });
     expect(parseBrewDraft(base).values).toMatchObject({ actualGrindSetting: null });
     for (const grind of ['18 clicks', '4.125', '10000']) expect(parseBrewDraft({ ...base, grind }).errors.grind, grind).toBeTruthy();
+  });
+  const on = (dial: Dial) => ({ ...dial, variableSpeed: false, rpmMin: null, rpmMax: null });
+  const K6 = on({ ...PLAIN_DIAL, dialStyle: 'turns', clicksPerTurn: 60 });
+  const JX = on({ dialStyle: 'numbers', clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: true });
+  it.each([
+    ['2.42', K6, 162],
+    ['2,4', K6, 124],
+    ['2', K6, 120],
+    ['1.9.1', JX, 34],
+    ['1.9', JX, 33],
+    ['2.42', on(PLAIN_DIAL), 2.42],
+  ])('GRIND-DIAL-11, 12, 17: %s is read the way the grinder\'s dial writes it', (grind, grinder, saved) => {
+    expect(parseBrewDraft({ ...base, grind }, null, false, 'c', grinder).values).toMatchObject({ actualGrindSetting: saved });
+  });
+  it('GRIND-DIAL-13: a part that is too high, or too many parts, is an error', () => {
+    const error = (grind: string, grinder: typeof K6) => parseBrewDraft({ ...base, grind }, null, false, 'c', grinder).errors.grind;
+    expect(error('2.75', K6)).toBe('Clicks go from 0 to 59');
+    expect(error('1.12', JX)).toBe('Numbers go from 0 to 9');
+    expect(error('1.2.3', K6)).toMatch(/^Too many parts/);
   });
 });
 
@@ -157,11 +177,18 @@ describe('weighing in a vessel', () => {
 });
 
 describe('draftFromLog', () => {
+  it("GRIND-DIAL-10: writes the setting the way the brew's grinder does, and saves the same clicks again", () => {
+    const K6 = { ...PLAIN_DIAL, dialStyle: 'turns', clicksPerTurn: 60 } as const;
+    const log = { actualDoseGrams: 15, actualWaterGrams: 250, actualIceGrams: null, actualYieldGrams: null, tdsPercent: null, actualTempC: null, grinderId: 'k6', grinder: { id: 'k6', name: 'K6', ...K6 }, tools: [], guests: [], problems: [], flavors: [], actualGrindSetting: 162, grindRpm: null, beanWeightInGrams: null, groundWeightOutGrams: null, dilutionRatio: null, jarWaterGrams: null, actualTimeSec: 150, forMe: true } as unknown as BrewLog;
+    const draft = draftFromLog(log);
+    expect(draft.grind).toBe('2.42');
+    expect(parseBrewDraft(draft, null, false, 'c', { ...K6, variableSpeed: false, rpmMin: null, rpmMax: null }).values).toMatchObject({ actualGrindSetting: 162 });
+  });
   it('round-trips a stored brew log', () => {
     const log = { actualDoseGrams: 15, actualWaterGrams: 250.5, actualIceGrams: null, actualYieldGrams: null, tdsPercent: 1.38, actualTempC: 93.5, grinderId: 'g1', waterProfileId: 'w1', tools: [{ id: 't1', name: 'WDT' }], forMe: false, guests: [{ id: 'sam', name: 'Sam' }], unnamedGuests: 1, problems: [{ id: 'p1', name: 'Fast drawdown' }], flavors: [{ key: 'fruity.citrus.lemon', label: 'Lemon' }], sweetness: 4, acidity: null, body: 2, bitterness: null, clarity: null, actualGrindSetting: 20.5, grindRpm: 1100, beanWeightInGrams: 18.2, groundWeightOutGrams: null, steepTemp: 'fridge', dilutionRatio: 1, dilutedWith: 'milk', jarWaterGrams: 310, actualTimeSec: 150, rating: null, tastingNotes: null, drinkRating: 3, drinkTastingNotes: 'milky' } as BrewLog;
     const draft = draftFromLog(log);
     expect(draft).toEqual({ dose: '15', water: '250.5', ice: '', yieldGrams: '', vesselId: '', vesselGrams: null, tds: '1.38', temp: '93.5', grinderId: 'g1', waterProfileId: 'w1', toolIds: ['t1'], problemIds: ['p1'], forGuests: true, forMe: false, guestIds: ['sam'], unnamedGuests: 1, flavors: ['fruity.citrus.lemon'], attributes: { sweetness: 4, acidity: null, body: 2, bitterness: null, clarity: null }, firstDrop: '', grind: '20.5', rpm: '1100', beanIn: '18.2', groundOut: '', steepTemp: 'fridge', dilution: '1', dilutedWith: 'milk', jarWater: '310', time: '2:30', rating: null, notes: '', drinkRating: 3, drinkNotes: 'milky' });
-    expect(parseBrewDraft(draft, null, false, 'c', { variableSpeed: true, rpmMin: null, rpmMax: null }).values).toMatchObject({ actualDoseGrams: 15, actualWaterGrams: 250.5, actualYieldGrams: null, tdsPercent: 1.38, actualTempC: 93.5, grinderId: 'g1', waterProfileId: 'w1', toolIds: ['t1'], problemIds: ['p1'], flavors: ['fruity.citrus.lemon'], sweetness: 4, body: 2, grindRpm: 1100, beanWeightInGrams: 18.2, groundWeightOutGrams: null, actualTimeSec: 150 });
+    expect(parseBrewDraft(draft, null, false, 'c', { ...PLAIN_DIAL, variableSpeed: true, rpmMin: null, rpmMax: null }).values).toMatchObject({ actualDoseGrams: 15, actualWaterGrams: 250.5, actualYieldGrams: null, tdsPercent: 1.38, actualTempC: 93.5, grinderId: 'g1', waterProfileId: 'w1', toolIds: ['t1'], problemIds: ['p1'], flavors: ['fruity.citrus.lemon'], sweetness: 4, body: 2, grindRpm: 1100, beanWeightInGrams: 18.2, groundWeightOutGrams: null, actualTimeSec: 150 });
   });
 });
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PLAIN_DIAL } from './grindDial';
 import { SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, type ParameterSuggestion, type Recipe } from '../api/types';
 import { ALTERNATIVE_LABELS, chooseGrind, findingTitles, keptOverSuggestion, RESEARCH_TITLES, withRoute, gramsAdvice, heldForRatio, filtersSummary, filtersToSource, matchesSummary, MATCH_LABELS, rpmAdvice, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, startingParameters, suggestionFitsGrinder } from './suggest';
 
@@ -143,7 +144,7 @@ describe('chooseGrind', () => {
     expect(chooseGrind({ lastSetting: null, suggestion: null, grinderId: '', recipe })).toEqual({ value: '', source: 'none' });
   });
   it("falls back to the grinder's own starting point: its style's, its method's, then its general one", () => {
-    const grinder = { startingSetting: 20, startingPoints: [{ method: 'espresso' as const, style: null, setting: 8 }, { method: 'filter' as const, style: 'cold_brew' as const, setting: 30 }] };
+    const grinder = { ...PLAIN_DIAL, startingSetting: 20, startingPoints: [{ method: 'espresso' as const, style: null, setting: 8 }, { method: 'filter' as const, style: 'cold_brew' as const, setting: 30 }] };
     const pick = (kind: 'filter' | 'espresso', style: 'cold_brew' | 'pour_over' | 'standard' | null) =>
       chooseGrind({ lastSetting: null, suggestion: null, grinderId: 'ode', recipe, grinder, kind, style });
     expect(pick('filter', 'cold_brew')).toEqual({ value: '30', source: 'grinder' });
@@ -151,7 +152,15 @@ describe('chooseGrind', () => {
     expect(pick('espresso', 'standard')).toEqual({ value: '8', source: 'grinder' });
     // The recipe's own starting point for the grinder comes first.
     expect(chooseGrind({ lastSetting: null, suggestion: null, grinderId: 'c40', recipe, grinder, kind: 'filter', style: null })).toEqual({ value: '19', source: 'recipe' });
-    expect(chooseGrind({ lastSetting: null, suggestion: null, grinderId: 'ode', recipe, grinder: { startingSetting: null, startingPoints: null }, kind: 'filter', style: null }).source).toBe('none');
+    expect(chooseGrind({ lastSetting: null, suggestion: null, grinderId: 'ode', recipe, grinder: { ...PLAIN_DIAL, startingSetting: null, startingPoints: null }, kind: 'filter', style: null }).source).toBe('none');
+  });
+  it("GRIND-DIAL-10: every source is written the way the grinder's dial does", () => {
+    const k6 = { ...PLAIN_DIAL, dialStyle: 'turns' as const, clicksPerTurn: 60, startingSetting: 125, startingPoints: null };
+    const pick = (over: Partial<Parameters<typeof chooseGrind>[0]>) => chooseGrind({ lastSetting: null, suggestion: null, grinderId: 'c40', grinder: k6, ...over });
+    expect(pick({ suggestion: startingParameters(suggestion({ grindSetting: 162 }))! })).toEqual({ value: '2.42', source: 'suggestion' });
+    expect(pick({ lastSetting: 124 })).toEqual({ value: '2.04', source: 'last' });
+    expect(pick({ recipe })).toEqual({ value: '0.19', source: 'recipe' });
+    expect(pick({})).toEqual({ value: '2.05', source: 'grinder' });
   });
   it('keeps a setting of 0 and decimals', () => {
     expect(chooseGrind({ lastSetting: 0, suggestion: null, grinderId: 'c40' })).toEqual({ value: '0', source: 'last' });

@@ -52,6 +52,9 @@ import {
 } from "@barista/shared/schema";
 import { LEXICON_KEY, LEXICON_LIMITS, type FlavorPick } from "@barista/shared/flavors";
 import { flavorPicks, resolveSaved, type SavedPick } from "../flavorPicks.js";
+import type { Dial } from "@barista/shared/grindDial";
+import { grindError, rpmError } from "../brewGrinder.js";
+import { dialColumns } from "../grindDial.js";
 import { decimalSchema, grindSettingSchema, optionalText, ratingSchema, updateSchema } from "../validation.js";
 import { ANALYSIS_COLUMNS, type AnalysisRow } from "../aiRequest.js";
 import { alertRoastedLow, remindToRate, remindWhenSteeped, type ReminderOutcome } from "../reminders.js";
@@ -74,7 +77,7 @@ export interface BrewLogDetails extends Omit<BrewLog, "recipeCopy"> {
   bean: Pick<Bean, "id" | "roasterName" | "beanName" | "batchNumber" | "decaf" | "species" | "roastLevel">;
   // style: the recipe's (docs/api/recipe-styles.md §5e), for how extraction yield is worked out.
   recipe: (Pick<Recipe, "id" | "name" | "expectedYieldGrams"> & { methodKind: MethodKind; style: RecipeStyleSummary | null }) | null;
-  grinder: { id: string; name: string } | null; // archived grinders included
+  grinder: ({ id: string; name: string } & Dial) | null; // archived grinders included; its dial writes actualGrindSetting
   waterProfile: { id: string; name: string } | null; // archived profiles included
   vessel: { id: string; name: string } | null; // what it was weighed in; archived included
   // The brewer it was made with (the recipe's at the time); archived included.
@@ -416,23 +419,6 @@ function drinkOnlyError(log: {
   return null;
 }
 
-// RPM is for a variable-speed grinder, within its range when it has one
-// (docs/api/brew-logs.md §6). The range is only checked when the RPM is sent,
-// so editing an old brew still works after the range changes.
-async function rpmError(tx: Tx, grinderId: string | null, grindRpm: number | null, checkRange: boolean): Promise<string | null> {
-  if (grindRpm === null) return null;
-  if (!grinderId) return "grindRpm: needs a variable-speed grinder";
-  const [grinder] = await tx
-    .select({ variableSpeed: grinders.variableSpeed, rpmMin: grinders.rpmMin, rpmMax: grinders.rpmMax })
-    .from(grinders)
-    .where(eq(grinders.id, grinderId));
-  if (!grinder?.variableSpeed) return "grindRpm: needs a variable-speed grinder";
-  if (checkRange && grinder.rpmMin !== null && grinder.rpmMax !== null && (grindRpm < grinder.rpmMin || grindRpm > grinder.rpmMax)) {
-    return `grindRpm: must be within the grinder's range (${grinder.rpmMin}–${grinder.rpmMax})`;
-  }
-  return null;
-}
-
 // What comes out of the grinder can't weigh more than what went in
 // (docs/api/brew-logs.md §6).
 // A brew is for someone: you, or at least one guest (§6, "Who it's for").
@@ -670,7 +656,7 @@ export async function loadBrewLogs(where: SQL | undefined, limit = 1, offset = 0
       recipeStyleBrewsLike: recipeStyles.brewsLike,
       styleId: brewLogs.styleId,
       style: { id: logStyles.id, name: logStyles.name, brewsLike: logStyles.brewsLike },
-      grinder: { id: grinders.id, name: grinders.name },
+      grinder: { id: grinders.id, name: grinders.name, ...dialColumns },
       waterProfile: { id: waterProfiles.id, name: waterProfiles.name },
       vessel: { id: vessels.id, name: vessels.name },
       brewer: { id: logBrewers.id, name: logBrewers.name, kind: logBrewers.kind },
@@ -974,6 +960,8 @@ brewLogsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Cre
     if (wrongForDrink) return wrongForDrink;
     const wrongRpm = await rpmError(tx, fields.grinderId ?? null, fields.grindRpm ?? null, true);
     if (wrongRpm) return wrongRpm;
+    const wrongGrind = await grindError(tx, fields.grinderId, fields.actualGrindSetting);
+    if (wrongGrind) return wrongGrind;
     const wrongWeights = weightsError(fields);
     if (wrongWeights) return wrongWeights;
     const picks = await flavorPicks(tx, workspaceId, flavors);
@@ -1028,6 +1016,7 @@ brewLogsRouter.patch(
           recipeId: brewLogs.recipeId,
           grinderId: brewLogs.grinderId,
           grindRpm: brewLogs.grindRpm,
+          actualGrindSetting: brewLogs.actualGrindSetting,
           beanWeightInGrams: brewLogs.beanWeightInGrams,
           groundWeightOutGrams: brewLogs.groundWeightOutGrams,
           actualWaterGrams: brewLogs.actualWaterGrams,
@@ -1114,6 +1103,11 @@ brewLogsRouter.patch(
         const after = { ...log, ...fields };
         const wrongRpm = await rpmError(tx, after.grinderId ?? null, after.grindRpm ?? null, "grindRpm" in body);
         if (wrongRpm) return { status: "bad_ref", error: wrongRpm } as const;
+      }
+      if ("actualGrindSetting" in body || "grinderId" in body) {
+        const after = { ...log, ...fields };
+        const wrongGrind = await grindError(tx, after.grinderId, after.actualGrindSetting);
+        if (wrongGrind) return { status: "bad_ref", error: wrongGrind } as const;
       }
       if ("beanWeightInGrams" in body || "groundWeightOutGrams" in body) {
         const wrongWeights = weightsError({ ...log, ...fields });

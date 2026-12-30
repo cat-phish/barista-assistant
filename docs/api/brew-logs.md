@@ -56,7 +56,7 @@ created it and can't be changed.
   "drinkTastingNotes": null,
   "bean": { "id": "uuid", "roasterName": "Onyx Coffee Lab", "beanName": "Southern Weather", "batchNumber": null, "decaf": false, "species": ["arabica"], "roastLevel": "light" },
   "recipe": { "id": "uuid", "name": "House V60", "expectedYieldGrams": 220, "style": { "id": "uuid", "name": "Pour over", "brewsLike": "pour_over" }, "methodKind": "filter" },
-  "grinder": { "id": "uuid", "name": "Comandante C40" },
+  "grinder": { "id": "uuid", "name": "Comandante C40", "dialStyle": "plain", "clicksPerTurn": null, "numbersPerTurn": null, "clicksPerNumber": null, "numbersBackwards": false },
   "waterProfile": { "id": "uuid", "name": "Third Wave Water (classic)" },
   "vessel": { "id": "uuid", "name": "Glass carafe" },
   "brewerId": "uuid",
@@ -100,7 +100,9 @@ target, for espresso), for comparing with the measured `actualYieldGrams`,
 `style` is its style (`{ id, name, brewsLike }`, §5e, or `null`), whose
 `brewsLike` decides how extraction yield is worked out, and `methodKind` is its brewer's kind. `grinder` is
 `null` when no grinder was recorded; an archived
-grinder still appears here. `waterProfile` (`{ "id", "name" }`, §3c) is the
+grinder still appears here. It carries the grinder's dial fields (`grinders.md`
+§3b, "Dial style"), so a client can write `actualGrindSetting` the way the dial
+does. `waterProfile` (`{ "id", "name" }`, §3c) is the
 water used, or `null`; archived ones still appear. `vessel`
 (`{ "id", "name" }`, §3g) is what the yield was weighed in, or `null`;
 archived ones still appear. `brewerId` / `brewer` (`{ "id", "name",
@@ -432,7 +434,11 @@ SQL, so only the picked brews are sent.
     migration 0083 carry over. The workspace's `ratingStep`
     (`workspaces.md` §2) only changes how clients enter it. `actualGrindSetting` (nullable): the number on the grinder's
     dial, 0 ≤ x < 10000 with at most 2 decimals, as in `grindSettings` (§5);
-    text is a `400`. `tastingNotes` ≤ 5000 chars, nullable, and blank
+    text is a `400`. With a `grinderId` whose dial has turns (`grinders.md`
+    §3b, "Dial style") it is the total clicks from zero, a whole number from
+    0 to 9999, else `400`. On `PATCH` that is checked when `grinderId` or
+    `actualGrindSetting` is sent, against the log after the change.
+    `tastingNotes` ≤ 5000 chars, nullable, and blank
     becomes `null`. `rating` and `tastingNotes` are
     **the coffee tasted on its own**.
   - `drinkRating` (0.5–5 in steps of 0.5, as `rating`) and `drinkTastingNotes` (≤ 5000), both optional and
