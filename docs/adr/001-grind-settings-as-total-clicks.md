@@ -18,7 +18,8 @@ the dial's style when it shows or reads a setting. Plain-number grinders keep
 storing the number on the dial, as before.
 
 The AI gets total clicks and only talks about changes ("4 clicks finer"). It never
-writes a setting in the dial's style.
+writes a setting in the dial's style. In an AI chat it may also name a setting in
+total clicks, and the app's code adds the dial's style next to it.
 
 ## Alternatives Considered
 - **Store the text as typed ("2.1.0"):** Sorting, charts, ranges and the AI's

@@ -113,7 +113,8 @@ the history of what was built and why; this file is what's next.
 
 - B-005 [idea] (2026-10-23, from backlog) Grind settings for multi-ring grinders
   - **Area:** Brewing & logging
-  - **Status:** planned (grilled 2026-12-29)
+  - **Status:** planned (grilled 2026-12-29). Approved spec:
+    [F-GRIND-DIAL](docs/specs/features/F-GRIND-DIAL.md).
   - **Why:** grind settings are numbers on the grinder's dial now (roadmap:
     numeric grind settings), which suits most grinders. Some grinders count in
     rings instead: a 1Zpresso says "2.1.0" (rotation, number, click), which
@@ -138,7 +139,8 @@ the history of what was built and why; this file is what's next.
 
 - B-006 [idea] (2026-11-08, from backlog) Usual grind adjustment: per method, or learned
   - **Area:** Brewing & logging
-  - **Status:** planned (grilled 2026-12-29)
+  - **Status:** planned (grilled 2026-12-29). Approved spec:
+    [F-USUAL-GRIND](docs/specs/features/F-USUAL-GRIND.md).
   - **Why:** each grinder now has one typed **Usual adjustment** (roadmap:
     usual grind adjustment per grinder) that the AI sizes its grind moves by.
     One number may not fit every brew: cold brew or espresso on the same
@@ -1250,7 +1252,8 @@ the history of what was built and why; this file is what's next.
 
 - B-115 [idea] [medium] (2026-12-29, from grill) Easy mode for people who don't want to log data
   - **Area:** Brewing & logging
-  - **Status:** planned (grilled 2026-12-29)
+  - **Status:** planned (grilled 2026-12-29). Approved spec:
+    [F-EASY-MODE](docs/specs/features/F-EASY-MODE.md).
   - **Why:** some members only want to follow a recipe. The log form after a
     brew gets in their way.
   - **Approach:** a personal setting. The Brew page shows only the main choices,
@@ -1261,7 +1264,8 @@ the history of what was built and why; this file is what's next.
 
 - B-116 [idea] [medium] (2026-12-29, from grill) Typical grinder settings from the web, and recalibrating a grinder
   - **Area:** AI suggestions
-  - **Status:** planned (grilled 2026-12-29)
+  - **Status:** planned (grilled 2026-12-29). Approved spec:
+    [F-GRINDER-DATA](docs/specs/features/F-GRINDER-DATA.md).
   - **Why:** with no brews or starting point for a recipe on a grinder, a
     suggestion has to leave the grind blank.
   - **Approach:** a button looks up the grinder's specs and typical range per
