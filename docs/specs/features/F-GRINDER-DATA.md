@@ -148,7 +148,9 @@ New burrs
     and `style` from `startingPoints`. `url` is an http(s) address of at most 1000 characters, or `null`. `[]` is stored as
     `null`;
   - `offsetMode`: `learned` (default), `typed` or `off`;
-  - `offsetValue`: a number, only with `typed`. Positive is coarser.
+  - `offsetValue`: a number, only with `typed`. Positive is coarser. Whole clicks on a dial with
+    turns. A typed one from a plain number goes back to `learned` when the dial gets turns, since
+    it isn't in clicks (added 2026-12-30).
 - **`GET …/grinders/:grinderId/offset`**: the learned offset, per row and in all, with its brew
   counts.
 - **`POST …/grinders/:grinderId/lookup`** (owner or barista): no body. Success: `{ "specs": …,

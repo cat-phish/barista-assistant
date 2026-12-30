@@ -26,6 +26,16 @@ export function parseDecimal(
   return { ok: true, value };
 }
 
+// An offset, always with its sign: "+6", "−2.5", "+0".
+export const formatSigned = (n: number): string => `${n < 0 ? '−' : '+'}${formatGrams(Math.abs(n))}`;
+// The other way round, "-" as well as "−"; without a sign it's positive.
+export function parseSigned(text: string, { scale, max }: { scale: number; max: number }): Parsed<number> {
+  const trimmed = text.trim();
+  const size = parseDecimal(trimmed.replace(/^[-−+]/, ''), { scale, min: 0, max });
+  if (!size.ok) return size.error.startsWith('Must be') ? { ok: false, error: `Must be between −${max} and +${max}` } : size;
+  return size.value && /^[-−]/.test(trimmed) ? { ok: true, value: -size.value } : size;
+}
+
 // A positive decimal while it's typed, so a trailing "." is fine: NaN, or null
 // from num, when it isn't one.
 export function amount(text: string): number {

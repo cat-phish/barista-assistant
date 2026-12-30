@@ -81,6 +81,7 @@ import { checkMembers, restoredMember, type BackupMember } from "./backupMembers
 import { BACKUP_ENUMS } from "./backupEnums.js";
 import { JSON_SCHEMAS } from "./backupJson.js";
 import { UPGRADES } from "./backupUpgrades.js";
+import { LEARNED, offsetError } from "./grinderOffset.js";
 import { stepOffsetError } from "./stepOffsets.js";
 import { checkStoredResearch } from "./research.js";
 import { checkStoredPhoto, removeWorkspacePhotos, writePhotoFile } from "./photos.js";
@@ -449,7 +450,7 @@ export function checkBackup(input: unknown): Checked {
         if (wrong) return { ok: false, error: `${at}: ${wrong}` };
       }
       if (t.table === grinders) {
-        const wrong = dialError({ ...PLAIN_DIAL, ...row });
+        const wrong = dialError({ ...PLAIN_DIAL, ...row }) ?? offsetError({ ...PLAIN_DIAL, ...row }, { ...LEARNED, ...row });
         if (wrong) return { ok: false, error: `${at}.${wrong}` };
       }
       if (t.hasId) {

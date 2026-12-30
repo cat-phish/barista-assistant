@@ -1107,6 +1107,13 @@
       "when": 1798634299518,
       "tag": "0157_grinder_typical_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 158,
+      "version": "5",
+      "when": 1798635884928,
+      "tag": "0158_grinder_offset",
+      "breakpoints": true
     }
   ]
 }

@@ -1,10 +1,10 @@
 // Labels and one-line summaries for equipment (docs/api/README.md §3, §3b).
 import type { BrewerInput } from '../api/brewers';
-import type { Brewer, BurrType, Grinder, GrinderAdjustment, GrinderDetails, GrinderPower, GrinderStartingPoint, GrinderTypicalSetting, MachineCapabilities, MethodKind, Preinfusion, ProfileControl, RecipeStyle, StartTrigger } from '../api/types';
+import type { Brewer, BurrType, Grinder, GrinderAdjustment, GrinderDetails, GrinderPower, GrinderStartingPoint, GrinderTypicalSetting, MachineCapabilities, MethodKind, OffsetMode, Preinfusion, ProfileControl, RecipeStyle, StartTrigger } from '../api/types';
 import { type DialForm, type DialFormErrors, dialForm, parseDial } from './dialForm';
-import { formatGrams, formatGrind, type Parsed, parseDecimal, parseGrind } from './format';
+import { formatGrams, formatGrind, formatSigned, type Parsed, parseDecimal, parseGrind, parseSigned } from './format';
 import { parseFinishOffset } from './finishOffset';
-import { hasTurns } from './grindDial';
+import { hasTurns, MAX_CLICKS } from './grindDial';
 
 // The brew method (docs/api/brewers.md §3): how brewers are grouped, and it
 // decides recipe fields, steps, the timer, and which drinks a brewer can make.
@@ -113,9 +113,11 @@ export interface GrinderForm extends DialForm {
   // (lib/grinderStart.ts startKey).
   startRows: Array<{ target: string; setting: string }>;
   typicalRows: TypicalRow[];
+  offsetMode: OffsetMode;
+  offsetValue: string; // filled in only when typed
   unavailableMethods: MethodKind[];
 }
-export type GrinderFormErrors = Partial<Record<'name' | 'range' | 'stepSize' | 'usualAdjustment' | 'burrSizeMm' | 'rpm' | 'startingSetting', string>> & {
+export type GrinderFormErrors = Partial<Record<'name' | 'range' | 'stepSize' | 'usualAdjustment' | 'burrSizeMm' | 'rpm' | 'startingSetting' | 'offset', string>> & {
   startRows?: Record<number, string>; // by row index
   typicalRows?: Record<number, string>;
 } & DialFormErrors;
@@ -142,6 +144,8 @@ export function grinderForm(g?: Grinder): GrinderForm {
     startingSetting: setting(g?.startingSetting),
     startRows: (g?.startingPoints ?? []).map((p) => ({ target: target(p), setting: setting(p.setting) })),
     typicalRows: (g?.typicalSettings ?? []).map((t) => ({ target: target(t), from: setting(t.from), to: setting(t.to), url: t.url })),
+    offsetMode: g?.offsetMode ?? 'learned',
+    offsetValue: g?.offsetValue == null ? '' : formatSigned(g.offsetValue),
     unavailableMethods: [...(g?.unavailableMethods ?? [])],
   };
 }
@@ -205,6 +209,8 @@ export function parseGrinderForm(f: GrinderForm): { errors: GrinderFormErrors; v
     else typical.push({ method, style: style ?? null, from: from.value, to: to.value, url: row.url });
   });
   if (Object.keys(typicalErrors).length) errors.typicalRows = typicalErrors;
+  const offset = f.offsetMode === 'typed' ? parseSigned(f.offsetValue, { scale: f.dialStyle !== 'plain' ? 0 : 2, max: MAX_CLICKS }) : null;
+  if (offset && !offset.ok) errors.offset = offset.error;
   if (!dial || Object.keys(errors).length) return { errors, values: null };
   return {
     errors,
@@ -226,6 +232,8 @@ export function parseGrinderForm(f: GrinderForm): { errors: GrinderFormErrors; v
       startingSetting: starting?.ok ? starting.value : null,
       startingPoints: points.length ? points : null,
       typicalSettings: typical.length ? typical : null,
+      offsetMode: f.offsetMode,
+      offsetValue: offset?.ok ? offset.value : null,
       unavailableMethods: f.unavailableMethods.length ? METHOD_ORDER.filter((k) => f.unavailableMethods.includes(k)) : null,
     },
   };

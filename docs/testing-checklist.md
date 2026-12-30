@@ -570,3 +570,14 @@ to try on the test server.
 - [ ] On a plain number grinder with only a typical setting of 2.10 to 2.42, change the dial to Turns and clicks with 60 clicks per turn and save. The dialog asks what the saved numbers are. Choose to read the old settings: the range still reads 2.10 to 2.42 afterwards. (32452eb, 2026-12-30)
 - [ ] **Recalibrate** a grinder that has typical settings: they stay the same. **New burrs**: the new grinder has none. (32452eb, 2026-12-30)
 - [ ] In a workspace without an AI model, the Typical settings card is there and works. (32452eb, 2026-12-30)
+
+## 2026-12-30: `cbe87fa`
+
+- [ ] On a grinder with a typical setting for a method, log 3 brews of that method rated 4 or more. Open the grinder's page: the new **Calibration offset** card says how many clicks coarser or finer than typical it runs, "from 3 well-rated brews by everyone in this workspace". With fewer brews it says "Not learned yet". (cbe87fa, 2026-12-30)
+- [ ] Rate one of those brews lower, or change its grind setting, and open the page again: the sentence has followed. (cbe87fa, 2026-12-30)
+- [ ] Type −2 under **Your own offset** and save. Open the page again: it still says −2. Press **Use the learned one** and save: the box is empty again. Press **Turn off** and save: the card says it's turned off. (cbe87fa, 2026-12-30)
+- [ ] On a K6 (Turns and clicks), type 0.5 as the offset and save: it asks for a whole number. (cbe87fa, 2026-12-30)
+- [ ] With a typed offset saved, press **Recalibrate**: the dialog says "Your typed offset stays at −2. Check that it's still right." (cbe87fa, 2026-12-30)
+- [ ] Give a plain number grinder with brews a typed offset, then change its dial to Turns and clicks: the dialog says the offset goes back to the learned one. (cbe87fa, 2026-12-30)
+- [ ] In a workspace without an AI model, the card shows only the sentence, without the box and buttons. (cbe87fa, 2026-12-30)
+- [ ] On a phone, the card's box and buttons fit, and the keyboard for the offset has a minus sign. (cbe87fa, 2026-12-30)

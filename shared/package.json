@@ -133,6 +133,10 @@
       "types": "./dist/typicalSettings.d.ts",
       "default": "./dist/typicalSettings.js"
     },
+    "./calibrationOffset": {
+      "types": "./dist/calibrationOffset.d.ts",
+      "default": "./dist/calibrationOffset.js"
+    },
     "./usualMoves": {
       "types": "./dist/usualMoves.d.ts",
       "default": "./dist/usualMoves.js"

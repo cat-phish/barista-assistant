@@ -6,7 +6,7 @@ import { errorMessage } from '../api/client';
 import type { Recalibrate, Recalibration } from '../api/grinders';
 import type { Grinder } from '../api/types';
 import { coveredText } from '../lib/dialChange';
-import { formatGrind, parseDecimal } from '../lib/format';
+import { formatGrind, formatSigned, parseDecimal } from '../lib/format';
 import { hasTurns, MAX_CLICKS } from '../lib/grindDial';
 import ConfirmDialog from './ConfirmDialog.vue';
 import HeldSettingList from './HeldSettingList.vue';
@@ -119,6 +119,7 @@ async function confirm(): Promise<void> {
       Also update recipes and starting points
     </label>
     <p class="hint">All of them, whatever the dates, and the base grind of open experiments.</p>
+    <p v-if="grinder.offsetMode === 'typed'" class="typed-offset">Your typed offset stays at {{ formatSigned(grinder.offsetValue ?? 0) }}. Check that it's still right.</p>
     <p>This changes the saved settings for everyone in this workspace.</p>
 
     <p v-if="loading && !preview" class="muted" aria-live="polite">Checking the saved settings…</p>

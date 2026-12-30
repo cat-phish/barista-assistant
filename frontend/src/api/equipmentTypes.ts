@@ -5,6 +5,7 @@ import type { MethodKind, RecipeStyle } from './types';
 export type GrinderAdjustment = 'stepped' | 'stepless';
 export type BurrType = 'conical' | 'flat';
 export type GrinderPower = 'manual' | 'electric';
+export type OffsetMode = 'learned' | 'typed' | 'off';
 // On a dial with turns (dialStyle), every setting is total clicks from zero.
 export interface GrinderDetails extends Dial {
   notes: string | null;
@@ -24,6 +25,8 @@ export interface GrinderDetails extends Dial {
   startingSetting: number | null;
   startingPoints: GrinderStartingPoint[] | null;
   typicalSettings: GrinderTypicalSetting[] | null; // §3b "Typical settings"
+  offsetMode: OffsetMode; // how far this grinder is from them, §3b "Calibration offset"
+  offsetValue: number | null; // only when typed; positive = coarser
   unavailableMethods: MethodKind[] | null; // hidden from these methods' pickers
 }
 // style null = every style of the method; never 'other'.

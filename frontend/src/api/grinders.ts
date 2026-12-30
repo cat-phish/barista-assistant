@@ -1,7 +1,7 @@
 import { api } from './client';
 import type { Usage } from '../lib/deleting';
 import type { Dial } from '../lib/grindDial';
-import type { BurrType, Grinder, GrinderDetails, MethodKind } from './types';
+import type { BurrType, Grinder, GrinderDetails, MethodKind, RecipeStyle } from './types';
 
 // What a grinder's saved settings are when its dial changes (docs/api/grinders.md
 // §3b, "Changing the dial"). oneDecimal: an old "2.4" means 40 clicks or 4.
@@ -61,6 +61,14 @@ export interface UsualMove {
   changes: number;
 }
 
+// How far the grinder sits from its typical settings, from everyone's
+// well-rated brews. Positive = coarser; null until there are enough.
+export interface LearnedOffset {
+  offset: number | null;
+  brews: number;
+  rows: Array<{ method: MethodKind; style: RecipeStyle | null; offset: number; brews: number }>;
+}
+
 const base = (workspaceId: string) => `/api/workspaces/${workspaceId}/grinders`;
 
 export const grindersApi = {
@@ -74,6 +82,7 @@ export const grindersApi = {
   recalibrate: (workspaceId: string, id: string, input: Recalibrate) => api.post<Recalibration>(`${base(workspaceId)}/${id}/recalibrate`, input),
   newBurrs: (workspaceId: string, id: string, input: NewBurrs) => api.post<{ grinder: Grinder }>(`${base(workspaceId)}/${id}/new-burrs`, input),
   usualMoves: (workspaceId: string, id: string) => api.get<{ usualMoves: UsualMove[] }>(`${base(workspaceId)}/${id}/usual-moves`),
+  offset: (workspaceId: string, id: string) => api.get<LearnedOffset>(`${base(workspaceId)}/${id}/offset`),
   // What a delete would unlink or remove (README, "Archiving and deleting").
   usage: (workspaceId: string, id: string) => api.get<Usage>(`${base(workspaceId)}/${id}/usage`),
   // Unlinks what used it; show usage() in a warning first.

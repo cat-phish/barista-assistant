@@ -12,10 +12,12 @@ import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from ".
 import { emptyAsNull, startingPointsSchema, typicalSettingsSchema, unavailableMethodsSchema } from "../grinderStart.js";
 import { countsAsBrew } from "@barista/shared/statsRows";
 import { dialError, hasTurns, PLAIN_DIAL, type Dial } from "@barista/shared/grindDial";
+import { learnedOffset, type LearnedOffset } from "@barista/shared/calibrationOffset";
 import { usualMoves, type UsualMove } from "@barista/shared/usualMoves";
 import { choiceError, choiceFields, convertSettings, previewDial, type DialPreview } from "../dialConvert.js";
 import { recalibrate, recalibrateSchema, shiftError, type Recalibration } from "../recalibrate.js";
 import { workspaceZone } from "../zone.js";
+import { LEARNED, nextOffset, offsetError, offsetFields } from "../grinderOffset.js";
 import { changesSettings, dialColumns, dialFields, hasGrindHistory, nextDial, settingError } from "../grindDial.js";
 
 // docs/api/grinders.md §3b
@@ -52,6 +54,7 @@ const grinderFields = {
   startingSetting: settingSchema,
   startingPoints: startingPointsSchema.nullable().optional(),
   typicalSettings: typicalSettingsSchema.nullable().optional(),
+  ...offsetFields,
   unavailableMethods: unavailableMethodsSchema.nullable().optional(),
 };
 
@@ -137,6 +140,8 @@ const summary = {
   startingSetting: grinders.startingSetting,
   startingPoints: grinders.startingPoints,
   typicalSettings: grinders.typicalSettings,
+  offsetMode: grinders.offsetMode,
+  offsetValue: grinders.offsetValue,
   unavailableMethods: grinders.unavailableMethods,
   archivedAt: grinders.archivedAt,
   createdAt: grinders.createdAt,
@@ -172,14 +177,15 @@ grindersRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<{ g
   const body = parseBody(createSchema, req, res);
   if (!body) return;
   const dial = nextDial(PLAIN_DIAL, body);
-  const wrong = dialIssue(dial, body);
+  const offset = nextOffset({ ...PLAIN_DIAL, ...LEARNED }, dial, body);
+  const wrong = dialIssue(dial, body) ?? offsetError(dial, offset);
   if (wrong) {
     sendError(res, 400, wrong);
     return;
   }
   const id = randomUUID();
   try {
-    await db.insert(grinders).values({ id, workspaceId, ...body, ...dial });
+    await db.insert(grinders).values({ id, workspaceId, ...body, ...dial, ...offset });
   } catch (err) {
     if (isDuplicateEntryError(err)) {
       sendError(res, 409, "A grinder with that name already exists");
@@ -210,7 +216,8 @@ grindersRouter.patch("/:grinderId", async (req: Request<GrinderParams>, res: Res
         return [400, "rpmMin: an RPM range is only for a variable-speed grinder"];
       }
       const dial = nextDial(current, fields);
-      const wrong = dialIssue(dial, fields);
+      const offset = nextOffset(current, dial, fields);
+      const wrong = dialIssue(dial, fields) ?? offsetError(dial, offset);
       if (wrong) return [400, wrong];
       let converted: Partial<Grinder> = {};
       if (changesSettings(current, dial)) {
@@ -234,6 +241,7 @@ grindersRouter.patch("/:grinderId", async (req: Request<GrinderParams>, res: Res
         .set({
           ...fields,
           ...dial,
+          ...offset,
           ...converted,
           ...(archived === true ? { archivedAt: archiveNow } : {}),
           ...(archived === false ? { archivedAt: null } : {}),
@@ -415,4 +423,15 @@ grindersRouter.get("/:grinderId/usual-moves", async (req: Request<GrinderParams>
     return;
   }
   res.json({ usualMoves: await usualMoves(db, grinder, userId) });
+});
+
+// How far it sits from its typical settings, from everyone's well-rated brews (GRINDER-DATA-24 to 27).
+grindersRouter.get("/:grinderId/offset", async (req: Request<GrinderParams>, res: Response<LearnedOffset>) => {
+  if (!(await requireMembership(res, authedUserId(req), req.params.workspaceId))) return;
+  const [grinder] = await db.select({ id: grinders.id, typicalSettings: grinders.typicalSettings, ...dialColumns }).from(grinders).where(inWorkspace(req.params));
+  if (!grinder) {
+    sendError(res, 404, "Grinder not found");
+    return;
+  }
+  res.json(await learnedOffset(db, grinder));
 });

@@ -2,19 +2,18 @@
 // "86" is fixed; with a sign ("−6", "+2", "+0") it's an offset from the recipe's
 // water temp and follows it. resolveStepTemps (lib/scale.ts) works them out.
 import type { TemperatureUnit } from '../api/types';
-import { formatGrams, parseDecimal, type Parsed } from './format';
+import { formatSigned, type Parsed, parseSigned } from './format';
 import { resolveStepTemps } from './scale';
 import { formatTemp, parseTemp, round1, tempText } from './units';
 
 const SIGN = /^[-−+]/;
 export const isOffsetText = (text: string): boolean => SIGN.test(text.trim());
-const signed = (n: number): string => `${n < 0 ? '−' : '+'}${formatGrams(Math.abs(n))}`;
 
 // The box's text for a stored temperature. An offset shows to 0.1 °F, so what
 // was typed comes back: 6 °F is stored as 3.33 °C.
 export function stepTempText(c: number | null | undefined, offsetC: number | null | undefined, unit: TemperatureUnit): string {
   if (offsetC == null) return tempText(c, unit);
-  return signed(unit === 'f' ? round1(offsetC * 1.8) : offsetC);
+  return formatSigned(unit === 'f' ? round1(offsetC * 1.8) : offsetC);
 }
 
 // The box's text -> what to store, °C: a fixed temperature, an offset or neither.
@@ -25,11 +24,9 @@ export function parseStepTemp(text: string, unit: TemperatureUnit): Parsed<{ c: 
     const fixed = parseTemp(trimmed, unit);
     return fixed.ok ? { ok: true, value: { c: fixed.value, offsetC: null } } : fixed;
   }
-  const max = unit === 'f' ? 180 : 100;
-  const size = parseDecimal(trimmed.replace(SIGN, ''), { scale: unit === 'f' ? 1 : 2, min: 0, max });
-  if (!size.ok) return size.error.startsWith('Must be') ? { ok: false, error: `Must be between −${max} and +${max}` } : size;
-  const offsetC = unit === 'f' ? Math.round((size.value / 1.8) * 100) / 100 : size.value;
-  return { ok: true, value: { c: null, offsetC: offsetC && !trimmed.startsWith('+') ? -offsetC : offsetC } };
+  const offset = parseSigned(trimmed, unit === 'f' ? { scale: 1, max: 180 } : { scale: 2, max: 100 });
+  if (!offset.ok) return offset;
+  return { ok: true, value: { c: null, offsetC: unit === 'f' ? Math.round((offset.value / 1.8) * 100) / 100 : offset.value } };
 }
 
 // What an offset gives at the recipe's water temp; null when it isn't one, or there's none.
@@ -49,7 +46,7 @@ export function stepTempLine(text: string, targetC: number | null, unit: Tempera
 export function followText(text: string, target: string, unit: TemperatureUnit): string {
   if (!parseTemp(text, unit).ok || !parseTemp(target, unit).ok) return text;
   const typed = (t: string) => Number(t.trim().replace(',', '.'));
-  return signed(round1(typed(text) - typed(target)));
+  return formatSigned(round1(typed(text) - typed(target)));
 }
 // An offset as the temperature it gives; a fixed one stays.
 export const fixedTempText = (text: string, targetC: number | null, unit: TemperatureUnit): string =>

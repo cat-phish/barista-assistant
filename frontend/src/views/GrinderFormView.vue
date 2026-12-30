@@ -4,8 +4,9 @@
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { errorMessage } from '../api/client';
-import { type DialChoice, grindersApi, type NewBurrs, type Recalibrate, type UsualMove } from '../api/grinders';
+import { type DialChoice, grindersApi, type LearnedOffset, type NewBurrs, type Recalibrate, type UsualMove } from '../api/grinders';
 import AppHeader from '../components/AppHeader.vue';
+import CalibrationOffset from '../components/CalibrationOffset.vue';
 import DialChangeDialog, { type DialAnswer } from '../components/DialChangeDialog.vue';
 import DeleteSection from '../components/DeleteSection.vue';
 import GrinderFields from '../components/GrinderFields.vue';
@@ -38,7 +39,7 @@ const newDial = computed(() => {
 });
 const hasSettings = ref(false); // whether anything is saved on the old one, asked when saving a new dial
 const parsed = computed<ParsedGrinder>(() =>
-  saved.value && newDial.value && hasSettings.value ? parseDialChange(form.value, saved.value) : { ...parseGrinderForm(form.value), askUsual: false },
+  saved.value && newDial.value && hasSettings.value ? parseDialChange(form.value, saved.value) : { ...parseGrinderForm(form.value), askUsual: false, dropsOffset: false },
 );
 // Learned on the saved dial, so not shown beside a new one (docs/specs/features/F-USUAL-GRIND.md).
 const usualMoves = ref<UsualMove[]>([]);
@@ -50,6 +51,7 @@ const usualLines = computed(() => {
     return `You usually move about ${move}${unit} for ${method === 'other' ? 'other methods' : METHOD_KINDS[method].label.toLowerCase()}`;
   });
 });
+const learnedOffset = ref<LearnedOffset | null>(null); // from the saved dial and typical settings
 const asking = ref(false); // the dial change dialog
 const recalibrating = ref(false); // the Recalibrate dialog
 const changingBurrs = ref(false); // the New burrs dialog
@@ -77,6 +79,7 @@ onMounted(async () => {
       form.value = grinderForm(grinder);
       // Not awaited: the form doesn't wait for it, and works without it.
       grindersApi.usualMoves(ws, grinder.id).then((res) => (usualMoves.value = res.usualMoves)).catch(() => {});
+      grindersApi.offset(ws, grinder.id).then((res) => (learnedOffset.value = res)).catch(() => {});
     }
   } catch (err) {
     error.value = errorMessage(err);
@@ -144,6 +147,9 @@ async function save(): Promise<void> {
       <section class="card stack typical">
         <TypicalSettings v-model="form.typicalRows" :dial="formDial" :errors="parsed.errors.typicalRows ?? {}" :show-errors="submitted" />
       </section>
+      <section v-if="saved" class="card stack offset">
+        <CalibrationOffset v-model="form" :learned="newDial ? null : learnedOffset" :turns="form.dialStyle !== 'plain'" :error="parsed.errors.offset" :show-errors="submitted" />
+      </section>
       <p v-if="newDial" class="muted small">If this grinder has saved settings, saving asks what they mean on the new dial.</p>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <p v-else-if="submitted && !parsed.values" class="form-error" role="alert">Fix the highlighted fields to save.</p>
@@ -158,6 +164,7 @@ async function save(): Promise<void> {
       :grinder="saved"
       :dial="newDial"
       :ask-usual="parsed.askUsual"
+      :drops-offset="parsed.dropsOffset"
       :load="previewDial"
       :save="saveDial"
       @cancel="asking = false"

@@ -295,7 +295,7 @@ describe("new burrs (docs/specs/features/F-GRINDER-DATA.md)", () => {
     const all = await setup();
     const res = await all.owner.agent.post(all.base).send({
       name: "DF64", ...BODY, burrType: "conical", burrSizeMm: 60, notes: "Stock burrs", usualAdjustment: 2, startingSetting: 40, startingPoints: [{ method: "espresso", style: null, setting: 36 }],
-      typicalSettings: [{ method: "espresso", style: null, from: 33, to: 40, url: null }],
+      typicalSettings: [{ method: "espresso", style: null, from: 33, to: 40, url: null }], offsetMode: "typed", offsetValue: 4,
     });
     expect(res.status).toBe(201);
     const list = async () => (await all.owner.agent.get(all.base)).body.grinders as Array<Record<string, unknown>>;
@@ -311,7 +311,7 @@ describe("new burrs (docs/specs/features/F-GRINDER-DATA.md)", () => {
     expect(res.status).toBe(201);
     expect(res.body.grinder).toEqual({
       ...BODY, id: expect.any(String), name: "DF64 (SSP MP)", burrType: "flat", burrSizeMm: 64, createdAt: expect.any(String),
-      notes: null, usualAdjustment: null, startingSetting: null, startingPoints: null, typicalSettings: null, archivedAt: null,
+      notes: null, usualAdjustment: null, startingSetting: null, startingPoints: null, typicalSettings: null, offsetMode: "learned", offsetValue: null, archivedAt: null,
     });
     expect(res.body.grinder.id).not.toBe(old.id);
     expect(await list()).toEqual([res.body.grinder, { ...old, archivedAt: expect.any(String) }]);
