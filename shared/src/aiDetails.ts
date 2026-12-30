@@ -29,7 +29,7 @@ export const AI_DETAILS = [
   // Recipe and equipment
   "recipeSteps",
   "grindStartingPoints",
-  "grinderDetails", // burrs, range, step size… (the name stays)
+  "grinderDetails", // burrs, range, step size, typical settings and their offset… (the name stays)
   "machine", // an espresso machine's controls
   // History
   "unratedHistory", // earlier brews without a rating, in what "Suggest parameters" sends

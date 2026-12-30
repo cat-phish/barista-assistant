@@ -52,7 +52,7 @@ export const usableSetting = (dial: Dial | null | undefined, setting: number | n
 
 type Range = Pick<Grinder, "settingMin" | "settingMax">;
 // Neither end when one is an old setting: half a range would mislead.
-function usableRange(g: Range & Pick<Dial, "dialStyle">): Range {
+export function usableRange(g: Range & Pick<Dial, "dialStyle">): Range {
   const old = [g.settingMin, g.settingMax].some((end) => end !== null && isOldSetting(g, end));
   return old ? { settingMin: null, settingMax: null } : { settingMin: g.settingMin, settingMax: g.settingMax };
 }

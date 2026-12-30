@@ -377,7 +377,7 @@ keys apply to suggestions (§9b), bean reviews (§9d) and recap summaries
   `decafBlend` (`decaf`, `blendType`), `batchNumber`.
 - **Recipe and equipment:** `recipeSteps` (with `stepTimeScaling` and each step's `scalesWithBatch`, `pourStyle`, `pourRateGs`, `noteBefore` and `noteAfter`; a step's `kettleSetC`, `tempFollows` and `kettleFollows` go with `temp`, like its `targetTempC`), `grindStartingPoints`,
   `grinderDetails` (everything but the grinder's name and `settingUnit`,
-  usual adjustment included, typed or learned; in a chat, the setup of the dials that count in
+  usual adjustment included, typed or learned; for a suggestion, `typicalGrind`, §9b; in a chat, the setup of the dials that count in
   turns, §9e), `machine`.
 - **History:** `unratedHistory` leaves earlier brews without a rating out
   of what "Suggest parameters" sends (an analysis sends no earlier brews);
@@ -579,9 +579,18 @@ deleted with its bean) is skipped.
    stays in the worker. A recipe with no saved starting grind for the
    grinder gets one in `grindStartingPoints`: the grind of its best brew
    on that grinder, any coffee (newest among equals; the asker's own when
-   `onlyMine`; never an old setting). With a recipe and grinder and still no setting, the input
-   has `grindUnknown: true`, and every route's `grindSetting` is saved as
-   `null` whatever the AI answers. Then `history`, whatever the source: the coffee's
+   `onlyMine`; never an old setting). With a recipe and grinder and still no setting:
+   - When the grinder has a typical setting for the method (the brewer's kind,
+     else the recipe's) and style (`grinders.md` §3b, "Typical settings"), the
+     input has `typicalGrind: { from, to }`: that range shifted by the
+     calibration offset and kept within the dial's range and at 0 or above
+     (`worker/src/typicalGrind.ts`). Example: 22–28 with an offset of +2 is
+     sent as 24–30. A route's `grindSetting` outside it is saved as `null`.
+   - Otherwise (no such typical setting, none of the range is on the dial, or
+     `grinderDetails` is hidden) the input has `grindUnknown: true`, and every
+     route's `grindSetting` is saved as `null` whatever the AI answers.
+
+   Then `history`, whatever the source: the coffee's
    brew counts (`summarizeHistory`, `@barista/shared/brewHistory`, as the
    history panel shows them, `analysis.md` §8b): total, first and last
    dates, and per recipe and per brewer the count, last date, best rating
@@ -591,8 +600,8 @@ deleted with its bean) is skipped.
    `unratedHistory` is hidden too (counts only, no notes); the brews behind
    them are sent only as `brews`.
 2. **Input** (`toSuggestInput`, compacted as in step 2): `{ ratingScale,
-   source, batch, bean, roastAgeDays, daysFrozen, recipe, brewer, grinder, history, brews,
-   equipment, options }` (`options` only when there are some); the grinder and each brew's grinder and water by name,
+   source, batch, bean, roastAgeDays, daysFrozen, recipe, brewer, grinder, typicalGrind, grindUnknown,
+   history, brews, equipment, options }` (`options` only when there are some, `typicalGrind` or `grindUnknown` as above); the grinder and each brew's grinder and water by name,
    described once in `equipment`. What the workspace keeps from the AI
    (`aiHidden`) is left out the same way, other beans' details too.
 3. **Prompt** (`SUGGEST_SECTIONS`): its own opening and output sections,
@@ -606,7 +615,7 @@ deleted with its bean) is skipped.
    | --- | --- | --- |
    | `suggestCore` | always | values for a brew about to be made; what each source picks (bag: this exact bag; bean: every bag of the coffee); the batch is the barista's, never changed, and a different batch size drains differently (grind); `sameBag`/`sameBean`/`sameRecipe`/`sameGrinder`, and an earlier analysis judged by the brew after it; another bag of this coffee carries over, allowing for its roast age; another bean's brews show the recipe, brewer or grinder, not this bean; start from the best-rated comparable brews (else the recipe's targets), levers as the research findings say |
    | `suggestHistory` | always | `history` is counted, not guessed: the recap uses its counts; for `auto`, what each `match` tier is (`bagRecipe`, `beanRecipe`, `beanBrewer`, `bean`, `similarBean`, `method`) and that nearer tiers weigh more; on a first brew of this coffee on this recipe or brewer, carry the grind and temperature over from the nearest tier (this coffee on another recipe or brewer, else similar beans on this one), adjusted for method, batch, roast and age, and lower the confidence; with no history at all, the recipe's targets and the grinder's starting point; with no brew of this recipe, its starting point for the grinder beats another recipe's grind, even on the same brewer |
-   | `suggestOutput` | always | what each field holds: 2-3 routes, the main pick first; the second moves a different lever (after a kept well-rated brew, one change worth exploring), a third only for another real choice (never a rounding step), each with a label, why, the finding keys it follows and its values; grind on the named grinder's dial from brews on it or its starting point, else null (always null with `grindUnknown`); a ratio for the batch, null to keep it |
+   | `suggestOutput` | always | what each field holds: 2-3 routes, the main pick first; the second moves a different lever (after a kept well-rated brew, one change worth exploring), a third only for another real choice (never a rounding step), each with a label, why, the finding keys it follows and its values; grind on the named grinder's dial from brews on it or its starting point, else null (with `typicalGrind`, inside that range; always null with `grindUnknown`); a ratio for the batch, null to keep it |
    | `suggestEspresso` | the recipe or a brew is espresso | windows and ratio as targets; the ratio sets the shot weight for the batch's dose; pre-infusion and profile in `nextStep` |
    | `suggestAlternatives` | `options` are sent | what each kind of option is; at most one of each, only with a reason (style or ratio for the roast or flavor profile, a brewer or bean that suits better); `option` is its ref, `why` in plain words; empty when nothing stands out; the values stay for this setup |
 
@@ -624,8 +633,8 @@ deleted with its bean) is skipped.
      label or why is cut, a recap over 600 characters is cut); anything else fails the attempt.
    - What doesn't apply is set to `null` (`onlySuggestionsThatApply`): the
      grind without a grinder or off its dial (`settingMin`–`settingMax`, after
-     rounding to a whole click on a dial with turns),
-     the speed unless the grinder is variable speed (and `rpm` is sent),
+     rounding to a whole click on a dial with turns) or outside the
+     `typicalGrind` sent, the speed unless the grinder is variable speed (and `rpm` is sent),
      the temperature when `temp` is hidden, and a ratio outside what the
      method brews at (`RATIO_RANGE`: espresso 0.75–5, filter 2–25) or the
      batch's own. Alternatives keep only those naming an option sent, of

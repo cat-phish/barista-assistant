@@ -4,7 +4,7 @@ import { DEFAULT_RESEARCH } from "@barista/shared/researchSettings";
 import { randomUUID } from "node:crypto";
 import type { SuggestionPreview } from "@barista/shared/jobs";
 import { beans, brewers, brewLogs, grinders, llmAnalyses, parameterSuggestions, recipeGrindSettings, recipes, recipeSteps, users, workspaces, type SuggestSource } from "@barista/shared/schema";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Redis } from "ioredis";
 import { config } from "../src/config.js";
@@ -299,6 +299,69 @@ describe("a recipe with no saved starting grind (llm-contract.md §9b)", () => {
   it("keeps the saved one", async () => {
     await db.insert(recipeGrindSettings).values({ id: randomUUID(), recipeId: id.strong, grinderId: id.c40, setting: 15 });
     expect(await starts()).toEqual([{ grinderName: "C40", setting: 15 }]);
+  });
+});
+
+describe("the typical grind range (docs/specs/features/F-GRINDER-DATA.md)", () => {
+  // Kenya on Strong, on the Ode: that recipe was never brewed on it.
+  const typical = async (over: Partial<SuggestRequest> = {}, options = {}) =>
+    (await loadSuggestContext(request("bean", { beanId: id.kenya, recipeId: id.strong, grinderId: id.ode, ...over }), options))!.typicalGrind;
+  const filter = { method: "filter" as const, style: null, from: 22, to: 28, url: null };
+  const ode = (set: Partial<typeof grinders.$inferInsert>) => db.update(grinders).set(set).where(eq(grinders.id, id.ode));
+  const sent = async (over: Partial<SuggestRequest> = {}) =>
+    (await processAiPreview({ kind: "suggest", suggestion: previewJob("bean", { beanId: id.kenya, recipeId: id.strong, grinderId: id.ode, ...over }) }))!.input;
+  beforeEach(() => ode({ typicalSettings: [filter], offsetMode: "typed", offsetValue: 2 }));
+
+  it("test_GRINDER_DATA_20_only_without_a_brew_or_starting_point_on_the_grinder", async () => {
+    expect(await sent()).toMatchObject({ typicalGrind: { from: 24, to: 30 } });
+    expect(await sent()).not.toHaveProperty("grindUnknown");
+    expect(await typical({ recipeId: id.house })).toBeNull(); // brewed on the Ode on day 5
+    expect(await sent({ recipeId: id.house })).not.toHaveProperty("typicalGrind");
+    expect(await typical({ recipeId: null })).toBeNull();
+    expect(await typical({ grinderId: null })).toBeNull();
+    await db.insert(recipeGrindSettings).values({ id: randomUUID(), recipeId: id.strong, grinderId: id.ode, setting: 25 });
+    expect(await typical()).toBeNull();
+    expect(await sent()).not.toHaveProperty("typicalGrind");
+  });
+
+  it("test_GRINDER_DATA_18_20_no_row_for_the_method_leaves_the_grind_unknown", async () => {
+    await ode({ typicalSettings: [{ ...filter, method: "espresso" }] });
+    expect(await typical()).toBeNull();
+    expect(await sent()).toHaveProperty("grindUnknown", true);
+    await ode({ typicalSettings: null });
+    expect(await typical()).toBeNull();
+  });
+
+  it("test_GRINDER_DATA_22_shifted_by_the_offset_and_kept_on_the_dial", async () => {
+    expect(await typical()).toEqual({ from: 24, to: 30 });
+    await ode({ offsetMode: "off", offsetValue: null });
+    expect(await typical()).toEqual({ from: 22, to: 28 });
+    await ode({ offsetMode: "typed", offsetValue: 0.1, typicalSettings: [{ ...filter, from: 0.2, to: 0.7 }] });
+    expect(await typical()).toEqual({ from: 0.3, to: 0.8 }); // not 0.30000000000000004
+    await ode({ offsetValue: -25, typicalSettings: [filter] });
+    expect(await typical()).toEqual({ from: 0, to: 3 });
+    await ode({ offsetValue: 2, settingMin: 25, settingMax: 29 });
+    expect(await typical()).toEqual({ from: 25, to: 29 });
+    await ode({ offsetValue: 10 }); // 32-38: all of it is off the dial
+    expect(await typical()).toBeNull();
+    await ode({ offsetValue: -40, settingMin: null, settingMax: null });
+    expect(await typical()).toBeNull();
+  });
+
+  it("test_GRINDER_DATA_22_27_a_learned_offset_from_other_recipes_brews", async () => {
+    // Three well-rated brews of the House recipe on the Ode at 27: 2 coarser than the middle, 25.
+    await ode({ offsetMode: "learned", offsetValue: null });
+    await db.update(brewLogs).set({ recipeId: id.house, brewerId: id.v60, grinderId: id.ode, actualGrindSetting: 27, rating: 4 }).where(inArray(brewLogs.id, [log.day1!, log.day3!, log.day5!]));
+    expect(await typical()).toEqual({ from: 24, to: 30 });
+    // Rebuilding an old suggestion doesn't learn from later brews.
+    expect(await typical({}, { before: new Date("2026-10-14T00:00:00Z") })).toEqual({ from: 22, to: 28 });
+  });
+
+  it("test_GRINDER_DATA_23_grinder_details_off_sends_neither_and_leaves_the_grind_unknown", async () => {
+    await db.update(workspaces).set({ settings: { aiHidden: ["grinderDetails"] } }).where(eq(workspaces.id, workspaceId));
+    const input = await sent();
+    expect(input).toHaveProperty("grindUnknown", true);
+    expect(JSON.stringify(input)).not.toMatch(/typicalGrind|typicalSettings|offsetMode|offsetValue/);
   });
 });
 

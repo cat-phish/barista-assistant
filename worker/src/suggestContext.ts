@@ -51,6 +51,8 @@ import { loadPreferences, type PreferencesInput } from "./preferences.js";
 import { experimentResultLines } from "./experiments.js";
 import { loadBrewProfile } from "./brewProfile.js";
 import { withLearnedMove } from "./usualMove.js";
+import { grindUnknown } from "./prompt.js";
+import { typicalGrindFor, type TypicalGrind } from "./typicalGrind.js";
 import { countsAsBrew } from "@barista/shared/statsRows";
 import { hasTurns } from "@barista/shared/grindDial";
 
@@ -139,6 +141,7 @@ export interface SuggestContext {
   recipe: BrewContext["recipe"];
   brewer: BrewerInfo | null;
   grinder: GrinderInfo | null;
+  typicalGrind: TypicalGrind | null; // only for a recipe with no setting for the grinder (grindUnknown)
   history: BrewHistory; // the coffee's brews, counted (@barista/shared/brewHistory)
   brews: SuggestBrew[];
   options: SuggestOptions; // empty when no alternatives were asked for
@@ -479,6 +482,8 @@ export async function loadSuggestContext(
   const alternatives = ws && kinds.length ? await loadOptions(r, ws.workspaceId, kinds, today) : {};
   const batch = batchFor(r, recipe, (recipe?.methodKind ?? brewer?.kind) === "espresso");
   const started = await withBrewedGrind(r, recipe, grinder, options.before);
+  const typicalGrind =
+    started && r.grinderId && grindUnknown({ recipe: started, grinder }) ? await typicalGrindFor(r.grinderId, brewer?.kind ?? started.methodKind, started.style?.brewsLike ?? null, options.before) : null;
   const profile =
     ws && options.profile
       ? await loadBrewProfile(
@@ -504,6 +509,7 @@ export async function loadSuggestContext(
     recipe: started && scaledToBrew(started, batch.waterGrams),
     brewer,
     grinder: await withLearnedMove(grinder, { grinderId: r.grinderId, personId: r.requestedBy, brewerId: r.brewerId, recipeKind: recipe?.methodKind ?? null, before: options.before }, options.profile),
+    typicalGrind,
     history,
     brews: brewRows.map((b) => {
       const bean = beansById.get(b.beanId);
