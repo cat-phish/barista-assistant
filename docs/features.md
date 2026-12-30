@@ -167,7 +167,11 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   log form, Quick entry and editing a brew take and fill in the grind setting
   the same way, and their −/+ buttons move it by 1 click. So do a recipe's
   grind starting points and an experiment's base grind, and the recipe list and
-  an experiment's page show their settings like that too. Picking a grinder
+  an experiment's page show their settings like that too, and so do the Journal,
+  the coffee's history above Suggest parameters, AI chat's proposal cards and
+  Insights. Charts are spaced by total clicks with the dial's labels, and their
+  tables show both: "2.42 (162 clicks)". The CSV export keeps the total clicks.
+  Picking a grinder
   with another dial empties the box, so a setting is never read on the wrong
   dial.
 - **Brewers:** whatever makes the coffee (V60, French press, AeroPress, OXO

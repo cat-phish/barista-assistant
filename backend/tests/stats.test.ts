@@ -65,6 +65,17 @@ describe("stats (docs/api/stats.md §11)", () => {
     expect(res.body.lookups.problems).toContainEqual({ id: fast, name: "Fast drawdown" });
   });
 
+  it("GRIND-DIAL-16: each grinder carries its dial, and a brew's setting stays the total clicks", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const base = `/api/workspaces/${ws.id}`;
+    const k6 = (await owner.agent.post(`${base}/grinders`).send({ name: "K6", dialStyle: "turns", clicksPerTurn: 60 })).body.grinder.id as string;
+    await newBrewLog(owner, ws.id, await newBean(owner, ws.id), { grinderId: k6, actualGrindSetting: 162 });
+    const res = await owner.agent.get(`${base}/stats`);
+    expect(res.body.lookups.grinders).toEqual([{ id: k6, name: "K6", dialStyle: "turns", clicksPerTurn: 60, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false }]);
+    expect(res.body.brews).toMatchObject([{ grinderId: k6, grindSetting: 162 }]);
+  });
+
   it("says who each brew was for, and who drank a batch's servings (backlog 67)", async () => {
     const owner = await newUser();
     const ws = await newWorkspace(owner);

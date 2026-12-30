@@ -97,7 +97,7 @@ out to keep the reply small.
     "methods": [{ "id": "uuid", "name": "Pour over" }],
     "styles": [{ "id": "uuid", "name": "Pour over", "brewsLike": "pour_over" }],
     "recipes": [{ "id": "uuid", "name": "Daily V60", "expectedFinishMinSec": 165, "expectedFinishMaxSec": 195, "createdAt": "2026-10-03T10:00:00.000Z" }],
-    "grinders": [{ "id": "uuid", "name": "Comandante C40" }],
+    "grinders": [{ "id": "uuid", "name": "Comandante C40", "dialStyle": "plain", "clicksPerTurn": null, "numbersPerTurn": null, "clicksPerNumber": null, "numbersBackwards": false }],
     "tools": [{ "id": "uuid", "name": "WDT" }],
     "problems": [{ "id": "uuid", "name": "Channeling" }],
     "processes": [{ "id": "uuid", "name": "Washed" }],
@@ -113,6 +113,9 @@ out to keep the reply small.
   - `styleId` and `brewsLike`: the style it was brewed as (§5e; the log's
     own `style`, §6, kept when the recipe changes). Extraction yield
     needs `brewsLike`.
+  - `grindSetting`: the stored number, so the total clicks on a dial with
+    turns. `lookups.grinders` carries each grinder's dial fields
+    (`grinders.md` §3b, "Dial style"), so a client can write it.
   - `drinkServingSize` and `drinkServingUnit`: the drink's default size
     (§5c), used when the brew didn't record its own.
   - `forMe`, `guestIds` and `unnamedGuests`: who it was for (§6, "Who
@@ -188,6 +191,13 @@ Recorded here because the numbers aren't stored anywhere:
   once, whatever its dose, and the percentage is the average of the brews'
   percentages. Brews keeping 0.2, 0.3 and 0.4 g show as 0.3 g (3). Hidden with
   `brew.grinderWeights`.
+- **Grind settings in charts** (`frontend/src/lib/grindChart.ts`): points are
+  spaced by the stored number. For a dial with turns the axis and tooltips use
+  the dial's style, "2.42", with axis labels on whole clicks only, and an
+  average is rounded to a whole click. The chart's table adds the clicks,
+  "2.42 (162 clicks)", because Add to chat sends that table to the AI. Where
+  several grinders share a chart and their dials differ, the axis shows the
+  stored numbers and each point's tooltip uses its own grinder's style.
 - **Coffee used:** the sum of `doseGrams`. Logging a brew doesn't change a
   bean's stock (§6).
 - **Caffeine** (`frontend/src/lib/caffeine.ts`), also shown on a brew's

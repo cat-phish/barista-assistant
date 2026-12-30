@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatBrewProposal, ChatNewRecipeProposal, ChatRecipeChangeProposal } from '../api/chats';
+import { PLAIN_DIAL } from './grindDial';
 import { isExperiment, proposalLines, proposalRoute, trialRoute } from './chatProposal';
 
 const base = { title: 'T', why: 'W', state: 'open' as const };
@@ -9,6 +10,12 @@ describe('proposalLines', () => {
   it('lists a brew\'s values, in the person\'s temperature unit', () => {
     expect(proposalLines(brew, 'c')).toEqual(['Bean: Onyx Guji', 'Recipe: House V60', 'Grind 18.5 on C40', 'Temperature 94 °C', 'Ratio 1:16.7']);
     expect(proposalLines({ ...brew, beanLabel: null, recipeLabel: null, grindSetting: null, ratio: null }, 'f')).toEqual(['Temperature 201 °F']);
+  });
+  it('GRIND-DIAL-10: writes the grind as its grinder\'s dial does', () => {
+    const jx = { dialStyle: 'numbers', clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: true } as const;
+    const line = (p: Partial<ChatBrewProposal>) => proposalLines({ ...brew, ...p }, 'c')[2];
+    expect(line({ grinderLabel: 'JX', grindSetting: 34, grinderDial: jx })).toBe('Grind 1.9.1 on JX');
+    expect(line({ grinderDial: PLAIN_DIAL })).toBe('Grind 18.5 on C40');
   });
   it('lists only what a recipe change changes, a cleared value as none', () => {
     const p: ChatRecipeChangeProposal = { kind: 'recipeChange', ...base, recipeId: 'r', recipeLabel: 'House V60', changes: { targetWaterGrams: 240, targetIceGrams: null, expectedFinishMinSec: 165, expectedFinishMaxSec: 195, steps: [{ stepType: 'bloom', label: null, durationSec: 45, targetWaterGrams: 45, targetTempC: null, pressureBar: null, flowRate: null }, { stepType: 'pour', label: 'Main', durationSec: null, targetWaterGrams: 240, targetTempC: null, pressureBar: null, flowRate: null }] } };

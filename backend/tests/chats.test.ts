@@ -742,6 +742,22 @@ describe("proposals", () => {
     expect(await userChatBytes(owner.id)).toBeGreaterThan("Sour?".length + "Try these.".length + JSON.stringify(proposals).length - 1);
   });
 
+  it("GRIND-DIAL-10: a brew card comes with its grinder's dial as it is now, never saved on the chat", async () => {
+    const { chat, reply } = await chatWithProposals();
+    const newK6 = async (agent: typeof owner.agent, ws: string) => (await agent.post(`/api/workspaces/${ws}/grinders`).send({ name: "K6", dialStyle: "turns", clicksPerTurn: 60 })).body.grinder.id as string;
+    const outsider = await newUser();
+    const [k6, elsewhere] = [await newK6(owner.agent, workspaceId), await newK6(outsider.agent, (await newWorkspace(outsider)).id)];
+    const card = (grinderId: string): ChatProposal => ({ ...(proposals[0] as Extract<ChatProposal, { kind: "brew" }>), grinderId, grinderLabel: "K6", grindSetting: 162 });
+    const saved = [card(k6), card(elsewhere), proposals[1]!];
+    await db.update(aiChatMessages).set({ proposals: saved }).where(eq(aiChatMessages.id, reply));
+
+    const dialed = [{ ...saved[0], grinderDial: { dialStyle: "turns", clicksPerTurn: 60, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false } }, saved[1], saved[2]];
+    expect((await owner.agent.get(chat)).body.messages[1].proposals).toEqual(dialed);
+    expect((await owner.agent.put(`${chat}/messages/${reply}/proposals/2`).send({ state: "open" })).body.proposals).toEqual(dialed);
+    const [row] = await db.select({ proposals: aiChatMessages.proposals }).from(aiChatMessages).where(eq(aiChatMessages.id, reply));
+    expect(row!.proposals).toEqual(saved);
+  });
+
   it("are dismissed and brought back one at a time, on your own chat only", async () => {
     const { chat, reply } = await chatWithProposals();
     const card = (i: number | string) => `${chat}/messages/${reply}/proposals/${i}`;

@@ -498,3 +498,12 @@ to try on the test server.
 - [ ] In a recipe, add a grind starting point for a K6 (Turns and clicks, 60 clicks per turn) and type 2,42 on a phone: the line under the row says "2 turns, 42 clicks", and 2.75 says "Clicks go from 0 to 59" and doesn't save. Save it and open the recipe's row in the list: it says "Grind ≈ 2.42 on K6". Open the recipe again: the box says 2.42. (370d8c6, 2026-12-30)
 - [ ] In that row, pick another grinder: the box empties, or shows that grinder's own starting point. Pick the K6 again: 2.42 is back. Between two plain number grinders the setting stays. (370d8c6, 2026-12-30)
 - [ ] Start a **Grind** experiment on the K6 with base grind 2.00: its page says "grind 2.00 on K6", and brewing the "one step finer" option fills in 1.59 (or further, by the grinder's Usual adjustment in clicks). Once brewed, the cup shows its grind the same way. **Make a variation** fills in 2.00 again. (370d8c6, 2026-12-30)
+
+## 2026-12-30: `a376831`
+
+- [ ] Log a brew on a K6 (Turns and clicks, 60 clicks per turn) at 2.42. The Journal list, the brew's own page, "Pick a brew…" under Repeat, and the attach picker in AI chat all say 2.42. A brew on a plain number grinder looks as before. (a376831, 2026-12-30)
+- [ ] Rate that brew and start a new one with the same bean and recipe: the line above Suggest parameters says "best 4.5★ at 2.42 (K6)". (a376831, 2026-12-30)
+- [ ] Insights → Grinders, with only the K6 used: **Grind setting against rating** has labels like 2.30 and 2.40, tapping a point says 2.42, and the table says "2.42 (162 clicks)". With a plain number grinder in the same chart, the axis says "clicks from zero on a dial with turns", and tapping a K6 point still says 2.42. (a376831, 2026-12-30)
+- [ ] Insights → Explore: put Grind setting on either side and pick the K6, then a plain number grinder. The K6 has its dial's labels, the other one plain numbers. Compare Recipe with Grind setting: the averages are whole clicks. (a376831, 2026-12-30)
+- [ ] In AI chat, get a brew proposal for the K6: the card says "Grind 2.42 on K6", also after Dismiss and Undo. (a376831, 2026-12-30)
+- [ ] Settings → Data, export the journal as CSV: Grind setting says 162. (a376831, 2026-12-30)

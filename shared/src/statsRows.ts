@@ -5,6 +5,7 @@
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL } from "drizzle-orm";
 import type { MySql2Database } from "drizzle-orm/mysql2";
 import { zoneOffsetMinutes } from "./localDate.js";
+import type { Dial } from "./grindDial.js";
 import { settingsZone } from "./zone.js";
 import * as schema from "./schema.js";
 import {
@@ -155,7 +156,7 @@ export interface StatsResponse {
     methods: Named[];
     styles: Array<Named & { brewsLike: RecipeStyle }>;
     recipes: Array<Named & { expectedFinishMinSec: number | null; expectedFinishMaxSec: number | null; createdAt: Date }>; // createdAt: a recap's new recipes
-    grinders: Named[];
+    grinders: Array<Named & Dial>; // the dial writes their brews' grindSetting
     tools: Named[];
     problems: Named[];
     processes: Named[];
@@ -380,7 +381,18 @@ async function loadLookups(db: Database, workspaceId: string): Promise<StatsResp
       .select({ id: recipes.id, name: recipes.name, expectedFinishMinSec: recipes.expectedFinishMinSec, expectedFinishMaxSec: recipes.expectedFinishMaxSec, createdAt: recipes.createdAt })
       .from(recipes)
       .where(eq(recipes.workspaceId, workspaceId)),
-    db.select({ id: grinders.id, name: grinders.name }).from(grinders).where(eq(grinders.workspaceId, workspaceId)),
+    db
+      .select({
+        id: grinders.id,
+        name: grinders.name,
+        dialStyle: grinders.dialStyle,
+        clicksPerTurn: grinders.clicksPerTurn,
+        numbersPerTurn: grinders.numbersPerTurn,
+        clicksPerNumber: grinders.clicksPerNumber,
+        numbersBackwards: grinders.numbersBackwards,
+      })
+      .from(grinders)
+      .where(eq(grinders.workspaceId, workspaceId)),
     db.select({ id: prepTools.id, name: prepTools.name }).from(prepTools).where(eq(prepTools.workspaceId, workspaceId)).orderBy(asc(prepTools.position)),
     db.select({ id: brewProblems.id, name: brewProblems.name }).from(brewProblems).where(eq(brewProblems.workspaceId, workspaceId)).orderBy(asc(brewProblems.position)),
     db.select({ id: beanProcesses.id, name: beanProcesses.name }).from(beanProcesses).where(eq(beanProcesses.workspaceId, workspaceId)).orderBy(asc(beanProcesses.position)),

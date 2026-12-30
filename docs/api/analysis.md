@@ -202,7 +202,7 @@ own brews unless `mine=0` (Only mine, as Suggest's `mine`).
       "brews": 6, "firstAt": "2026-08-02T07:10:00.000Z", "lastAt": "2026-10-03T07:40:00.000Z",
       "recipes": [
         { "id": "uuid", "name": "V60 Standard", "brewer": "V60", "brews": 4, "lastAt": "…", "bestRating": 4.5, "current": true,
-          "best": { "grindSetting": 18, "grinder": "Comandante C40", "tempC": 94, "rating": 4.5, "at": "…" } }
+          "best": { "grindSetting": 18, "grinder": "Comandante C40", "grinderDial": { "dialStyle": "plain", … }, "tempC": 94, "rating": 4.5, "at": "…" } }
       ],
       "brewers": [{ "id": "uuid", "name": "V60", "brews": 4, "lastAt": "…", "bestRating": 4.5, "current": true, "best": { …, "recipe": "V60 Standard" } }]
     }
@@ -212,6 +212,9 @@ own brews unless `mine=0` (Only mine, as Suggest's `mine`).
     the latest's (`rating` `null`). A brew without a recipe counts only
     under its brewer. A brewer row covers all its recipes, so its `best` also
     has `recipe`, the name of the one that brew used (`null` without one).
+    `grinderDial` is that grinder's dial fields (`grinders.md` §3b, "Dial
+    style"), which write `grindSetting`; `null` without a grinder. The AI isn't
+    sent it.
 - **Errors:** `404` not a member, or not a bean of this workspace.
 
 ### `GET /api/workspaces/:workspaceId/parameter-suggestions/:suggestionId`

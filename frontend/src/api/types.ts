@@ -154,8 +154,9 @@ export const SUGGEST_MATCHES = ['bagRecipe', 'beanRecipe', 'beanBrewer', 'bean',
 export type SuggestMatch = (typeof SUGGEST_MATCHES)[number];
 // A coffee's brews counted, for the panel above Suggest parameters (§8b, "suggest-history").
 export interface HistoryBest {
-  grindSetting: number | null;
+  grindSetting: number | null; // grinderDial writes it
   grinder: string | null;
+  grinderDial?: import('../lib/grindDial').Dial | null;
   tempC: number | null;
   rating: number | null; // null: none rated, so the latest brew
   at: string;
@@ -1317,7 +1318,7 @@ export interface StatsData {
     methods: StatsNamed[];
     styles: Array<StatsNamed & { brewsLike: RecipeStyle }>;
     recipes: Array<StatsNamed & { expectedFinishMinSec: number | null; expectedFinishMaxSec: number | null; createdAt: string }>; // the recipe's finish window; createdAt for a recap's new recipes
-    grinders: StatsNamed[];
+    grinders: Array<StatsNamed & import('../lib/grindDial').Dial>;
     tools: StatsNamed[];
     problems: StatsNamed[];
     processes: StatsNamed[];

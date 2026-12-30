@@ -362,7 +362,8 @@ const HISTORY_ROW: Record<Exclude<keyof HistoryRow, "id">, Sees> = {
   current: "always",
   best: "always", // field by field in HISTORY_BEST
 };
-const HISTORY_BEST: Record<keyof HistoryBest, Sees> = { grindSetting: "always", grinder: "always", tempC: "temp", rating: "always", at: "always", recipe: "always" };
+// grinderDial is only the history panel's: the worker doesn't load it.
+const HISTORY_BEST: Record<Exclude<keyof HistoryBest, "grinderDial">, Sees> = { grindSetting: "always", grinder: "always", tempC: "temp", rating: "always", at: "always", recipe: "always" };
 const ANALYSIS: Record<keyof PastAnalysis, Sees> = {
   reasoning: "always",
   nextStep: "always",

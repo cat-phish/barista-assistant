@@ -12,6 +12,7 @@ import { CHART_PERIOD_PREFIX, formatChartPeriod, inRange, parseChartPeriod, RANG
 import { GRAMS_PER_FL_OZ } from '../lib/scale';
 import { formatVolumeIn, VOLUME_LABELS } from '../lib/units';
 import { beanLabel } from '../lib/beans';
+import { PLAIN_DIAL, type Dial } from '../lib/grindDial';
 import { filtersText } from '../lib/chartHarvest';
 import { useWorkspaceStore } from '../stores/workspace';
 import { usePreferences } from './usePreferences';
@@ -65,6 +66,7 @@ export interface StatsContext {
   beans: ComputedRef<StatsBean[]>;
   bean: (id: string) => StatsBean | undefined;
   name: (id: string | null) => string | null; // any lookup's name (ids are UUIDs, so one map)
+  dial: (grinderId: string | null) => Dial; // what writes its grind settings; no grinder: a plain number
   hidden: ComputedRef<ReadonlySet<string>>; // settings.hiddenFields keys, e.g. "brew.tds"
   range: ComputedRef<{ from: string | null; to: string | null }>; // what was asked for; null = open
   chart: (id: string) => ChartView; // call in setup
@@ -380,6 +382,7 @@ export function provideStats(local?: Ref<LocationQuery>): StatsContext {
     beans,
     bean: (id) => beanById.value.get(id),
     name: (id) => (id ? (names.value.get(id) ?? null) : null),
+    dial: (grinderId) => data.value?.lookups.grinders.find((g) => g.id === grinderId) ?? PLAIN_DIAL,
     hidden: computed(() => new Set(hiddenFields.value)),
     range,
     chart,

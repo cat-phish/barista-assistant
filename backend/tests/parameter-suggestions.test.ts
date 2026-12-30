@@ -246,7 +246,7 @@ describe("suggest history", () => {
     expect(res.body.history).toMatchObject({ brews: 3, firstAt: "2026-10-01T08:00:00.000Z", lastAt: "2026-10-05T08:00:00.000Z" });
     expect(res.body.history.recipes[0]).toEqual({
       id: recipe, name: "House", brewer: "V60", brews: 2, lastAt: "2026-10-05T08:00:00.000Z", bestRating: 4.5, current: true,
-      best: { grindSetting: 18, grinder: "C40", tempC: 95, rating: 4.5, at: "2026-10-05T08:00:00.000Z" },
+      best: { grindSetting: 18, grinder: "C40", grinderDial: { dialStyle: "plain", clicksPerTurn: null, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false }, tempC: 95, rating: 4.5, at: "2026-10-05T08:00:00.000Z" },
     });
     // Unrated: the latest brew's settings, no best rating.
     expect(res.body.history.recipes[1]).toMatchObject({ name: "3-cup", brewer: "Chemex", brews: 1, bestRating: null, current: false, best: { rating: null } });
@@ -254,6 +254,16 @@ describe("suggest history", () => {
       ["V60", 2, true],
       ["Chemex", 1, false],
     ]);
+  });
+
+  it("GRIND-DIAL-10: the best brew's setting comes with its grinder's dial, none without a grinder", async () => {
+    const { owner, ws, bean, recipe } = await setup();
+    const k6 = (await owner.agent.post(`/api/workspaces/${ws}/grinders`).send({ name: "K6", dialStyle: "turns", clicksPerTurn: 60 })).body.grinder.id as string;
+    await newBrewLog(owner, ws, bean, { recipeId: recipe, grinderId: k6, rating: 4, actualGrindSetting: 162 });
+    const best = async () => (await owner.agent.get(`/api/workspaces/${ws}/beans/${bean}/suggest-history`)).body.history.recipes[0].best;
+    expect(await best()).toMatchObject({ grindSetting: 162, grinder: "K6", grinderDial: { dialStyle: "turns", clicksPerTurn: 60 } });
+    await newBrewLog(owner, ws, bean, { recipeId: recipe, rating: 5, actualGrindSetting: 20 });
+    expect(await best()).toMatchObject({ grindSetting: 20, grinder: null, grinderDial: null });
   });
 
   it("only the caller's brews unless mine=0", async () => {

@@ -7,7 +7,7 @@ import { chatSummaryLimiter, heavyImportLimiter, photoUploadLimiter } from "../l
 import { access, readFile } from "node:fs/promises";
 import { CHAT_EVENT_FIELD, chatReplyKey, summaryChargeId, type ChatJobPhoto, type ChatStreamEvent } from "@barista/shared/jobs";
 import { effectiveChatLimits, NO_CHAT_LIMITS, type ChatLimits, type OwnChatLimits, type ServerChatLimits } from "@barista/shared/aiConfig";
-import { aiChatMessages, aiChatPhotos, aiChats, beans, brewLogs, CHAT_ATTACHMENT_KINDS, DEFAULT_WORKSPACE_SETTINGS, MAX_CHAT_ATTACHMENTS, recipes, users, withDefaults, workspaceMembers, workspaces, type AiChat, type AiChatMessage, type ChatAttachment, CHAT_PROPOSAL_STATES, type ChatProposal } from "@barista/shared/schema";
+import { aiChatMessages, aiChatPhotos, aiChats, beans, brewLogs, CHAT_ATTACHMENT_KINDS, DEFAULT_WORKSPACE_SETTINGS, MAX_CHAT_ATTACHMENTS, recipes, users, withDefaults, workspaceMembers, workspaces, type AiChat, type AiChatMessage, type ChatAttachment, type ChatProposal } from "@barista/shared/schema";
 import { and, asc, count, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import express, { Router, type Request, type Response } from "express";
 import { Redis } from "ioredis";
@@ -15,6 +15,7 @@ import { z } from "zod";
 import { chartSnapshotSchema } from "../chatChart.js";
 import { labelPeriod, periodSpecSchema } from "../chatPeriod.js";
 import { AI_COST, refundStaleAi, requireAi, spendAi, STALE_MS, type AiRefund } from "../aiConfig.js";
+import { proposalStateSchema, withDials, type ShownProposal } from "../chatProposal.js";
 import { buildChatsZip, importChats } from "../chatExport.js";
 import { deleteAllChatsOf, ownChatLimitsSchema, deleteChats, pinnedChatsOf, pruneChatsOf, userChatBytes, wouldDelete } from "../chatData.js";
 import { requireMembership, WRITE_ROLES } from "../auth/membership.js";
@@ -38,7 +39,7 @@ export interface ChatPhoto {
   width: number;
   height: number;
 }
-type ChatMessage = Omit<AiChatMessage, "chatId" | "promptTokens" | "completionTokens" | "attachments" | "proposals"> & { attachments: ChatAttachment[]; proposals: ChatProposal[]; photos: ChatPhoto[] };
+type ChatMessage = Omit<AiChatMessage, "chatId" | "promptTokens" | "completionTokens" | "attachments" | "proposals"> & { attachments: ChatAttachment[]; proposals: ShownProposal[]; photos: ChatPhoto[] };
 export interface ChatPair {
   chat: AiChat;
   messages: ChatMessage[];
@@ -138,15 +139,15 @@ async function settleStale(chatId: string): Promise<void> {
 }
 
 type MessageRow = Omit<ChatMessage, "attachments" | "proposals" | "photos"> & { attachments: ChatAttachment[] | null; proposals: ChatProposal[] | null };
-async function shown(rows: MessageRow[]): Promise<ChatMessage[]> {
+async function shown(workspaceId: string, rows: MessageRow[]): Promise<ChatMessage[]> {
   const ids = rows.map((m) => m.id);
   const photos = ids.length
     ? await db.select({ id: aiChatPhotos.id, width: aiChatPhotos.width, height: aiChatPhotos.height, messageId: aiChatPhotos.messageId }).from(aiChatPhotos).where(inArray(aiChatPhotos.messageId, ids)).orderBy(asc(aiChatPhotos.createdAt))
     : [];
-  return rows.map((m) => ({ ...m, attachments: m.attachments ?? [], proposals: m.proposals ?? [], photos: photos.filter((p) => p.messageId === m.id).map(({ id, width, height }) => ({ id, width, height })) }));
+  return (await withDials(workspaceId, rows)).map((m) => ({ ...m, attachments: m.attachments ?? [], photos: photos.filter((p) => p.messageId === m.id).map(({ id, width, height }) => ({ id, width, height })) }));
 }
-const messagesOf = async (chatId: string): Promise<ChatMessage[]> =>
-  shown(await db.select(MESSAGE_COLUMNS).from(aiChatMessages).where(eq(aiChatMessages.chatId, chatId)).orderBy(asc(aiChatMessages.position)));
+const messagesOf = async (workspaceId: string, chatId: string): Promise<ChatMessage[]> =>
+  shown(workspaceId, await db.select(MESSAGE_COLUMNS).from(aiChatMessages).where(eq(aiChatMessages.chatId, chatId)).orderBy(asc(aiChatMessages.position)));
 
 // What the job carries: the chat's latest photos, oldest first. A file that's
 // gone is skipped; the reply goes without it.
@@ -301,7 +302,7 @@ function sendUnavailable(res: Response, err: unknown): void {
 
 async function theTwo(chat: AiChat, ids: [string, string]): Promise<ChatPair> {
   const [fresh] = await db.select().from(aiChats).where(eq(aiChats.id, chat.id));
-  return { chat: fresh ?? chat, messages: (await messagesOf(chat.id)).filter((m) => ids.includes(m.id)) };
+  return { chat: fresh ?? chat, messages: (await messagesOf(chat.workspaceId, chat.id)).filter((m) => ids.includes(m.id)) };
 }
 
 export const chatsRouter = Router({ mergeParams: true });
@@ -601,7 +602,7 @@ chatsRouter.get("/:chatId", async (req: Request<ChatParams>, res: Response<ChatP
   await settleStale(chatId);
   // Read again: settling may have marked its summary failed.
   const [fresh] = await db.select().from(aiChats).where(eq(aiChats.id, chatId));
-  res.json({ chat: fresh ?? chat, messages: await messagesOf(chatId) });
+  res.json({ chat: fresh ?? chat, messages: await messagesOf(workspaceId, chatId) });
 });
 
 chatsRouter.delete("/:chatId", async (req: Request<ChatParams>, res: Response) => {
@@ -668,20 +669,19 @@ chatsRouter.post("/:chatId/messages", async (req: Request<ChatParams>, res: Resp
   res.status(202).json(await theTwo(turn.chat, turn.ids));
 });
 
-const finished = async (chatId: string, messageId: string): Promise<ChatMessage | null> => {
+const finished = async (workspaceId: string, chatId: string, messageId: string): Promise<ChatMessage | null> => {
   const [row] = await db
     .select(MESSAGE_COLUMNS)
     .from(aiChatMessages)
     .where(and(eq(aiChatMessages.id, messageId), eq(aiChatMessages.chatId, chatId)));
-  return row ? (await shown([row]))[0]! : null;
+  return row ? (await shown(workspaceId, [row]))[0]! : null;
 };
 
 // The reply as server-sent events: see "The reply stream" in chat.md §12.
 // Each stream blocks on Redis, so each has a connection of its own.
 // Dismissing a proposal card, or bringing it back (docs/api/chat.md §12,
 // "Proposals"). Changes nothing else, so any member can on their own chat.
-const proposalStateSchema = z.object({ state: z.enum(CHAT_PROPOSAL_STATES) }).strict();
-chatsRouter.put("/:chatId/messages/:messageId/proposals/:index", async (req: Request<StreamParams & { index: string }>, res: Response<{ proposals: ChatProposal[] }>) => {
+chatsRouter.put("/:chatId/messages/:messageId/proposals/:index", async (req: Request<StreamParams & { index: string }>, res: Response<{ proposals: ShownProposal[] }>) => {
   const userId = authedUserId(req);
   const { workspaceId, chatId, messageId } = req.params;
   if (!(await requireMembership(res, userId, workspaceId))) return;
@@ -697,7 +697,7 @@ chatsRouter.put("/:chatId/messages/:messageId/proposals/:index", async (req: Req
   }
   const next = proposals.map((p, i) => (i === index ? { ...p, state: body.state } : p));
   await db.update(aiChatMessages).set({ proposals: next }).where(eq(aiChatMessages.id, messageId));
-  res.json({ proposals: next });
+  res.json((await withDials(workspaceId, [{ proposals: next }]))[0]!);
 });
 
 // Per-user cap on concurrent SSE Redis connections (S4).
@@ -721,7 +721,7 @@ chatsRouter.get("/:chatId/messages/:messageId/stream", async (req: Request<Strea
   if (!(await requireMembership(res, userId, workspaceId))) return;
   if (!(await ownChat(res, userId, workspaceId, chatId))) return;
   await settleStale(chatId);
-  const message = await finished(chatId, messageId);
+  const message = await finished(workspaceId, chatId, messageId);
   if (!message || message.role !== "assistant") {
     sendError(res, 404, "Message not found");
     return;
@@ -788,7 +788,7 @@ chatsRouter.get("/:chatId/messages/:messageId/stream", async (req: Request<Strea
         // Quiet: keep the connection alive, and don't outlive a dead worker.
         res.write(": still writing\n\n");
         await settleStale(chatId);
-        const now = await finished(chatId, messageId);
+        const now = await finished(workspaceId, chatId, messageId);
         if (now?.status !== "pending") {
           if (now) sendDone(now);
           else res.end();
@@ -803,7 +803,7 @@ chatsRouter.get("/:chatId/messages/:messageId/stream", async (req: Request<Strea
           // SEC-03: a removed member's chat is gone; look every second, not every token.
           if (Date.now() - checkedAt > 1000) {
             checkedAt = Date.now();
-            if (!(await finished(chatId, messageId))) {
+            if (!(await finished(workspaceId, chatId, messageId))) {
               res.end();
               return;
             }
@@ -811,7 +811,7 @@ chatsRouter.get("/:chatId/messages/:messageId/stream", async (req: Request<Strea
           res.write(`id: ${id}\nevent: text\ndata: ${JSON.stringify({ text: event.text })}\n\n`);
           continue;
         }
-        const now = await finished(chatId, messageId);
+        const now = await finished(workspaceId, chatId, messageId);
         if (now) sendDone(now);
         else res.end();
         return;
