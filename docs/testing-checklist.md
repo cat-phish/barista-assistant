@@ -485,3 +485,10 @@ to try on the test server.
 
 - [ ] Add a grinder with **Dial style** Turns, numbers and clicks, 10 numbers of 3 clicks, and tick the backwards checkbox: it says "30 clicks per turn" and "1.0.0, 1.0.1, 1.0.2, 1.9.0, 1.9.1". Check that against a 1Zpresso JX, turning it coarser. Type a range and a starting point on a phone, with a dot or a comma: the line under each says what was read, and "1.9.3" says "Clicks go from 0 to 2". Save and open it again: the settings are as typed, and the grinder list shows the range the same way. (8d731ca, 2026-12-30)
 - [ ] Change that grinder to Turns and clicks with 30 clicks per turn: a starting point of 1.9.1 now reads 1.04, and it saves. Change Clicks per turn to 40 and save: it says why it can't, and nothing is saved. (8d731ca, 2026-12-30)
+
+## 2026-12-30: `706a859`
+
+- [ ] On a grinder with **Dial style** Turns and clicks, 60 clicks per turn (a K6), set up a brew and type 2.4 as the grind setting: the line under it says "2 turns, 4 clicks", and 2.75 says "Clicks go from 0 to 59". Type 2,42 with a comma on a phone, log the brew and open Edit: the box says 2.42. (The Journal itself still shows 162 for now.) Set up the same recipe again: "Last time with K6" and the box say 2.42. (706a859, 2026-12-30)
+- [ ] On the log form and in Quick entry with the grind setting's −/+ buttons on, a K6 has only −1 and +1, and + on 2.59 gives 3.00. A plain number grinder still has −1, −5, +5 and +1. (706a859, 2026-12-30)
+- [ ] Edit that brew and pick a plain number grinder: the grind setting empties. Pick the K6 again: 2.42 is back. (706a859, 2026-12-30)
+- [ ] Repeat a K6 brew, use a suggestion for it and open a brew proposal from AI chat: each fills in the setting as the dial shows it. On a 1Zpresso (Turns, numbers and clicks) do one of these too: all three parts are there, like 1.9.0. (706a859, 2026-12-30)
