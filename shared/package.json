@@ -129,6 +129,10 @@
       "types": "./dist/grindDial.d.ts",
       "default": "./dist/grindDial.js"
     },
+    "./usualMoves": {
+      "types": "./dist/usualMoves.d.ts",
+      "default": "./dist/usualMoves.js"
+    },
     "./whatsNew": {
       "types": "./dist/whatsNew.d.ts",
       "default": "./dist/whatsNew.js"

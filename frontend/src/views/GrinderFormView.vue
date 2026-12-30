@@ -4,7 +4,7 @@
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { errorMessage } from '../api/client';
-import { type DialChoice, grindersApi } from '../api/grinders';
+import { type DialChoice, grindersApi, type UsualMove } from '../api/grinders';
 import AppHeader from '../components/AppHeader.vue';
 import DialChangeDialog, { type DialAnswer } from '../components/DialChangeDialog.vue';
 import DeleteSection from '../components/DeleteSection.vue';
@@ -12,8 +12,8 @@ import GrinderFields from '../components/GrinderFields.vue';
 import type { Grinder } from '../api/types';
 import { type ParsedGrinder, parseDialChange } from '../lib/dialChange';
 import { parseDial, restyleSaved, sameDial } from '../lib/dialForm';
-import { grinderForm, parseGrinderForm } from '../lib/equipment';
-import type { Dial } from '../lib/grindDial';
+import { grinderForm, METHOD_KINDS, parseGrinderForm } from '../lib/equipment';
+import { type Dial, hasTurns } from '../lib/grindDial';
 import { useWorkspaceStore } from '../stores/workspace';
 
 const props = defineProps<{ id?: string }>(); // set when editing (route param)
@@ -36,6 +36,16 @@ const hasSettings = ref(false); // whether anything is saved on the old one, ask
 const parsed = computed<ParsedGrinder>(() =>
   saved.value && newDial.value && hasSettings.value ? parseDialChange(form.value, saved.value) : { ...parseGrinderForm(form.value), askUsual: false },
 );
+// Learned on the saved dial, so not shown beside a new one (docs/specs/features/F-USUAL-GRIND.md).
+const usualMoves = ref<UsualMove[]>([]);
+const usualLines = computed(() => {
+  const grinder = saved.value;
+  if (!grinder || newDial.value) return [];
+  return usualMoves.value.map(({ method, move }) => {
+    const unit = hasTurns(grinder) ? (move === 1 ? ' click' : ' clicks') : '';
+    return `You usually move about ${move}${unit} for ${method === 'other' ? 'other methods' : METHOD_KINDS[method].label.toLowerCase()}`;
+  });
+});
 const asking = ref(false); // the dial change dialog
 const loading = ref(true);
 const saving = ref(false);
@@ -55,6 +65,8 @@ onMounted(async () => {
       saved.value = grinder;
       settingsDial.value = grinder;
       form.value = grinderForm(grinder);
+      // Not awaited: the form doesn't wait for it, and works without it.
+      grindersApi.usualMoves(ws, grinder.id).then((res) => (usualMoves.value = res.usualMoves)).catch(() => {});
     }
   } catch (err) {
     error.value = errorMessage(err);
@@ -117,7 +129,7 @@ async function save(): Promise<void> {
     <form v-else class="stack" novalidate @submit.prevent="save">
       <section class="card stack">
         <p v-if="!editing" class="muted small">Only the name is needed; the rest helps the AI and is easy to add later.</p>
-        <GrinderFields v-model="form" id-prefix="grinder" :errors="parsed.errors" :show-errors="submitted" />
+        <GrinderFields v-model="form" id-prefix="grinder" :errors="parsed.errors" :show-errors="submitted" :usual-moves="usualLines" />
       </section>
       <p v-if="newDial" class="muted small">If this grinder has saved settings, saving asks what they mean on the new dial.</p>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>

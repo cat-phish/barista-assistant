@@ -531,3 +531,9 @@ to try on the test server.
 - [ ] In Settings → AI, turn off **Grinder details** and send that again: the AI asks for the clicks from zero, or doesn't name a setting for 1.9.1. Then turn it back on. (a3cc041, 2026-12-30)
 - [ ] Ask for a table comparing two settings on the K6: the table is whole and each setting has both parts, like "2.42 (162 clicks)". (a3cc041, 2026-12-30)
 - [ ] Ask about a brew on a plain number grinder: its setting is just the number. (a3cc041, 2026-12-30)
+
+## 2026-12-30: `641d013`
+
+- [ ] Edit a grinder you have dialed in a few times with the same coffee and recipe: under **Usual adjustment** it says "You usually move about 3 clicks for filter", with a line for each method that has at least 5 changes. A plain number grinder has no unit: "You usually move about 0.5 for espresso". (641d013, 2026-12-30)
+- [ ] Edit a grinder with few or no brews: there is no such line, and the form works as before. (641d013, 2026-12-30)
+- [ ] Change Clicks per turn on the first grinder without saving: the lines go away. Put it back and they return. (641d013, 2026-12-30)
