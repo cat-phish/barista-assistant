@@ -497,6 +497,21 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
     expect(after.tables.recipe_steps.every((s: { records: string | null }) => s.records === null)).toBe(true);
   });
 
+  it("test_GRIND_DIAL_31_keeps_the_dial_and_restores_an_older_file_as_plain_number", async () => {
+    const { owner, base } = await populated();
+    const dial = { dialStyle: "numbers", clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: true };
+    await owner.agent.post(`${base}/grinders`).send({ name: "JX", ...dial, startingSetting: 34 });
+    const backup = (await owner.agent.get(`${base}/backup`)).body;
+    const restoredJx = async (file: unknown) => {
+      const restored = await owner.agent.post("/api/workspaces/restore").send({ name: "Old", slug: `old-${randomUUID().slice(0, 8)}`, backup: file });
+      expect(restored.status, JSON.stringify(restored.body)).toBe(201);
+      return (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/grinders`)).body.grinders.find((g: { name: string }) => g.name === "JX");
+    };
+    expect(await restoredJx(backup)).toMatchObject({ ...dial, startingSetting: 34 });
+    const grinders = backup.tables.grinders.map((g: Record<string, unknown>) => Object.fromEntries(Object.entries(g).filter(([key]) => !(key in dial))));
+    expect(await restoredJx({ ...backup, tables: { ...backup.tables, grinders } })).toMatchObject({ dialStyle: "plain", clicksPerTurn: null, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false });
+  });
+
   it("restores brews from a file before brews kept their style with their recipe's", async () => {
     const { owner, base } = await populated();
     const backup = (await owner.agent.get(`${base}/backup`)).body;
@@ -673,6 +688,8 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
       [{ ...backup, version: BACKUP_VERSION + 1 }, /newer version/],
       [{ ...backup, tables: { ...backup.tables, robots: [] } }, /tables\.robots/],
       [changed("grinders", { colour: "red" }), /tables\.grinders\[0\]\.colour/],
+      [changed("grinders", { dialStyle: "rings" }), /tables\.grinders\[0\]\.dialStyle: must be one of/],
+      [changed("grinders", { dialStyle: "turns" }), /tables\.grinders\[0\]\.clicksPerTurn: must be a whole number/],
       [changed("brewers", { kind: "teapot" }), /tables\.brewers\[0\]\.kind: must be one of/],
       [changed("brewers", { startTrigger: "drop" }), /tables\.brewers\[0\]\.startTrigger: must be one of/],
       [changed("recipes", { startTrigger: "drop" }), /tables\.recipes\[0\]\.startTrigger: must be one of/],

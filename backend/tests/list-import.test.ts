@@ -136,6 +136,52 @@ describe("import by list", () => {
     expect(names((await other.agent.get(`${tbase}/recipes`)).body.recipes)).toEqual(["House V60", "House V60 (2)"]);
   });
 
+  it("test_GRIND_DIAL_32_refuses_a_grinder_that_counts_in_turns_on_one_side_only", async () => {
+    const { owner, base, c40 } = await source();
+    const plainFile = await exportOf(owner, base, { lists: ["recipes"] });
+    const turnsFile = { ...plainFile, tables: { ...plainFile.tables, grinders: plainFile.tables.grinders.map((g: { id: string }) => (g.id === c40 ? { ...g, dialStyle: "turns", clicksPerTurn: 60 } : g)) } };
+    const other = await newUser();
+    const target = await newWorkspace(other);
+    const tbase = `/api/workspaces/${target.id}`;
+    const { id } = (await other.agent.post(`${tbase}/grinders`).send({ name: "c40", dialStyle: "numbers", clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3 })).body.grinder;
+    const send = (path: string, file: unknown, extra = {}) => other.agent.post(`${tbase}/${path}`).send({ file, ...extra });
+
+    for (const path of ["import/preview", "import"]) {
+      const res = await send(path, plainFile);
+      expect(res.status, path).toBe(409);
+      expect(res.body.error).toBe("c40 counts in turns here but not in the file. Give both the same dial style first.");
+    }
+    // A file from before dial styles has plain numbers.
+    const old = { ...plainFile, tables: { ...plainFile.tables, grinders: plainFile.tables.grinders.map(({ dialStyle: _d, numbersBackwards: _b, ...g }: Record<string, unknown>) => g) } };
+    expect((await send("import", old)).status).toBe(409);
+    expect((await other.agent.get(`${tbase}/recipes`)).body.recipes).toEqual([]);
+    expect(names((await other.agent.get(`${tbase}/grinders`)).body.grinders)).toEqual(["c40"]);
+
+    // Workspace setup goes through the same import, with a plain number grinder.
+    const methods = (await other.agent.get(`${tbase}/brewer-methods`)).body.methods as Array<{ id: string; builtin: string }>;
+    const setup = await other.agent.post(`${tbase}/setup`).send({
+      brewers: [],
+      customBrewers: [{ name: "Dripper", methodId: methods.find((m) => m.builtin === "filter")!.id }],
+      grinder: { name: "C40", startingPoints: [] },
+    });
+    expect(setup.status, JSON.stringify(setup.body)).toBe(409);
+    expect((await other.agent.get(`${tbase}/brewers`)).body.brewers).toEqual([]);
+
+    // Both in turns: fine, also when they write them differently.
+    expect((await send("import", turnsFile)).status).toBe(200);
+    // As a copy, the file's grinder doesn't meet the one here.
+    expect((await send("import/preview", plainFile, { lists: ["recipes"], duplicates: "copy" })).status).toBe(409);
+    const grindersOnly = await exportOf(owner, base, { lists: ["grinders"] });
+    expect((await send("import/preview", grindersOnly, { duplicates: "copy" })).status).toBe(200);
+
+    // The other way round.
+    await other.agent.delete(`${tbase}/grinders/${id}`);
+    await other.agent.post(`${tbase}/grinders`).send({ name: "C40" });
+    const res = await send("import", turnsFile);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe("C40 counts in turns in the file but not here. Give both the same dial style first.");
+  });
+
   it("vessels export picked ones, import by name, and a brew brings its own", async () => {
     const { owner, ws, base, bean } = await source();
     const vessel = async (name: string, weightGrams: number) => (await owner.agent.post(`${base}/vessels`).send({ name, weightGrams })).body.vessel.id as string;

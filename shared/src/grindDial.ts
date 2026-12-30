@@ -1,0 +1,75 @@
+// Reads and writes grind settings the way a grinder's dial does
+// (docs/specs/features/F-GRIND-DIAL.md, docs/adr/001-grind-settings-as-total-clicks.md).
+// On a dial with turns the stored setting is the total clicks from zero.
+// No imports: the frontend uses this file as source (frontend/src/lib/grindDial.ts).
+export const DIAL_STYLES = ["plain", "turns", "numbers"] as const;
+export type DialStyle = (typeof DIAL_STYLES)[number];
+
+// The grinder's dial fields (docs/api/grinders.md §3b).
+export interface Dial {
+  dialStyle: DialStyle;
+  clicksPerTurn: number | null;
+  numbersPerTurn: number | null;
+  clicksPerNumber: number | null;
+  numbersBackwards: boolean;
+}
+// A dial that passed dialError and counts in turns.
+export type TurnsDial = Dial & { clicksPerTurn: number } & ({ dialStyle: "turns" } | { dialStyle: "numbers"; numbersPerTurn: number; clicksPerNumber: number });
+
+export const PLAIN_DIAL: Dial = { dialStyle: "plain", clicksPerTurn: null, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false };
+export const MAX_CLICKS = 9999;
+
+export const hasTurns = (dial: Dial): dial is TurnsDial => dial.dialStyle !== "plain";
+
+// What's wrong with a dial's fields, starting with the field's name, or null.
+export function dialError(dial: Dial): string | null {
+  const { dialStyle, clicksPerTurn, numbersPerTurn, clicksPerNumber } = dial;
+  const outside = (n: number | null, min: number, max: number) => n === null || !Number.isInteger(n) || n < min || n > max;
+  if (dialStyle !== "numbers") {
+    if (numbersPerTurn !== null) return "numbersPerTurn: only for turns, numbers and clicks";
+    if (clicksPerNumber !== null) return "clicksPerNumber: only for turns, numbers and clicks";
+    if (dial.numbersBackwards) return "numbersBackwards: only for turns, numbers and clicks";
+    if (dialStyle === "plain") return clicksPerTurn === null ? null : "clicksPerTurn: only for a dial with turns";
+    return outside(clicksPerTurn, 2, 1000) ? "clicksPerTurn: must be a whole number from 2 to 1000" : null;
+  }
+  if (outside(numbersPerTurn, 2, 100)) return "numbersPerTurn: must be a whole number from 2 to 100";
+  if (outside(clicksPerNumber, 1, 100)) return "clicksPerNumber: must be a whole number from 1 to 100";
+  return clicksPerTurn === numbersPerTurn! * clicksPerNumber! ? null : "clicksPerTurn: must be numbersPerTurn × clicksPerNumber";
+}
+
+// The number on the dial <-> how many numbers past the start of the turn it
+// is. Backwards, 0 still starts the turn: 0, 9, 8, … 1.
+const flip = (dial: TurnsDial & { dialStyle: "numbers" }, n: number) => (dial.numbersBackwards && n > 0 ? dial.numbersPerTurn - n : n);
+
+// "2.42" or "1,9,1" -> total clicks. Parts left off at the end are 0.
+export function readDial(dial: TurnsDial, text: string): { ok: true; value: number } | { ok: false; error: string } {
+  const fail = (error: string) => ({ ok: false as const, error });
+  const parts = text.trim().split(/[.,]/);
+  const shape = dial.dialStyle === "turns" ? "turns.clicks" : "turns.number.clicks";
+  if (parts.length > shape.split(".").length) return fail(`Too many parts: write it as ${shape}`);
+  // Only the last part may be empty, as in "2." while typing.
+  if (!parts.every((p, i) => /^\d+$/.test(p) || (p === "" && i > 0 && i === parts.length - 1))) return fail(`Write it as ${shape}`);
+  const [turns = 0, second = 0, third = 0] = parts.map(Number);
+
+  let value = turns * dial.clicksPerTurn;
+  if (dial.dialStyle === "turns") {
+    if (second >= dial.clicksPerTurn) return fail(`Clicks go from 0 to ${dial.clicksPerTurn - 1}`);
+    value += second;
+  } else {
+    if (second >= dial.numbersPerTurn) return fail(`Numbers go from 0 to ${dial.numbersPerTurn - 1}`);
+    if (third >= dial.clicksPerNumber) return fail(`Clicks go from 0 to ${dial.clicksPerNumber - 1}`);
+    value += flip(dial, second) * dial.clicksPerNumber + third;
+  }
+  return value > MAX_CLICKS ? fail(`At most ${MAX_CLICKS} clicks from zero`) : { ok: true, value };
+}
+
+// A stored setting as the dial writes it, all parts shown. An old setting
+// that isn't whole clicks (GRIND-DIAL-24) comes back as the plain number.
+export function writeDial(dial: Dial, setting: number): string {
+  if (!hasTurns(dial) || !Number.isInteger(setting)) return String(setting);
+  const turns = Math.floor(setting / dial.clicksPerTurn);
+  const rest = setting % dial.clicksPerTurn;
+  // Padded: 1 turn and 3 clicks of 30 is 1.03, as 1.3 looks like 1.30.
+  if (dial.dialStyle === "turns") return `${turns}.${String(rest).padStart(String(dial.clicksPerTurn - 1).length, "0")}`;
+  return `${turns}.${flip(dial, Math.floor(rest / dial.clicksPerNumber))}.${rest % dial.clicksPerNumber}`;
+}

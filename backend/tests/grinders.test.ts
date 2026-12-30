@@ -105,6 +105,129 @@ describe("grinders", () => {
   });
 });
 
+const K6 = { dialStyle: "turns", clicksPerTurn: 60 };
+const JX = { dialStyle: "numbers", clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: true };
+
+describe("dial styles (docs/specs/features/F-GRIND-DIAL.md)", () => {
+  it("test_GRIND_DIAL_1_2_3_4_each_style_and_the_fields_it_needs", async () => {
+    const { owner, base } = await setup();
+    const add = (body: Record<string, unknown>) => owner.agent.post(base).send({ name: `G${Math.random()}`, ...body });
+    const none = { clicksPerTurn: null, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false };
+    expect((await add({})).body.grinder).toMatchObject({ dialStyle: "plain", ...none });
+    expect((await add(K6)).body.grinder).toMatchObject({ ...none, ...K6 });
+    const jx = await add(JX);
+    expect(jx.status, JSON.stringify(jx.body)).toBe(201);
+    expect(jx.body.grinder).toMatchObject(JX);
+
+    for (const [bad, error] of [
+      [{ dialStyle: "rings" }, /^dialStyle/],
+      [{ dialStyle: "turns" }, /^clicksPerTurn/],
+      [{ dialStyle: "turns", clicksPerTurn: 1 }, /^clicksPerTurn/],
+      [{ dialStyle: "turns", clicksPerTurn: 1001 }, /^clicksPerTurn/],
+      [{ dialStyle: "turns", clicksPerTurn: 60.5 }, /^clicksPerTurn/],
+      [{ ...K6, numbersPerTurn: 10 }, /^numbersPerTurn/],
+      [{ ...K6, numbersBackwards: true }, /^numbersBackwards/],
+      [{ ...JX, clicksPerTurn: 31 }, /^clicksPerTurn/],
+      [{ ...JX, clicksPerNumber: null }, /^clicksPerNumber/],
+      [{ clicksPerTurn: 60 }, /^clicksPerTurn/], // a plain number has none
+    ] as const) {
+      const res = await add(bad);
+      expect(res.status, JSON.stringify(bad)).toBe(400);
+      expect(res.body.error).toMatch(error);
+    }
+  });
+
+  it("test_GRIND_DIAL_6_range_and_starting_points_are_whole_clicks_on_a_dial_with_turns", async () => {
+    const { owner, base } = await setup();
+    const points = (setting: number) => [{ method: "filter", style: null, setting }];
+    const k6 = await owner.agent.post(base).send({ name: "K6", ...K6, settingMin: 0, settingMax: 240, startingSetting: 90, startingPoints: points(95) });
+    expect(k6.status, JSON.stringify(k6.body)).toBe(201);
+    const bads = [{ settingMin: 0.5, settingMax: 240 }, { settingMin: 0, settingMax: 2.4 }, { startingSetting: 2.42 }, { startingPoints: points(2.42) }, { startingSetting: 9999.5 }];
+    for (const bad of bads) {
+      expect((await owner.agent.patch(`${base}/${k6.body.grinder.id}`).send(bad)).status, JSON.stringify(bad)).toBe(400);
+      expect((await owner.agent.post(base).send({ name: "Other", ...K6, ...bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+    // A plain number keeps its decimals.
+    expect((await owner.agent.post(base).send({ name: "Ode", startingSetting: 2.42 })).status).toBe(201);
+  });
+
+  it("test_GRIND_DIAL_18_without_history_any_dial_change_saves_and_clears_what_the_style_lacks", async () => {
+    const { owner, base, grinder } = await setup();
+    const id = await grinder("JX");
+    const patch = async (body: Record<string, unknown>) => {
+      const res = await owner.agent.patch(`${base}/${id}`).send(body);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return res.body.grinder;
+    };
+    expect(await patch(JX)).toMatchObject(JX);
+    expect(await patch({ name: "JX 2" })).toMatchObject({ ...JX, name: "JX 2" });
+    expect(await patch({ dialStyle: "turns", clicksPerTurn: 40 })).toMatchObject({ dialStyle: "turns", clicksPerTurn: 40, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false });
+    expect(await patch({ dialStyle: "plain" })).toMatchObject({ dialStyle: "plain", clicksPerTurn: null });
+    // Checked against what's stored too.
+    expect((await owner.agent.patch(`${base}/${id}`).send({ numbersBackwards: true })).status).toBe(400);
+    expect((await owner.agent.patch(`${base}/${id}`).send({ dialStyle: "turns" })).status).toBe(400);
+  });
+
+  it("test_GRIND_DIAL_18_a_dial_change_on_a_grinder_with_history_needs_a_choice", async () => {
+    const { owner, ws, base, grinder } = await setup();
+    const bean = await newBean(owner, ws.id);
+    const brewer = await newBrewer(owner, ws.id, "V60");
+    const wsBase = `/api/workspaces/${ws.id}`;
+    const recipe = { name: "House", brewerId: brewer, targetDoseGrams: 15, targetWaterGrams: 250 };
+    const post = async (path: string, body: Record<string, unknown>) => {
+      const res = await owner.agent.post(`${wsBase}/${path}`).send(body);
+      expect(res.status, `${path}: ${JSON.stringify(res.body)}`).toBeLessThan(300);
+      return res.body;
+    };
+    const plainRecipe = (await post("recipes", { ...recipe, name: "No grind" })).recipe.id as string;
+    const temps = [{ key: "a", label: "88 °C", tempC: 88 }, { key: "b", label: "93 °C", tempC: 93 }];
+    const own = (body: Record<string, unknown>) => (id: string) => owner.agent.patch(`${base}/${id}`).send(body);
+    const history: Record<string, (id: string) => PromiseLike<unknown>> = {
+      brew: (grinderId) => post("brew-logs", { beanId: bean, grinderId, actualGrindSetting: 20, actualDoseGrams: 15, actualWaterGrams: 250, actualTimeSec: 150 }),
+      recipe: (grinderId) => post("recipes", { ...recipe, grindSettings: [{ grinderId, setting: 20 }] }),
+      experiment: (grinderId) =>
+        post("experiments", { templateKey: "temperature", beanId: bean, recipeId: plainRecipe, mode: "sideBySide", grinderId, baseline: { grindSetting: 20 }, options: temps }),
+      range: own({ settingMin: 0, settingMax: 40 }),
+      "general starting point": own({ startingSetting: 20 }),
+      "starting point": own({ startingPoints: [{ method: "filter", style: null, setting: 20 }] }),
+    };
+    for (const [name, add] of Object.entries(history)) {
+      const id = await grinder(name);
+      await add(id);
+      const res = await owner.agent.patch(`${base}/${id}`).send({ ...K6, name: `${name} renamed` });
+      expect(res.status, name).toBe(409);
+      expect(res.body.code, name).toBe("dial_needs_choice");
+      const after = (await owner.agent.get(base)).body.grinders.find((g: { id: string }) => g.id === id);
+      expect(after, name).toMatchObject({ name, dialStyle: "plain", clicksPerTurn: null }); // nothing saved
+      // The rest still saves, also with the same dial sent along.
+      expect((await owner.agent.patch(`${base}/${id}`).send({ dialStyle: "plain", notes: "x" })).status, name).toBe(200);
+    }
+    // A brew without a setting is no history.
+    const unset = await grinder("Unset");
+    await brew(owner, ws.id, { beanId: bean, grinderId: unset });
+    expect((await owner.agent.patch(`${base}/${unset}`).send(K6)).status).toBe(200);
+  });
+
+  it("test_GRIND_DIAL_19_20_only_a_new_style_with_the_same_clicks_per_turn_saves_with_history", async () => {
+    const { owner, base } = await setup();
+    const id = (await owner.agent.post(base).send({ name: "JX", ...JX, startingSetting: 33 })).body.grinder.id as string;
+    const patch = (body: Record<string, unknown>) => owner.agent.patch(`${base}/${id}`).send(body);
+    for (const change of [
+      { numbersBackwards: false },
+      { numbersPerTurn: 6, clicksPerNumber: 5 }, // still 30 clicks per turn
+      { clicksPerNumber: 4, clicksPerTurn: 40 },
+      { dialStyle: "turns", clicksPerTurn: 40 },
+      { dialStyle: "plain" },
+    ]) {
+      expect((await patch(change)).body.code, JSON.stringify(change)).toBe("dial_needs_choice");
+    }
+    const turns = await patch({ dialStyle: "turns" });
+    expect(turns.status, JSON.stringify(turns.body)).toBe(200);
+    expect(turns.body.grinder).toMatchObject({ dialStyle: "turns", clicksPerTurn: 30, numbersPerTurn: null, startingSetting: 33 });
+    expect((await patch(JX)).body.grinder).toMatchObject({ ...JX, startingSetting: 33 });
+  });
+});
+
 describe("brew logs with grinders", () => {
   it("record the grinder (archived ones included) and refuse another workspace's", async () => {
     const { owner, ws, base, grinder } = await setup();

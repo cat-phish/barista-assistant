@@ -15,6 +15,11 @@ grinder. Recipes are grinder-neutral.
   "name": "Comandante C40",
   "notes": "Red Clix",
   "adjustment": "stepped",
+  "dialStyle": "plain",
+  "clicksPerTurn": null,
+  "numbersPerTurn": null,
+  "clicksPerNumber": null,
+  "numbersBackwards": false,
   "settingMin": 0,
   "settingMax": 40,
   "stepSize": 1,
@@ -42,6 +47,10 @@ Everything after `name` is optional (`null` when unknown):
 |---|---|
 | `notes` | text, ≤ 255 chars, blank becomes `null` |
 | `adjustment` | `stepped` (clicks/detents) or `stepless` (`GRINDER_ADJUSTMENTS`) |
+| `dialStyle` | how the dial writes a setting (`DIAL_STYLES`): `plain` (default), `turns` (turns and clicks) or `numbers` (turns, numbers and clicks). Never `null`. See "Dial style" below |
+| `clicksPerTurn` | `turns`: integer 2–1000. `numbers`: must equal `numbersPerTurn` × `clicksPerNumber`. `plain`: `null` |
+| `numbersPerTurn`, `clicksPerNumber` | `numbers` only: integers 2–100 and 1–100. Otherwise `null` |
+| `numbersBackwards` | boolean, default `false`, only with `numbers`: 1.9 is finer than 1.5, as on a 1Zpresso JX |
 | `settingMin`, `settingMax` | the dial's range, numbers 0–9999 with ≤ 2 decimals; both or neither, min < max |
 | `stepSize` | one step/click on the dial, > 0, < 1000, ≤ 2 decimals |
 | `usualAdjustment` | how far the barista usually moves the dial when dialing in, in dial units (e.g. 2 on a C40, 0.5 on an Encore), > 0, < 10000, ≤ 2 decimals |
@@ -60,6 +69,24 @@ like the barista does (a hint, not a rule: it goes smaller when a brew is
 nearly there), and the speed range so it can suggest a speed; the rest is
 reference. All go under Settings → AI "Grinder details"
 (`docs/api/llm-contract.md` §9).
+
+**Dial style** (`docs/specs/features/F-GRIND-DIAL.md`). On a `plain` dial a
+setting is the number on the dial. A **dial with turns** (`turns` or
+`numbers`) stores every setting as the total clicks from zero, so a higher
+number is always coarser. On a Kingrinder K6 (60 clicks per turn), 2.42 is
+stored as 162.
+
+- `shared/src/grindDial.ts` (`@barista/shared/grindDial`) reads and writes the
+  dial's way: `readDial`, `writeDial`, and `dialError` for the fields. The
+  frontend uses the same file through `frontend/src/lib/grindDial.ts`.
+- On a dial with turns, `settingMin`, `settingMax`, `startingSetting` and each
+  starting point's `setting` must be whole numbers (0–9999), else `400`.
+- A grinder **has history** when a brew, a recipe, a starting point, its range
+  or an experiment's baseline holds a setting for it. A change that would give
+  those settings another meaning is refused with `409` and
+  `"code": "dial_needs_choice"`, and nothing in that `PATCH` is saved. Switching
+  between `turns` and `numbers` with the same `clicksPerTurn` only changes how
+  settings are written, so it saves.
 
 **Starting points.** What a recipe's grind for this grinder starts at
 (clients only; the server stores them). When a grinder is added to a
@@ -103,8 +130,13 @@ the brews made with it (see `DELETE` below).
   the same way. Setting `variableSpeed: false` clears the RPM range, and a
   range sent alone needs the grinder to already be variable speed (`400`
   otherwise). Brews keep the RPM they recorded.
+  The dial's fields are checked together with the stored ones. A new
+  `dialStyle` clears the fields it has no use for, and sending one of those
+  is a `400`.
 - **Success (`200 OK`):** `{ "grinder": { ...grinder } }`
-- **Errors:** `400`; `403` viewer; `404` not in this workspace; `409` name taken.
+- **Errors:** `400`; `403` viewer; `404` not in this workspace; `409` name
+  taken, or with `"code": "dial_needs_choice"` a dial change on a grinder with
+  history ("Dial style" above).
 
 ## `GET /api/workspaces/:workspaceId/grinders/:grinderId/usage`
 

@@ -188,6 +188,11 @@ each as `photos/<id>.webp`; they restore in order under new ids, each only
 if its file is there and valid. An older file's single `menuLogoId`
 restores as the one logo.
 
+**A grinder's dial** (`grinders.dialStyle` and its fields, `grinders.md` §3b)
+goes in every file and is checked like the API does
+(`tables.grinders[0].clicksPerTurn: …`). A file from before migration 0156 has
+none, and its grinders restore as `plain`.
+
 **A brew's style** (`brew_logs.styleId`, `brew-logs.md` §6): a file from
 before brews kept it restores each brew with its recipe's style in the file.
 
@@ -336,6 +341,11 @@ too. Where the app offers them: "Where it is" above. Code:
     doubled.
   A child row comes with its parent when that's added, and is left out when
   the parent is already here.
+- **A matched grinder's dial** (`grinders.md` §3b, "Dial style"): the file's
+  grinder and the one here must both store total clicks (`turns` or
+  `numbers`), or both a plain number. Otherwise nothing is imported: `409`,
+  "K6 counts in turns here but not in the file. Give both the same dial style
+  first." Workspace setup (below) uses the same check.
 - **Duplicates:** `"existing"` (default) uses what's here; `"copy"` adds the
   chosen lists' items again, renamed `"House V60 (2)"` (a bean's bean name
   gets the number, the roaster stays: `"Test Bean (2)"`; a note's title:
@@ -383,7 +393,8 @@ page. Update the "Where it is" and "What comes along" tables here.
 
 - **Errors:** `400` a bad file (as for restore) or a list the file doesn't
   have; `403` not an owner; `409` the file repeats a name a workspace keeps
-  unique. Nothing is written on an error.
+  unique (import only), or a matched grinder counts in turns on one side only.
+  Nothing is written on an error.
 
 ### Starter equipment and recipes
 

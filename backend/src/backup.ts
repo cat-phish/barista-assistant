@@ -6,33 +6,14 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, getTableColumns, inArray, isNull, type Column } from "drizzle-orm";
 import { getTableConfig, type MySqlTable } from "drizzle-orm/mysql-core";
-import { z } from "zod";
 import { savedAiRequestSchema } from "./aiRequest.js";
-import { startingPointsSchema, unavailableMethodsSchema } from "./grinderStart.js";
-import type { RecipeCopy } from "@barista/shared/recipeCopy";
+import { dialError, PLAIN_DIAL } from "@barista/shared/grindDial";
 import { FLAVORS, parseLexicon, type FlavorLexicon } from "@barista/shared/flavors";
 import type { ResearchSettings } from "@barista/shared/researchSettings";
-import { OPTION_KEYS } from "@barista/shared/experiments";
 import { workspaceLexicon } from "./flavorLexicon.js";
 import {
-  SUGGEST_ALTERNATIVES,
-  SUGGEST_MATCHES,
-  MAX_FEEDBACK_REASON,
-  MAX_SUGGESTED_ROUTES,
-  SUGGESTION_VOTES,
-  BEAN_MENU_FIELDS,
-  COFFEE_SPECIES,
   DEFAULT_CONTAINER_STATES,
-  DILUTION_WITH,
-  FLOW_UNITS,
   MAX_MENU_LOGOS,
-  MAX_MENU_SIZES,
-  METHOD_KINDS,
-  RECIPE_STEP_TYPES,
-  RECIPE_STYLES,
-  STEEP_TEMPS,
-  STEP_ADVANCE,
-  POUR_STYLES,
   beanFreezes,
   beanPhotos,
   beanProcesses,
@@ -95,9 +76,10 @@ import {
   type WorkspaceSettings,
 } from "@barista/shared/schema";
 import { db } from "./db.js";
-import { containerInputSchema, noteBlocksSchema, workspaceSettingsObject } from "./validation.js";
+import { containerInputSchema, workspaceSettingsObject } from "./validation.js";
 import { checkMembers, restoredMember, type BackupMember } from "./backupMembers.js";
 import { BACKUP_ENUMS } from "./backupEnums.js";
+import { JSON_SCHEMAS } from "./backupJson.js";
 import { UPGRADES } from "./backupUpgrades.js";
 import { stepOffsetError } from "./stepOffsets.js";
 import { checkStoredResearch } from "./research.js";
@@ -169,141 +151,6 @@ export const BACKUP_TABLES: ReadonlyArray<{ table: MySqlTable; scope: "workspace
 // person (docs/api/chat.md §12), and whoever has a backup could read them.
 export const NOT_BACKED_UP: readonly MySqlTable[] = [users, notificationChannels, pushSubscriptions, workspaces, workspaceMembers, workspaceInvites, emailTokens, serverSettings, analysisRequests, flavorLexicons, workspaceAiConfigs, aiChats, aiChatMessages, aiChatPhotos];
 
-// JSON columns, checked by what the API accepts.
-const suggestionVote = z.object({ vote: z.enum(SUGGESTION_VOTES), reason: z.string().max(MAX_FEEDBACK_REASON).nullable() }).strict();
-// A brew's copy of its recipe (docs/api/brew-logs.md §6, "Recipe copy"):
-// typed against RecipeCopy so the two can't drift.
-const num = z.number();
-const recipeCopySchema: z.ZodType<RecipeCopy | null> = z
-  .object({
-    name: z.string().max(200),
-    brewer: z.string().max(200),
-    style: z.object({ name: z.string().max(200), brewsLike: z.enum(RECIPE_STYLES) }).strict().nullable(),
-    methodKind: z.enum(METHOD_KINDS),
-    targetDoseGrams: num,
-    targetWaterGrams: num.nullable(),
-    targetIceGrams: num.nullable(),
-    expectedYieldGrams: num.nullable(),
-    expectedFinishMinSec: num.nullable(),
-    expectedFinishMaxSec: num.nullable(),
-    firstDropMinSec: num.nullable(),
-    firstDropMaxSec: num.nullable(),
-    targetTempC: num.nullable(),
-    stepTempsFollowBrew: z.boolean().optional(), // only copies from before migration 0155
-    steepMinHours: num.nullable(),
-    steepMaxHours: num.nullable(),
-    steepTemp: z.enum(STEEP_TEMPS).nullable(),
-    dilutionRatio: num.nullable(),
-    dilutionWith: z.enum(DILUTION_WITH).nullable(),
-    flowUnit: z.enum(FLOW_UNITS),
-    stepTimeScaling: num.nullable(),
-    steps: z
-      .array(
-        z
-          .object({
-            stepOrder: z.number().int(),
-            stepType: z.enum(RECIPE_STEP_TYPES),
-            label: z.string().max(200).nullable(),
-            durationSec: num.nullable(),
-            advance: z.enum(STEP_ADVANCE),
-            targetWaterGrams: num.nullable(),
-            targetTempC: num.nullable(),
-            pressureBar: num.nullable(),
-            pressureEndBar: num.nullable(),
-            flowRate: num.nullable(),
-            flowEndRate: num.nullable(),
-            scalesWithBatch: z.boolean(),
-            // Copies made before migration 0135 lack these.
-            kettleSetC: num.nullable().optional(),
-            tempOffsetC: num.nullable().optional(), // since migration 0155, like kettleOffsetC
-            kettleOffsetC: num.nullable().optional(),
-            pourStyle: z.enum(POUR_STYLES).nullable().optional(),
-            pourRateGs: num.nullable().optional(),
-            noteBefore: z.string().max(255).nullable().optional(),
-            noteAfter: z.string().max(255).nullable().optional(),
-          })
-          .strict(),
-      )
-      .max(50),
-  })
-  .strict()
-  .nullable();
-
-// A template's options (docs/api/experiments.md §6d), as the API takes them
-// (never naming a recipe or water profile: a run picks those).
-const templateOption = z
-  .object({
-    key: z.enum(OPTION_KEYS),
-    label: z.string().min(1).max(60),
-    tempC: num.optional(),
-    ratio: num.optional(),
-    grindSteps: z.number().int().optional(),
-    doseGrams: num.optional(),
-    restDays: z.number().int().optional(),
-  })
-  .strict();
-const JSON_SCHEMAS: Record<string, z.ZodType> = {
-  "experiment_templates.options": z.array(templateOption).min(2).max(OPTION_KEYS.length),
-  "brew_logs.recipeCopy": recipeCopySchema,
-  "grinders.startingPoints": startingPointsSchema.nullable(),
-  "grinders.unavailableMethods": unavailableMethodsSchema.nullable(),
-  "beans.varieties": z.array(z.string().min(1).max(100)).max(20).nullable(),
-  "beans.species": z.array(z.enum(COFFEE_SPECIES)).nullable(),
-  "green_coffees.varieties": z.array(z.string().min(1).max(100)).max(20).nullable(),
-  "green_coffees.species": z.array(z.enum(COFFEE_SPECIES)).nullable(),
-  "menu_items.beanFields": z.array(z.enum(BEAN_MENU_FIELDS)).nullable(),
-  "menu_items.sizes": z
-    .array(z.object({ label: z.string().min(1).max(30), price: z.number().min(0).max(999999.99).nullable() }).strict())
-    .min(1)
-    .max(MAX_MENU_SIZES)
-    .nullable(),
-  "prep_tools.methodKinds": z.array(z.enum(METHOD_KINDS)),
-  "brew_problems.methodKinds": z.array(z.enum(METHOD_KINDS)),
-  "notes.blocks": noteBlocksSchema,
-  "llm_analyses.request": savedAiRequestSchema,
-  "parameter_suggestions.request": savedAiRequestSchema,
-  "parameter_suggestions.alternativesAsked": z.array(z.enum(SUGGEST_ALTERNATIVES)).nullable(),
-  "parameter_suggestions.matches": z.partialRecord(z.enum(SUGGEST_MATCHES), z.number().int().min(0)).nullable(),
-  "parameter_suggestions.routes": z
-    .array(
-      z
-        .object({
-          label: z.string().max(60),
-          why: z.string().max(300),
-          findings: z.array(z.string()).max(20),
-          grindSetting: z.number().nullable(),
-          grindRpm: z.number().int().nullable(),
-          tempC: z.number().nullable(),
-          ratio: z.number().nullable(),
-        })
-        .strict(),
-    )
-    .max(MAX_SUGGESTED_ROUTES)
-    .nullable(),
-  "parameter_suggestions.feedback": z
-    .object({
-      suggestion: suggestionVote.nullable(),
-      routes: z.array(suggestionVote.nullable()).max(MAX_SUGGESTED_ROUTES),
-    })
-    .strict()
-    .nullable(),
-  // The ids are the source workspace's, not rewritten: a restored one shows the name.
-  "recaps.highlights": z.array(z.string().max(200)).max(4).nullable(),
-  // Your Year in Coffee's frozen copy (recaps.md §11c): its shape is the
-  // counting code's (@barista/shared/yearInCoffee); the page skips what it lacks.
-  "recaps.figures": z
-    .object({
-      version: z.number().int().min(1),
-      period: z.object({ start: z.iso.date(), end: z.iso.date() }).strict(),
-      figures: z.looseObject({ year: z.number().int() }),
-      history: z.array(z.looseObject({ year: z.number().int() })).max(200),
-    })
-    .strict()
-    .nullable(),
-  "parameter_suggestions.alternatives": z
-    .array(z.object({ kind: z.enum(SUGGEST_ALTERNATIVES), id: z.string(), name: z.string(), why: z.string() }).strict())
-    .nullable(),
-};
 // Large, and only for looking back at: in a file only when asked for
 // (docs/api/backup.md §2b, "What was sent to the AI").
 export const AI_REQUEST_COLUMNS: Record<string, string> = { llm_analyses: "request", parameter_suggestions: "request" };
@@ -600,6 +447,10 @@ export function checkBackup(input: unknown): Checked {
       if (t.table === recipeSteps) {
         const wrong = stepOffsetError(row, recipeTemps.get(row.recipeId) ?? null);
         if (wrong) return { ok: false, error: `${at}: ${wrong}` };
+      }
+      if (t.table === grinders) {
+        const wrong = dialError({ ...PLAIN_DIAL, ...row });
+        if (wrong) return { ok: false, error: `${at}.${wrong}` };
       }
       if (t.hasId) {
         const id = row.id as string;

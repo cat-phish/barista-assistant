@@ -39,7 +39,7 @@
   },
   "overrides": [
     {
-      "includes": ["frontend/src/**/*.ts", "!frontend/src/lib/whatsNew.ts"],
+      "includes": ["frontend/src/**/*.ts", "!frontend/src/lib/whatsNew.ts", "!frontend/src/lib/grindDial.ts"],
       "linter": {
         "rules": {
           "style": {

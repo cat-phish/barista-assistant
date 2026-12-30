@@ -1,4 +1,5 @@
 import { BUILT_IN_TEMPLATES, EXPERIMENT_MODES, EXPERIMENT_STATUSES, EXPERIMENT_VARIABLES, OPTION_KEYS } from "@barista/shared/experiments";
+import { DIAL_STYLES } from "@barista/shared/grindDial";
 import {
   ANALYSIS_CONFIDENCE,
   BEAN_BATCH_MODES,
@@ -48,6 +49,7 @@ export const BACKUP_ENUMS: Record<string, readonly string[]> = {
   "brewers.flowControl": PROFILE_CONTROLS,
   "brewers.pressureControl": PROFILE_CONTROLS,
   "grinders.adjustment": GRINDER_ADJUSTMENTS,
+  "grinders.dialStyle": DIAL_STYLES,
   "grinders.burrType": BURR_TYPES,
   "grinders.power": GRINDER_POWER,
   "beans.roastLevel": ROAST_LEVELS,
