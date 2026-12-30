@@ -553,3 +553,11 @@ to try on the test server.
 - [ ] Change something on the grinder's page without saving: **Recalibrate** can't be pressed until you save or put it back. (eab69dc, 2026-12-30)
 - [ ] As a barista, on a grinder with someone else's brews: the dialog says an owner has to do it. As an owner, it says how many of the brews were made by other people. (eab69dc, 2026-12-30)
 - [ ] On a phone, open the dialog: the two dates and all buttons fit, and it scrolls when the list is long. (eab69dc, 2026-12-30)
+
+## 2026-12-30: `37905e3`
+
+- [ ] Edit a grinder with brews and starting points and press **New burrs**. Type "SSP MP": the name becomes "DF64 (SSP MP)" (with your grinder's name). Press **Add grinder**: the list shows the new grinder, and the old one is archived. (37905e3, 2026-12-30)
+- [ ] Open the new grinder: the dial, range, step size, power, speed and "Can't grind for" are the old one's. The notes, usual adjustment and starting points are empty. The old brews and recipe settings are still on the old grinder. (37905e3, 2026-12-30)
+- [ ] Press **New burrs** again, type a name that is already in use, and save: the name box says so, and nothing is added or archived. (37905e3, 2026-12-30)
+- [ ] Untick **Archive the old entry**: both grinders stay in the list. (37905e3, 2026-12-30)
+- [ ] On a phone, open the dialog: all boxes and buttons fit, and Enter on the keyboard saves. (37905e3, 2026-12-30)
