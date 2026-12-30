@@ -15,14 +15,17 @@ const props = defineProps<{
   dial: Dial | null; // the grinder's; null = none chosen, so a plain number
   error?: string; // for a plain number: when to show it is the form's choice
   nudge?: boolean; // the −/+ buttons
+  required?: boolean;
+  placeholder?: string; // for a plain number, instead of an example
 }>();
 const turns = computed(() => (props.dial && hasTurns(props.dial) ? props.dial : null));
+const hint = computed(() => (turns.value ? `e.g. ${writeDial(turns.value, turns.value.clicksPerTurn)}` : (props.placeholder ?? 'e.g. 20')));
 const reading = computed(() => turns.value !== null && model.value.trim() !== '');
 const invalid = computed(() => (reading.value ? !parseGrind(model.value, turns.value).ok : !!props.error));
 </script>
 
 <template>
-  <input :id="id" v-model="model" inputmode="decimal" :placeholder="`e.g. ${turns ? writeDial(turns, turns.clicksPerTurn) : 20}`" :aria-invalid="invalid" :aria-describedby="reading ? `${id}-reading` : undefined" />
+  <input :id="id" v-model="model" inputmode="decimal" :placeholder="hint" :aria-required="required || undefined" :aria-invalid="invalid" :aria-describedby="reading ? `${id}-reading` : undefined" />
   <DialReading v-if="turns && reading" :id="`${id}-reading`" :dial="turns" :text="model" />
   <NudgeButtons v-if="nudge" v-model="model" :spec="grindNudge(dial)" label="Adjust the grind setting" />
   <span v-if="error && !reading" class="field-error">{{ error }}</span>

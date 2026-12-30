@@ -5,6 +5,8 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireMembership, WRITE_ROLES, type Role } from "../auth/membership.js";
 import { archiveUpdate } from "../archive.js";
+import { experimentBrews, type ExperimentBrew } from "../experimentBrews.js";
+import { grinderRef, settingError, type GrinderRef } from "../grindDial.js";
 import { db } from "../db.js";
 import { isDuplicateEntryError, parseBody, parseQuery, sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
@@ -259,38 +261,12 @@ export interface ExperimentSummary {
   bean: { id: string; roasterName: string; beanName: string; roastDate: Date | null } | null;
   brewer: { id: string; name: string; kind: MethodKind } | null;
   recipe: { id: string; name: string } | null;
-  grinder: { id: string; name: string } | null;
+  grinder: GrinderRef | null;
   // What every cup holds steady; null = not recorded (or the varied field).
   baseline: { tempC: number | null; ratio: number | null; doseGrams: number | null; grindSetting: number | null; waterProfile: { id: string; name: string } | null };
   variationOf: { id: string; name: string } | null; // the run it varies, while it exists
   options: ExperimentOption[];
   brewCount: number;
-}
-// A brew of the experiment, for comparing options (§6d).
-export interface ExperimentBrew {
-  id: string;
-  timestamp: Date;
-  userId: string | null;
-  experimentOption: string | null;
-  experimentCountsAsBrew: boolean;
-  rating: number | null;
-  sweetness: number | null;
-  acidity: number | null;
-  body: number | null;
-  bitterness: number | null;
-  clarity: number | null;
-  tastingNotes: string | null;
-  actualDoseGrams: number;
-  actualWaterGrams: number | null;
-  actualYieldGrams: number | null;
-  actualTempC: number | null;
-  actualTimeSec: number;
-  actualGrindSetting: number | null;
-  grindRpm: number | null;
-  grinderId: string | null;
-  waterProfileId: string | null;
-  recipeId: string | null;
-  tdsPercent: number | null;
 }
 
 const experimentInWorkspace = (p: ExperimentParams) => and(eq(experiments.id, p.experimentId), eq(experiments.workspaceId, p.workspaceId));
@@ -322,8 +298,7 @@ async function loadExperiments(where: SQL | undefined): Promise<ExperimentSummar
       recipeId: recipes.id,
       recipeName: recipes.name,
       roastDate: beans.roastDate,
-      grinderId: grinders.id,
-      grinderName: grinders.name,
+      grinder: grinderRef,
       baseTempC: experiments.baseTempC,
       baseRatio: experiments.baseRatio,
       baseDoseGrams: experiments.baseDoseGrams,
@@ -351,10 +326,9 @@ async function loadExperiments(where: SQL | undefined): Promise<ExperimentSummar
   const optionsOf = new Map<string, ExperimentOption[]>();
   for (const o of optionRows) optionsOf.set(o.experimentId, [...(optionsOf.get(o.experimentId) ?? []), cleanOption(o)]);
   const countOf = new Map(counts.map((c) => [c.id, Number(c.n)]));
-  return rows.map(({ beanId, roasterName, beanName, roastDate, brewerId, brewerName, brewerKind, recipeId, recipeName, grinderId, grinderName, baseTempC, baseRatio, baseDoseGrams, baseGrindSetting, waterId, waterName, sourceId, sourceName, ...r }) => ({
+  return rows.map(({ beanId, roasterName, beanName, roastDate, brewerId, brewerName, brewerKind, recipeId, recipeName, baseTempC, baseRatio, baseDoseGrams, baseGrindSetting, waterId, waterName, sourceId, sourceName, ...r }) => ({
     ...r,
     bean: beanId && roasterName !== null && beanName !== null ? { id: beanId, roasterName, beanName, roastDate } : null,
-    grinder: grinderId && grinderName !== null ? { id: grinderId, name: grinderName } : null,
     baseline: { tempC: baseTempC, ratio: baseRatio, doseGrams: baseDoseGrams, grindSetting: baseGrindSetting, waterProfile: waterId && waterName !== null ? { id: waterId, name: waterName } : null },
     variationOf: sourceId && sourceName !== null ? { id: sourceId, name: sourceName } : null,
     brewer: brewerId && brewerName !== null && brewerKind !== null ? { id: brewerId, name: brewerName, kind: brewerKind } : null,
@@ -396,8 +370,11 @@ async function runReferences(tx: Tx, workspaceId: string, body: z.infer<typeof c
     if (found.length !== waterIds.length) return "options: waterProfileId not a water profile in this workspace";
   }
   if (body.grinderId) {
-    const [grinder] = await tx.select({ id: grinders.id }).from(grinders).where(and(eq(grinders.id, body.grinderId), eq(grinders.workspaceId, workspaceId)));
+    // Locked: its dial stays as it is until the run is saved.
+    const [grinder] = await tx.select(grinderRef).from(grinders).where(and(eq(grinders.id, body.grinderId), eq(grinders.workspaceId, workspaceId))).for("update");
     if (!grinder) return "grinderId: not a grinder in this workspace";
+    const wrong = settingError(grinder, body.baseline.grindSetting);
+    if (wrong) return `baseline.grindSetting: ${wrong}`;
   }
   if (body.baseline.waterProfileId) {
     const [water] = await tx.select({ id: waterProfiles.id }).from(waterProfiles).where(and(eq(waterProfiles.id, body.baseline.waterProfileId), eq(waterProfiles.workspaceId, workspaceId)));
@@ -462,36 +439,7 @@ experimentsRouter.get("/:experimentId", async (req: Request<ExperimentParams>, r
     sendError(res, 404, "Experiment not found");
     return;
   }
-  const brews = await db
-    .select({
-      id: brewLogs.id,
-      timestamp: brewLogs.timestamp,
-      userId: brewLogs.userId,
-      experimentOption: brewLogs.experimentOption,
-      experimentCountsAsBrew: brewLogs.experimentCountsAsBrew,
-      rating: brewLogs.rating,
-      sweetness: brewLogs.sweetness,
-      acidity: brewLogs.acidity,
-      body: brewLogs.body,
-      bitterness: brewLogs.bitterness,
-      clarity: brewLogs.clarity,
-      tastingNotes: brewLogs.tastingNotes,
-      actualDoseGrams: brewLogs.actualDoseGrams,
-      actualWaterGrams: brewLogs.actualWaterGrams,
-      actualYieldGrams: brewLogs.actualYieldGrams,
-      actualTempC: brewLogs.actualTempC,
-      actualTimeSec: brewLogs.actualTimeSec,
-      actualGrindSetting: brewLogs.actualGrindSetting,
-      grindRpm: brewLogs.grindRpm,
-      grinderId: brewLogs.grinderId,
-      waterProfileId: brewLogs.waterProfileId,
-      recipeId: brewLogs.recipeId,
-      tdsPercent: brewLogs.tdsPercent,
-    })
-    .from(brewLogs)
-    .where(and(eq(brewLogs.experimentId, experiment.id), eq(brewLogs.workspaceId, req.params.workspaceId)))
-    .orderBy(asc(brewLogs.timestamp));
-  res.json({ experiment, brews });
+  res.json({ experiment, brews: await experimentBrews(req.params) });
 });
 
 experimentsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<{ experiment: ExperimentSummary }>) => {

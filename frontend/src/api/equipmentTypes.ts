@@ -39,6 +39,12 @@ export interface Grinder extends GrinderDetails {
 }
 // The grinder of something with a grind setting, and the dial that writes it.
 export type GrinderRef = Pick<Grinder, 'id' | 'name'> & Dial;
+// A recipe's starting point on one grinder (docs/api/recipes.md §5).
+export interface RecipeGrindSetting extends Dial {
+  grinderId: string;
+  grinderName: string;
+  setting: number; // approximate
+}
 
 // docs/api/roasting-machines.md §3f: what a home roaster roasts on.
 export interface RoastingMachine {

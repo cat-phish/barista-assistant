@@ -194,7 +194,7 @@ const selection = useSelection();
             </p>
             <p v-if="nested && recipe.parent" class="muted small">Variant of {{ recipe.parent.name }}</p>
             <p v-if="recipe.grindSettings.length" class="muted small">
-              Grind ≈ {{ recipe.grindSettings.map((g) => `${formatGrind(g.setting)} on ${g.grinderName}`).join(' · ') }}
+              Grind ≈ {{ recipe.grindSettings.map((g) => `${formatGrind(g.setting, g)} on ${g.grinderName}`).join(' · ') }}
             </p>
             <p v-if="stepsSummary(recipe)" class="small">{{ stepsSummary(recipe) }}</p>
             <div v-if="workspaces.canEdit" class="data-actions">

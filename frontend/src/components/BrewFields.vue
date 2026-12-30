@@ -6,7 +6,7 @@ import type { BrewProblem, FlavorPick, Grinder, Guest, MethodKind, PrepTool, Rec
 import { netYield, setGroundOut, type BrewDraft, type BrewDraftErrors } from '../lib/brewDraft';
 import { brixToTds, DEFAULT_EY_ESPRESSO, DEFAULT_EY_FILTER, expectedBrix, expectedTds, extractionHint, usesWater } from '../lib/extraction';
 import { DILUTION_WITH, isColdStyle, STEEP_TEMPS } from '../lib/coldBrew';
-import { sameDial } from '../lib/dialForm';
+import { grindKeeper } from '../lib/dialForm';
 import { formatGrams } from '../lib/format';
 import { grinderRetentionText } from '../lib/grinderRetention';
 import { grinderChoices } from '../lib/grinderStart';
@@ -219,16 +219,12 @@ watch(
 const grinderOptions = computed(() => grinderChoices(props.grinders, props.methodKind, draft.value.grinderId));
 const grinderById = (id: string) => props.grinders.find((g) => g.id === id) ?? null;
 const grinder = computed(() => grinderById(draft.value.grinderId));
-// A setting typed for one dial would be read as another on a different one, so
-// it's put aside with its grinder, and comes back if that is picked again.
 // Sync: before anything else reads or fills in the box.
-const putAside = new Map<string, string>();
+const keepGrind = grindKeeper(grinderById);
 watch(
   () => draft.value.grinderId,
   (now, was) => {
-    if (sameDial(grinderById(now), grinderById(was))) return;
-    putAside.set(was, draft.value.grind);
-    draft.value.grind = putAside.get(now) ?? '';
+    draft.value.grind = keepGrind(was, now, draft.value.grind);
   },
   { flush: 'sync' },
 );

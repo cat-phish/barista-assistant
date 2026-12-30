@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { PLAIN_DIAL } from "@barista/shared/grindDial";
 import { recipeSteps } from "@barista/shared/schema";
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "../src/db.js";
@@ -159,17 +160,37 @@ describe("grind starting points", () => {
     const c40 = await grinder("Comandante C40");
     const res = await owner.agent.post(base).send({ ...recipe, grindSettings: [{ grinderId: ode, setting: 4.2 }, { grinderId: c40, setting: 20 }] });
     expect(res.body.recipe.grindSettings).toEqual([
-      { grinderId: c40, grinderName: "Comandante C40", setting: 20 },
-      { grinderId: ode, grinderName: "Ode", setting: 4.2 },
+      { grinderId: c40, grinderName: "Comandante C40", setting: 20, ...PLAIN_DIAL },
+      { grinderId: ode, grinderName: "Ode", setting: 4.2, ...PLAIN_DIAL },
     ]);
     const replaced = await owner.agent.patch(`${base}/${res.body.recipe.id}`).send({ grindSettings: [{ grinderId: ode, setting: 5 }] });
-    expect(replaced.body.recipe.grindSettings).toEqual([{ grinderId: ode, grinderName: "Ode", setting: 5 }]);
+    expect(replaced.body.recipe.grindSettings).toEqual([{ grinderId: ode, grinderName: "Ode", setting: 5, ...PLAIN_DIAL }]);
     const untouched = await owner.agent.patch(`${base}/${res.body.recipe.id}`).send({ name: "Renamed" });
     expect(untouched.body.recipe.grindSettings).toHaveLength(1);    // A number on the dial (docs/api/recipes.md §5): no text, at most 2 decimals.
     for (const setting of ["20", "18 clicks", 20.125, -1, 10000]) {
       const bad = await owner.agent.post(base).send({ ...recipe, grindSettings: [{ grinderId: ode, setting }] });
       expect(bad.status, String(setting)).toBe(400);
     }
+  });
+
+  it("GRIND-DIAL-6, 17: a setting is whole clicks from 0 to 9999 on a dial with turns, and comes with the dial", async () => {
+    const { owner, ws, base, recipe, grinder } = await setup();
+    const c40 = await grinder("C40");
+    const k6 = (await owner.agent.post(`/api/workspaces/${ws.id}/grinders`).send({ name: "K6", dialStyle: "turns", clicksPerTurn: 60 })).body.grinder.id as string;
+    const settings = (setting: number) => ({ grindSettings: [{ grinderId: c40, setting: 2.42 }, { grinderId: k6, setting }] });
+    const created = await owner.agent.post(base).send({ ...recipe, ...settings(162) });
+    expect(created.body.recipe.grindSettings).toEqual([
+      { grinderId: c40, grinderName: "C40", setting: 2.42, ...PLAIN_DIAL },
+      { grinderId: k6, grinderName: "K6", setting: 162, ...PLAIN_DIAL, dialStyle: "turns", clicksPerTurn: 60 },
+    ]);
+    const one = `${base}/${created.body.recipe.id}`;
+    for (const bad of [2.42, -1, 10000]) {
+      for (const refused of [await owner.agent.post(base).send({ ...recipe, ...settings(bad) }), await owner.agent.patch(one).send(settings(bad))]) {
+        expect(refused.status, String(bad)).toBe(400);
+        expect(refused.body.error).toMatch(/^grindSettings\.1\.setting/);
+      }
+    }
+    for (const good of [0, 9999]) expect((await owner.agent.patch(one).send(settings(good))).body.recipe.grindSettings[1].setting).toBe(good);
   });
 
   it("refuses duplicates and other workspaces' grinders; survives archiving, goes with grinder deletion", async () => {

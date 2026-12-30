@@ -144,7 +144,7 @@ Its runs stay, with their copied name and options and `templateId` `null`.
   "bean": { "id": "uuid", "roasterName": "Onyx", "beanName": "Southern Weather" },
   "brewer": { "id": "uuid", "name": "V60", "kind": "filter" },
   "recipe": { "id": "uuid", "name": "House V60" },
-  "grinder": { "id": "uuid", "name": "C40" },
+  "grinder": { "id": "uuid", "name": "C40", "dialStyle": "plain", "clicksPerTurn": null, "numbersPerTurn": null, "clicksPerNumber": null, "numbersBackwards": false },
   "baseline": { "tempC": null, "ratio": 16, "doseGrams": 15, "grindSetting": 20, "waterProfile": { "id": "uuid", "name": "Lake" } },
   "variationOf": null,
   "options": [{ "key": "a", "label": "88 °C", "tempC": 88 }, { "key": "b", "label": "93 °C", "tempC": 93 }],
@@ -171,7 +171,9 @@ Its runs stay, with their copied name and options and `templateId` `null`.
   when not recorded. An option overrides only its own field, so the field
   the options vary is always `null` here; the base grind stays, as grind
   steps move from it. Recorded so a variation can run the same test with
-  one of them changed (a grind test at 90 °C instead of 93 °C).
+  one of them changed (a grind test at 90 °C instead of 93 °C). `grinder`
+  carries its dial fields (`grinders.md` §3b, "Dial style"), so a client can
+  write `grindSetting` the way the dial does.
 - `variationOf`: the run this one varies (`null` once that's deleted).
 
 ## `GET /api/workspaces/:workspaceId/experiments`
@@ -238,8 +240,9 @@ out), one per template, newest run first. Counted by `experimentResults` in
   `experimentOption`, `experimentCountsAsBrew`, `rating`, the five taste attributes (§6),
   `tastingNotes`, `actualDoseGrams`, `actualWaterGrams`, `actualYieldGrams`,
   `actualTempC`, `actualTimeSec`, `actualGrindSetting`, `grindRpm`,
-  `grinderId`, `waterProfileId`, `recipeId` and `tdsPercent`: what each cup
-  was actually brewed at.
+  `grinderId`, `grinder` (like the experiment's, or `null`),
+  `waterProfileId`, `recipeId` and `tdsPercent`: what each cup was actually
+  brewed at.
 - **Errors:** `404`.
 
 ## `POST /api/workspaces/:workspaceId/experiments`
@@ -261,7 +264,8 @@ out), one per template, newest run first. Counted by `experimentResults` in
     (0–100), `ratio`, `doseGrams`, `grindSetting`, `waterProfileId`, each
     optional and nullable; a field the options vary is dropped. A grinder
     and `baseline.grindSetting` are required when an option has
-    `grindSteps`.
+    `grindSteps`. On a dial with turns `grindSetting` is the total clicks
+    from zero, a whole number from 0 to 9999, else `400`.
 - **Success (`201 Created`):** `{ "experiment": { ... } }`
 - **Errors:** `400` (each reference must be in this workspace).
 
@@ -311,7 +315,8 @@ from and **New template**. The Insights filters don't apply.
 - **A run** (`/insights/experiments/:id`): **Brew A**, **Brew B**… open the
   brew page at `/brew?experiment=<id>&option=<key>`, which sets the bean and
   recipe, the baseline, then the option's one change (a grind option steps
-  the base grind by the grinder's usual adjustment), and saves the cup with the
+  the base grind by the grinder's usual adjustment, in whole clicks on a dial
+  with turns), and saves the cup with the
   experiment, its **Count as a normal brew** box, and the taste attributes,
   which experiment cups always ask for. Its values aren't remembered for
   the next brew. Cups are scored on the run page too; blind, they show as

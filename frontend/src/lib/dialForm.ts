@@ -50,6 +50,24 @@ export function parseDial(f: DialForm): { dial: Dial | null; errors: DialFormErr
 export const sameDial = (a: Dial | null, b: Dial | null): boolean =>
   (Object.keys(PLAIN_DIAL) as Array<keyof Dial>).every((key) => (a ?? PLAIN_DIAL)[key] === (b ?? PLAIN_DIAL)[key]);
 
+// A recipe form's starting point: the setting as the grinder's dial writes it.
+export interface GrindRow {
+  grinderId: string;
+  grind: string;
+}
+
+// The text for a grind box when its grinder changes. A setting typed for one
+// dial would be read as another on a different one, so it's put aside with its
+// grinder, and comes back if that is picked again.
+export function grindKeeper(dialOf: (grinderId: string) => Dial | null): (was: string, now: string, text: string) => string {
+  const putAside = new Map<string, string>();
+  return (was, now, text) => {
+    if (sameDial(dialOf(now), dialOf(was))) return text;
+    putAside.set(was, text);
+    return putAside.get(now) ?? '';
+  };
+}
+
 // A few settings from fine to coarse: the start of turn 1, and where its
 // clicks run over into the next number (or turn).
 export function dialExamples(dial: TurnsDial): string {

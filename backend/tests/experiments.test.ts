@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUILT_IN_TEMPLATES, optionsError, VARIABLE_FIELD } from "@barista/shared/experiments";
+import { PLAIN_DIAL } from "@barista/shared/grindDial";
 import { RESEARCH_FINDINGS } from "@barista/shared/research";
 import { EMPTY_AI_PREFERENCES } from "@barista/shared/aiPreferences";
 import { preferencesJobId } from "@barista/shared/jobs";
@@ -238,7 +239,7 @@ describe("baseline, grinder and variations (docs/api/experiments.md §6d)", () =
 
     // The varied field isn't kept as a baseline; the others are.
     const temp = (await start(owner, { grinderId: c40, baseline: { tempC: 99, ratio: 16, doseGrams: 15, grindSetting: 20, waterProfileId: water } })).body.experiment;
-    expect(temp.grinder).toEqual({ id: c40, name: "C40" });
+    expect(temp.grinder).toEqual({ id: c40, name: "C40", ...PLAIN_DIAL });
     expect(temp.baseline).toEqual({ tempC: null, ratio: 16, doseGrams: 15, grindSetting: 20, waterProfile: { id: water, name: "Lake" } });
     expect(temp.bean.roastDate === null || typeof temp.bean.roastDate === "string").toBe(true);
 
@@ -264,6 +265,32 @@ describe("baseline, grinder and variations (docs/api/experiments.md §6d)", () =
     // Deleting the run it varies clears the link.
     expect((await owner.agent.delete(`${base}/experiments/${run.id}`)).status).toBe(204);
     expect((await owner.agent.get(`/api/workspaces/${ws.id}/experiments/${variation.id}`)).body.experiment.variationOf).toBeNull();
+  });
+
+  it("GRIND-DIAL-6, 17: the base grind is whole clicks from 0 to 9999 on a dial with turns; the run and its cups come with the dial", async () => {
+    const { owner, ws, base, bean, start } = await setup();
+    const c40 = (await owner.agent.post(`${base}/grinders`).send({ name: "C40" })).body.grinder.id as string;
+    const k6 = (await owner.agent.post(`${base}/grinders`).send({ name: "K6", dialStyle: "turns", clicksPerTurn: 60 })).body.grinder.id as string;
+    const grind = (grinderId: string | null, grindSetting: number) =>
+      start(owner, { templateKey: "grind", grinderId, baseline: { grindSetting }, options: [{ key: "a", label: "Finer", grindSteps: -1 }, { key: "b", label: "Base", grindSteps: 0 }] });
+    for (const bad of [2.42, -1, 10000]) {
+      const refused = await grind(k6, bad);
+      expect(refused.status, String(bad)).toBe(400);
+      expect(refused.body.error).toMatch(/^baseline\.grindSetting/);
+    }
+    for (const good of [0, 9999]) expect((await grind(k6, good)).status, String(good)).toBe(201);
+    expect((await grind(c40, 2.42)).body.experiment.baseline.grindSetting).toBe(2.42);
+
+    const run = (await grind(k6, 162)).body.experiment;
+    const dial = { ...PLAIN_DIAL, dialStyle: "turns", clicksPerTurn: 60 };
+    expect(run).toMatchObject({ baseline: { grindSetting: 162 }, grinder: { id: k6, name: "K6", ...dial } });
+    // A cup carries its own grinder's dial, or null.
+    await newBrewLog(owner, ws.id, bean, { experimentId: run.id, experimentOption: "a", grinderId: k6, actualGrindSetting: 161 });
+    await newBrewLog(owner, ws.id, bean, { experimentId: run.id, experimentOption: "b" });
+    const { brews } = (await owner.agent.get(`${base}/experiments/${run.id}`)).body;
+    const cup = (key: string) => brews.find((b: { experimentOption: string }) => b.experimentOption === key);
+    expect(cup("a")).toMatchObject({ actualGrindSetting: 161, grinderId: k6, grinder: { id: k6, name: "K6", ...dial } });
+    expect(cup("b").grinder).toBeNull();
   });
 });
 

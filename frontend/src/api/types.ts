@@ -686,12 +686,6 @@ export interface RecipeStep extends StepFields {
   stepOrder: number;
 }
 
-export interface RecipeGrindSetting {
-  grinderId: string;
-  grinderName: string;
-  setting: number; // approximate starting point on that grinder's dial
-}
-
 export interface Recipe extends ColdFields {
   id: string;
   workspaceId: string;
@@ -718,7 +712,7 @@ export interface Recipe extends ColdFields {
   defaultVesselId: string | null; // a new brew of it is weighed in this, over the brewer's (§5)
   archivedAt: string | null; // set = archived: off the brew page and drink forms (§5)
   createdAt: string; // date added (ISO)
-  grindSettings: RecipeGrindSetting[];
+  grindSettings: import('./equipmentTypes').RecipeGrindSetting[];
   prepToolIds: string[]; // default prep, ticked when it's brewed; in checklist order (§5)
   steps: RecipeStep[];
 }
@@ -958,7 +952,7 @@ export interface Experiment {
   bean: { id: string; roasterName: string; beanName: string; roastDate: string | null } | null;
   brewer: { id: string; name: string; kind: MethodKind } | null;
   recipe: { id: string; name: string } | null;
-  grinder: { id: string; name: string } | null;
+  grinder: import('./equipmentTypes').GrinderRef | null;
   // What every cup holds steady; null = not recorded (or the varied field).
   baseline: { tempC: number | null; ratio: number | null; doseGrams: number | null; grindSetting: number | null; waterProfile: { id: string; name: string } | null };
   variationOf: { id: string; name: string } | null;
@@ -986,6 +980,7 @@ export interface ExperimentBrew {
   actualGrindSetting: number | null;
   grindRpm: number | null;
   grinderId: string | null;
+  grinder: import('./equipmentTypes').GrinderRef | null;
   waterProfileId: string | null;
   recipeId: string | null;
   tdsPercent: number | null;

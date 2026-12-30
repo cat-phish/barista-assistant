@@ -492,3 +492,9 @@ to try on the test server.
 - [ ] On the log form and in Quick entry with the grind setting's −/+ buttons on, a K6 has only −1 and +1, and + on 2.59 gives 3.00. A plain number grinder still has −1, −5, +5 and +1. (706a859, 2026-12-30)
 - [ ] Edit that brew and pick a plain number grinder: the grind setting empties. Pick the K6 again: 2.42 is back. (706a859, 2026-12-30)
 - [ ] Repeat a K6 brew, use a suggestion for it and open a brew proposal from AI chat: each fills in the setting as the dial shows it. On a 1Zpresso (Turns, numbers and clicks) do one of these too: all three parts are there, like 1.9.0. (706a859, 2026-12-30)
+
+## 2026-12-30: `370d8c6`
+
+- [ ] In a recipe, add a grind starting point for a K6 (Turns and clicks, 60 clicks per turn) and type 2,42 on a phone: the line under the row says "2 turns, 42 clicks", and 2.75 says "Clicks go from 0 to 59" and doesn't save. Save it and open the recipe's row in the list: it says "Grind ≈ 2.42 on K6". Open the recipe again: the box says 2.42. (370d8c6, 2026-12-30)
+- [ ] In that row, pick another grinder: the box empties, or shows that grinder's own starting point. Pick the K6 again: 2.42 is back. Between two plain number grinders the setting stays. (370d8c6, 2026-12-30)
+- [ ] Start a **Grind** experiment on the K6 with base grind 2.00: its page says "grind 2.00 on K6", and brewing the "one step finer" option fills in 1.59 (or further, by the grinder's Usual adjustment in clicks). Once brewed, the cup shows its grind the same way. **Make a variation** fills in 2.00 again. (370d8c6, 2026-12-30)

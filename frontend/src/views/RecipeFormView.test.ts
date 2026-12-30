@@ -2,9 +2,10 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
-import type { Brewer, MethodKind, Recipe, RecipeStep, StepFields } from '../api/types';
+import type { Brewer, Grinder, MethodKind, Recipe, RecipeStep, StepFields } from '../api/types';
 import type { RecipeInput } from '../api/recipes';
 import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
+import { type Dial, PLAIN_DIAL } from '../lib/grindDial';
 import { useChatProposalStore } from '../stores/chatProposal';
 import { useWorkspaceStore } from '../stores/workspace';
 import RecipeFormView from './RecipeFormView.vue';
@@ -43,10 +44,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function open(path: string, recipes: Recipe[], brewers: Brewer[] = [brewer('filter'), brewer('espresso')]) {
+async function open(path: string, recipes: Recipe[], brewers: Brewer[] = [brewer('filter'), brewer('espresso')], grinders: Grinder[] = []) {
   const styles = [{ id: 'cold', kind: 'filter', name: 'Cold brew', position: 0, hidden: false, builtin: 'cold_brew', brewsLike: 'cold_brew' }];
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
-    if (init.method === 'GET' || !init.method) return Response.json({ recipes, brewers, styles, grinders: [], tools: [], vessels: [], brewLogs: [] });
+    if (init.method === 'GET' || !init.method) return Response.json({ recipes, brewers, styles, grinders, tools: [], vessels: [], brewLogs: [] });
     saved = JSON.parse(init.body as string);
     return Response.json({ recipe: recipes[0] });
   }));
@@ -298,4 +299,51 @@ it('STEP-TEMPS-15, 24: Set kettle to can be hidden, but shows on a recipe or a p
   const { page } = await open('/recipes/r1?proposal', [recipe()]);
   expect((page.get('#step-kettle-0').element as HTMLInputElement).value).toBe('90');
   expect(page.find('#step-temp-0').exists()).toBe(false);
+});
+
+const K6: Dial = { ...PLAIN_DIAL, dialStyle: 'turns', clicksPerTurn: 60 };
+const JX: Dial = { dialStyle: 'numbers', clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: true };
+const grinder = (id: string, dial: Dial, startingSetting: number | null = null) => ({ id, name: id, archivedAt: null, unavailableMethods: null, startingSetting, startingPoints: null, ...dial }) as unknown as Grinder;
+const GRINDERS = [grinder('k6', K6), grinder('jx', JX, 34), grinder('c40', PLAIN_DIAL), grinder('ode', PLAIN_DIAL)];
+const onGrinder = (id: string, dial: Dial, setting: number) => ({ grinderId: id, grinderName: id, setting, ...dial });
+const setting = (page: Awaited<ReturnType<typeof open>>['page'], i = 0) => (page.get(`#grind-setting-${i}`).element as HTMLInputElement).value;
+
+it("GRIND-DIAL-10 to 13: a starting point is shown, typed and saved on the grinder's dial", async () => {
+  const house = recipe({ grindSettings: [onGrinder('c40', PLAIN_DIAL, 20.5), onGrinder('k6', K6, 162)] });
+  const untouched = await open('/recipes/r1', [house], undefined, GRINDERS);
+  await untouched.save();
+  expect(saved?.grindSettings).toEqual([{ grinderId: 'c40', setting: 20.5 }, { grinderId: 'k6', setting: 162 }]);
+
+  saved = null;
+  const { page, press, save } = await open('/recipes/r1', [house], undefined, GRINDERS);
+  expect([setting(page, 0), setting(page, 1)]).toEqual(['20.5', '2.42']);
+  expect(page.find('#grind-setting-0-reading').exists()).toBe(false); // GRIND-DIAL-17
+  expect(page.get('#grind-setting-1-reading').text()).toBe('2 turns, 42 clicks');
+  await page.get('#grind-setting-1').setValue('2.75');
+  await save();
+  expect(saved).toBeNull();
+  expect(page.findAll('.grind-row .field-error').map((e) => e.text())).toEqual(['Clicks go from 0 to 59']); // once
+  await page.get('#grind-setting-1').setValue('2,4');
+  await press('Add starting point'); // the JX, at its own starting point
+  expect(setting(page, 2)).toBe('1.9.1');
+  await save();
+  expect(saved!.grindSettings).toEqual([{ grinderId: 'c40', setting: 20.5 }, { grinderId: 'k6', setting: 124 }, { grinderId: 'jx', setting: 34 }]);
+});
+
+it("GRIND-DIAL-11: another grinder in a row never reads the typed setting on its own dial", async () => {
+  const { page, save } = await open('/recipes/r1', [recipe({ grindSettings: [onGrinder('k6', K6, 162)] })], undefined, GRINDERS);
+  const pick = (id: string) => page.get('#grind-grinder-0').setValue(id);
+  await pick('c40');
+  expect(setting(page)).toBe('');
+  await save();
+  expect(saved).toBeNull();
+  expect(page.get('.grind-row .field-error').text()).toBe('Enter a setting');
+  await pick('jx'); // its own starting point
+  expect(setting(page)).toBe('1.9.1');
+  await pick('k6'); // a wrong pick undone brings it back
+  expect(setting(page)).toBe('2.42');
+  await pick('c40');
+  await page.get('#grind-setting-0').setValue('20');
+  await pick('ode'); // GRIND-DIAL-17: between plain numbers it stays, as before
+  expect(setting(page)).toBe('20');
 });

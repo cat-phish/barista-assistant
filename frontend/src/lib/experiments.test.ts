@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ExperimentBrew } from '../api/types';
-import { PLAIN_DIAL } from './grindDial';
+import { type Dial, PLAIN_DIAL } from './grindDial';
 import { blindOrder, emptyBaseline, needsGrind, optionResults, parseBaseline, parseOptionRows, stepGrind, variedBaseline } from './experiments';
 
 const brew = (fields: Partial<ExperimentBrew>): ExperimentBrew => ({
   id: 'x', timestamp: '2026-11-30T08:00:00.000Z', userId: 'u', experimentOption: 'a', experimentCountsAsBrew: false, rating: null,
   sweetness: null, acidity: null, body: null, bitterness: null, clarity: null, tastingNotes: null, actualDoseGrams: 15,
-  actualWaterGrams: 250, actualYieldGrams: null, actualTempC: null, actualTimeSec: 150, actualGrindSetting: null, grindRpm: null, grinderId: null, waterProfileId: null, recipeId: null, tdsPercent: null, ...fields,
+  actualWaterGrams: 250, actualYieldGrams: null, actualTempC: null, actualTimeSec: 150, actualGrindSetting: null, grindRpm: null, grinderId: null, grinder: null, waterProfileId: null, recipeId: null, tdsPercent: null, ...fields,
 });
 
 describe('stepGrind', () => {
@@ -87,10 +87,17 @@ describe('baseline', () => {
     expect(needsGrind('temperature', steps)).toBe(false);
 
     const f = { ...emptyBaseline(), temp: '200', ratio: '16', dose: '15', grind: '20' };
-    expect(parseBaseline(f, 'f', new Set(['temp']), false).values).toEqual({ grinderId: null, baseline: { tempC: null, ratio: 16, doseGrams: 15, grindSetting: 20, waterProfileId: null } });
-    expect(parseBaseline(f, 'f', new Set(), false).values!.baseline.tempC).toBe(93.3);
-    expect(parseBaseline({ ...f, grind: '' }, 'f', new Set(), true).errors).toEqual({ grinderId: 'Pick the grinder the steps are on', grind: 'The grind the steps move from' });
-    expect(parseBaseline({ ...f, ratio: 'x' }, 'f', new Set(), false).errors.ratio).toBe('Enter a number');
-    expect(parseBaseline(emptyBaseline(), 'c', new Set(), false).values!.baseline).toEqual({ tempC: null, ratio: null, doseGrams: null, grindSetting: null, waterProfileId: null });
+    expect(parseBaseline(f, 'f', new Set(['temp']), false, null).values).toEqual({ grinderId: null, baseline: { tempC: null, ratio: 16, doseGrams: 15, grindSetting: 20, waterProfileId: null } });
+    expect(parseBaseline(f, 'f', new Set(), false, null).values!.baseline.tempC).toBe(93.3);
+    expect(parseBaseline({ ...f, grind: '' }, 'f', new Set(), true, null).errors).toEqual({ grinderId: 'Pick the grinder the steps are on', grind: 'The grind the steps move from' });
+    expect(parseBaseline({ ...f, ratio: 'x' }, 'f', new Set(), false, null).errors.ratio).toBe('Enter a number');
+    expect(parseBaseline(emptyBaseline(), 'c', new Set(), false, null).values!.baseline).toEqual({ tempC: null, ratio: null, doseGrams: null, grindSetting: null, waterProfileId: null });
+  });
+  it("GRIND-DIAL-11, 13: reads the base grind on the grinder's dial", () => {
+    const k6 = { ...PLAIN_DIAL, dialStyle: 'turns' as const, clicksPerTurn: 60 };
+    const read = (grind: string, dial: Dial | null) => parseBaseline({ ...emptyBaseline(), grind }, 'c', new Set(), false, dial);
+    expect(read('2,42', k6).values!.baseline.grindSetting).toBe(162);
+    expect(read('2.75', k6).errors.grind).toBe('Clicks go from 0 to 59');
+    for (const plain of [PLAIN_DIAL, null]) expect(read('2.42', plain).values!.baseline.grindSetting).toBe(2.42);
   });
 });
