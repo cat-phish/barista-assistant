@@ -339,6 +339,49 @@ describe("what else it may suggest (docs/api/analysis.md §8b)", () => {
   });
 });
 
+describe("the grinder's usual adjustment (docs/specs/features/F-USUAL-GRIND.md)", () => {
+  // The asker's changes on the Ode: 5 of 0.5 on the V60 and 5 of 2 on espresso.
+  const machine = randomUUID();
+  beforeEach(async () => {
+    const shot = randomUUID();
+    await db.insert(brewers).values({ id: machine, workspaceId, name: "Silvia", kind: "espresso" });
+    await db.insert(recipes).values({ id: shot, workspaceId, name: "Shot", brewerId: machine, targetDoseGrams: 18 });
+    const brew = (recipeId: string, step: number) => (_: unknown, i: number) => ({
+      id: randomUUID(), workspaceId, userId, beanId: id.guji, recipeId, grinderId: id.ode, actualGrindSetting: 4 + i * step,
+      timestamp: new Date(Date.UTC(2026, 8, 1, 8, i)), actualDoseGrams: 15, actualTimeSec: 150,
+    });
+    await db.insert(brewLogs).values([...Array.from({ length: 6 }, brew(id.strong, 0.5)), ...Array.from({ length: 6 }, brew(shot, 2))]);
+  });
+  const usual = async (over: Partial<SuggestRequest> = {}, options: Parameters<typeof loadSuggestContext>[1] = {}) =>
+    (await loadSuggestContext(request("bean", { grinderId: id.ode, ...over }), { profile: new Set(), ...options }))!.grinder!.usualAdjustment;
+
+  it("test_USUAL_GRIND_9_learned_for_the_method_from_the_askers_brews", async () => {
+    expect(await usual()).toBe(0.5);
+    expect(await usual({ recipeId: null })).toBe(0.5);
+    expect(await usual({ brewerId: null })).toBe(0.5);
+    expect(await usual({ recipeId: null, brewerId: machine })).toBe(2);
+    expect(await usual({ recipeId: null, brewerId: null })).toBeNull();
+    const other = randomUUID();
+    await db.insert(users).values({ id: other, email: "o@example.com", passwordHash: "x" });
+    expect(await usual({ requestedBy: other })).toBeNull();
+    expect(await usual({ requestedBy: null })).toBeNull();
+    // Rebuilding an old suggestion doesn't learn from later brews.
+    expect(await usual({}, { before: new Date(Date.UTC(2026, 8, 1, 8, 5)) })).toBeNull();
+  });
+
+  it("test_USUAL_GRIND_10_11_typed_wins_and_grinder_details_off_sends_neither", async () => {
+    const sent = async () => (await processAiPreview({ kind: "suggest", suggestion: previewJob("bean", { grinderId: id.ode }) }))!.input;
+    const ode = (usualAdjustment: number) => ({ grinders: { Ode: expect.objectContaining({ usualAdjustment }) } });
+    expect((await sent()).equipment).toMatchObject(ode(0.5));
+    await db.update(grinders).set({ usualAdjustment: 1.5 }).where(eq(grinders.id, id.ode));
+    expect((await sent()).equipment).toMatchObject(ode(1.5));
+    await db.update(workspaces).set({ settings: { aiHidden: ["grinderDetails"] } }).where(eq(workspaces.id, workspaceId));
+    expect(JSON.stringify(await sent())).not.toContain("usualAdjustment");
+    await db.update(grinders).set({ usualAdjustment: null }).where(eq(grinders.id, id.ode));
+    expect(JSON.stringify(await sent())).not.toContain("usualAdjustment");
+  });
+});
+
 describe("processAiPreview for a suggestion (docs/api/analysis.md §8d)", () => {
   it("is what asking would send, without calling the AI", async () => {
     await db.update(workspaces).set({ settings: { aiHidden: ["unratedHistory"] } }).where(eq(workspaces.id, workspaceId));

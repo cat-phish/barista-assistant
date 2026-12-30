@@ -1,6 +1,6 @@
 // How far a person usually moves a grinder's dial between brews, learned from
 // their own brews (docs/specs/features/F-USUAL-GRIND.md, docs/api/grinders.md §3b).
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, lt, sql } from "drizzle-orm";
 import type { MySql2Database } from "drizzle-orm/mysql2";
 import { hasTurns, isOldSetting, type Dial } from "./grindDial.js";
 import * as schema from "./schema.js";
@@ -24,7 +24,8 @@ function middle(changes: number[], step: number): number {
   return Math.max(step, Math.round(median / step) * step);
 }
 
-export async function usualMoves(db: MySql2Database<typeof schema>, grinder: Dial & Pick<Grinder, "id" | "stepSize">, userId: string): Promise<UsualMove[]> {
+// before: only brews before then.
+export async function usualMoves(db: MySql2Database<typeof schema>, grinder: Dial & Pick<Grinder, "id" | "stepSize">, userId: string, before?: Date): Promise<UsualMove[]> {
   const rows = await db
     .select({ roaster: beans.roasterName, bean: beans.beanName, recipeId: recipes.id, method: brewers.kind, setting: brewLogs.actualGrindSetting })
     .from(brewLogs)
@@ -32,7 +33,7 @@ export async function usualMoves(db: MySql2Database<typeof schema>, grinder: Dia
     .innerJoin(recipes, eq(recipes.id, brewLogs.recipeId))
     // The brewer used; the recipe's now if that one was deleted.
     .innerJoin(brewers, eq(brewers.id, sql`COALESCE(${brewLogs.brewerId}, ${recipes.brewerId})`))
-    .where(and(eq(brewLogs.grinderId, grinder.id), eq(brewLogs.userId, userId), eq(brewLogs.steeping, false), countsAsBrew))
+    .where(and(eq(brewLogs.grinderId, grinder.id), eq(brewLogs.userId, userId), eq(brewLogs.steeping, false), countsAsBrew, before ? lt(brewLogs.timestamp, before) : undefined))
     .orderBy(asc(brewLogs.timestamp), asc(brewLogs.id));
 
   const last = new Map<string, number>(); // by coffee (any bag), recipe and method

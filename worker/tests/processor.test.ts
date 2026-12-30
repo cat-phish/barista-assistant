@@ -364,6 +364,64 @@ describe("processBrewAnalysis", () => {
     expect((llm.mock.calls[0]![1] as BrewContext).recipe?.grindStartingPoints).toEqual([{ grinderName: "K6", setting: 162, settingUnit: "clicks from zero" }]);
   });
 
+  // Day 8's grinder, with changes of 2, 3, 3, 4 and 10 clicks by its barista on
+  // the V60, bigger ones by someone else, and 1 click at a time on espresso.
+  const usedGrinder = async (usualAdjustment: number | null = null) => {
+    const [k6, machine, shot, other] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const house = (await db.select({ id: recipes.id }).from(recipes))[0]!.id;
+    await db.insert(users).values({ id: other, email: "o@example.com", passwordHash: "x" });
+    await db.insert(grinders).values({ id: k6, workspaceId, name: "K6", dialStyle: "turns", clicksPerTurn: 60, usualAdjustment });
+    await db.insert(brewers).values({ id: machine, workspaceId, name: "Silvia", kind: "espresso" });
+    await db.insert(recipes).values({ id: shot, workspaceId, name: "Shot", brewerId: machine, targetDoseGrams: 18 });
+    const brew = (by: string, recipeId: string) => (actualGrindSetting: number, i: number) => ({
+      id: randomUUID(), workspaceId, userId: by, beanId, recipeId, grinderId: k6, actualGrindSetting,
+      timestamp: new Date(Date.UTC(2026, 8, 1, 8, i)), actualDoseGrams: 15, actualTimeSec: 150,
+    });
+    await db.insert(brewLogs).values([
+      ...[100, 102, 99, 102, 98, 108].map(brew(userId, house)),
+      ...[100, 120, 140, 160, 180, 200].map(brew(other, house)),
+      ...[30, 31, 32, 33, 34, 35].map(brew(userId, shot)),
+    ]);
+    await db.update(brewLogs).set({ grinderId: k6 }).where(eq(brewLogs.id, logIds.day8!));
+    return { machine, other };
+  };
+  const sentK6 = async () => {
+    llm.mockResolvedValue(ANALYSIS);
+    await processBrewAnalysis({ brewLogId: logIds.day8! });
+    const [saved] = await db.select().from(llmAnalyses).where(eq(llmAnalyses.brewLogId, logIds.day8!));
+    return (saved!.request!.input.equipment as { grinders: Record<string, Record<string, unknown>> }).grinders.K6!;
+  };
+
+  it("test_USUAL_GRIND_9_the_learned_move_for_the_brews_method_from_its_baristas_brews", async () => {
+    await usedGrinder();
+    expect((await sentK6()).usualAdjustment).toBe(3);
+    // A chat shares the loader and isn't sent it.
+    expect((await brewOf("day8")).grinder?.usualAdjustment).toBeNull();
+  });
+
+  it("test_USUAL_GRIND_9_the_method_is_the_brewer_used_not_the_recipes", async () => {
+    const { machine } = await usedGrinder();
+    await db.update(brewLogs).set({ brewerId: machine }).where(eq(brewLogs.id, logIds.day8!));
+    expect((await sentK6()).usualAdjustment).toBe(1);
+  });
+
+  it("test_USUAL_GRIND_9_someone_elses_brew_uses_their_moves", async () => {
+    const { other } = await usedGrinder();
+    await db.update(brewLogs).set({ userId: other }).where(eq(brewLogs.id, logIds.day8!));
+    expect((await sentK6()).usualAdjustment).toBe(20);
+  });
+
+  it("test_USUAL_GRIND_10_a_typed_usual_adjustment_wins", async () => {
+    await usedGrinder(2);
+    expect((await sentK6()).usualAdjustment).toBe(2);
+  });
+
+  it.each([null, 2])("test_USUAL_GRIND_11_grinder_details_off_sends_neither (typed %s)", async (typed) => {
+    await usedGrinder(typed);
+    await db.update(workspaces).set({ settings: { aiHidden: ["grinderDetails"] } }).where(eq(workspaces.id, workspaceId));
+    expect(await sentK6()).toEqual({ settingUnit: "clicks from zero" });
+  });
+
   it("tells the LLM a variable-speed grinder's range and each brew's RPM", async () => {
     llm.mockResolvedValue(ANALYSIS);
     const ek = randomUUID();

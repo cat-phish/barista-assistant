@@ -50,6 +50,7 @@ import type { BrewProfile } from "@barista/shared/brewProfile";
 import { loadPreferences, type PreferencesInput } from "./preferences.js";
 import { experimentResultLines } from "./experiments.js";
 import { loadBrewProfile } from "./brewProfile.js";
+import { withLearnedMove } from "./usualMove.js";
 import { countsAsBrew } from "@barista/shared/statsRows";
 import { hasTurns } from "@barista/shared/grindDial";
 
@@ -420,7 +421,7 @@ async function withBrewedGrind(r: SuggestRequest, recipe: BrewContext["recipe"],
 // "unratedHistory"). options.before: only brews before then (npm run eval
 // rebuilds a past brew's suggestion).
 // profile: what the workspace keeps from the AI, to add the asker's brew
-// profile and learned preferences; without it there are none.
+// profile, learned preferences and usual grind move; without it there are none.
 export async function loadSuggestContext(
   r: SuggestRequest,
   options: { ratedOnly?: boolean; before?: Date; profile?: ReadonlySet<AiDetail> } = {},
@@ -502,7 +503,7 @@ export async function loadSuggestContext(
     // Step times for the batch asked with, as the brew page will time it.
     recipe: started && scaledToBrew(started, batch.waterGrams),
     brewer,
-    grinder,
+    grinder: await withLearnedMove(grinder, { grinderId: r.grinderId, personId: r.requestedBy, brewerId: r.brewerId, recipeKind: recipe?.methodKind ?? null, before: options.before }, options.profile),
     history,
     brews: brewRows.map((b) => {
       const bean = beansById.get(b.beanId);

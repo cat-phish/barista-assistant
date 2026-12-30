@@ -3291,3 +3291,12 @@ Backlog item 60 (branch `green-received-date`, 2026-12-02).
   as `[[grind 34 | 1Zpresso JX]]`, and the worker turns that into "1.9.1 (34
   clicks)" when it saves the reply, so the AI never does that sum.
 - See [F-GRIND-DIAL](specs/features/F-GRIND-DIAL.md).
+
+## Usual grind adjustment, learned per method (B-006)
+
+- The app learns how far a person usually moves a grinder's dial from their own
+  brews: the median change between brews of the same coffee and recipe, per
+  method, from 5 changes on. The grinder's page shows it. Nothing is stored.
+- The AI gets the typed **Usual adjustment**, else the learned one for the
+  brew's method. There is no typed one per method.
+- See [F-USUAL-GRIND](specs/features/F-USUAL-GRIND.md).
