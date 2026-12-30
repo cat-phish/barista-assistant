@@ -5,8 +5,8 @@
 // Full form closes it with what was typed kept. Built on the native <dialog>
 // like ConfirmDialog.vue.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import type { Grinder, QuickKey, RecipeStyle, Vessel } from '../api/types';
-import { netYield, setGroundOut, type BrewDraft } from '../lib/brewDraft';
+import type { Grinder, Guest, QuickKey, RecipeStyle, Vessel } from '../api/types';
+import { forWhoError, netYield, setGroundOut, type BrewDraft } from '../lib/brewDraft';
 import { brixToTds, extractionHint } from '../lib/extraction';
 import { formatGrams } from '../lib/format';
 import { nudgeSpec } from '../lib/nudge';
@@ -15,6 +15,7 @@ import { TEMPERATURE_LABELS } from '../lib/units';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { usePreferences } from '../composables/usePreferences';
 import type { ScaleFilled } from '../composables/useScaleFill';
+import BrewForWho from './BrewForWho.vue';
 import GrindInput from './GrindInput.vue';
 import NudgeButtons from './NudgeButtons.vue';
 import RatingInput from './RatingInput.vue';
@@ -26,7 +27,7 @@ import WeighSteps from './WeighSteps.vue';
 
 // Its fields are changed in place and it's never replaced, so views pass :model-value alone.
 const draft = defineModel<BrewDraft>({ required: true });
-const props = defineProps<{ open: boolean; steps: QuickKey[]; espresso: boolean; vessels: Vessel[]; recipeStyle: RecipeStyle | null; grinder?: Grinder | null; saving?: boolean; fromScale?: ScaleFilled | null; weigh?: boolean }>(); // grinder: the brew's, whose dial reads the grind; weigh: offer it on the yield, for a filter brew
+const props = defineProps<{ open: boolean; steps: QuickKey[]; espresso: boolean; vessels: Vessel[]; guests?: Guest[]; recipeStyle: RecipeStyle | null; grinder?: Grinder | null; saving?: boolean; fromScale?: ScaleFilled | null; weigh?: boolean }>(); // grinder: the brew's, whose dial reads the grind; weigh: offer it on the yield, for a filter brew
 const emit = defineEmits<{ (e: 'save'): void; (e: 'full-form'): void }>();
 const { prefs, temperatureUnit } = usePreferences();
 const { show } = useFieldVisibility();
@@ -92,9 +93,9 @@ function go(by: -1 | 1): void {
   at.value = Math.min(Math.max(at.value + by, 0), props.steps.length - 1);
   focusStep();
 }
-// Enter moves on (Save brew on the last step); not in the notes box or on a button.
+// Enter moves on (Save brew on the last step); not in the notes box or on a button or link.
 function onEnter(e: KeyboardEvent): void {
-  if (['TEXTAREA', 'BUTTON'].includes((e.target as HTMLElement).tagName)) return;
+  if (['TEXTAREA', 'BUTTON', 'A'].includes((e.target as HTMLElement).tagName)) return;
   e.preventDefault();
   if (last.value) emit('save');
   else go(1);
@@ -131,6 +132,7 @@ function onEnter(e: KeyboardEvent): void {
       <RatingInput v-else-if="key === 'rating'" v-model="draft.rating" name="quick-rating" label="Rating" />
       <RatingInput v-else-if="key === 'drinkRating'" v-model="draft.drinkRating" name="quick-drink-rating" label="Drink rating" />
       <textarea v-else-if="key === 'notes'" id="quick-notes" v-model="draft.notes" rows="3" maxlength="5000" :aria-label="label" placeholder="e.g. Bright, a bit sharp" />
+      <BrewForWho v-else-if="key === 'forWho'" v-model="draft" id-prefix="quick" :guests="guests ?? []" :error="forWhoError(draft)" />
       <UseWeightButton v-if="textField === 'water' || textField === 'yieldGrams'" :key="textField" :field="label" :value="draft[textField]" :round-to="textField === 'yieldGrams' && espresso ? 0.1 : 1" :vessel-grams="textField === 'yieldGrams' ? draft.vesselGrams : null" @use="draft[textField] = $event" />
       <WeighSteps v-if="weigh && open && key === 'yield'" v-model="draft" :vessels="vessels" />
       <span v-if="fromScale && textField === fromScale" class="muted small">From scale</span>

@@ -3,10 +3,11 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import type { ChatProposal } from '../api/chats';
-import type { Brewer, BrewLog, Grinder, Recipe, RecipeStep } from '../api/types';
-import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
+import type { Brewer, BrewLog, Grinder, Guest, Recipe, RecipeStep, User } from '../api/types';
+import { DEFAULT_PREFERENCES, DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
 import { fakeBluetooth, fakeScale, weighing } from '../lib/btScale/fakeScale.testing';
 import { type Dial, PLAIN_DIAL } from '../lib/grindDial';
+import { useAuthStore } from '../stores/auth';
 import { useChatProposalStore } from '../stores/chatProposal';
 import { useScaleStore } from '../stores/scale';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -19,6 +20,7 @@ let recipeTrigger: Recipe['startTrigger'];
 let recipeSteps: RecipeStep[];
 let recipeStyle: Recipe['style'];
 let grinders: Grinder[];
+let guests: Guest[];
 let lastSetting: { grindSetting: number; grindRpm: null; timestamp: string } | null;
 const brewer = (kind: 'filter' | 'espresso') => ({ id: kind, name: kind, kind, method: kind, archivedAt: null, startTrigger: brewerTrigger }) as unknown as Brewer;
 const recipe = (kind: 'filter' | 'espresso') =>
@@ -38,6 +40,7 @@ beforeEach(async () => {
   recipeSteps = [];
   recipeStyle = null;
   grinders = [];
+  guests = [];
   lastSetting = null;
   setActivePinia(createPinia());
   Object.defineProperty(navigator, 'bluetooth', { value: fakeBluetooth(scale), configurable: true });
@@ -66,7 +69,7 @@ const weightButtons = (page: VueWrapper) => page.findAll('button[aria-label^="Us
 async function start(kind: 'filter' | 'espresso', withRecipe = true, repeated: Partial<BrewLog> | null = null, path = repeated ? '/brew?repeat=old' : '/brew') {
   const lists = {
     beans: [{ id: 'b1', beanName: 'Kenya', roasterName: 'Onyx', archivedAt: null, restingUntil: null }], recipes: withRecipe ? [recipe(kind)] : [], grinders, lastSetting, brewers: [brewer(kind)],
-    drinks: [], categories: [], waterProfiles: [], tools: [], methods: [], problems: [], vessels: [], guests: [], brewLogs: [], channels: [], pushDevices: [],
+    drinks: [], categories: [], waterProfiles: [], tools: [], methods: [], problems: [], vessels: [], guests, brewLogs: [], channels: [], pushDevices: [],
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     if (init.method !== 'POST') return Response.json(url.endsWith('/brew-logs/old') ? { brewLog: repeated } : lists);
@@ -449,4 +452,29 @@ it("GRIND-DIAL-10: a chat proposal and a repeated brew fill in the dial's style"
   await flushPromises();
   expect(repeat.value('#setup-grind')).toBe('1.05');
   expect(repeat.page.get('.grind-hint').text()).toContain("From the brew you're repeating");
+});
+
+it("EASY-MODE-50, 51: Quick entry asks who it's for, starting on who a repeat copied, and never saves a brew for nobody", async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; }; // jsdom has neither
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  guests = [{ id: 'sam', name: 'Sam', archivedAt: null } as Guest];
+  useAuthStore().user = { id: 'u1', preferences: { ...DEFAULT_PREFERENCES, quickEntry: { ...DEFAULT_PREFERENCES.quickEntry, fields: ['forWho'] } } } as User;
+  const old = {
+    id: 'old', brewedBy: { id: 'u1' }, beanId: 'b1', recipeId: 'r1', brewerId: 'filter', drinkId: null, grinderId: null, waterProfileId: null, vesselId: null, servingSize: null, actualDoseGrams: 18, actualWaterGrams: 250,
+    actualIceGrams: null, targetDoseGrams: null, actualTempC: 94, stepTempShiftC: null, actualGrindSetting: null, dilutionRatio: null, expectedFinishMinSec: null, beanWeightInGrams: null,
+    groundWeightOutGrams: null, tools: [], guests: [{ id: 'sam', name: 'Sam' }], forMe: false, unnamedGuests: 0,
+  } as unknown as BrewLog;
+  const { page, press, brew } = await start('filter', true, old);
+  await brew(250);
+  const box = (label: string) => page.get('dialog.quick').findAll('label.checkbox').find((l) => l.text() === label)!.get<HTMLInputElement>('input');
+  expect([box('Me').element.checked, box('Sam').element.checked]).toEqual([false, true]);
+  await box('Sam').setValue(false);
+  await press('Save brew');
+  expect(saved).toBeNull();
+  const onForm = page.findAll('.for-who').at(-1)!;
+  expect(onForm.element.closest('dialog')).toBeNull();
+  expect(onForm.get('[role="alert"]').text()).toBe('Pick who it was for');
+  await onForm.findAll('label.checkbox').find((l) => l.text() === 'Sam')!.get('input').setValue(true);
+  await press('Save brew');
+  expect(saved).toMatchObject({ forMe: false, guestIds: ['sam'] });
 });

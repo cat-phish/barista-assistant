@@ -56,7 +56,7 @@ export type RepeatButtonGroup = 'made' | 'brewer' | 'recipe' | 'coffee';
 export type RepeatKeep = 'bean' | 'recipe' | 'size' | 'doseWater' | 'temp' | 'grinder' | 'grind' | 'waterProfile' | 'dilution' | 'window' | 'prepTools' | 'grinderWeights' | 'vessel' | 'notes' | 'forWho';
 export type NudgeKey = 'dose' | 'water' | 'yield' | 'brix' | 'tds' | 'time' | 'temp' | 'grind';
 // Quick entry (docs/api/auth.md §1 quickEntry), lib/quickEntry.ts.
-export type QuickKey = 'water' | 'yield' | 'brix' | 'tds' | 'time' | 'temp' | 'grind' | 'grinderWeights' | 'firstDrop' | 'rating' | 'notes' | 'drinkRating';
+export type QuickKey = 'water' | 'yield' | 'brix' | 'tds' | 'time' | 'temp' | 'grind' | 'grinderWeights' | 'firstDrop' | 'rating' | 'notes' | 'drinkRating' | 'forWho';
 export interface QuickEntry {
   fields: QuickKey[]; // your own list, in order; [] = off
   nudges: NudgeKey[]; // the steps with -/+ buttons

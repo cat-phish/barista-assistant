@@ -45,6 +45,25 @@ export interface BrewDraft {
   drinkNotes: string;
 }
 
+// Who it's for, as the forms edit it: from a saved brew, as it's sent, and
+// what's wrong with it.
+export type ForWhoDraft = Pick<BrewDraft, 'forGuests' | 'forMe' | 'guestIds' | 'unnamedGuests'>;
+export const forWhoDraft = (log: Pick<BrewLog, 'forMe' | 'guests' | 'unnamedGuests'>): ForWhoDraft => ({
+  forGuests: !log.forMe || log.guests.length > 0 || log.unnamedGuests > 0,
+  forMe: log.forMe,
+  guestIds: log.guests.map((g) => g.id),
+  unnamedGuests: log.unnamedGuests,
+});
+export const forWhoValues = (d: ForWhoDraft) => ({
+  forMe: !d.forGuests || d.forMe,
+  guestIds: d.forGuests ? [...d.guestIds] : [],
+  unnamedGuests: d.forGuests ? d.unnamedGuests : 0,
+});
+export function forWhoError(d: ForWhoDraft): string | undefined {
+  const v = forWhoValues(d);
+  return v.forMe || v.guestIds.length + v.unnamedGuests > 0 ? undefined : 'Pick who it was for';
+}
+
 // The yield typed, less the vessel: null if it isn't a weight above 0. As a
 // number, for the form's hints; parseBrewDraft checks the text.
 export function netYield(d: Pick<BrewDraft, 'yieldGrams' | 'vesselId' | 'vesselGrams'>): number | null {
@@ -112,10 +131,7 @@ export function draftFromLog(log: BrewLog, tempUnit: TemperatureUnit = 'c'): Bre
     waterProfileId: log.waterProfileId ?? '',
     toolIds: log.tools.map((t) => t.id),
     problemIds: log.problems.map((p) => p.id),
-    forGuests: !log.forMe || log.guests.length > 0 || log.unnamedGuests > 0,
-    forMe: log.forMe,
-    guestIds: log.guests.map((g) => g.id),
-    unnamedGuests: log.unnamedGuests,
+    ...forWhoDraft(log),
     flavors: log.flavors.map((f) => f.key),
     attributes: { sweetness: log.sweetness, acidity: log.acidity, body: log.body, bitterness: log.bitterness, clarity: log.clarity },
     firstDrop: firstDropOf(log.marks),
@@ -193,9 +209,9 @@ export function parseBrewDraft(
   const jarWater = d.jarWater.trim() ? parseDecimal(d.jarWater, { scale: 1, min: 0, max: 10000, exclusiveMax: true }) : null;
   if (jarWater && !jarWater.ok) errors.jarWater = jarWater.error;
   Object.assign(errors, ground.errors);
+  const wrongFor = forWhoError(d);
+  if (wrongFor) errors.forWho = wrongFor;
   if (rpm && !rpm.ok) errors.rpm = rpm.error;
-  const forOthers = d.forGuests ? d.guestIds.length + d.unnamedGuests : 0;
-  if (d.forGuests && !d.forMe && forOthers === 0) errors.forWho = 'Pick who it was for';
   else if (rpm?.ok && grinder?.rpmMin != null && grinder.rpmMax != null && (rpm.value < grinder.rpmMin || rpm.value > grinder.rpmMax)) {
     errors.rpm = `Outside the grinder's range (${grinder.rpmMin}–${grinder.rpmMax})`;
   }
@@ -219,9 +235,7 @@ export function parseBrewDraft(
       waterProfileId: d.waterProfileId || null,
       toolIds: [...d.toolIds],
       problemIds: [...d.problemIds],
-      forMe: !d.forGuests || d.forMe,
-      guestIds: d.forGuests ? [...d.guestIds] : [],
-      unnamedGuests: d.forGuests ? d.unnamedGuests : 0,
+      ...forWhoValues(d),
       flavors: [...d.flavors],
       ...d.attributes,
       actualGrindSetting: grind?.ok ? grind.value : null,

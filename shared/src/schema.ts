@@ -56,7 +56,7 @@ export const NUDGE_KEYS = ["dose", "water", "yield", "brix", "tds", "time", "tem
 export type NudgeKey = (typeof NUDGE_KEYS)[number];
 // Quick entry (docs/api/auth.md §1 quickEntry): the fields the pop-up after
 // the timer's Finish asks for, one at a time.
-export const QUICK_KEYS = ["water", "yield", "brix", "tds", "time", "temp", "grind", "grinderWeights", "firstDrop", "rating", "notes", "drinkRating"] as const;
+export const QUICK_KEYS = ["water", "yield", "brix", "tds", "time", "temp", "grind", "grinderWeights", "firstDrop", "rating", "notes", "drinkRating", "forWho"] as const;
 export type QuickKey = (typeof QUICK_KEYS)[number];
 export const MAX_QUICK_OVERRIDES = 50;
 export interface QuickEntry {

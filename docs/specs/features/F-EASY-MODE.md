@@ -298,7 +298,7 @@ own. Check `.loc-baseline.json` before adding to either.
 - [ ] The preferences and the simpler setup (EASY-MODE-1 to 16).
 - [ ] Finish, the rating page, Undo, the reminder and brews without the timer (EASY-MODE-17 to 32,
   45 to 48), with tests for a failed save and a retry after a lost answer.
-- [ ] Who it's for on normal mode's quick rating and in Quick entry (EASY-MODE-49 to 51). It doesn't
+- [x] Who it's for on normal mode's quick rating and in Quick entry (EASY-MODE-49 to 51). It doesn't
   need easy mode, so it can go first.
 - [ ] Cold brew (EASY-MODE-33, 34).
 - [ ] Insights (EASY-MODE-35, 36), with a test that the saved layout isn't written.

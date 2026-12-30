@@ -6,14 +6,16 @@
 import { computed, reactive, ref } from 'vue';
 import { brewLogsApi } from '../api/brews';
 import { errorMessage } from '../api/client';
-import type { BrewLog } from '../api/types';
+import type { BrewLog, Guest } from '../api/types';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
+import { forWhoDraft, forWhoError, forWhoValues, type ForWhoDraft } from '../lib/brewDraft';
 import { useWorkspaceStore } from '../stores/workspace';
+import BrewForWho from './BrewForWho.vue';
 import FlavorWheel from './FlavorWheel.vue';
 import RatingInput from './RatingInput.vue';
 import TasteAttributesInput from './TasteAttributesInput.vue';
 
-const props = defineProps<{ log: BrewLog }>();
+const props = defineProps<{ log: BrewLog; guests: Guest[] }>();
 const emit = defineEmits<{ (e: 'saved', log: BrewLog): void }>();
 const workspaces = useWorkspaceStore();
 
@@ -28,20 +30,32 @@ const quick = reactive({
   drinkRating: props.log.drinkRating,
   drinkNotes: props.log.drinkTastingNotes ?? '',
 });
+// Who it's for can be saved without a rating; the brew then stays unrated.
+const forWho = reactive(forWhoDraft(props.log));
+const sent = (d: ForWhoDraft) => {
+  const v = forWhoValues(d);
+  return JSON.stringify({ ...v, guestIds: v.guestIds.sort() });
+};
+const forWhoChanged = computed(() => sent(forWho) !== sent(forWhoDraft(props.log)));
+const rated = computed(() => quick.rating !== null || quick.drinkRating !== null);
 // The wheel and taste attributes start from anything already recorded
 // (Settings → Fields can hide them; experiment cups always show attributes).
 const { show, reveal } = useFieldVisibility();
 reveal({
   'brew.flavors': quick.flavors,
+  'brew.forWho': forWho.forGuests,
   'brew.attributes': Object.values(quick.attributes).some((v) => v !== null),
 });
 const showAttributes = computed(() => !!props.log.experimentOption || show('brew.attributes'));
 
 const saving = ref(false);
 const error = ref('');
+const submitted = ref(false);
+const saved = ref(false);
 async function save(): Promise<void> {
+  submitted.value = true;
   const ws = workspaces.current?.id;
-  if (!ws) return;
+  if (!ws || forWhoError(forWho)) return;
   saving.value = true;
   error.value = '';
   try {
@@ -50,8 +64,11 @@ async function save(): Promise<void> {
       flavors: quick.flavors,
       ...quick.attributes,
       tastingNotes: quick.notes.trim() || null,
+      ...forWhoValues(forWho),
       ...(drinkTasting.value ? { drinkRating: quick.drinkRating, drinkTastingNotes: quick.drinkNotes.trim() || null } : {}),
     });
+    saved.value = true;
+    submitted.value = false;
     emit('saved', brewLog);
   } catch (err) {
     error.value = errorMessage(err);
@@ -91,9 +108,11 @@ async function save(): Promise<void> {
         <textarea id="quick-drink-notes" v-model="quick.drinkNotes" rows="2" maxlength="5000" />
       </div>
     </fieldset>
+    <BrewForWho v-if="show('brew.forWho')" v-model="forWho" id-prefix="quick" :guests="guests" :error="submitted ? forWhoError(forWho) : undefined" />
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-    <button class="btn btn-primary" type="submit" :disabled="saving || (quick.rating === null && quick.drinkRating === null)">
-      {{ saving ? 'Saving…' : 'Save rating' }}
+    <p v-if="saved && !rated && !forWhoChanged" class="muted" role="status">Saved. You can still rate this brew.</p>
+    <button class="btn btn-primary" type="submit" :disabled="saving || (!rated && !forWhoChanged)">
+      {{ saving ? 'Saving…' : rated ? 'Save rating' : 'Save' }}
     </button>
   </form>
 </template>

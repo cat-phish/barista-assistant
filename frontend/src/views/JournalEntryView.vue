@@ -267,7 +267,7 @@ const edits = ref(0); // the form starts over from what an edit saved
 const justRated = ref(false);
 function onRated(saved: BrewLog): void {
   log.value = saved;
-  justRated.value = true;
+  justRated.value = !unrated.value; // who it's for can be saved on its own
 }
 // Chips in the workspace's wheel colours (grey for a flavor it no longer has).
 const { wheel } = useFlavorWheel();
@@ -465,7 +465,7 @@ const markRows = computed(() => {
       </form>
 
       <!-- Quick rating for a brew saved without one -->
-      <QuickRating v-if="unrated && canModify" v-show="!editing" :key="`${log.id} ${edits}`" :log="log" @saved="onRated" />
+      <QuickRating v-if="unrated && canModify" v-show="!editing" :key="`${log.id} ${edits}`" :log="log" :guests="guests" @saved="onRated" />
       <section v-else-if="justRated && !analysis && workspaces.canEdit && aiAvailable" class="card stack">
         <p v-if="log.analysisDueAt">Rated, thanks. Your AI suggestion for next time is on its way.</p>
         <template v-else>

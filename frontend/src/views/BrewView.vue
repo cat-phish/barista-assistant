@@ -2160,7 +2160,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       </section>
       <section class="card">
         <p v-if="stepMarksLine" class="muted small marks-line">{{ stepMarksLine }}</p>
-        <QuickEntryDialog :model-value="draft" :grinder="grinder" :open="quickOpen" :steps="quickEntrySteps" :espresso="espresso" :recipe-style="recipe?.style?.brewsLike ?? null" :vessels="vessels" :saving="saving" :from-scale="fromScale" :weigh="brewKind === 'filter'" @save="quickSave" @full-form="quickOpen = false" />
+        <QuickEntryDialog :model-value="draft" :grinder="grinder" :open="quickOpen" :steps="quickEntrySteps" :espresso="espresso" :recipe-style="recipe?.style?.brewsLike ?? null" :vessels="vessels" :guests="guests" :saving="saving" :from-scale="fromScale" :weigh="brewKind === 'filter'" @save="quickSave" @full-form="quickOpen = false" />
         <BrewFields :model-value="draft" :errors="parsed.errors" :show-errors="submitted" :grinders="grinders" :water-profiles="waterProfiles" :vessels="vessels" :prep-tools="prepTools" :problems="problems" :guests="guests" :method-kind="recipe?.brewer.kind ?? null" :brewer-id="recipe?.brewer.id ?? null" :expected-yield-grams="expectedYield" :espresso="espresso" :drink-tasting="drinkTasting" :recipe-style="recipe?.style?.brewsLike ?? null" :iced="recipe?.targetIceGrams != null" :concentrate="recipe?.dilutionRatio != null" :expected-ey="nudgeEy" :expected-time-sec="nudgeTimeSec" :expected-temp-c="nudgeTempC" :experiment="!!experimentCup" :from-scale="fromScale" :weigh="brewKind === 'filter' && !saving">
           <template #time-note>
             <span v-if="finishOffsetNote" class="hint offset-note" aria-live="polite">
