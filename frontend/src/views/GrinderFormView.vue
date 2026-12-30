@@ -1,20 +1,24 @@
 <script setup lang="ts">
 // Grinder editor (docs/api/grinders.md §3b), a page of its own like recipes: add
 // a grinder, or edit one (route param). Only the name is required.
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ApiError, errorMessage } from '../api/client';
 import { grindersApi } from '../api/grinders';
 import AppHeader from '../components/AppHeader.vue';
 import DeleteSection from '../components/DeleteSection.vue';
 import GrinderFields from '../components/GrinderFields.vue';
+import type { Grinder } from '../api/types';
+import { restyleSaved } from '../lib/dialForm';
 import { grinderForm, parseGrinderForm } from '../lib/equipment';
+import type { Dial } from '../lib/grindDial';
 import { useWorkspaceStore } from '../stores/workspace';
 
 const props = defineProps<{ id?: string }>(); // set when editing (route param)
 const workspaces = useWorkspaceStore();
-// As saved, for the Delete section (editing only).
-const saved = ref<{ name: string; archived: boolean } | null>(null);
+// As saved (editing only).
+const saved = ref<Grinder | null>(null);
+let settingsDial: Dial | null = null; // the dial its settings are written in on the form
 const deleteUsage = () => grindersApi.usage(workspaces.current?.id ?? '', props.id ?? '');
 const deleteIt = () => grindersApi.remove(workspaces.current?.id ?? '', props.id ?? '');
 const router = useRouter();
@@ -37,7 +41,8 @@ onMounted(async () => {
         error.value = 'This grinder no longer exists.';
         return;
       }
-      saved.value = { name: grinder.name, archived: !!grinder.archivedAt };
+      saved.value = grinder;
+      settingsDial = grinder;
       form.value = grinderForm(grinder);
     }
   } catch (err) {
@@ -46,6 +51,19 @@ onMounted(async () => {
     loading.value = false;
   }
 });
+
+watch(
+  () => [form.value.dialStyle, form.value.clicksPerTurn, form.value.numbersPerTurn, form.value.clicksPerNumber, form.value.numbersBackwards],
+  () => {
+    if (saved.value && settingsDial) settingsDial = restyleSaved(form.value, saved.value, settingsDial);
+  },
+);
+
+function saveError(err: unknown): string {
+  if (!(err instanceof ApiError) || err.status !== 409) return errorMessage(err);
+  if (err.body?.code !== 'dial_needs_choice') return 'A grinder with that name already exists.';
+  return "Not saved: this grinder has saved settings, and they would mean something else on the new dial. The app can't convert them yet, so change the dial back to save the rest.";
+}
 
 async function save(): Promise<void> {
   submitted.value = true;
@@ -62,7 +80,7 @@ async function save(): Promise<void> {
     }
     await router.push({ name: 'grinders' });
   } catch (err) {
-    error.value = err instanceof ApiError && err.status === 409 ? 'A grinder with that name already exists.' : errorMessage(err);
+    error.value = saveError(err);
   } finally {
     saving.value = false;
   }
@@ -92,7 +110,7 @@ async function save(): Promise<void> {
       v-if="props.id && saved && workspaces.canEdit"
       kind="grinder"
       :name="saved.name"
-      :archived="saved.archived"
+      :archived="!!saved.archivedAt"
       :load="deleteUsage"
       :remove="deleteIt"
       :back="{ name: 'grinders' }"

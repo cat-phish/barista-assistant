@@ -1,10 +1,12 @@
+import type { Dial } from '../lib/grindDial';
 import type { MethodKind, RecipeStyle } from './types';
 
 // docs/api/grinders.md §3b: details are optional (null when unknown).
 export type GrinderAdjustment = 'stepped' | 'stepless';
 export type BurrType = 'conical' | 'flat';
 export type GrinderPower = 'manual' | 'electric';
-export interface GrinderDetails {
+// On a dial with turns (dialStyle), every setting is total clicks from zero.
+export interface GrinderDetails extends Dial {
   notes: string | null;
   adjustment: GrinderAdjustment | null;
   settingMin: number | null; // dial range: both or neither
