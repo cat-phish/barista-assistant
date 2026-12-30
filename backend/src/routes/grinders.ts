@@ -107,6 +107,10 @@ const createSchema = z
   .transform(clearRangeTogether);
 const updateGrinderSchema = updateSchema({ ...grinderFields, archived: z.boolean(), ...choiceFields }).superRefine(rangeIssue).transform(clearRangeTogether);
 const previewSchema = z.object({ ...dialFields, ...choiceFields }).strict();
+// Every field is required, so a forgotten one can't archive the old entry or lose the burrs.
+const newBurrsSchema = z
+  .object({ name: grinderFields.name, burrType: grinderFields.burrType.unwrap(), burrSizeMm: grinderFields.burrSizeMm.unwrap(), archiveOld: z.boolean() })
+  .strict();
 const lastSettingQuery = z.object({ recipeId: z.uuid() });
 
 const summary = {
@@ -131,6 +135,9 @@ const summary = {
   archivedAt: grinders.archivedAt,
   createdAt: grinders.createdAt,
 };
+
+// Keeps the original archive date if it's already archived.
+const archiveNow = sql`COALESCE(${grinders.archivedAt}, NOW())`;
 
 function inWorkspace(p: GrinderParams) {
   return and(eq(grinders.id, p.grinderId), eq(grinders.workspaceId, p.workspaceId));
@@ -222,8 +229,7 @@ grindersRouter.patch("/:grinderId", async (req: Request<GrinderParams>, res: Res
           ...fields,
           ...dial,
           ...converted,
-          // Keep the original archive date if it's already archived.
-          ...(archived === true ? { archivedAt: sql`COALESCE(${grinders.archivedAt}, NOW())` } : {}),
+          ...(archived === true ? { archivedAt: archiveNow } : {}),
           ...(archived === false ? { archivedAt: null } : {}),
         })
         .where(inWorkspace(req.params));
@@ -298,6 +304,54 @@ grindersRouter.post("/:grinderId/recalibrate", async (req: Request<GrinderParams
     return;
   }
   res.json(result);
+});
+
+// New burrs are a new entry with the grinder's own details (GRINDER-DATA-39 to
+// 43). What was learned or set with the old burrs stays with the old one.
+grindersRouter.post("/:grinderId/new-burrs", async (req: Request<GrinderParams>, res: Response<{ grinder: GrinderSummary }>) => {
+  const { workspaceId } = req.params;
+  if (!(await requireMembership(res, authedUserId(req), workspaceId, WRITE_ROLES))) return;
+  const body = parseBody(newBurrsSchema, req, res);
+  if (!body) return;
+  const { archiveOld, ...burrs } = body;
+  const id = randomUUID();
+  try {
+    const found = await db.transaction(async (tx) => {
+      const [old] = await tx
+        .select({
+          adjustment: grinders.adjustment,
+          ...dialColumns,
+          settingMin: grinders.settingMin,
+          settingMax: grinders.settingMax,
+          stepSize: grinders.stepSize,
+          power: grinders.power,
+          variableSpeed: grinders.variableSpeed,
+          rpmMin: grinders.rpmMin,
+          rpmMax: grinders.rpmMax,
+          unavailableMethods: grinders.unavailableMethods,
+        })
+        .from(grinders)
+        .where(inWorkspace(req.params))
+        .for("update");
+      if (!old) return false;
+      await tx.insert(grinders).values({ ...old, ...burrs, id, workspaceId });
+      if (archiveOld) await tx.update(grinders).set({ archivedAt: archiveNow }).where(inWorkspace(req.params));
+      return true;
+    });
+    if (!found) {
+      sendError(res, 404, "Grinder not found");
+      return;
+    }
+  } catch (err) {
+    if (isDuplicateEntryError(err)) {
+      sendError(res, 409, "A grinder with that name already exists");
+      return;
+    }
+    throw err;
+  }
+  const [grinder] = await db.select(summary).from(grinders).where(eq(grinders.id, id));
+  if (!grinder) throw new Error(`Grinder ${id} missing after insert`);
+  res.status(201).json({ grinder });
 });
 
 // Deleting unlinks what used it; GET /usage says what, for the warning

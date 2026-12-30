@@ -1,7 +1,7 @@
 import { api } from './client';
 import type { Usage } from '../lib/deleting';
 import type { Dial } from '../lib/grindDial';
-import type { Grinder, GrinderDetails, MethodKind } from './types';
+import type { BurrType, Grinder, GrinderDetails, MethodKind } from './types';
 
 // What a grinder's saved settings are when its dial changes (docs/api/grinders.md
 // §3b, "Changing the dial"). oneDecimal: an old "2.4" means 40 clicks or 4.
@@ -45,6 +45,14 @@ export interface Recalibration {
   mayApply: boolean;
 }
 
+// A second entry for the grinder with other burrs in it (docs/api/grinders.md §3b).
+export interface NewBurrs {
+  name: string;
+  burrType: BurrType | null;
+  burrSizeMm: number | null;
+  archiveOld: boolean;
+}
+
 // How far you usually move the dial for a method, from your own brews; in
 // clicks on a dial with turns.
 export interface UsualMove {
@@ -64,6 +72,7 @@ export const grindersApi = {
   // What a dial change would do to the saved settings. Changes nothing.
   dialPreview: (workspaceId: string, id: string, input: Partial<Dial> & DialChoice) => api.post<DialPreview>(`${base(workspaceId)}/${id}/dial-preview`, input),
   recalibrate: (workspaceId: string, id: string, input: Recalibrate) => api.post<Recalibration>(`${base(workspaceId)}/${id}/recalibrate`, input),
+  newBurrs: (workspaceId: string, id: string, input: NewBurrs) => api.post<{ grinder: Grinder }>(`${base(workspaceId)}/${id}/new-burrs`, input),
   usualMoves: (workspaceId: string, id: string) => api.get<{ usualMoves: UsualMove[] }>(`${base(workspaceId)}/${id}/usual-moves`),
   // What a delete would unlink or remove (README, "Archiving and deleting").
   usage: (workspaceId: string, id: string) => api.get<Usage>(`${base(workspaceId)}/${id}/usage`),

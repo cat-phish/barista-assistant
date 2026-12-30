@@ -162,7 +162,7 @@ New burrs
   the examples, what is in the way and whether the caller may do it. `409` with the list when
   GRINDER-DATA-35 stops it, `403` for GRINDER-DATA-37. Every field is required (2026-12-30).
 - **`POST …/grinders/:grinderId/new-burrs`**: `{ "name", "burrType", "burrSizeMm",
-  "archiveOld" }`. `409` when the name is taken.
+  "archiveOld" }`. `409` when the name is taken. Every field is required (2026-12-30).
 - **Suggestions** (`docs/api/llm-contract.md` §9b): `typicalGrind: { from, to }` in the input in
   place of `grindUnknown`, a line in the prompt about it, and a new prompt version. It goes under
   `grinderDetails`.
