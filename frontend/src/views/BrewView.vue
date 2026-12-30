@@ -53,14 +53,14 @@ import { experimentsApi } from '../api/experiments';
 import { optionName, stepGrind } from '../lib/experiments';
 import { METHOD_KINDS } from '../lib/equipment';
 import { isOldSetting } from '../lib/grindDial';
-import { grinderCanDo, grinderChoices, grinderStartingPoint, startPointLabel } from '../lib/grinderStart';
+import { grinderCanDo, grinderChoices } from '../lib/grinderStart';
 import { convertSize, defaultSize, formatSize, SERVING_UNITS, sizeFactor, type Size } from '../lib/servings';
 import AppHeader from '../components/AppHeader.vue';
 import BrewSaved, { type SteepStarted } from '../components/BrewSaved.vue';
+import BrewSetupBatch from '../components/BrewSetupBatch.vue';
 import BrewSetupPrep from '../components/BrewSetupPrep.vue';
 import BrewSetupSuggest, { type SuggestForm } from '../components/BrewSetupSuggest.vue';
 import BrewFields from '../components/BrewFields.vue';
-import GrindInput from '../components/GrindInput.vue';
 import QuickEntryDialog from '../components/QuickEntryDialog.vue';
 import { quickSteps } from '../lib/quickEntry';
 import BrewTimer from '../components/BrewTimer.vue';
@@ -70,38 +70,36 @@ import { afterPrep, formatMark, heldSec } from '../lib/marks';
 import { applyFinishOffset, finishOffsetFor, formatFinishOffset } from '../lib/finishOffset';
 import { recipePrep } from '../lib/prepTools';
 import { pourTargets } from '../lib/pourRate';
-import { finishSpread, formatFinishWindow, parseFinishWindow, splitPrep, stepTitle } from '../lib/steps';
+import { splitPrep, stepTitle } from '../lib/steps';
 import { useScaleFill } from '../composables/useScaleFill';
+import { useBrewBatch } from '../composables/useBrewBatch';
+import { useBrewWindow } from '../composables/useBrewWindow';
 import { type BrewStage, useAbandonGuard } from '../composables/useAbandonGuard';
-import { emptyDraft, parseBrewDraft, setGroundOut, setVessel } from '../lib/brewDraft';
+import { emptyDraft, parseBrewDraft, setVessel } from '../lib/brewDraft';
 import { firstActiveVessel } from '../lib/vessels';
-import { hoursText, isColdStyle, isLongStyle, parseSteepWindow, STEEP_TEMPS, steepWindowText } from '../lib/coldBrew';
+import { hoursText, steepWindowText } from '../lib/coldBrew';
 import { notificationsApi } from '../api/notifications';
 import { canRemind, formatDelay } from '../lib/notifications';
 import { useAuthStore } from '../stores/auth';
-import { grinderRetentionText } from '../lib/grinderRetention';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { batchSuffix, beanLabel as pickerLabel, inBrewPicker, restReady, restingUntil, roastAgeDays } from '../lib/beans';
-import { amount, formatDay, formatDoseLine, formatGrams, formatGrind, formatListDay, formatTime, num, timerAmounts } from '../lib/format';
-import { chooseGrind, heldForRatio, sourceToFilters, startingParameters, withRoute, type GrindSource, type StartingParameters, keptOverSuggestion } from '../lib/suggest';
+import { amount, formatGrams, formatGrind, formatListDay, formatTime, num, timerAmounts } from '../lib/format';
+import { chooseGrind, sourceToFilters, startingParameters, withRoute, type GrindSource, type StartingParameters, keptOverSuggestion } from '../lib/suggest';
 import { useParameterSuggestion } from '../composables/useParameterSuggestion';
 import { startTriggerFor } from '../lib/startTrigger';
 import { useScaleStore } from '../stores/scale';
 import { useWorkspaceStore } from '../stores/workspace';
 import { useChatProposalStore } from '../stores/chatProposal';
 import type { ChatBrewProposal } from '../api/chats';
-import { brewerRetention, brewRetention, estimateYield, factorText, followsTarget, linkRatio, ratioText as formatRatio, ratioWater, ROAST_LEVELS, SCALE_SLIDER, scaleBatch, scaleShot, scaleSteps, scaleStepTimes, resolveStepTemps, shiftWindow, sliderDose, sliderPosition, waterShare, yieldMismatch, type MeasuredBrew, type ScaleField } from '../lib/scale';
-import { loadBrewerMeasured, toMeasured } from '../lib/brewerRetention';
-import { formatTemp, formatTempChange, parseTemp, tempText, TEMPERATURE_LABELS, VOLUME_LABELS, volumeUnits } from '../lib/units';
+import { followsTarget, ratioText as formatRatio, ratioWater, scaleSteps, scaleStepTimes, resolveStepTemps, waterShare } from '../lib/scale';
+import { parseTemp, tempText } from '../lib/units';
 import { DEFAULT_PREFERENCES, usePreferences } from '../composables/usePreferences';
-import TimeInput from '../components/TimeInput.vue';
-import UseWeightButton from '../components/UseWeightButton.vue';
 
 const workspaces = useWorkspaceStore();
 const btScale = useScaleStore();
 const route = useRoute();
 const router = useRouter();
-const { prefs, settings, temperatureUnit, recipeRoastLevel } = usePreferences();
+const { prefs, settings, temperatureUnit } = usePreferences();
 const stage = ref<BrewStage>('setup');
 const brewTempShift = ref<number | null>(null); // as this brew left setup
 const loading = ref(true);
@@ -232,20 +230,6 @@ function suggestionLink(): { suggestionId: string; suggestionRoute: number } | R
 
 // Espresso recipes record dose → shot weight instead of water (docs/api/brew-logs.md §6).
 const espresso = computed(() => recipe.value?.brewer.kind === 'espresso');
-// The recipe as a filter recipe (it has water), for batch scaling.
-const filterRecipe = computed(() => {
-  const r = recipe.value;
-  return r && r.targetWaterGrams !== null
-    ? { targetDoseGrams: r.targetDoseGrams, targetWaterGrams: r.targetWaterGrams, targetIceGrams: r.targetIceGrams, expectedYieldGrams: r.expectedYieldGrams }
-    : null;
-});
-// ...or as an espresso recipe (it has a target shot weight).
-const shotRecipe = computed(() => {
-  const r = recipe.value;
-  return r && espresso.value && r.expectedYieldGrams !== null
-    ? { targetDoseGrams: r.targetDoseGrams, expectedYieldGrams: r.expectedYieldGrams }
-    : null;
-});
 
 // Brew details: pre-filled from the recipe / suggestion, edited in the log form.
 const draft = reactive(emptyDraft());
@@ -369,102 +353,13 @@ watch(recipe, (r) => {
   suggester.reset(); // a suggestion is for the recipe it was asked with
 });
 
-// Batch size (docs/features.md): the ratio defaults to the recipe's.
-// - Filter: typing the dose or the water keeps the other and changes the
-//   ratio; typing the ratio changes the water (the dose stays); a yield
-//   (g or fl oz) sets both at the ratio.
-// - Espresso: the dose moves the shot weight at the ratio; the shot weight
-//   changes the ratio (the dose stays); the ratio moves the shot weight.
-// Whatever was typed last is held. Pour targets scale with the water.
-// - Flash chilled (docs/api/recipes.md §5): the ratio counts the ice, which
-//   keeps its share of the water + ice as the batch scales.
-const lead = ref<{ field: ScaleField; text: string }>({ field: 'dose', text: '' });
-// null = the recipe's ratio. value is exact; text is what the box shows.
-const ratio = ref<{ text: string; value: number } | null>(null);
-// The hot water's share of water + ice (lib/scale.ts waterShare); null = the recipe's.
-const share = ref<number | null>(null);
-function resetBatch(): void {
-  lead.value = { field: 'dose', text: recipe.value ? formatGrams(recipe.value.targetDoseGrams) : '' };
-  ratio.value = null;
-  share.value = null;
-}
-const shareNow = computed(() => share.value ?? (filterRecipe.value ? waterShare(filterRecipe.value.targetWaterGrams, filterRecipe.value.targetIceGrams) : 1));
-function setLead(field: ScaleField, event: Event): void {
-  setLeadText(field, (event.target as HTMLInputElement).value);
-}
-// Water or ice typed in the log form below (not by the batch): the batch
-// keeps that split from then on, so the typed ice isn't thrown away. Ice
-// emptied there means none this time.
-function adoptTypedSplit(): void {
-  const b = batch.value;
-  const water = num(draft.water);
-  const ice = num(draft.ice);
-  if (!b || water === null || !(water > 0)) return;
-  if (water !== b.water || ice !== b.ice) share.value = waterShare(water, ice);
-}
-function setLeadText(field: ScaleField, text: string): void {
-  // The amount held is the last valid one (draft follows the batch/shot).
-  // Filter ratios are water + ice per gram: the ice follows the water.
-  if (!espresso.value) adoptTypedSplit();
-  const water = num(draft.water);
-  const linked =
-    !espresso.value && field === 'dose'
-      ? linkRatio('dose', amount(text), water === null ? null : ratioWater(water, num(draft.ice)))
-      : !espresso.value && field === 'water'
-        ? linkRatio('water', amount(text) / shareNow.value, num(draft.dose))
-        : espresso.value && field === 'yield'
-        ? linkRatio('yield', amount(text), num(draft.dose))
-        : null;
-  if (linked !== null) ratio.value = { text: formatRatio(linked), value: linked };
-  lead.value = { field, text };
-}
-function setRatio(event: Event): void {
-  const text = (event.target as HTMLInputElement).value;
-  if (!espresso.value) adoptTypedSplit();
-  ratio.value = { text, value: amount(text) };
-}
-// The scale slider (lib/scale.ts SCALE_SLIDER): the dose as a multiple of
-// the recipe's, at the ratio as it is (a typed dose keeps the water
-// instead). It sets the batch, not the drink size.
-const scaleRecipeDose = computed(() => (filterRecipe.value ?? shotRecipe.value)?.targetDoseGrams ?? null);
-const scaleDose = computed(() => batch.value?.dose ?? shot.value?.dose ?? null);
-function setScale(event: Event): void {
-  const d0 = scaleRecipeDose.value;
-  if (d0 === null) return;
-  if (!espresso.value) adoptTypedSplit();
-  lead.value = { field: 'dose', text: formatGrams(sliderDose(Number((event.target as HTMLInputElement).value), d0)) };
-}
-// Weighed on setup or in a prep step: the grounds out fill in the batch's dose (as a
-// typed dose: the water stays and the ratio changes). Without a recipe
-// there's no batch, so the dose is set directly.
-function setupGroundOut(text: string): void {
-  setGroundOut(draft, text, filterRecipe.value || shotRecipe.value ? (dose) => setLeadText('dose', dose) : undefined);
-}
+// The batch on setup, which the timer, the log form's targets and the save use too.
+const brewBatch = useBrewBatch({ recipe, bean, brewers, espresso, draft });
+const { lead, ratio, share, filterRecipe, shotRecipe, batch, shot, resetBatch, applyRatio, setupGroundOut } = brewBatch;
+
 // Optional setup fields the workspace hides (Settings → Fields). Setup is
 // always a new brew, so nothing recorded needs revealing.
 const { show } = useFieldVisibility();
-// Shown while typing, except mid-number ("2.").
-const setupGrindError = computed(() => (draft.grind.trim().endsWith('.') ? '' : (parsed.value.errors.grind ?? '')));
-const setupRetention = computed(() => grinderRetentionText(num(draft.beanIn), num(draft.groundOut)));
-
-// Your measured yields for this bean + recipe give the best retention figure.
-const measured = ref<MeasuredBrew[]>([]);
-let measuredRequest = 0;
-async function loadMeasured(): Promise<void> {
-  const ws = workspaces.current?.id;
-  const request = ++measuredRequest; // ignore answers to superseded choices
-  let list: MeasuredBrew[] = [];
-  if (ws && beanId.value && recipeId.value) {
-    try {
-      const { brewLogs } = await brewLogsApi.list(ws, { beanId: beanId.value, limit: 50 });
-      list = toMeasured(brewLogs.filter((l) => l.recipe?.id === recipeId.value)).slice(0, 10);
-    } catch {
-      list = []; // the estimate falls back to roast level
-    }
-  }
-  if (request === measuredRequest) measured.value = list;
-}
-watch([beanId, recipeId], () => void loadMeasured());
 
 // What the log form's nudge buttons fill in on an empty box (lib/nudge.ts,
 // docs/api/auth.md §1 nudgeButtons): your past brews give the extraction to
@@ -511,64 +406,6 @@ const nudgeTimeSec = computed(() => {
 });
 const nudgeTempC = computed(() => recipe.value?.targetTempC ?? lastRecipeBrew.value?.actualTempC ?? null);
 
-// Then the brewer's own figure (docs/api/brewers.md §3): typed, or learned
-// from its measured brews with any bean or recipe.
-const retentionBrewer = computed(() => (filterRecipe.value ? (brewers.value.find((b) => b.id === recipe.value?.brewer.id) ?? null) : null));
-const brewerMeasured = ref<MeasuredBrew[]>([]);
-let brewerRequest = 0;
-watch(
-  () => retentionBrewer.value?.id ?? null,
-  async (id) => {
-    const ws = workspaces.current?.id;
-    const request = ++brewerRequest;
-    const list = ws && id ? await loadBrewerMeasured(ws, id) : [];
-    if (request === brewerRequest) brewerMeasured.value = list;
-  },
-  { immediate: true },
-);
-const brewerInput = computed(() => (retentionBrewer.value ? { typed: retentionBrewer.value.groundsRetention, measured: brewerMeasured.value } : null));
-
-// The recipe's yield is the estimate, but the brewer's brews point well away
-// from it (a pressed OXO keeps far less than the roast default the recipe was
-// estimated with): suggest updating the recipe, with its numbers as written.
-const recipeYieldHint = computed(() => {
-  const r = filterRecipe.value;
-  const id = recipe.value?.id;
-  const b = brewerRetention(brewerInput.value);
-  if (retention.value.source.kind !== 'recipe' || !r || !id || r.expectedYieldGrams === null || !b) return null;
-  const brewerYield = estimateYield(r.targetDoseGrams, ratioWater(r.targetWaterGrams, r.targetIceGrams), b.retention);
-  if (!yieldMismatch(r.expectedYieldGrams, brewerYield)) return null;
-  return { more: brewerYield > r.expectedYieldGrams, brewerYield, recipeYield: r.expectedYieldGrams, recipeId: id };
-});
-
-const retention = computed(() =>
-  brewRetention({ roastLevel: bean.value?.roastLevel ?? null, recipeRoastLevel: recipeRoastLevel.value, recipe: filterRecipe.value, measured: measured.value, brewer: brewerInput.value }),
-);
-const customRatio = computed(() => ratio.value?.value);
-const batch = computed(() => {
-  if (!filterRecipe.value) return null;
-  return scaleBatch(filterRecipe.value, { field: lead.value.field, value: amount(lead.value.text) }, retention.value.retention, customRatio.value, share.value ?? undefined);
-});
-const shot = computed(() => {
-  const field = lead.value.field;
-  if (!shotRecipe.value || (field !== 'dose' && field !== 'yield')) return null;
-  return scaleShot(shotRecipe.value, { field, value: amount(lead.value.text) }, customRatio.value);
-});
-// Only when the amounts change: a new yield estimate (the measured retention
-// loading) mustn't put back water or ice typed over in the log form.
-watch(
-  () => (batch.value ? `${batch.value.dose}|${batch.value.water}|${batch.value.ice}` : null),
-  () => {
-    const b = batch.value;
-    if (!b) return;
-    draft.dose = formatGrams(b.dose);
-    draft.water = formatGrams(b.water);
-    draft.ice = b.ice === null ? '' : formatGrams(b.ice);
-  },
-);
-watch(shot, (s) => {
-  if (s) draft.dose = formatGrams(s.dose);
-});
 // Setup can continue once there's a bean and the batch (or shot) makes
 // sense; until then the buttons say what's missing. An empty category has
 // nothing to brew yet ("Something else" logs without a recipe).
@@ -584,51 +421,6 @@ const setupMissingText = computed(() =>
   }),
 );
 const setupReady = computed(() => !setupMissingText.value);
-// The yield estimate in the person's volume unit(s) (fl oz, ml or both).
-const yieldFields = computed(() =>
-  volumeUnits(prefs.value.volumeUnit, prefs.value.showBothVolumes).map((u) => ({ field: (u === 'ml' ? 'yieldMl' : 'yieldOz') as ScaleField, label: VOLUME_LABELS[u] })),
-);
-function batchText(field: ScaleField): string {
-  if (lead.value.field === field) return lead.value.text;
-  if (espresso.value) return shot.value && (field === 'dose' || field === 'yield') ? formatGrams(shot.value[field]) : '';
-  return batch.value ? formatGrams(batch.value[field]) : '';
-}
-const ratioShown = computed(() => {
-  if (ratio.value !== null) return ratio.value.text;
-  const r = filterRecipe.value ?? shotRecipe.value;
-  if (!r) return '';
-  const out = 'targetWaterGrams' in r ? ratioWater(r.targetWaterGrams, r.targetIceGrams) : r.expectedYieldGrams;
-  return String(Math.round((out / r.targetDoseGrams) * 10) / 10);
-});
-const scaled = computed(() => {
-  const r = recipe.value;
-  if (!r) return false;
-  if (espresso.value) {
-    const s = shot.value;
-    return !!s && (Math.abs(s.dose - r.targetDoseGrams) > 1e-9 || Math.abs(s.yield - (r.expectedYieldGrams ?? 0)) > 1e-9);
-  }
-  const b = batch.value;
-  return !!b && (Math.abs(b.factor - 1) > 1e-9 || Math.abs(b.dose - r.targetDoseGrams) > 1e-9);
-});
-const retentionNote = computed(() => {
-  const s = retention.value.source;
-  if (s.kind === 'measured') return `from ${s.count === 1 ? 'your measured brew' : `${s.count} of your measured brews`} of this bean with this recipe`;
-  const brewerName = retentionBrewer.value?.name ?? 'this brewer';
-  if (s.kind === 'brewer') return `from ${s.count === 1 ? 'your measured brew' : `${s.count} of your measured brews`} with the ${brewerName}`;
-  if (s.kind === 'brewerTyped') return `from the ${brewerName}'s grounds retention`;
-  const roast = bean.value?.roastLevel
-    ? `a ${ROAST_LEVELS[s.roastLevel].label.toLowerCase()} roast`
-    : "a light roast (set the bean's roast level for a closer estimate)";
-  return s.kind === 'recipe' ? `from the recipe's expected yield, adjusted for ${roast}` : `for ${roast}`;
-});
-// A deeper or shallower bed (more or less coffee) drains at a different speed.
-const grindNote = computed(() => {
-  if (espresso.value) return null; // a basket's dose range is narrow; dial in by taste instead
-  const f = batch.value && recipe.value ? batch.value.dose / recipe.value.targetDoseGrams : 1;
-  if (f >= 1.25) return 'Bigger batch than the recipe: a slightly coarser grind helps keep the brew time on target.';
-  if (f <= 0.8) return 'Smaller batch than the recipe: a slightly finer grind helps keep the brew time on target.';
-  return null;
-});
 
 // Grinders: pick from active ones, add inline, remember the last one per workspace.
 const NEW_GRINDER = '__new__';
@@ -753,12 +545,6 @@ watch([recipeId, () => draft.grinderId], ([, now], [, was]) => {
   if (now !== was) draft.grind = ''; // typed for the other grinder's dial
   if (draft.grinderId !== NEW_GRINDER) void refreshGrind();
 });
-// What the grinder's starting point was for: "cold brew", "espresso", "every method".
-const grinderStartFor = computed(() => {
-  const g = grinder.value;
-  const start = g ? grinderStartingPoint(g, brewKind.value, recipe.value?.style?.brewsLike ?? null) : null;
-  return startPointLabel(start?.point ?? null);
-});
 watch(beanId, () => suggester.reset());
 
 // Which earlier brews to send, as filters like Repeat a brew's: none is best
@@ -784,6 +570,7 @@ function suggest(body: SuggestionRequest): void {
   remember('suggestAlternatives', suggestForm.alternatives.join(',') || 'none');
   void suggester.ask(ws, body);
 }
+
 // Something else the AI suggested, if it's still here to switch to.
 function canSwitchTo(a: SuggestedAlternative): boolean {
   if (a.kind === 'bean') return beans.value.some((b) => b.id === a.id);
@@ -808,8 +595,10 @@ async function switchTo(a: SuggestedAlternative): Promise<void> {
   }
   suggester.reset();
 }
+
 // The saved page's one-off note for the AI (docs/api/auth.md §1c).
 const analyzeNote = ref('');
+
 // The batch as it stands: the barista's choice, which the AI keeps and the timer's header shows.
 function plannedBatch(): SuggestionBatch {
   if (shotRecipe.value) return { doseGrams: shot.value?.dose ?? null, waterGrams: null, iceGrams: null, yieldGrams: shot.value?.yield ?? null };
@@ -838,38 +627,6 @@ function applySuggestion(p: StartingParameters): void {
   proposalGrind.value = keptOverSuggestion(proposalGrind.value, p);
   void refreshGrind(); // the suggestion may now supply the grind
 }
-// A suggested ratio moves the batch around what's held (heldForRatio).
-function applyRatio(r: number): string {
-  if (shotRecipe.value || filterRecipe.value) {
-    const held = heldForRatio({ espresso: !!shotRecipe.value, scaled: scaled.value, lead: lead.value.field });
-    // The amount held now, from the batch as it stands (only dose or water switch).
-    const now = held === 'dose' ? (shot.value ?? batch.value)?.dose : held === 'water' ? batch.value?.water : undefined;
-    if (held !== lead.value.field && now !== undefined) lead.value = { field: held, text: formatGrams(now) };
-  } else {
-    // No recipe, so no batch: the water stays if there is one, else the dose.
-    const water = num(draft.water);
-    const dose = num(draft.dose);
-    const ice = num(draft.ice) ?? 0;
-    if (water !== null && water > 0) {
-      draft.dose = formatGrams(Math.round(((water + ice) / r) * 10) / 10);
-      return `${formatGrams(water)} g of water`;
-    }
-    if (dose !== null && dose > 0) {
-      draft.water = formatGrams(Math.max(Math.round(dose * r - ice), 0));
-      return `${formatGrams(dose)} g dose`;
-    }
-    return '';
-  }
-  ratio.value = { text: formatRatio(r), value: r };
-  return heldText();
-}
-function heldText(): string {
-  const { field, text } = lead.value;
-  if (field === 'dose') return `${text} g dose`;
-  if (field === 'water') return `${text} g of water`;
-  if (field === 'yield') return `${text} g cup`;
-  return field === 'yieldOz' ? `${text} fl oz cup` : `${text} ml cup`;
-}
 
 // Prep steps come first on the timer page, before Start (docs/api/recipes.md
 // §5); the brew clock runs the brew steps after them. Their temperatures are
@@ -894,8 +651,6 @@ const stepTempShift = computed(() => {
   if (target === null || timerWaterTemp.value === null || !recipe.value?.steps.some(followsTarget)) return null;
   return Math.round((timerWaterTemp.value - target) * 10) / 10 || null;
 });
-// "+0:37", "−0:12"
-const timeShiftText = computed(() => `${timed.value.shiftSec < 0 ? '−' : '+'}${formatTime(Math.abs(timed.value.shiftSec))}`);
 const timerDose = computed(() => (espresso.value ? shot.value?.dose : batch.value?.dose) ?? recipe.value?.targetDoseGrams ?? 0);
 // What the log form compares the measured yield / shot weight with.
 const expectedYield = computed(() => (espresso.value ? shot.value?.yield : batch.value?.yield) ?? recipe.value?.expectedYieldGrams ?? null);
@@ -941,59 +696,11 @@ function leaveSetup(next: BrewStage): void {
 }
 // Long cold styles (lib/coldBrew.ts) have no timer: Start steep saves the brew
 // as steeping, to finish from the journal when it's done.
-const longStyle = computed(() => isLongStyle(recipe.value?.style?.brewsLike));
-const coldStyle = computed(() => isColdStyle(recipe.value?.style?.brewsLike));
 const steepStarted = ref<SteepStarted | null>(null); // the steep just started
 
-// The window this brew aims for (docs/api/brew-logs.md §6): the recipe's,
-// which can be changed before it starts, and is saved with the brew. Long
-// styles steep for hours (the ready reminder comes at its start); every other
-// brew times against a target finish (espresso: the shot time). Both are set
-// on setup.
-const windowText = reactive({ steepFrom: '', steepTo: '', finishFrom: '', finishTo: '' });
-// The recipe's finish window for this batch: with stepTimeScaling it moves by
-// what the steps gain or lose. Followed until it's changed for this brew.
-const recipeFinish = computed(() => shiftWindow(recipe.value?.expectedFinishMinSec ?? null, recipe.value?.expectedFinishMaxSec ?? null, timed.value.shiftSec));
-const finishEdited = ref(false);
-function setFinishText(min: number | null, max: number | null): void {
-  windowText.finishFrom = min !== null ? formatTime(min) : '';
-  windowText.finishTo = max !== null ? formatTime(max) : '';
-}
-watch(recipeFinish, (w) => {
-  if (!finishEdited.value) setFinishText(w.min, w.max);
-});
-function resetWindow(r: Recipe | null = recipe.value): void {
-  windowText.steepFrom = hoursText(r?.steepMinHours ?? null);
-  windowText.steepTo = hoursText(r?.steepMaxHours ?? null);
-  finishEdited.value = false;
-  setFinishText(recipeFinish.value.min, recipeFinish.value.max);
-}
-const steepParsed = computed(() => parseSteepWindow(windowText.steepFrom, windowText.steepTo));
-const finishParsed = computed(() => parseFinishWindow(windowText.finishFrom, windowText.finishTo, finishSpread(recipe.value?.brewer.kind)));
-const windowError = computed(() => ({ steep: steepParsed.value.ok ? '' : steepParsed.value.error, finish: finishParsed.value.ok ? '' : finishParsed.value.error }));
-const steepRange = computed(() => (steepParsed.value.ok ? steepParsed.value.value : null));
-const finishRange = computed(() => (finishParsed.value.ok ? finishParsed.value.value : null));
-const steepWindow = computed(() => steepWindowText(steepRange.value?.min ?? null, steepRange.value?.max ?? null));
-// "The recipe's: 12–18 h", while it's been changed.
-const recipeSteepNote = computed(() => {
-  const r = recipe.value;
-  const changed = (steepRange.value?.min ?? null) !== (r?.steepMinHours ?? null) || (steepRange.value?.max ?? null) !== (r?.steepMaxHours ?? null);
-  return changed ? steepWindowText(r?.steepMinHours ?? null, r?.steepMaxHours ?? null) || 'none' : '';
-});
-// "The recipe's: 3:00–3:30", while it's been changed ("for this batch" when scaled).
-const recipeFinishNote = computed(() => {
-  const r = recipeFinish.value;
-  const changed = (finishRange.value?.min ?? null) !== r.min || (finishRange.value?.max ?? null) !== r.max;
-  return changed ? (formatFinishWindow(r.min, r.max) ?? 'none') : '';
-});
-// The timer's target: this brew's (the recipe's for the batch unless changed).
-const timerFinish = computed(() => finishRange.value ?? { min: null, max: null });
-// What's saved with the brew: the steep window for a long style, else the
-// finish window the timer used.
-function windowValues(): Pick<BrewLogInput, 'steepMinHours' | 'steepMaxHours' | 'expectedFinishMinSec' | 'expectedFinishMaxSec'> {
-  if (longStyle.value) return { steepMinHours: steepRange.value?.min ?? null, steepMaxHours: steepRange.value?.max ?? null };
-  return { expectedFinishMinSec: timerFinish.value.min, expectedFinishMaxSec: timerFinish.value.max };
-}
+// The window this brew aims for (docs/api/brew-logs.md §6), set on setup.
+const brewWindow = useBrewWindow(recipe, computed(() => timed.value.shiftSec));
+const { windowText, finishEdited, windowError, steepWindow, recipeSteepNote, timerFinish, longStyle, setFinishText, resetWindow, windowValues } = brewWindow;
 
 // No recipe: what a repeat filled in, or else what was typed (brewTargets).
 function plainTarget(values: Pick<BrewLogInput, 'actualDoseGrams' | 'actualWaterGrams' | 'actualIceGrams'>): Amounts | null {
@@ -1618,191 +1325,21 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         @switch="switchTo"
       />
 
-      <section class="card stack" aria-labelledby="starting-point">
-        <h2 id="starting-point">Batch and starting point</h2>
-        <p v-if="recipe" class="muted recipe-summary">
-          {{ formatDoseLine(recipe.targetDoseGrams, recipe.targetWaterGrams, recipe.expectedYieldGrams, recipe.targetIceGrams) }}
-          <template v-if="recipe.targetTempC !== null"> · {{ formatTemp(recipe.targetTempC, temperatureUnit) }}</template>
-          <template v-if="recipe.steps.length"> · {{ recipe.steps.length }} step{{ recipe.steps.length === 1 ? '' : 's' }}</template>
-        </p>
-        <div v-if="show('brew.scaleSlider') && scaleRecipeDose !== null" class="field scale-slider">
-          <label for="batch-scale">
-            Scale the recipe
-            <output for="batch-scale" class="scale-factor">{{ scaleDose === null ? '' : factorText(scaleDose, scaleRecipeDose) }}</output>
-          </label>
-          <input
-            id="batch-scale"
-            type="range"
-            :min="SCALE_SLIDER.min"
-            :max="SCALE_SLIDER.max"
-            :step="SCALE_SLIDER.step"
-            :value="sliderPosition(scaleDose, scaleRecipeDose)"
-            :aria-valuetext="scaleDose === null ? undefined : factorText(scaleDose, scaleRecipeDose)"
-            @input="setScale"
-          />
-          <span class="scale-ends muted small" aria-hidden="true"><span>×{{ SCALE_SLIDER.min }}</span><span>×1</span><span>×{{ SCALE_SLIDER.max }}</span></span>
-        </div>
-        <div v-if="shotRecipe" class="batch" role="group" aria-labelledby="shot-label">
-          <span id="shot-label" class="batch-label">Shot</span>
-          <div class="batch-row">
-            <div class="field">
-              <label for="batch-dose">Dose (g)</label>
-              <input id="batch-dose" inputmode="decimal" :value="batchText('dose')" @input="setLead('dose', $event)" />
-              <UseWeightButton v-if="!show('brew.grinderWeights')" field="Dose" :value="batchText('dose')" :round-to="0.1" @use="setLeadText('dose', $event)" />
-            </div>
-            <div class="field">
-              <label for="batch-ratio">Ratio</label>
-              <div class="ratio-input">
-                <span aria-hidden="true">1 :</span>
-                <input id="batch-ratio" inputmode="decimal" :value="ratioShown" aria-label="Shot weight per gram of coffee" @input="setRatio" />
-              </div>
-            </div>
-            <div class="field">
-              <label for="batch-yield">Shot (g)</label>
-              <input id="batch-yield" inputmode="decimal" :value="batchText('yield')" @input="setLead('yield', $event)" />
-            </div>
-          </div>
-          <p v-if="!shot" class="field-error">Enter positive amounts.</p>
-          <button v-if="scaled" class="btn-link small batch-reset" type="button" @click="resetBatch">Reset to recipe</button>
-        </div>
-        <div v-else-if="filterRecipe" class="batch" role="group" aria-labelledby="batch-label">
-          <span id="batch-label" class="batch-label">Batch size</span>
-          <div class="batch-row">
-            <div class="field">
-              <label for="batch-dose">Dose (g)</label>
-              <input id="batch-dose" inputmode="decimal" :value="batchText('dose')" @input="setLead('dose', $event)" />
-              <UseWeightButton v-if="!show('brew.grinderWeights')" field="Dose" :value="batchText('dose')" :round-to="0.1" @use="setLeadText('dose', $event)" />
-            </div>
-            <div class="field">
-              <label for="batch-water">{{ batch?.ice != null ? 'Hot water (g)' : 'Water (g)' }}</label>
-              <input id="batch-water" inputmode="decimal" :value="batchText('water')" @input="setLead('water', $event)" />
-            </div>
-            <div class="field">
-              <label for="batch-ratio">Ratio</label>
-              <div class="ratio-input">
-                <span aria-hidden="true">1 :</span>
-                <input id="batch-ratio" inputmode="decimal" :value="ratioShown" aria-label="Water (and ice) per gram of coffee" @input="setRatio" />
-              </div>
-            </div>
-          </div>
-          <div class="batch-row" :class="{ two: yieldFields.length === 2 }">
-            <div v-for="f in yieldFields" :key="f.field" class="field">
-              <label :for="`batch-${f.field}`">Yield ≈ ({{ f.label }})</label>
-              <input :id="`batch-${f.field}`" inputmode="decimal" :value="batchText(f.field)" @input="setLead(f.field, $event)" />
-            </div>
-          </div>
-          <p v-if="!batch" class="field-error">Enter positive amounts (the ratio must leave some coffee in the cup).</p>
-          <p v-if="batch?.ice" class="small">Brew onto <strong>{{ formatGrams(batch.ice) }} g of ice</strong> in the server: the ratio and the yield count it, the pours don't.</p>
-          <p v-if="batch" class="muted small">
-            Yield estimated {{ retentionNote }}.
-            <template v-if="scaled">
-              Pours scale ×{{ Math.round(batch.factor * 100) / 100 }} with the water;
-              <template v-if="timed.shiftSec">pour and wait times follow ({{ timeShiftText }} in all<template v-if="!finishEdited">, and the target finish</template>).</template>
-              <template v-else>step times stay the same.</template>
-            </template>
-          </p>
-          <button v-if="scaled" class="btn-link small batch-reset" type="button" @click="resetBatch">Reset to recipe</button>
-          <p v-if="recipeYieldHint" class="note small">
-            Your {{ retentionBrewer?.name }} brews yield {{ recipeYieldHint.more ? 'more' : 'less' }} than this recipe expects
-            (≈{{ formatGrams(recipeYieldHint.brewerYield) }} g against {{ formatGrams(recipeYieldHint.recipeYield) }} g).
-            <RouterLink v-if="workspaces.canEdit" :to="{ name: 'recipe-edit', params: { id: recipeYieldHint.recipeId } }">Update the recipe?</RouterLink>
-          </p>
-          <p v-if="grindNote" class="note small">{{ grindNote }}</p>
-        </div>
-        <div v-if="show('brew.temp') || show('brew.grind')" class="form-row">
-          <div v-if="show('brew.temp')" class="field">
-            <label for="setup-temp">Water temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
-            <input id="setup-temp" v-model="draft.temp" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? 'e.g. 201' : 'e.g. 94'" />
-            <span v-if="stepTempShift !== null" class="hint">Step temps {{ formatTempChange(stepTempShift, temperatureUnit) }}</span>
-          </div>
-          <div v-if="show('brew.grind')" class="field">
-            <label for="setup-grind">Grind setting</label>
-            <GrindInput id="setup-grind" v-model="draft.grind" :dial="grinder" :error="setupGrindError" @update:model-value="grindSource = 'none'" />
-          </div>
-        </div>
-        <template v-if="show('brew.grind')">
-          <p v-if="grindSource === 'last' && lastSetting" class="muted small grind-hint">
-            Last time with {{ grinder?.name }} on {{ recipe?.name }}: {{ formatGrind(lastSetting.grindSetting, grinder) }} ({{ formatDay(lastSetting.timestamp) }})
-          </p>
-          <p v-else-if="grindSource === 'suggestion'" class="muted small grind-hint">The suggested grind for {{ grinder?.name }}.</p>
-          <p v-else-if="grindSource === 'repeat' && repeatFrom" class="muted small grind-hint">
-            From the brew you're repeating ({{ repeatLabel(repeatFrom.log).when }}). Adjust as you dial in.
-          </p>
-          <p v-else-if="grindSource === 'proposal'" class="muted small grind-hint">The grind proposed in AI chat for {{ grinder?.name }}. Adjust as you dial in.</p>
-          <p v-else-if="grindSource === 'recipe'" class="muted small grind-hint">
-            The recipe's approximate starting point for {{ grinder?.name }}. Adjust to taste; next time your own setting is used.
-          </p>
-          <p v-else-if="grindSource === 'grinder'" class="muted small grind-hint">
-            {{ grinder?.name }}'s starting point for {{ grinderStartFor }}. Adjust to taste; next time your own setting is used.
-          </p>
-        </template>
-        <div v-if="grinder?.variableSpeed && show('brew.rpm')" class="field">
-          <label for="setup-rpm">Speed (RPM)</label>
-          <input id="setup-rpm" v-model="draft.rpm" inputmode="numeric" :placeholder="grinder.rpmMin != null && grinder.rpmMax != null ? `${grinder.rpmMin}–${grinder.rpmMax}` : 'e.g. 900'" />
-        </div>
-        <div v-if="show('brew.grinderWeights')" class="form-row">
-          <div class="field">
-            <label for="setup-bean-in">Beans in (g)</label>
-            <input id="setup-bean-in" v-model="draft.beanIn" inputmode="decimal" placeholder="Before grinding" />
-            <UseWeightButton field="Beans in" :value="draft.beanIn" :round-to="0.1" @use="draft.beanIn = $event" />
-          </div>
-          <div class="field">
-            <label for="setup-ground-out">Grounds out (g)</label>
-            <input id="setup-ground-out" :value="draft.groundOut" inputmode="decimal" placeholder="Sets the dose" @input="setupGroundOut(($event.target as HTMLInputElement).value)" />
-            <UseWeightButton field="Grounds out" :value="draft.groundOut" :round-to="0.1" @use="setupGroundOut" />
-            <span v-if="setupRetention" class="hint">{{ setupRetention }}</span>
-          </div>
-        </div>
-        <!-- Cold styles: fridge or room, the recipe's to start with. -->
-        <div v-if="coldStyle && show('brew.steepTemp')" class="field">
-          <label for="steep-temp">Steeping in</label>
-          <select id="steep-temp" v-model="draft.steepTemp">
-            <option value="">Not recorded</option>
-            <option v-for="(label, key) in STEEP_TEMPS" :key="key" :value="key">{{ label }}</option>
-          </select>
-        </div>
-        <!-- Long cold styles: the steep window for this brew, the recipe's to start with (the reminder comes at its start). -->
-        <fieldset v-if="longStyle && show('brew.window')" class="window">
-          <legend>Steep for</legend>
-          <div class="window-row">
-            <div class="field">
-              <label for="steep-from">From (h)</label>
-              <input id="steep-from" v-model="windowText.steepFrom" inputmode="decimal" placeholder="12" :aria-invalid="!!windowError.steep" />
-            </div>
-            <span class="dash" aria-hidden="true">–</span>
-            <div class="field">
-              <label for="steep-to">To (h)</label>
-              <input id="steep-to" v-model="windowText.steepTo" inputmode="decimal" placeholder="18" :aria-invalid="!!windowError.steep" />
-            </div>
-          </div>
-          <span v-if="windowError.steep" class="field-error">{{ windowError.steep }}</span>
-          <span v-else-if="recipeSteepNote" class="hint">
-            For this brew. The recipe's: {{ recipeSteepNote }}.
-            <button class="btn-link small" type="button" @click="resetWindow()">Use it</button>
-          </span>
-          <span v-else-if="steepWindow" class="hint">You get a reminder when it opens (Settings → Notifications).</span>
-        </fieldset>
-        <!-- Every other brew: the timer's target for this brew (espresso: the shot time), the recipe's for the batch to start with. -->
-        <fieldset v-if="!longStyle && show('brew.window')" class="window">
-          <legend>{{ espresso ? 'Target shot time' : 'Target finish' }}</legend>
-          <div class="window-row">
-            <div class="field">
-              <label for="finish-from">From</label>
-              <TimeInput id="finish-from" v-model="windowText.finishFrom" placeholder="m:ss" :aria-invalid="!!windowError.finish" @input="finishEdited = true" />
-            </div>
-            <span class="dash" aria-hidden="true">–</span>
-            <div class="field">
-              <label for="finish-to">To</label>
-              <TimeInput id="finish-to" v-model="windowText.finishTo" placeholder="m:ss" :aria-invalid="!!windowError.finish" @input="finishEdited = true" />
-            </div>
-          </div>
-          <span v-if="windowError.finish" class="field-error">{{ windowError.finish }}</span>
-          <span v-else-if="recipeFinishNote" class="hint">
-            For this brew. The recipe's{{ timed.shiftSec ? ', for this batch' : '' }}: {{ recipeFinishNote }}.
-            <button class="btn-link small" type="button" @click="resetWindow()">Use it</button>
-          </span>
-        </fieldset>
-      </section>
+      <BrewSetupBatch
+        v-model:grind-source="grindSource"
+        :model-value="draft"
+        :brew-batch="brewBatch"
+        :brew-window="brewWindow"
+        :recipe="recipe"
+        :bean="bean"
+        :grinder="grinder"
+        :brew-kind="brewKind"
+        :espresso="espresso"
+        :last-setting="lastSetting"
+        :repeated="repeatFrom?.log ?? null"
+        :grind-error="parsed.errors.grind"
+        :step-temp-shift="stepTempShift"
+      />
 
       <BrewSetupPrep :model-value="draft" :recipe="recipe" :prep-tools="prepTools" />
 
@@ -2018,10 +1555,6 @@ p {
 .setup-missing {
   text-align: center;
 }
-.recipe-summary {
-  font-size: 0.9rem;
-  margin-top: calc(-1 * var(--space-2));
-}
 .small {
   font-size: 0.85rem;
 }
@@ -2032,10 +1565,6 @@ p {
 }
 .batch p {
   margin: 0;
-}
-.batch-reset {
-  align-self: flex-start;
-  margin: calc(-1 * var(--space-2)) 0 0 calc(-1 * var(--space-2));
 }
 .finish-with ul {
   margin: var(--space-1) 0 0;
@@ -2063,58 +1592,6 @@ p {
 }
 .size-row select {
   width: auto;
-}
-.scale-slider label {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.scale-factor {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-.scale-slider input[type='range'] {
-  width: 100%;
-  min-height: var(--tap);
-  margin: 0;
-  accent-color: var(--brand);
-  /* A vertical swipe over it scrolls the page; only a sideways drag moves it. */
-  touch-action: pan-y;
-}
-/* ×1 sits a third of the way along: (1 − 0.5) / (2 − 0.5). */
-.scale-ends {
-  display: grid;
-  grid-template-columns: 1fr 2fr;
-  position: relative;
-}
-.scale-ends span:nth-child(2) {
-  position: absolute;
-  left: calc(100% / 3);
-  transform: translateX(-50%);
-}
-.scale-ends span:last-child {
-  justify-self: end;
-}
-.batch-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-.batch-row.two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.batch-row input {
-  width: 100%;
-  min-width: 0;
-}
-.ratio-input {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-.ratio-input span {
-  color: var(--text-muted);
-  white-space: nowrap;
 }
 .cancel {
   align-self: flex-start;
@@ -2145,39 +1622,6 @@ p {
 }
 .full {
   flex-basis: 100%;
-}
-.note {
-  color: var(--brand);
-  background: var(--brand-tint);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius);
-}
-.window {
-  border: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-.window legend {
-  font-weight: 600;
-  font-size: 0.9rem;
-  padding: 0;
-  margin-bottom: var(--space-1);
-}
-.window-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: end;
-  gap: var(--space-2);
-}
-.window .dash {
-  padding-bottom: 0.6rem;
-  color: var(--text-muted);
-}
-.grind-hint {
-  margin-top: calc(-1 * var(--space-2));
 }
 .empty {
   display: flex;
