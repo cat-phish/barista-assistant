@@ -25,6 +25,7 @@ import { recapsRouter } from "./routes/recaps.js";
 import { chatsRouter, myChatsRouter } from "./routes/chats.js";
 import { aiConfigRouter } from "./routes/aiConfig.js";
 import { brewersRouter } from "./routes/brewers.js";
+import { grinderLookupRouter } from "./routes/grinderLookup.js";
 import { grindersRouter } from "./routes/grinders.js";
 import { roastingMachinesRouter } from "./routes/roastingMachines.js";
 import { greenCoffeesRouter } from "./routes/greenCoffees.js";
@@ -113,6 +114,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/public/menu", publicMenuRouter);
 app.use("/api/workspaces/:workspaceId/ai-config", aiConfigRouter); // docs/api/workspaces.md §2d
 app.use("/api/workspaces/:workspaceId/brewers", brewersRouter);
+app.use("/api/workspaces/:workspaceId/grinders/:grinderId/lookup", grinderLookupRouter);
 app.use("/api/workspaces/:workspaceId/grinders", grindersRouter);
 app.use("/api/workspaces/:workspaceId/roasting-machines", roastingMachinesRouter); // docs/api/roasting-machines.md §3f
 app.use("/api/workspaces/:workspaceId/green-coffees", greenCoffeesRouter); // docs/api/green-coffees.md §4e

@@ -745,6 +745,31 @@ The workspace's `readLabels` setting (`workspaces.md` §2) turns the route
 off, and `labelWebLookup` the web step; nothing is sent unless someone
 takes or picks a photo for it.
 
+**Grinder lookup.** The `grinder-lookup` queue (`grinders.md` §3b, "lookup"):
+job `look-up`, data `{ workspaceId, name, burrType, burrSizeMm, dial, webContext }`
+(`GrinderLookupJobData`). The backend waits for the return value
+(`GrinderLookupResult`). Nothing is stored and it isn't retried.
+`worker/src/grinderWeb.ts`, on the same model and web search tool as step 4:
+
+- **Sent:** a fixed prompt, which isn't one of the sections in Your AI prompt,
+  and the grinder's name, burr type and burr size. Never its notes, dial, brews
+  or settings. The search isn't limited to a site.
+- **Schema** (strict): `dial`, `range`, `stepSize`, `burrType` and `burrSizeMm`, each
+  `null` or with the `url` of its page, and `typical`, a list of
+  `{ method, style, from, to, url }`. A setting comes in the parts the page gives:
+  `{ turns, numbers, clicks, number }`, each a number or `null`. `clicks` alone is a
+  total from zero, and `number` is the number on a dial with one scale.
+- **Checking** (`parseGrinderReply`): each value on its own, so a wrong one is
+  dropped without losing the rest. The page must be one the search visited, as
+  in step 4, and its address at most 1000 characters. Values have the limits of
+  the grinder's fields. A dial must pass `dialError`, and a missing third of
+  clicks per turn, numbers per turn and clicks per number is worked out from
+  the other two. A range must go from lower to higher.
+- **Converting:** `publishedToSetting` (`shared/src/grindDial.ts`) does the sum on the
+  job's `dial`, not the AI. When it can't, `from` and `to` are `null` and the
+  published parts are kept.
+- **Failing** works as in step 4: the job answers `error`, and the rest is empty.
+
 ## 9d. A bean's review draft
 
 The `bean-review` queue (`analysis.md` §8e): job `draft`, data `{ beanId,

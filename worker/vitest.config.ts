@@ -9,6 +9,7 @@ const PURE_UNIT = [
   "tests/composeParity.test.ts",
   "tests/evalRatio.test.ts",
   "tests/grindDial.test.ts",
+  "tests/grinderWeb.test.ts",
   "tests/label.test.ts",
   "tests/labelWeb.test.ts",
   "tests/llm.test.ts",

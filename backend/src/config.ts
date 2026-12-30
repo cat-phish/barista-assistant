@@ -67,7 +67,7 @@ export const labelReadTimeoutMs = (): number => Number(process.env.LABEL_READ_TI
 export const beanReviewTimeoutMs = (): number => Number(process.env.BEAN_REVIEW_TIMEOUT_MS ?? 60_000);
 // Turning text into research findings (docs/api/research.md §1f, "Drafts").
 export const researchDraftTimeoutMs = (): number => Number(process.env.RESEARCH_DRAFT_TIMEOUT_MS ?? 60_000);
-// A web lookup, its own request (§4d): searches take longer.
+// A web lookup of a bean (§4d) or a grinder (docs/api/grinders.md §3b): searches take longer.
 export const labelWebTimeoutMs = (): number => Number(process.env.LABEL_WEB_TIMEOUT_MS ?? 120_000);
 // Where scheduled database dumps are written (the worker) and listed from.
 export const backupDir = (): string => process.env.BACKUP_DIR ?? "/backups";

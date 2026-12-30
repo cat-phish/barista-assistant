@@ -60,6 +60,10 @@ import {
   LABEL_READ_QUEUE,
   type LabelReadResult,
   type LabelReadJobData,
+  GRINDER_LOOKUP_JOB,
+  GRINDER_LOOKUP_QUEUE,
+  type GrinderLookupJobData,
+  type GrinderLookupResult,
   type BeanReviewJobData,
   type BeanReviewResult,
   RESEARCH_DRAFT_JOB,
@@ -333,6 +337,13 @@ export function previewAiRequest(data: AiPreviewJobData): Promise<AiRequest | nu
 export const labelReadQueue = track(new Queue<LabelReadJobData, LabelReadResult>(LABEL_READ_QUEUE, { connection }), "Label queue");
 export function readBeanLabel(data: LabelReadJobData): Promise<LabelReadResult> {
   return addAndWait(labelReadQueue, LABEL_READ_JOB, data, data.lookUp ? labelWebTimeoutMs() : labelReadTimeoutMs());
+}
+
+// Looking a grinder up on the web (docs/api/grinders.md §3b, "lookup"): the
+// same, and it waits as long as a bean's web lookup.
+export const grinderLookupQueue = track(new Queue<GrinderLookupJobData, GrinderLookupResult>(GRINDER_LOOKUP_QUEUE, { connection }), "Grinder lookup queue");
+export function requestGrinderLookup(data: GrinderLookupJobData): Promise<GrinderLookupResult> {
+  return addAndWait(grinderLookupQueue, GRINDER_LOOKUP_JOB, data, labelWebTimeoutMs());
 }
 
 // A draft of a bean's Review (docs/api/analysis.md §8e): the same, an AI call

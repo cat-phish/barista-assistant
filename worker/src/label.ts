@@ -6,15 +6,14 @@
 import { EMPTY_AI_PROMPT, LABEL_INSTRUCTIONS_INTRO, PROMPT_TEXT, type AiPrompt } from "@barista/shared/aiPrompt";
 import type { LabelFields, LabelReadJobData, LabelReadResult } from "@barista/shared/jobs";
 import { BLEND_TYPES, COFFEE_SPECIES, DETAILED_ROAST_LEVELS, ROAST_LEVELS, ROAST_TYPES } from "@barista/shared/schema";
-import { UnrecoverableError } from "bullmq";
 import type OpenAI from "openai";
 import { z } from "zod";
 import { resolveAi } from "./ai/resolve.js";
 import { complete, parseMessage, type LlmMessage } from "./llm.js";
-import { lookUpBean } from "./labelWeb.js";
+import { lookUpBean, webFailure } from "./labelWeb.js";
 import { promptFor } from "./processor.js";
 
-const nullable = (schema: Record<string, unknown>) => ({ anyOf: [schema, { type: "null" }] });
+export const nullable = (schema: Record<string, unknown>) => ({ anyOf: [schema, { type: "null" }] });
 const text = nullable({ type: "string" });
 
 // The answer's shape; processName may only be one of this workspace's processes.
@@ -185,13 +184,7 @@ export async function readLabel(data: LabelReadJobData): Promise<LabelReadResult
     try {
       return { fields, ...(await lookUpBean(ai, fields, data, prompt)), webError: null };
     } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      console.error(`Web lookup failed after ${Math.round((Date.now() - started) / 1000)} s:`, reason);
-      const webError =
-        err instanceof UnrecoverableError
-          ? "The web lookup didn't work: the AI provider or model may not support web search."
-          : "The web lookup didn't work this time. Try “Look it up on the web” again.";
-      return { fields, web: null, webSources: [], webError };
+      return { fields, web: null, webSources: [], webError: webFailure(err, started, "Look it up on the web") };
     }
   }
   const ai = await resolveAi(data.workspaceId, "label");
