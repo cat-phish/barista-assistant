@@ -1,7 +1,8 @@
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, expect, it } from 'vitest';
-import type { QuickKey } from '../api/types';
+import { reactive } from 'vue';
+import type { Guest, QuickKey } from '../api/types';
 import { emptyDraft } from '../lib/brewDraft';
 import QuickEntryDialog from './QuickEntryDialog.vue';
 
@@ -41,4 +42,30 @@ it('sets the dose from Grounds out, as the log form does (B-108)', async () => {
   }
   await dialog.get('#quick-bean-in').setValue('18.1');
   expect(draft.dose).toBe('17,6');
+});
+
+it("EASY-MODE-50, 51: who it's for starts on you, takes guests, and says when it's nobody", async () => {
+  const draft = reactive(emptyDraft());
+  const sam = { id: 'sam', name: 'Sam', archivedAt: null } as Guest;
+  const dialog = mount(QuickEntryDialog, {
+    props: { modelValue: draft, open: false, steps: ['forWho', 'notes'], espresso: false, vessels: [], recipeStyle: null, guests: [sam] },
+    global: { stubs: { RouterLink: { template: '<a href="#"><slot /></a>' } } },
+  });
+  const box = (label: string) => dialog.findAll('label.checkbox').find((l) => l.text() === label)!.get<HTMLInputElement>('input');
+  expect(dialog.get('h2').text()).toBe('Who it’s for');
+  expect(box('For a guest').element.checked).toBe(false); // yours alone
+  await box('For a guest').setValue(true);
+  expect(box('Me').element.checked).toBe(true);
+  await box('Me').setValue(false);
+  expect(dialog.get('[role="alert"]').text()).toBe('Pick who it was for');
+  await box('Sam').setValue(true);
+  expect(dialog.find('[role="alert"]').exists()).toBe(false);
+  expect(draft).toMatchObject({ forGuests: true, forMe: false, guestIds: ['sam'] });
+  // The log form behind it has the same field.
+  expect(dialog.find('#brew-unnamed-guests').exists()).toBe(false);
+  // Enter on the link opens it; in a box it moves on.
+  await dialog.get('a').trigger('keydown', { key: 'Enter' });
+  expect(dialog.get('h2').text()).toBe('Who it’s for');
+  await box('Sam').trigger('keydown', { key: 'Enter' });
+  expect(dialog.get('h2').text()).toBe('Tasting notes');
 });

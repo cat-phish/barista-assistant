@@ -250,6 +250,9 @@ Sends "Test from Barista-Assistant" to the device, enabled or not.
   - It's greyed out while the person has no enabled channel.
   - Saving with it ticked and no rating sends `remindToRate`.
   - Clients don't offer the AI analysis until the brew is rated.
+  - The quick rating also has **Who it's for** (brew-logs.md §6; hidden with
+    its field), which can be changed and saved without a rating. The brew
+    then stays unrated, so the reminder is still sent.
 
 ## Resting beans
 

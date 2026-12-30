@@ -18,16 +18,14 @@ import { guestsApi } from '../api/guests';
 import { forWhoText } from '../lib/forWho';
 import AppHeader from '../components/AppHeader.vue';
 import BrewFields from '../components/BrewFields.vue';
-import FlavorWheel from '../components/FlavorWheel.vue';
 import BatchServings from '../components/BatchServings.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import { servingsApi } from '../api/servings';
-import RatingInput from '../components/RatingInput.vue';
+import QuickRating from '../components/QuickRating.vue';
 import RatingStars from '../components/RatingStars.vue';
-import TasteAttributesInput from '../components/TasteAttributesInput.vue';
 import { useAnalysis } from '../composables/useAnalysis';
 import { formatClock } from '../lib/analysisStatus';
-import { draftFromLog, emptyDraft, noAttributes, parseBrewDraft } from '../lib/brewDraft';
+import { draftFromLog, emptyDraft, parseBrewDraft } from '../lib/brewDraft';
 import { TASTE_ATTRIBUTES } from '../lib/experiments';
 import { brewCaffeineMg, formatCaffeine } from '../lib/caffeine';
 import { extractionYield } from '../lib/extraction';
@@ -43,7 +41,6 @@ import type { BrewerRetentionInput } from '../lib/scale';
 import { formatSize } from '../lib/servings';
 import { formatTemp } from '../lib/units';
 import { usePreferences } from '../composables/usePreferences';
-import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { useFlavorWheel } from '../composables/useFlavorWheel';
 import { canModifyBrewLog } from '../lib/permissions';
 import { useAuthStore } from '../stores/auth';
@@ -143,7 +140,6 @@ async function load(): Promise<void> {
   editing.value = false;
   finishing.value = false;
   justRated.value = false;
-  rateError.value = '';
   resetAnalysis();
   try {
     const [{ brewLog }, g, w, t, bp, v, gu] = await Promise.all([
@@ -254,7 +250,7 @@ async function saveEdit(): Promise<void> {
         ]
       : undefined;
     log.value = (await brewLogsApi.update(ws, log.value.id, { ...values, ...(marks ? { marks } : {}), ...(finishing.value ? { steeping: false } : {}) })).brewLog;
-    syncQuick(log.value);
+    edits.value++;
     editing.value = false;
     finishing.value = false;
   } catch (err) {
@@ -264,43 +260,23 @@ async function saveEdit(): Promise<void> {
   }
 }
 
-// Quick rating (docs/api/notifications.md §1b): a brew saved without a rating
-// (e.g. "Save, rate later", whose reminder links here) is rated in place.
-// The AI suggestion waits for it, then is offered.
+// Quick rating (QuickRating.vue): offered while the brew has no rating. The
+// AI suggestion waits for it, then is offered.
 const unrated = computed(() => !!log.value && !log.value.steeping && log.value.rating === null && log.value.drinkRating === null);
-const quick = reactive({ rating: null as number | null, flavors: [] as string[], attributes: noAttributes(), notes: '', drinkRating: null as number | null, drinkNotes: '' });
-// The wheel and taste attributes start from anything already recorded
-// (Settings → Fields can hide them; experiment cups always show attributes).
-const { show, reveal } = useFieldVisibility();
-const showQuickAttributes = computed(() => !!log.value?.experimentOption || show('brew.attributes'));
+const edits = ref(0); // the form starts over from what an edit saved
+const justRated = ref(false);
+function onRated(saved: BrewLog): void {
+  log.value = saved;
+  justRated.value = !unrated.value; // who it's for can be saved on its own
+}
 // Chips in the workspace's wheel colours (grey for a flavor it no longer has).
 const { wheel } = useFlavorWheel();
 const flavorColor = (key: string) => wheel.value.node(key)?.color ?? 'var(--text-muted)';
-function syncQuick(l: BrewLog | null): void {
-  quick.rating = l?.rating ?? null;
-  quick.drinkRating = l?.drinkRating ?? null;
-  quick.notes = l?.tastingNotes ?? '';
-  quick.drinkNotes = l?.drinkTastingNotes ?? '';
-  quick.flavors = (l?.flavors ?? []).map((f) => f.key);
-  quick.attributes = l
-    ? { sweetness: l.sweetness, acidity: l.acidity, body: l.body, bitterness: l.bitterness, clarity: l.clarity }
-    : noAttributes();
-  reveal({
-    'brew.flavors': quick.flavors,
-    'brew.attributes': Object.values(quick.attributes).some((v) => v !== null),
-  });
-}
-watch(
-  () => log.value?.id,
-  () => syncQuick(log.value),
-);
 const tasteText = computed(() => {
   const l = log.value;
   if (!l) return '';
   return TASTE_ATTRIBUTES.flatMap((a) => (l[a.key] === null ? [] : [`${a.label} ${l[a.key]}`])).join(' · ');
 });
-const rating = ref(false);
-const rateError = ref('');
 // An experiment's cup (docs/api/experiments.md §6d): whether it also counts as
 // a normal brew, changeable here too, even once its experiment is deleted.
 const countingError = ref('');
@@ -316,30 +292,6 @@ async function setCounts(counts: boolean): Promise<void> {
     countingError.value = errorMessage(err);
   } finally {
     counting.value = false;
-  }
-}
-
-const justRated = ref(false);
-async function saveRating(): Promise<void> {
-  const ws = workspaces.current?.id;
-  if (!ws || !log.value) return;
-  rating.value = true;
-  rateError.value = '';
-  try {
-    log.value = (
-      await brewLogsApi.update(ws, log.value.id, {
-        rating: quick.rating,
-        flavors: quick.flavors,
-        ...quick.attributes,
-        tastingNotes: quick.notes.trim() || null,
-        ...(drinkTasting.value ? { drinkRating: quick.drinkRating, drinkTastingNotes: quick.drinkNotes.trim() || null } : {}),
-      })
-    ).brewLog;
-    justRated.value = true;
-  } catch (err) {
-    rateError.value = errorMessage(err);
-  } finally {
-    rating.value = false;
   }
 }
 
@@ -513,40 +465,7 @@ const markRows = computed(() => {
       </form>
 
       <!-- Quick rating for a brew saved without one -->
-      <form v-if="!editing && unrated && canModify" class="card stack quick-rate" novalidate @submit.prevent="saveRating">
-        <h2>Rate this brew</h2>
-        <fieldset v-if="drinkTasting" class="tasting">
-          <legend>The brew <span class="muted">(if you tasted it on its own)</span></legend>
-          <RatingInput v-model="quick.rating" name="quick-rating" label="Brew rating" />
-          <FlavorWheel v-if="show('brew.flavors') || quick.flavors.length" v-model="quick.flavors" :saved="log.flavors" label="Brew flavors" />
-          <TasteAttributesInput v-if="showQuickAttributes" v-model="quick.attributes" name="quick-taste" />
-          <div class="field">
-            <label for="quick-notes">Brew notes</label>
-            <textarea id="quick-notes" v-model="quick.notes" rows="2" maxlength="5000" />
-          </div>
-        </fieldset>
-        <template v-else>
-          <RatingInput v-model="quick.rating" name="quick-rating" label="Rating" />
-          <FlavorWheel v-if="show('brew.flavors') || quick.flavors.length" v-model="quick.flavors" :saved="log.flavors" />
-          <TasteAttributesInput v-if="showQuickAttributes" v-model="quick.attributes" name="quick-taste" />
-          <div class="field">
-            <label for="quick-notes">Tasting notes</label>
-            <textarea id="quick-notes" v-model="quick.notes" rows="3" maxlength="5000" placeholder="e.g. Sweet, round, a bit flat at the end" />
-          </div>
-        </template>
-        <fieldset v-if="drinkTasting" class="tasting">
-          <legend>The drink</legend>
-          <RatingInput v-model="quick.drinkRating" name="quick-drink-rating" label="Drink rating" />
-          <div class="field">
-            <label for="quick-drink-notes">Drink notes</label>
-            <textarea id="quick-drink-notes" v-model="quick.drinkNotes" rows="2" maxlength="5000" />
-          </div>
-        </fieldset>
-        <p v-if="rateError" class="form-error" role="alert">{{ rateError }}</p>
-        <button class="btn btn-primary" type="submit" :disabled="rating || (quick.rating === null && quick.drinkRating === null)">
-          {{ rating ? 'Saving…' : 'Save rating' }}
-        </button>
-      </form>
+      <QuickRating v-if="unrated && canModify" v-show="!editing" :key="`${log.id} ${edits}`" :log="log" :guests="guests" @saved="onRated" />
       <section v-else-if="justRated && !analysis && workspaces.canEdit && aiAvailable" class="card stack">
         <p v-if="log.analysisDueAt">Rated, thanks. Your AI suggestion for next time is on its way.</p>
         <template v-else>
@@ -651,19 +570,6 @@ const markRows = computed(() => {
   width: 0.6rem;
   height: 0.6rem;
   border-radius: 50%;
-}
-.quick-rate h2 {
-  font-size: 1.15rem;
-  margin: 0;
-}
-.quick-rate .tasting {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--space-2) var(--space-3);
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
 }
 h1 {
   font-size: 1.4rem;

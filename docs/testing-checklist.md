@@ -612,3 +612,13 @@ to try on the test server.
 - [ ] As a barista, open **Recalibrate** on a grinder with only your own brews and someone else's finished experiment: you can do it. With someone else's open experiment you can only after unticking **Also update recipes and starting points**. (711db87, 2026-12-30)
 - [ ] Recalibrate far enough down that a brew would go below 0: the brew is listed with the same day the Journal shows for it. (711db87, 2026-12-30)
 - [ ] Look up a bean or a grinder on the web: every link beside a value opens the page the value came from. (711db87, 2026-12-30)
+
+## 2026-12-30: `d457a59`
+
+- [ ] Open a brew without a rating: **Rate this brew** has **For a guest**, showing who the brew was saved for. Tick a guest and press **Save** without giving a rating: it says "Saved. You can still rate this brew.", the details above show **For**, and the brew is still under the Journal's unrated filter. Then rate it: the form goes away. (d457a59, 2026-12-30)
+- [ ] On the same form, tick For a guest, untick Me and everyone else, and press Save: it says "Pick who it was for" and nothing is saved. (d457a59, 2026-12-30)
+- [ ] Type some notes on Rate this brew, press **Edit** and then **Cancel**: the notes are still there. Edit the brew's notes and save: the form has the new ones. (d457a59, 2026-12-30)
+- [ ] Settings → Brew setup → Quick entry has **Who it's for**, not ticked. Tick it, brew and tap Finish & Save: the step starts with For a guest unticked (only you). Repeat a brew that was for a guest: the step starts with that guest ticked. (d457a59, 2026-12-30)
+- [ ] On that step, pick nobody and save: "Pick who it was for" shows on the log form, and nothing is saved. (d457a59, 2026-12-30)
+- [ ] Hide Who it's for in Settings → Fields: it's gone from Rate this brew (unless the brew already has guests) and Quick entry skips it. (d457a59, 2026-12-30)
+- [ ] On a phone, the guest checkboxes fit in the Quick entry pop-up without hiding its buttons. (d457a59, 2026-12-30)

@@ -4,12 +4,13 @@
 // Guests, §2d) and unnamed ones. Its volume and caffeine split among them.
 import { computed } from 'vue';
 import type { Guest } from '../api/types';
-import type { BrewDraft } from '../lib/brewDraft';
+import type { ForWhoDraft } from '../lib/brewDraft';
 
-const draft = defineModel<BrewDraft>({ required: true });
+const draft = defineModel<ForWhoDraft>({ required: true });
 const props = defineProps<{
   guests: Guest[]; // the workspace's
   error?: string; // shown once the form was submitted
+  idPrefix?: string; // Quick entry opens over the log form, which has this field too
 }>();
 
 // Active guests, plus archived ones this brew already names.
@@ -43,8 +44,8 @@ const unnamed = computed({
         </label>
       </div>
       <div class="field unnamed">
-        <label for="brew-unnamed-guests">Other guests</label>
-        <input id="brew-unnamed-guests" v-model="unnamed" type="number" inputmode="numeric" min="0" max="50" step="1" />
+        <label :for="`${idPrefix ?? 'brew'}-unnamed-guests`">Other guests</label>
+        <input :id="`${idPrefix ?? 'brew'}-unnamed-guests`" v-model="unnamed" type="number" inputmode="numeric" min="0" max="50" step="1" />
       </div>
       <span v-if="error" class="field-error" role="alert">{{ error }}</span>
       <span class="hint">

@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-30) **Rate this brew** on a journal entry now also has **For a guest**, showing who the brew was saved for. You can change it and save without giving a rating; the brew then still counts as unrated. **Quick entry** can ask who a brew is for too: tick **Who it's for** in its list under Settings → Brew setup, or in a brewer's or recipe's own list. It's off until you do. Both are hidden when Settings → Fields hides Who it's for.
 - (2026-12-30) Changing the grinder on the log form after a brew no longer fills in the other grinder's last setting. A setting you typed stays if both grinders write theirs the same way. Otherwise the box is emptied, and picking the first grinder again brings its setting back.
 - (2026-12-30) The page link beside a value found on the web, for a bean or a grinder, is now always the address of the page the search visited. Before, it could differ from it in the port or in `http` instead of `https`.
 - (2026-12-30) A grinder's page has **Recalibrate**, for when you have moved the grinder's zero point. Choose + or − and an amount: with − and 3, an old 20 becomes 17. It covers all of the grinder's brews or those between two days, and, unless you untick it, the recipes, starting points and open experiments. The dialog shows some settings before and after and how many of the brews are other people's, and needs **I understand**. If a setting would go below 0 or above 9999, nothing changes and the dialog lists it. A barista can do it only when the brews and experiments it changes are their own.

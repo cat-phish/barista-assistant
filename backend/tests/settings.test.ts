@@ -320,7 +320,7 @@ describe("preferences", () => {
     const me = await newUser();
     const path = "/api/auth/me/preferences";
     const b = "11111111-1111-4111-8111-111111111111";
-    const quickEntry = { fields: ["time", "water", "rating"], nudges: ["water"], brewers: { [b]: ["yield", "brix"] }, recipes: {} };
+    const quickEntry = { fields: ["time", "water", "forWho", "rating"], nudges: ["water"], brewers: { [b]: ["yield", "brix"] }, recipes: {} };
     const ok = await me.agent.patch(path).send({ quickEntry });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     expect(ok.body.preferences).toEqual({ ...defaults, quickEntry });

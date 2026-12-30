@@ -19,6 +19,7 @@ export const QUICK_OPTIONS: readonly { key: QuickKey; label: string; field?: str
   { key: 'rating', label: 'Rating' },
   { key: 'notes', label: 'Tasting notes' },
   { key: 'drinkRating', label: 'Drink rating (drinks with ingredients)' },
+  { key: 'forWho', label: 'Who it’s for', field: 'brew.forWho' },
 ];
 const OPTION = new Map(QUICK_OPTIONS.map((o) => [o.key, o]));
 export const quickLabel = (key: QuickKey): string => OPTION.get(key)!.label;

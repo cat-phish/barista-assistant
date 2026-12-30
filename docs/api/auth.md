@@ -218,7 +218,8 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
   finished one or a cold brew's Start steeping. Lists are of `QUICK_KEYS`,
   each once, in order: `water`, `yield`, `brix`, `tds`, `time`, `temp`,
   `grind`, `grinderWeights`, `firstDrop`, `rating`, `notes`,
-  `drinkRating`. `fields` is your own (`[]`: no pop-up); `brewers` and
+  `drinkRating`, `forWho` (who it's for, brew-logs.md §6; it starts on you,
+  or on who a repeat copied). `fields` is your own (`[]`: no pop-up); `brewers` and
   `recipes` map a brewer's or recipe's id to its own list (at most
   `MAX_QUICK_OVERRIDES`, 50, each), set from **Quick entry for this
   brewer/recipe…** on its edit page, a pop-up that saves as it changes. A recipe's list beats its brewer's,
