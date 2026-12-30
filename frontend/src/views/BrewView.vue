@@ -5,12 +5,11 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { beansApi } from '../api/beans';
-import { analysisApi, brewLogsApi, suggestionsApi, type BrewLogInput, type Reminder } from '../api/brews';
+import { brewLogsApi, suggestionsApi, type BrewLogInput } from '../api/brews';
 import { ApiError, errorMessage } from '../api/client';
 import { recipesApi } from '../api/recipes';
 import { workspacesApi } from '../api/workspaces';
 import { MAX_SUGGEST_BREWS, SUGGEST_ALTERNATIVES, type AlternativeKind, type Bean, type BrewLog, type Recipe, type BrewerMethod, type SuggestionBatch, type SuggestionRequest, type SuggestSource, type SuggestedAlternative } from '../api/types';
-import AnalysisCard from '../components/AnalysisCard.vue';
 import FilterBar from '../components/FilterBar.vue';
 import SuggestHistory from '../components/SuggestHistory.vue';
 import AiNoteField from '../components/AiNoteField.vue';
@@ -63,6 +62,7 @@ import { isOldSetting } from '../lib/grindDial';
 import { grinderCanDo, grinderChoices, grinderStartingPoint, startPointLabel } from '../lib/grinderStart';
 import { convertSize, defaultSize, formatSize, SERVING_UNITS, sizeFactor, type Size } from '../lib/servings';
 import AppHeader from '../components/AppHeader.vue';
+import BrewSaved, { type SteepStarted } from '../components/BrewSaved.vue';
 import BrewSetupPrep from '../components/BrewSetupPrep.vue';
 import BrewFields from '../components/BrewFields.vue';
 import GrindInput from '../components/GrindInput.vue';
@@ -78,8 +78,6 @@ import { pourTargets } from '../lib/pourRate';
 import { finishSpread, formatFinishWindow, parseFinishWindow, splitPrep, stepTitle } from '../lib/steps';
 import { useScaleFill } from '../composables/useScaleFill';
 import { type BrewStage, useAbandonGuard } from '../composables/useAbandonGuard';
-import { useAnalysis } from '../composables/useAnalysis';
-import { formatClock } from '../lib/analysisStatus';
 import { emptyDraft, parseBrewDraft, setGroundOut, setVessel } from '../lib/brewDraft';
 import { firstActiveVessel } from '../lib/vessels';
 import { hoursText, isColdStyle, isLongStyle, parseSteepWindow, STEEP_TEMPS, steepWindowText } from '../lib/coldBrew';
@@ -89,7 +87,7 @@ import { useAuthStore } from '../stores/auth';
 import { grinderRetentionText } from '../lib/grinderRetention';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { batchSuffix, beanLabel as pickerLabel, inBrewPicker, restReady, restingUntil, roastAgeDays } from '../lib/beans';
-import { amount, formatDay, formatDoseLine, formatGrams, formatGrind, formatListDay, formatTime, formatWhen, num, timerAmounts } from '../lib/format';
+import { amount, formatDay, formatDoseLine, formatGrams, formatGrind, formatListDay, formatTime, num, timerAmounts } from '../lib/format';
 import { ALTERNATIVE_LABELS, BEAN_FILTER_LABELS, CONFIDENCE_LABELS, chooseGrind, filtersSummary, filtersToSource, findingTitles, heldForRatio, matchesSummary, METHOD_FILTER_LABELS, SUGGEST_SOURCE_LABELS, sourceNeeds, sourceToFilters, type SuggestFilters, startingParameters, suggestionFitsGrinder, withRoute, type GrindSource, type RouteValues, type StartingParameters, keptOverSuggestion } from '../lib/suggest';
 import { useParameterSuggestion } from '../composables/useParameterSuggestion';
 import { useAiAvailable } from '../composables/useAiAvailable';
@@ -110,7 +108,7 @@ const btScale = useScaleStore();
 const aiAvailable = useAiAvailable();
 const route = useRoute();
 const router = useRouter();
-const { prefs, settings, temperatureUnit, recipeRoastLevel, aiHidden } = usePreferences();
+const { prefs, settings, temperatureUnit, recipeRoastLevel } = usePreferences();
 const stage = ref<BrewStage>('setup');
 const brewTempShift = ref<number | null>(null); // as this brew left setup
 const loading = ref(true);
@@ -877,10 +875,9 @@ async function switchTo(a: SuggestedAlternative): Promise<void> {
 // One-off notes for the AI, this time only (docs/api/auth.md §1c).
 const suggestNote = ref('');
 const analyzeNote = ref('');
-const previewing = ref<'suggest' | 'analysis' | null>(null);
+const previewing = ref(false);
 async function loadPreview() {
   const ws = workspaces.current?.id;
-  if (previewing.value === 'analysis') return savedLogId.value ? (await analysisApi.preview(savedLogId.value, analyzeNote.value.trim() || undefined)).request : null;
   const body = suggestBody();
   return ws && body ? (await suggestionsApi.preview(ws, body)).request : null;
 }
@@ -1072,12 +1069,7 @@ function leaveSetup(next: BrewStage): void {
 // as steeping, to finish from the journal when it's done.
 const longStyle = computed(() => isLongStyle(recipe.value?.style?.brewsLike));
 const coldStyle = computed(() => isColdStyle(recipe.value?.style?.brewsLike));
-const steepStarted = ref<{ at: string; reminder: Reminder | null; minHours: number | null; window: string } | null>(null); // the steep just started
-// "Sat, Oct 25, 8:00 AM", when the steep window opens.
-const readyFrom = computed(() => {
-  const s = steepStarted.value;
-  return s && s.minHours !== null ? formatWhen(new Date(new Date(s.at).getTime() + s.minHours * 3_600_000).toISOString()) : '';
-});
+const steepStarted = ref<SteepStarted | null>(null); // the steep just started
 
 // The window this brew aims for (docs/api/brew-logs.md §6): the recipe's,
 // which can be changed before it starts, and is saved with the brew. Long
@@ -1220,8 +1212,6 @@ const submitted = ref(false);
 const savedLogId = ref<string | null>(null);
 const savedUnrated = ref(false);
 const savedDueAt = ref<string | null>(null); // an automatic analysis on its way
-// Settings → AI can keep unrated brews from the AI (the API refuses them).
-const aiNeedsRating = computed(() => savedUnrated.value && aiHidden.value.includes('analyzeUnrated'));
 
 // Rate later (docs/api/notifications.md §1b): a box on the log form when
 // reminders are on (Settings → Notifications), ticked to start or not as set
@@ -1307,8 +1297,6 @@ async function save(): Promise<void> {
     savedLogId.value = brewLog.id;
     savedUnrated.value = values.rating === null && (values.drinkRating ?? null) === null;
     savedDueAt.value = brewLog.analysisDueAt;
-    // Auto-analyze queued it (docs/api/analysis.md §8): show it when it lands.
-    if (brewLog.analysisDueAt) awaitAi(ws, brewLog.id, null, brewLog.analysisDueAt);
     reminder.value = remind ? (outcome ?? 'unavailable') : null;
     stage.value = 'saved';
   } catch (err) {
@@ -1316,13 +1304,6 @@ async function save(): Promise<void> {
   } finally {
     saving.value = false;
   }
-}
-
-// AI suggestion for next time
-const { analysis, state: aiState, error: aiError, request: requestAi, awaitAuto: awaitAi, reset: resetAi } = useAnalysis();
-function requestAnalysis(): void {
-  const ws = workspaces.current?.id;
-  if (ws && savedLogId.value) void requestAi(ws, savedLogId.value, null, analyzeNote.value.trim() || undefined);
 }
 
 // Back to the time as tapped. The note goes once the time is changed by hand.
@@ -1337,7 +1318,6 @@ function undoFinishOffset(): void {
 }
 
 function brewAgain(): void {
-  resetAi();
   undoScaleFill();
   finishTap.value = null;
   stage.value = 'setup';
@@ -1796,7 +1776,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
           </button>
         </div>
         <AiNoteField v-if="!suggestBlocked" id="suggest-note" v-model="suggestNote" />
-        <button v-if="!suggestBlocked" class="btn-link small preview-link" type="button" @click="previewing = 'suggest'">Preview what's sent</button>
+        <button v-if="!suggestBlocked" class="btn-link small preview-link" type="button" @click="previewing = true">Preview what's sent</button>
         <p v-if="suggestBlocked" class="muted small">{{ suggestBlocked }}</p>
         <template v-if="suggester.state.value === 'error'">
           <p class="form-error" role="alert">{{ suggester.error.value }}</p>
@@ -2175,55 +2155,20 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
 
     <!-- 4. Saved -->
     <template v-else>
-      <section class="card stack saved">
-        <h1>{{ steepStarted ? 'Steeping ✓' : 'Brew saved ✓' }}</h1>
-        <RouterLink v-if="experimentCup" class="btn btn-secondary" :to="{ name: 'experiment', params: { id: experimentCup.experiment.id } }">Back to {{ experimentCup.experiment.name }}</RouterLink>
-        <!-- A long cold brew: finished and rated later, from the journal. -->
-        <template v-if="steepStarted">
-          <p v-if="readyFrom" class="muted">Ready from {{ readyFrom }} ({{ steepStarted.window }}).</p>
-          <p v-if="steepStarted.reminder === 'queued'" class="muted">We'll remind you when it's ready to filter.</p>
-          <p v-else-if="steepStarted.reminder" class="muted small">
-            No reminder{{ steepStarted.reminder === 'off' ? ': steep reminders or every notification service are off (Settings → Notifications)' : ": it couldn't be set" }}.
-          </p>
-          <p class="muted">When it's done, open it in the journal and tap Finish to add the steep time, yield and how it tasted.</p>
-        </template>
-        <!-- Rate later: the AI waits for the rating, offered with it on the entry. -->
-        <template v-else-if="reminder">
-          <p v-if="reminder === 'queued'" class="muted">
-            We'll remind you to rate it in {{ formatDelay(userPrefs.rateReminderMinutes) }}.<template v-if="aiAvailable"> The AI suggestion comes with the rating.</template>
-          </p>
-          <p v-else class="form-error" role="alert">
-            The reminder couldn't be set{{ reminder === 'off' ? ': no notification service is on (Settings → Notifications)' : '' }}. Rate it from the journal when you're ready.
-          </p>
-        </template>
-        <p v-else-if="aiNeedsRating && aiAvailable" class="muted">Rate it in the journal to get an AI suggestion: this workspace only analyzes rated brews.</p>
-        <template v-else-if="aiAvailable">
-          <p v-if="aiState === 'queued' && savedDueAt" class="muted" aria-live="polite">
-            An AI suggestion for your next brew of {{ beanLabel }} is on its way at {{ formatClock(savedDueAt) }}. It'll show here and in the journal.
-          </p>
-          <p v-else-if="aiState !== 'waiting'" class="muted">Want a suggestion for your next brew of {{ beanLabel }}?</p>
-          <AiNoteField v-if="aiState === 'idle' || aiState === 'error' || aiState === 'queued'" id="analyze-note" v-model="analyzeNote" />
-          <button v-if="aiState === 'idle' || aiState === 'error' || aiState === 'queued'" :class="['btn', aiState === 'queued' ? 'btn-secondary' : 'btn-primary']" type="button" @click="requestAnalysis">
-            {{ aiState === 'queued' ? 'Analyze now' : 'Get AI suggestion' }}
-          </button>
-          <button v-if="aiState === 'idle' || aiState === 'error' || aiState === 'queued'" class="btn-link small preview-link" type="button" @click="previewing = 'analysis'">
-            Preview what's sent
-          </button>
-          <p v-if="aiState === 'error'" class="form-error" role="alert">{{ aiError }}</p>
-          <p v-if="aiState === 'waiting'" class="muted" aria-live="polite">Analyzing your brew… this usually takes a few seconds.</p>
-          <p v-if="aiState === 'slow'" class="muted" aria-live="polite">
-            Still working on it. It'll show up in the journal.
-          </p>
-          <AnalysisCard v-if="analysis" :analysis="analysis" :can-rate="workspaces.canEdit" />
-        </template>
-      </section>
-      <FinishDrinkCard v-if="drink" :drink="drink" :factor="sizeScale" :size-label="madeSize ? formatSize(madeSize) : null" />
-      <div class="stack">
-        <button class="btn btn-secondary btn-block" type="button" @click="brewAgain">Brew again</button>
-        <RouterLink v-if="savedLogId" class="btn btn-secondary btn-block" :to="{ name: 'journal-entry', params: { id: savedLogId } }">
-          View in journal
-        </RouterLink>
-      </div>
+      <BrewSaved
+        v-model:note="analyzeNote"
+        :log-id="savedLogId"
+        :bean-label="beanLabel"
+        :drink="drink"
+        :size-scale="sizeScale"
+        :size-label="madeSize ? formatSize(madeSize) : null"
+        :experiment="experimentCup?.experiment ?? null"
+        :steep-started="steepStarted"
+        :reminder="reminder"
+        :unrated="savedUnrated"
+        :due-at="savedDueAt"
+        @again="brewAgain"
+      />
     </template>
   </main>
 
@@ -2234,7 +2179,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       <button class="btn btn-secondary" type="button" @click="answerAbandon(false)">Keep brewing</button>
     </template>
   </ConfirmDialog>
-  <AiRequestDialog :open="previewing !== null" :load="loadPreview" preview @close="previewing = null" />
+  <AiRequestDialog :open="previewing" :load="loadPreview" preview @close="previewing = false" />
 </template>
 
 <style scoped>
@@ -2571,9 +2516,6 @@ p {
 }
 .grind-hint {
   margin-top: calc(-1 * var(--space-2));
-}
-.saved h1 {
-  color: var(--success);
 }
 .empty {
   display: flex;
