@@ -1,15 +1,17 @@
 <script setup lang="ts">
 // Grinder editor (docs/api/grinders.md §3b), a page of its own like recipes: add
 // a grinder, or edit one (route param). Only the name is required.
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { ApiError, errorMessage } from '../api/client';
-import { grindersApi } from '../api/grinders';
+import { errorMessage } from '../api/client';
+import { type DialChoice, grindersApi } from '../api/grinders';
 import AppHeader from '../components/AppHeader.vue';
+import DialChangeDialog, { type DialAnswer } from '../components/DialChangeDialog.vue';
 import DeleteSection from '../components/DeleteSection.vue';
 import GrinderFields from '../components/GrinderFields.vue';
 import type { Grinder } from '../api/types';
-import { restyleSaved } from '../lib/dialForm';
+import { type ParsedGrinder, parseDialChange } from '../lib/dialChange';
+import { parseDial, restyleSaved, sameDial } from '../lib/dialForm';
 import { grinderForm, parseGrinderForm } from '../lib/equipment';
 import type { Dial } from '../lib/grindDial';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -18,14 +20,23 @@ const props = defineProps<{ id?: string }>(); // set when editing (route param)
 const workspaces = useWorkspaceStore();
 // As saved (editing only).
 const saved = ref<Grinder | null>(null);
-let settingsDial: Dial | null = null; // the dial its settings are written in on the form
+const settingsDial = shallowRef<Dial | null>(null); // the dial its settings are written in on the form
 const deleteUsage = () => grindersApi.usage(workspaces.current?.id ?? '', props.id ?? '');
 const deleteIt = () => grindersApi.remove(workspaces.current?.id ?? '', props.id ?? '');
 const router = useRouter();
 const editing = computed(() => props.id !== undefined);
 
 const form = ref(grinderForm());
-const parsed = computed(() => parseGrinderForm(form.value));
+// The new dial, when it gives settings saved on the old one another meaning (GRIND-DIAL-20).
+const newDial = computed(() => {
+  const { dial } = parseDial(form.value);
+  return dial && settingsDial.value && !sameDial(settingsDial.value, dial) ? dial : null;
+});
+const hasSettings = ref(false); // whether anything is saved on the old one, asked when saving a new dial
+const parsed = computed<ParsedGrinder>(() =>
+  saved.value && newDial.value && hasSettings.value ? parseDialChange(form.value, saved.value) : { ...parseGrinderForm(form.value), askUsual: false },
+);
+const asking = ref(false); // the dial change dialog
 const loading = ref(true);
 const saving = ref(false);
 const submitted = ref(false);
@@ -42,7 +53,7 @@ onMounted(async () => {
         return;
       }
       saved.value = grinder;
-      settingsDial = grinder;
+      settingsDial.value = grinder;
       form.value = grinderForm(grinder);
     }
   } catch (err) {
@@ -55,24 +66,33 @@ onMounted(async () => {
 watch(
   () => [form.value.dialStyle, form.value.clicksPerTurn, form.value.numbersPerTurn, form.value.clicksPerNumber, form.value.numbersBackwards],
   () => {
-    if (saved.value && settingsDial) settingsDial = restyleSaved(form.value, saved.value, settingsDial);
+    if (saved.value && settingsDial.value) settingsDial.value = restyleSaved(form.value, saved.value, settingsDial.value);
   },
 );
 
-function saveError(err: unknown): string {
-  if (!(err instanceof ApiError) || err.status !== 409) return errorMessage(err);
-  if (err.body?.code !== 'dial_needs_choice') return 'A grinder with that name already exists.';
-  return "Not saved: this grinder has saved settings, and they would mean something else on the new dial. The app can't convert them yet, so change the dial back to save the rest.";
+const previewDial = (choice: DialChoice) => grindersApi.dialPreview(workspaces.current?.id ?? '', props.id ?? '', { ...newDial.value, ...choice });
+async function saveDial(answer: DialAnswer): Promise<void> {
+  await grindersApi.update(workspaces.current?.id ?? '', props.id ?? '', { ...parsed.value.values, ...answer });
+  await router.push({ name: 'grinders' });
 }
 
 async function save(): Promise<void> {
   submitted.value = true;
   const ws = workspaces.current?.id;
-  const values = parsed.value.values;
-  if (!ws || !values) return;
+  if (!ws) return;
   saving.value = true;
   error.value = '';
   try {
+    if (newDial.value) {
+      const { examples, unreadable } = await previewDial({ oldSettings: 'totals' });
+      hasSettings.value = examples.length + unreadable.length > 0;
+    }
+    const values = parsed.value.values;
+    if (!values) return;
+    if (newDial.value && hasSettings.value) {
+      asking.value = true;
+      return;
+    }
     if (props.id) await grindersApi.update(ws, props.id, values);
     else {
       const { name, ...details } = values;
@@ -80,7 +100,7 @@ async function save(): Promise<void> {
     }
     await router.push({ name: 'grinders' });
   } catch (err) {
-    error.value = saveError(err);
+    error.value = errorMessage(err);
   } finally {
     saving.value = false;
   }
@@ -99,6 +119,7 @@ async function save(): Promise<void> {
         <p v-if="!editing" class="muted small">Only the name is needed; the rest helps the AI and is easy to add later.</p>
         <GrinderFields v-model="form" id-prefix="grinder" :errors="parsed.errors" :show-errors="submitted" />
       </section>
+      <p v-if="newDial" class="muted small">If this grinder has saved settings, saving asks what they mean on the new dial.</p>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <p v-else-if="submitted && !parsed.values" class="form-error" role="alert">Fix the highlighted fields to save.</p>
       <div class="buttons">
@@ -106,6 +127,16 @@ async function save(): Promise<void> {
         <button class="btn btn-primary" type="submit" :disabled="saving">{{ saving ? 'Saving…' : editing ? 'Save grinder' : 'Add grinder' }}</button>
       </div>
     </form>
+    <DialChangeDialog
+      v-if="saved && newDial"
+      :open="asking"
+      :grinder="saved"
+      :dial="newDial"
+      :ask-usual="parsed.askUsual"
+      :load="previewDial"
+      :save="saveDial"
+      @cancel="asking = false"
+    />
     <DeleteSection
       v-if="props.id && saved && workspaces.canEdit"
       kind="grinder"

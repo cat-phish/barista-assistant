@@ -3,7 +3,7 @@
 // brew being set up (§8b).
 import { type AlternativeKind, type GrindDelta, type Grinder, type MethodKind, type ParameterSuggestion, type Recipe, type RecipeStyle, type SuggestedAlternative, type SuggestedRoute, type SuggestMatch, type SuggestSource } from '../api/types';
 import { formatGrind } from './format';
-import type { Dial } from './grindDial';
+import { type Dial, isOldSetting } from './grindDial';
 import { grinderStartingPoint } from './grinderStart';
 import type { ScaleField } from './scale';
 
@@ -209,7 +209,8 @@ export type GrindSource = 'last' | 'suggestion' | 'recipe' | 'grinder' | 'repeat
 //   3. else the recipe's approximate starting point for this grinder,
 //   4. else the grinder's starting point for the recipe's style or method,
 //   5. else nothing.
-// value is the text for the grind box, as the grinder's dial writes it.
+// An old setting the dial can't read is skipped (GRIND-DIAL-24). value is the
+// text for the grind box, as the grinder's dial writes it.
 export function chooseGrind(opts: {
   lastSetting: number | null;
   suggestion: StartingParameters | null;
@@ -219,11 +220,12 @@ export function chooseGrind(opts: {
   kind?: MethodKind | null;
   style?: RecipeStyle | null;
 }): { value: string; source: GrindSource } {
+  const usable = (setting: number) => !opts.grinder || !isOldSetting(opts.grinder, setting);
   const s = opts.suggestion;
-  if (s && s.grindSetting !== null && opts.grinderId && suggestionFitsGrinder(s, opts.grinderId)) return { value: formatGrind(s.grindSetting, opts.grinder), source: 'suggestion' };
+  if (s && s.grindSetting !== null && usable(s.grindSetting) && opts.grinderId && suggestionFitsGrinder(s, opts.grinderId)) return { value: formatGrind(s.grindSetting, opts.grinder), source: 'suggestion' };
   if (opts.lastSetting !== null) return { value: formatGrind(opts.lastSetting, opts.grinder), source: 'last' };
   const start = opts.grinderId ? opts.recipe?.grindSettings.find((g) => g.grinderId === opts.grinderId) : undefined;
-  if (start) return { value: formatGrind(start.setting, opts.grinder), source: 'recipe' };
+  if (start && usable(start.setting)) return { value: formatGrind(start.setting, opts.grinder), source: 'recipe' };
   const own = opts.grinderId && opts.grinder ? grinderStartingPoint(opts.grinder, opts.kind ?? null, opts.style ?? null) : null;
   if (own) return { value: formatGrind(own.setting, opts.grinder), source: 'grinder' };
   return { value: '', source: 'none' };

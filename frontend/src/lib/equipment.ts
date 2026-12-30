@@ -2,9 +2,9 @@
 import type { BrewerInput } from '../api/brewers';
 import type { Brewer, BurrType, Grinder, GrinderAdjustment, GrinderDetails, GrinderPower, GrinderStartingPoint, MachineCapabilities, MethodKind, Preinfusion, ProfileControl, RecipeStyle, StartTrigger } from '../api/types';
 import { type DialForm, type DialFormErrors, dialForm, parseDial } from './dialForm';
-import { formatGrams, type Parsed, parseDecimal, parseGrind } from './format';
+import { formatGrams, formatGrind, type Parsed, parseDecimal, parseGrind } from './format';
 import { parseFinishOffset } from './finishOffset';
-import { hasTurns, PLAIN_DIAL, writeDial } from './grindDial';
+import { hasTurns } from './grindDial';
 
 // The brew method (docs/api/brewers.md §3): how brewers are grouped, and it
 // decides recipe fields, steps, the timer, and which drinks a brewer can make.
@@ -56,7 +56,7 @@ export const PROFILE_CONTROLS: Record<ProfileControl, { label: string; hint: str
 
 // "0–40", or in the dial's style "1.0.0–2.9.0"; null when not set.
 function rangeLabel(g: Grinder): string | null {
-  return g.settingMin !== null && g.settingMax !== null ? `${writeDial(g, g.settingMin)}–${writeDial(g, g.settingMax)}` : null;
+  return g.settingMin !== null && g.settingMax !== null ? `${formatGrind(g.settingMin, g)}–${formatGrind(g.settingMax, g)}` : null;
 }
 
 // "Stepped · 0–40, 1 per step, usually 2 · Conical 39 mm · Hand grinder"
@@ -112,7 +112,7 @@ export type GrinderFormErrors = Partial<Record<'name' | 'range' | 'stepSize' | '
 } & DialFormErrors;
 
 export function grinderForm(g?: Grinder): GrinderForm {
-  const setting = (n: number | null | undefined) => (n == null ? '' : writeDial(g ?? PLAIN_DIAL, n));
+  const setting = (n: number | null | undefined) => (n == null ? '' : formatGrind(n, g));
   const num = (n: number | null | undefined) => (n == null ? '' : formatGrams(n));
   return {
     name: g?.name ?? '',

@@ -59,6 +59,7 @@ import type { Brewer, BrewProblem, Drink, DrinkCategory, Experiment, ExperimentO
 import { experimentsApi } from '../api/experiments';
 import { optionName, stepGrind } from '../lib/experiments';
 import { METHOD_KINDS } from '../lib/equipment';
+import { isOldSetting } from '../lib/grindDial';
 import { grinderCanDo, grinderChoices, grinderStartingPoint, startPointLabel } from '../lib/grinderStart';
 import { convertSize, defaultSize, formatSize, SERVING_UNITS, sizeFactor, type Size } from '../lib/servings';
 import AppHeader from '../components/AppHeader.vue';
@@ -1413,7 +1414,7 @@ async function applyExperiment(e: Experiment, o: ExperimentOption): Promise<void
   // The grind: the base, moved by the option's steps (after the grinder's own pre-fill).
   if (b.grindSetting !== null && draft.grinderId === e.grinder?.id) {
     await refreshGrind();
-    const base = formatGrind(b.grindSetting, grinder.value);
+    const base = grinder.value && isOldSetting(grinder.value, b.grindSetting) ? '' : formatGrind(b.grindSetting, grinder.value);
     draft.grind = o.grindSteps !== undefined ? (stepGrind(base, o.grindSteps, grinder.value) ?? base) : base;
     draft.rpm = '';
     grindSource.value = 'none';
@@ -1455,7 +1456,7 @@ async function applyProposal(p: ChatBrewProposal): Promise<void> {
   if (p.grinderId && p.grindSetting !== null) {
     if (activeGrinders.value.some((g) => g.id === p.grinderId)) {
       draft.grinderId = p.grinderId;
-      proposalGrind.value = { grinderId: p.grinderId, recipeId: recipeId.value, grind: formatGrind(p.grindSetting, grinder.value) };
+      proposalGrind.value = grinder.value && isOldSetting(grinder.value, p.grindSetting) ? null : { grinderId: p.grinderId, recipeId: recipeId.value, grind: formatGrind(p.grindSetting, grinder.value) };
     } else missing.push(`The grinder (${p.grinderLabel ?? 'unnamed'}) is gone or archived, so the grind isn't set.`);
   }
   await nextTick();
@@ -1514,7 +1515,7 @@ async function applyRepeat(log: BrewLog): Promise<void> {
   const kept = new Set(userPrefs.value.repeatKeeps);
   repeatFrom.value = { log, missing: repeatMissing(plan, kept) };
   repeatGrind.value =
-    plan.grinderId && log.actualGrindSetting !== null
+    plan.grinderId && log.actualGrindSetting !== null && !(log.grinder && isOldSetting(log.grinder, log.actualGrindSetting))
       ? { grinderId: plan.grinderId, recipeId: plan.recipeId, grind: formatGrind(log.actualGrindSetting, log.grinder), rpm: log.grindRpm === null ? '' : String(log.grindRpm) }
       : null;
   // The bean and recipe are choices too; left out, setup keeps its bean and

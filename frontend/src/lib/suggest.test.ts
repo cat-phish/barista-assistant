@@ -143,6 +143,11 @@ describe('chooseGrind', () => {
     expect(chooseGrind({ lastSetting: null, suggestion: null, grinderId: 'ode', recipe })).toEqual({ value: '', source: 'none' });
     expect(chooseGrind({ lastSetting: null, suggestion: null, grinderId: '', recipe })).toEqual({ value: '', source: 'none' });
   });
+  it("GRIND-DIAL-24: skips old settings the grinder's dial can't read", () => {
+    const grinder = { ...PLAIN_DIAL, dialStyle: 'turns' as const, clicksPerTurn: 60, startingSetting: 162, startingPoints: [{ method: 'filter' as const, style: null, setting: 2.75 }] };
+    const old = { ...recipe, grindSettings: recipe.grindSettings.map((g) => ({ ...g, setting: 2.75 })) };
+    expect(chooseGrind({ lastSetting: null, suggestion: { ...params, grindSetting: 2.75 }, grinderId: 'c40', recipe: old, grinder, kind: 'filter' })).toEqual({ value: '2.42', source: 'grinder' });
+  });
   it("falls back to the grinder's own starting point: its style's, its method's, then its general one", () => {
     const grinder = { ...PLAIN_DIAL, startingSetting: 20, startingPoints: [{ method: 'espresso' as const, style: null, setting: 8 }, { method: 'filter' as const, style: 'cold_brew' as const, setting: 30 }] };
     const pick = (kind: 'filter' | 'espresso', style: 'cold_brew' | 'pour_over' | 'standard' | null) =>

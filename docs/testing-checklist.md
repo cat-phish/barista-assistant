@@ -484,7 +484,7 @@ to try on the test server.
 ## 2026-12-30: `8d731ca`
 
 - [ ] Add a grinder with **Dial style** Turns, numbers and clicks, 10 numbers of 3 clicks, and tick the backwards checkbox: it says "30 clicks per turn" and "1.0.0, 1.0.1, 1.0.2, 1.9.0, 1.9.1". Check that against a 1Zpresso JX, turning it coarser. Type a range and a starting point on a phone, with a dot or a comma: the line under each says what was read, and "1.9.3" says "Clicks go from 0 to 2". Save and open it again: the settings are as typed, and the grinder list shows the range the same way. (8d731ca, 2026-12-30)
-- [ ] Change that grinder to Turns and clicks with 30 clicks per turn: a starting point of 1.9.1 now reads 1.04, and it saves. Change Clicks per turn to 40 and save: it says why it can't, and nothing is saved. (8d731ca, 2026-12-30)
+- [ ] Change that grinder to Turns and clicks with 30 clicks per turn: a starting point of 1.9.1 now reads 1.04, and it saves. (8d731ca, 2026-12-30)
 
 ## 2026-12-30: `706a859`
 
@@ -507,3 +507,11 @@ to try on the test server.
 - [ ] Insights → Explore: put Grind setting on either side and pick the K6, then a plain number grinder. The K6 has its dial's labels, the other one plain numbers. Compare Recipe with Grind setting: the averages are whole clicks. (a376831, 2026-12-30)
 - [ ] In AI chat, get a brew proposal for the K6: the card says "Grind 2.42 on K6", also after Dismiss and Undo. (a376831, 2026-12-30)
 - [ ] Settings → Data, export the journal as CSV: Grind setting says 162. (a376831, 2026-12-30)
+
+## 2026-12-30: `f67b3a7`
+
+- [ ] Make a workspace backup first (Settings → Data): converting can't be undone. Then edit your own 1Zpresso JX, choose **Dial style** Turns, numbers and clicks with 10 numbers of 3 clicks, tick the backwards checkbox and save. The dialog shows some of your settings before and after ("1.9 → 1.9.0 (33 clicks)") and how many brews, recipes and starting points it covers. **Convert and save** works only after **I understand**. Afterwards the Journal, a recipe and the brew page show those settings in the dial's style. (f67b3a7, 2026-12-30)
+- [ ] On a plain number grinder with brews at 2.42, 2.4 and 2.75, and a Usual adjustment, change to Turns and clicks with 60 clicks per turn and save. The dialog asks whether 2.4 means 40 clicks or 4, lists the 2.75 brew, and asks for the usual adjustment in clicks (it can stay empty). After converting, the Journal says "2.75 (old setting)", and editing that brew asks for a setting the dial can read. (f67b3a7, 2026-12-30)
+- [ ] Change that grinder back to Plain number: the dialog only keeps the total clicks ("2.42 → 162") and needs no checkbox. Then choose Turns and clicks again with **They're already total clicks**: 2.42 is back. (f67b3a7, 2026-12-30)
+- [ ] On a K6 with a brew at 2.45, change Clicks per turn to 40 and save: with "Read old settings" the dialog lists that brew and can't be confirmed. Cancel changes nothing. (f67b3a7, 2026-12-30)
+- [ ] As a barista, on a grinder with someone else's brews, change the dial: "Read old settings" says an owner has to do it. (f67b3a7, 2026-12-30)

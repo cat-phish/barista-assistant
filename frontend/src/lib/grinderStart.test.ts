@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Grinder } from '../api/types';
 import { grinderCanDo, grinderChoices, grinderStartingPoint, START_TARGETS, startPointLabel, startTarget } from './grinderStart';
 
-const start = { startingSetting: 20, startingPoints: [{ method: 'espresso' as const, style: null, setting: 8 }, { method: 'filter' as const, style: 'cold_brew' as const, setting: 30 }] };
+const start = { dialStyle: 'plain' as const, startingSetting: 20, startingPoints: [{ method: 'espresso' as const, style: null, setting: 8 }, { method: 'filter' as const, style: 'cold_brew' as const, setting: 30 }] };
 
 describe('grinder starting points (docs/api/grinders.md §3b)', () => {
   it("the style's row, else the method's, else the general one", () => {
@@ -11,7 +11,7 @@ describe('grinder starting points (docs/api/grinders.md §3b)', () => {
     expect(grinderStartingPoint(start, 'espresso', 'soup')?.setting).toBe(8);
     expect(grinderStartingPoint(start, null, null)?.setting).toBe(20);
     expect(grinderStartingPoint({ ...start, startingSetting: null }, 'stovetop', 'moka')).toBeNull();
-    expect(grinderStartingPoint({ startingSetting: null, startingPoints: null }, 'filter', null)).toBeNull();
+    expect(grinderStartingPoint({ ...start, startingSetting: null, startingPoints: null }, 'filter', null)).toBeNull();
   });
 
   it('labels what a point is for', () => {

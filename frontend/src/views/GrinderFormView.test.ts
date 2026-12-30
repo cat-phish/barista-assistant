@@ -3,32 +3,38 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { ApiError } from '../api/client';
-import { grindersApi } from '../api/grinders';
+import { type DialPreview, grindersApi } from '../api/grinders';
 import type { Grinder } from '../api/types';
+import DialChangeDialog from '../components/DialChangeDialog.vue';
 import { DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
 import { useWorkspaceStore } from '../stores/workspace';
 import GrinderFormView from './GrinderFormView.vue';
 
 // The 1Zpresso JX, written as turns and clicks: 1.03 is 33 clicks.
-const saved = {
+const JX = {
   id: 'g', name: 'JX', dialStyle: 'turns', clicksPerTurn: 30, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false,
   settingMin: 33, settingMax: 63, stepSize: null, usualAdjustment: null, burrSizeMm: null, startingSetting: 34,
   startingPoints: [{ method: 'espresso', style: null, setting: 36 }], unavailableMethods: null, archivedAt: null,
 } as unknown as Grinder;
+let saved = JX;
+const found: DialPreview = { counts: { brews: 1, recipes: 0, startingPoints: 2, experiments: 0 }, examples: [{ before: 33, after: 33 }], unreadable: [], emptied: 0, oneDecimal: null, mayApply: true };
 
 const update = vi.spyOn(grindersApi, 'update');
+const preview = vi.spyOn(grindersApi, 'dialPreview');
 beforeEach(() => {
+  saved = JX;
+  preview.mockReset().mockResolvedValue(found);
   setActivePinia(createPinia());
   const workspaces = useWorkspaceStore();
   workspaces.workspaces = [{ id: 'w1', name: 'Home', slug: 'home', isPublicMenuEnabled: false, role: 'owner', settings: DEFAULT_WORKSPACE_SETTINGS, createdAt: '' }];
   workspaces.select('w1');
-  vi.spyOn(grindersApi, 'list').mockResolvedValue({ grinders: [saved] });
-  update.mockReset().mockResolvedValue({ grinder: saved });
+  vi.spyOn(grindersApi, 'list').mockImplementation(async () => ({ grinders: [saved] }));
+  update.mockReset().mockResolvedValue({ grinder: JX });
 });
 
 async function edit() {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)*', name: 'grinders', component: { template: '<i />' } }] });
-  const page = mount(GrinderFormView, { props: { id: 'g' }, global: { plugins: [router], stubs: { AppHeader: true, DeleteSection: true } } });
+  const page = mount(GrinderFormView, { props: { id: 'g' }, global: { plugins: [router], stubs: { AppHeader: true, DeleteSection: true, DialChangeDialog: true } } });
   await flushPromises();
   const set = (id: string, value: string | boolean) => page.find(`#grinder-${id}`).setValue(value);
   const text = (id: string) => (page.find(`#grinder-${id}`).element as HTMLInputElement).value;
@@ -66,13 +72,63 @@ it('GRIND-DIAL-19, 20: any other dial leaves the settings as the saved dial wrot
   expect([text('min'), text('starting')]).toEqual(['1.03', '2.0.0']);
 });
 
-it('a dial change that needs a choice says so, and not that the name is taken', async () => {
+it('a name that is already in use says so', async () => {
+  const { page, save } = await edit();
+  update.mockRejectedValue(new ApiError(409, 'A grinder with that name already exists', { error: 'A grinder with that name already exists' }));
+  await save();
+  expect(page.find('[role="alert"]').text()).toBe('A grinder with that name already exists');
+});
+
+it('GRIND-DIAL-18: a new dial just saves when nothing holds a setting', async () => {
+  saved = { ...JX, settingMin: null, settingMax: null, startingSetting: null, startingPoints: null };
+  preview.mockResolvedValue({ ...found, examples: [] });
   const { page, set, save } = await edit();
   await set('clicks-per-turn', '40');
-  update.mockRejectedValue(new ApiError(409, 'no', { error: 'no', code: 'dial_needs_choice' }));
   await save();
-  expect(page.find('[role="alert"]').text()).toMatch(/^Not saved: this grinder has saved settings/);
-  update.mockRejectedValue(new ApiError(409, 'no', { error: 'no' }));
+  expect(preview.mock.calls).toEqual([['w1', 'g', expect.objectContaining({ clicksPerTurn: 40, oldSettings: 'totals' })]]);
+  expect(update).toHaveBeenCalledOnce();
+  expect(update.mock.calls[0]?.[2]).not.toHaveProperty('oldSettings');
+  expect(page.findComponent(DialChangeDialog).props('open')).toBe(false);
+});
+
+it('GRIND-DIAL-20: a new dial with saved settings asks first, and sends only what was changed', async () => {
+  const { page, set, save } = await edit();
+  await set('clicks-per-turn', '40');
+  await set('starting', '2.05');
   await save();
-  expect(page.find('[role="alert"]').text()).toBe('A grinder with that name already exists.');
+  expect(update).not.toHaveBeenCalled();
+  const dialog = page.findComponent(DialChangeDialog);
+  expect(dialog.props()).toMatchObject({ open: true, askUsual: false, dial: { dialStyle: 'turns', clicksPerTurn: 40 } });
+  await dialog.props('save')({ oldSettings: 'read', oneDecimal: 'tens' });
+  const sent = update.mock.calls[0]?.[2];
+  expect(sent).toMatchObject({ clicksPerTurn: 40, startingSetting: 85, oldSettings: 'read', oneDecimal: 'tens' });
+  for (const key of ['settingMin', 'settingMax', 'startingPoints']) expect(sent).not.toHaveProperty(key);
+});
+
+it('GRIND-DIAL-24: a saved range the new dial can\'t read doesn\'t stop the form before the dialog', async () => {
+  saved = { ...JX, dialStyle: 'plain', clicksPerTurn: null, settingMin: 1, settingMax: 2.75, usualAdjustment: 0.03, startingPoints: null };
+  const { page, set, save } = await edit();
+  await set('dial-style', 'turns');
+  await set('clicks-per-turn', '60');
+  await save();
+  expect(page.findComponent(DialChangeDialog).props()).toMatchObject({ open: true, askUsual: true });
+});
+
+it('a changed starting point can\'t be saved with unchanged ones still written the old way', async () => {
+  saved = { ...JX, startingPoints: [{ method: 'espresso', style: null, setting: 36 }, { method: 'filter', style: null, setting: 66 }] };
+  const { page, set, save } = await edit();
+  await set('clicks-per-turn', '40');
+  await page.findAll('.start-row input')[0]!.setValue('1.10');
+  await save();
+  expect(page.findComponent(DialChangeDialog).props('open')).toBe(false);
+  expect(page.findAll('.start-row').map((r) => r.text().includes('save the new dial first'))).toEqual([false, true]);
+});
+
+it('a failed check of the saved settings saves nothing', async () => {
+  preview.mockRejectedValue(new ApiError(0, "Can't reach the server"));
+  const { page, set, save } = await edit();
+  await set('clicks-per-turn', '40');
+  await save();
+  expect(page.find('[role="alert"]').text()).toBe("Can't reach the server");
+  expect(update).not.toHaveBeenCalled();
 });

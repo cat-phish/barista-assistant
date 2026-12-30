@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { suggestionsApi } from '../api/brews';
 import type { BrewHistory, BrewLog } from '../api/types';
-import { formatGrind } from '../lib/format';
+import { formatGrind, parseGrind } from '../lib/format';
 import { PLAIN_DIAL, type Dial } from '../lib/grindDial';
 import BrewLogRow from './BrewLogRow.vue';
 import SuggestHistory from './SuggestHistory.vue';
@@ -16,6 +16,11 @@ it('GRIND-DIAL-10: a setting can\'t be written without saying which dial it is o
   // @ts-expect-error the dial is required: null for a brew without a grinder
   expect(formatGrind(162)).toBe('162');
   expect([formatGrind(162, K6), formatGrind(4.25, PLAIN_DIAL), formatGrind(20, null)]).toEqual(['2.42', '4.25', '20']);
+});
+
+it('GRIND-DIAL-24: a setting from before the dial that it can\'t read says so', () => {
+  expect([formatGrind(2.75, K6), formatGrind(2.75, PLAIN_DIAL)]).toEqual(['2.75 (old setting)', '2.75']);
+  expect(parseGrind(formatGrind(2.4, K6), K6).ok).toBe(false); // in a box it isn't read as 2 turns, 4 clicks
 });
 
 it('GRIND-DIAL-10: an earlier brew\'s row', () => {
