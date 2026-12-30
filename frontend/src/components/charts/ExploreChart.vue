@@ -7,6 +7,8 @@ import { computed } from 'vue';
 import type { StatsBrew } from '../../api/types';
 import { useExplore, type ExplorePicks } from '../../composables/useExplore';
 import { builtIn, linearFit, strength, type ExploreField, type NumberField } from '../../lib/explore';
+import { grindCell, grindTick } from '../../lib/grindChart';
+import { hasTurns } from '../../lib/grindDial';
 import { countBy, meanBy, OTHER } from '../../lib/stats';
 import { barsHeight } from '../../views/stats/charts';
 import ChartCard from './ChartCard.vue';
@@ -65,9 +67,14 @@ const means = computed(() => {
   if (field.kind !== 'category') return [];
   return meanBy(brews.value, (b) => field.value(b, ctx.value), (b) => y.value.value(b, ctx.value)).slice(0, 15).map((m) => ({ ...m, name: field.name(m.key, ctx.value) }));
 });
-const fmtOf = (f: NumberField) => (n: number) => (f.decimals !== undefined ? n.toFixed(f.decimals) : Math.abs(n) >= 100 ? String(Math.round(n)) : String(Math.round(n * 10) / 10));
+// A grind on a dial with turns: one grinder at a time (useExplore), so its dial writes both the axis and the table.
+const dial = computed(() => stats.dial(grinder.value));
+const inTurns = (f: ExploreField) => f.key === 'grind' && hasTurns(dial.value);
+const fmtOf = (f: NumberField) => (n: number) => (inTurns(f) ? grindTick(n, dial.value) : f.decimals !== undefined ? n.toFixed(f.decimals) : Math.abs(n) >= 100 ? String(Math.round(n)) : String(Math.round(n * 10) / 10));
 const fmtX = computed(() => (x.value.kind === 'number' ? fmtOf(x.value) : String));
 const fmtY = computed(() => fmtOf(y.value));
+const cellX = (n: number) => (inTurns(x.value) ? grindCell(n, dial.value) : fmtX.value(n));
+const cellY = (n: number) => (inTurns(y.value) ? grindCell(n, dial.value) : fmtY.value(n));
 // A rating's axis: half a step of room each side on a scatter, from 0 on bars.
 const scatterScale = (f: ExploreField) => (f.kind === 'number' && f.scale ? { min: f.scale.min - 0.5, max: f.scale.max + 0.5 } : { min: undefined, max: undefined });
 const xScale = computed(() => scatterScale(x.value));
@@ -84,7 +91,7 @@ const barScale = computed(() => (y.value.scale ? { min: 0, max: y.value.scale.ma
     :note="[grinderNote, fitNote].filter(Boolean).join(' ') || undefined"
     :empty="points.length === 0"
     empty-text="No brews have both of these yet."
-    :table="{ head: [xLabel, yLabel], rows: points.map((p) => [fmtX(p.x), fmtY(p.y)]) }"
+    :table="{ head: [xLabel, yLabel], rows: points.map((p) => [cellX(p.x), cellY(p.y)]) }"
   >
     <template #actions><slot name="actions" /></template>
     <StatsChart
@@ -96,6 +103,8 @@ const barScale = computed(() => (y.value.scale ? { min: 0, max: y.value.scale.ma
       :y-title="yLabel"
       :format="fmtY"
       :format-x="fmtX"
+      :whole="inTurns(y)"
+      :whole-x="inTurns(x)"
       :x-min="xScale.min"
       :x-max="xScale.max"
       :y-min="yScale.min"
@@ -111,7 +120,7 @@ const barScale = computed(() => (y.value.scale ? { min: 0, max: y.value.scale.ma
     :note="[grinderNote, 'The average for each; the number of brews in brackets. Small groups swing easily.'].filter(Boolean).join(' ')"
     :empty="means.length === 0"
     empty-text="No brews have both of these yet."
-    :table="{ head: [xLabel, `Average ${yLabel.toLowerCase()}`, 'Brews'], rows: means.map((m) => [m.name, fmtY(m.mean), m.n]) }"
+    :table="{ head: [xLabel, `Average ${yLabel.toLowerCase()}`, 'Brews'], rows: means.map((m) => [m.name, cellY(m.mean), m.n]) }"
   >
     <template #actions><slot name="actions" /></template>
     <StatsChart
@@ -121,6 +130,7 @@ const barScale = computed(() => (y.value.scale ? { min: 0, max: y.value.scale.ma
       :labels="means.map((m) => `${m.name} (${m.n})`)"
       :series="[{ label: `Average ${yLabel.toLowerCase()}`, data: means.map((m) => m.mean) }]"
       :format="fmtY"
+      :whole="inTurns(y)"
       :y-min="barScale.min"
       :y-max="barScale.max"
       :height="barsHeight(means.length)"

@@ -54,7 +54,9 @@ const props = withDefaults(
     horizontal?: boolean; // bar: categories down the side
     fill?: boolean; // line: shade under a single series
     format?: (n: number) => string; // values on the axis and in tooltips
-    formatX?: (n: number) => string; // scatter x
+    formatX?: (n: number, series?: number) => string; // scatter x; on a point, with its series
+    whole?: boolean; // axis labels on whole numbers only
+    wholeX?: boolean; // the same for a scatter's x
     xMin?: number; // scatter x
     xMax?: number;
     xTitle?: string;
@@ -108,7 +110,7 @@ function axes(c: ChartColors) {
     min: props.yMin,
     max: props.yMax,
     beginAtZero: props.kind === 'bar' || props.kind === 'line',
-    ticks: { ...tick, callback: (v: number | string) => fmt(Number(v)) },
+    ticks: { ...tick, precision: props.whole ? 0 : undefined, callback: (v: number | string) => fmt(Number(v)) },
     grid,
     border: { display: false },
     title: { display: !!props.yTitle, text: props.yTitle ?? '', color: c.muted },
@@ -249,10 +251,10 @@ function scatterConfig(c: ChartColors): ChartConfiguration<'scatter'> {
     options: {
       ...base,
       scales: {
-        x: { ...scales.x, type: 'linear', min: props.xMin, max: props.xMax, ticks: { color: c.muted, callback: (v: number | string) => fx(Number(v)) }, grid: { color: c.grid } },
+        x: { ...scales.x, type: 'linear', min: props.xMin, max: props.xMax, ticks: { color: c.muted, precision: props.wholeX ? 0 : undefined, callback: (v: number | string) => fx(Number(v)) }, grid: { color: c.grid } },
         y: scales.y,
       },
-      plugins: { ...base.plugins, tooltip: { ...base.plugins.tooltip, callbacks: { label: (t: TooltipItem<'scatter'>) => ` ${fx(t.parsed.x)}, ${fmt(t.parsed.y)}` } } },
+      plugins: { ...base.plugins, tooltip: { ...base.plugins.tooltip, callbacks: { label: (t: TooltipItem<'scatter'>) => ` ${fx(t.parsed.x, t.datasetIndex)}, ${fmt(t.parsed.y)}` } } },
     },
   };
 }

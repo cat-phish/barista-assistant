@@ -124,8 +124,9 @@ export function nudgeGrams(text: string, delta: number): string {
 }
 
 // A grind setting as the grinder's dial writes it: "20", "4.25", or "2.42" for
-// 162 clicks on a dial with turns. No dial: a plain number.
-export function formatGrind(value: number, dial: Dial | null = null): string {
+// 162 clicks on a dial with turns. No grinder: a plain number, but say so, or
+// a setting shows as bare clicks.
+export function formatGrind(value: number, dial: Dial | null | undefined): string {
   return dial && hasTurns(dial) ? writeDial(dial, value) : formatGrams(value);
 }
 

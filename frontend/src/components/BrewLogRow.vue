@@ -19,7 +19,7 @@ defineProps<{ log: BrewLog }>();
     <span class="muted small">{{ log.bean.roasterName }} {{ repeatLabel(log).bean }}<template v-if="log.recipe"> · {{ log.recipe.name }}</template></span>
     <span class="facts small">
       <span>{{ formatDoseLine(log.actualDoseGrams, log.actualWaterGrams, log.actualYieldGrams, log.actualIceGrams) }}</span>
-      <span v-if="log.actualGrindSetting !== null">grind {{ formatGrind(log.actualGrindSetting) }}</span>
+      <span v-if="log.actualGrindSetting !== null">grind {{ formatGrind(log.actualGrindSetting, log.grinder) }}</span>
       <RatingStars :rating="log.rating ?? log.drinkRating" />
     </span>
   </span>

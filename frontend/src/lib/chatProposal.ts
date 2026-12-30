@@ -43,7 +43,7 @@ export function proposalLines(p: ChatProposal, unit: TemperatureUnit): string[] 
     return [
       p.beanLabel && `Bean: ${p.beanLabel}`,
       p.recipeLabel && `Recipe: ${p.recipeLabel}`,
-      p.grindSetting !== null && `Grind ${formatGrind(p.grindSetting)}${p.grinderLabel ? ` on ${p.grinderLabel}` : ''}`,
+      p.grindSetting !== null && `Grind ${formatGrind(p.grindSetting, p.grinderDial)}${p.grinderLabel ? ` on ${p.grinderLabel}` : ''}`,
       p.tempC !== null && `Temperature ${formatTemp(p.tempC, unit)}`,
       p.ratio !== null && `Ratio 1:${formatGrams(Math.round(p.ratio * 10) / 10)}`,
     ].filter((x): x is string => !!x);

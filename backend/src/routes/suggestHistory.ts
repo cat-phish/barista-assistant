@@ -3,6 +3,7 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireMembership } from "../auth/membership.js";
 import { db } from "../db.js";
+import { dialColumns } from "../grindDial.js";
 import { sendError } from "../http.js";
 import { authedUserId, requireAuth } from "../middleware/requireAuth.js";
 import { beans, brewers, brewLogs, grinders, recipes } from "@barista/shared/schema";
@@ -52,6 +53,7 @@ suggestHistoryRouter.get("/", async (req: Request<Params>, res: Response<Suggest
       brewer: brewers.name,
       grindSetting: brewLogs.actualGrindSetting,
       grinder: grinders.name,
+      grinderDial: dialColumns,
       tempC: brewLogs.actualTempC,
     })
     .from(brewLogs)

@@ -37,6 +37,15 @@ describe("CSV export (docs/api/backup.md §2b, CSV)", () => {
     expect(csv).toBe('﻿a,b,c,d,e\r\nplain,"say ""hi"", twice","line\nbreak",\'=SUM(A1),-2\r\n,yes,no,1.5,\'-tart\r\n');
   });
 
+  it("GRIND-DIAL: keeps the stored number for a dial with turns, so a spreadsheet can sort it", async () => {
+    const owner = await newUser();
+    const ws = await newWorkspace(owner);
+    const base = `/api/workspaces/${ws.id}`;
+    const k6 = (await owner.agent.post(`${base}/grinders`).send({ name: "K6", dialStyle: "turns", clicksPerTurn: 60 })).body.grinder.id;
+    await newBrewLog(owner, ws.id, await newBean(owner, ws.id), { grinderId: k6, actualGrindSetting: 162 });
+    expect(asObjects((await owner.agent.get(`${base}/csv/brew_logs`)).text)).toMatchObject([{ Grinder: "K6", "Grind setting": "162" }]);
+  });
+
   it("writes the journal with names, worked-out figures, prep and problems", async () => {
     const owner = await newUser();
     const ws = await newWorkspace(owner);

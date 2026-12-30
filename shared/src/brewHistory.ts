@@ -4,6 +4,8 @@
 // panel above Suggest parameters shows it and the AI is sent the same
 // figures, so its recap doesn't have to count. Pure: callers load the brews.
 
+import type { Dial } from "./grindDial.js";
+
 export interface HistoryBrew {
   at: string; // ISO timestamp
   rating: number | null; // the coffee rating (not the drink's)
@@ -13,12 +15,14 @@ export interface HistoryBrew {
   brewer: string | null; // its name
   grindSetting: number | null;
   grinder: string | null; // its name
+  grinderDial?: Dial | null; // writes grindSetting, for the panel; the worker leaves it out, so the AI isn't sent it
   tempC: number | null;
 }
 
 export interface HistoryBest {
   grindSetting: number | null;
   grinder: string | null;
+  grinderDial?: Dial | null;
   tempC: number | null;
   rating: number | null; // null: no brew in the row was rated, so it's the latest
   at: string;
@@ -84,6 +88,7 @@ function rowsBy(brews: readonly HistoryBrew[], key: "recipe" | "brewer", current
       best: {
         grindSetting: best.grindSetting,
         grinder: best.grinder,
+        ...(best.grinderDial === undefined ? {} : { grinderDial: best.grinderDial }),
         tempC: best.tempC,
         rating: best.rating,
         at: best.at,

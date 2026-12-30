@@ -167,6 +167,11 @@ label is what it was called then.
 | `recipeChange` | `recipeId`, `recipeLabel`, `changes`: only the recipe fields that change | that recipe's form |
 | `newRecipe` | `brewerId`, `brewerLabel` (`null`: the person picks), `recipe`: at least `name` and `targetDoseGrams` | a new recipe form |
 
+A `brew` proposal in a response also has `grinderDial`, that grinder's dial
+fields as they are now (`grinders.md` §3b, "Dial style"), so the card can write
+`grindSetting` as the dial does. It's left out when the grinder is gone. It
+isn't stored with the proposal, exported or sent to the AI.
+
 Recipe fields are `name`, `targetDoseGrams`, `targetWaterGrams`,
 `targetIceGrams`, `expectedYieldGrams`, `targetTempC`, `expectedFinishMinSec`,
 `expectedFinishMaxSec` and `steps` (the whole list, each `{ stepType, label,

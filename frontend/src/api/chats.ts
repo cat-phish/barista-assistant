@@ -1,4 +1,5 @@
 import { API_URL, api } from './client';
+import type { Dial } from '../lib/grindDial';
 import type { PourStyle, StepType } from './types';
 
 // docs/api/chat.md §12: a person's own chats.
@@ -87,6 +88,7 @@ export interface ChatBrewProposal extends ProposalBase {
   grinderId: string | null;
   grinderLabel: string | null;
   grindSetting: number | null;
+  grinderDial?: Dial; // writes grindSetting; none when the grinder is gone
   tempC: number | null;
   ratio: number | null;
 }

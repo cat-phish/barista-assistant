@@ -47,7 +47,7 @@ const line = computed(() => {
 function bestText(r: HistoryRow): string {
   const b = r.best;
   // The setting only means something on its grinder: "18 (C40)".
-  const at = [b.grindSetting !== null ? `${formatGrind(b.grindSetting)}${b.grinder ? ` (${b.grinder})` : ''}` : null, b.tempC !== null ? formatTemp(b.tempC, temperatureUnit.value) : null].filter(Boolean).join(', ');
+  const at = [b.grindSetting !== null ? `${formatGrind(b.grindSetting, b.grinderDial)}${b.grinder ? ` (${b.grinder})` : ''}` : null, b.tempC !== null ? formatTemp(b.tempC, temperatureUnit.value) : null].filter(Boolean).join(', ');
   if (b.rating !== null) return `, best ${b.rating}★${at ? ` at ${at}` : ''}`;
   return at ? `, last at ${at}` : '';
 }
