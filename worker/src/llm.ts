@@ -10,10 +10,11 @@ import { z } from "zod";
 import { completeWithAnthropic, respondWithAnthropic, streamWithAnthropic } from "./ai/anthropic.js";
 import { withoutKey, type AiClient } from "./ai/client.js";
 import type { BrewContext } from "./context.js";
+import { settingFromAi } from "./equipment.js";
 import type { BeanReviewContext } from "./beanReview.js";
 import type { PeriodContext } from "./periodContext.js";
 import { INSTRUCTIONS_INTRO, LOCKED_SECTIONS, NOTE_INTRO } from "@barista/shared/aiPrompt";
-import { PREFERENCES_SYSTEM, BEAN_REVIEW_SECTIONS, buildChatData, buildChatSystem, buildRecapSystem, customized, toPeriodInput, buildSystemPrompt, PROMPT_SECTIONS, promptSections, SUGGEST_SECTIONS, toBeanReviewInput, toLlmInput, grindUnknown, toSuggestInput, type LlmInput, type PromptCustom, type PromptSection } from "./prompt.js";
+import { PREFERENCES_SYSTEM, BEAN_REVIEW_SECTIONS, buildChatData, buildChatSystem, buildRecapSystem, customized, toPeriodInput, withTurnsDial, buildSystemPrompt, PROMPT_SECTIONS, promptSections, SUGGEST_SECTIONS, toBeanReviewInput, toLlmInput, grindUnknown, toSuggestInput, type LlmInput, type PromptCustom, type PromptSection } from "./prompt.js";
 import type { SuggestContext } from "./suggestContext.js";
 import type { LearnInput } from "./learnPreferences.js";
 import { MAX_LEARNED_CHANGES, MAX_PREFERENCE_TEXT, PREFERENCE_CHANGES } from "@barista/shared/aiPreferences";
@@ -487,8 +488,7 @@ export function onlySuggestionsThatApply(s: ParameterSuggestionResult, context: 
   const fit = (r: ParameterSuggestionResult["routes"][number]): SuggestedRoute => {
     const out: SuggestedRoute = { ...r, findings: [...new Set(r.findings)].filter((k) => allowed.has(k)) };
     // A setting only means something on the grinder chosen, within its dial.
-    const offDial = out.grindSetting !== null && g !== null && ((g.settingMin !== null && out.grindSetting < g.settingMin) || (g.settingMax !== null && out.grindSetting > g.settingMax));
-    if (!g || offDial || grindUnknown(context)) out.grindSetting = null;
+    out.grindSetting = !g || grindUnknown(context) ? null : settingFromAi(g, out.grindSetting);
     if (!g?.variableSpeed || hidden.has("rpm")) out.grindRpm = null;
     if (hidden.has("temp")) out.tempC = null;
     // A ratio outside what the method brews at is a slip (e.g. 1:2 for a pour
@@ -592,12 +592,10 @@ const recapSchema = z.object({
 export type RecapSummary = z.infer<typeof recapSchema>;
 
 export function buildRecapRequest(model: string, context: PeriodContext, hidden: ReadonlySet<AiDetail> = new Set(), custom?: PromptCustom): OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming {
+  const input = toPeriodInput(context, hidden);
   return {
     model,
-    messages: [
-      { role: "system", content: buildRecapSystem(custom) },
-      { role: "user", content: JSON.stringify(toPeriodInput(context, hidden)) },
-    ],
+    messages: [{ role: "system", content: buildRecapSystem(custom, input) }, { role: "user", content: JSON.stringify(input) }],
     response_format: { type: "json_schema", json_schema: { name: "recap_summary", strict: true, schema: RECAP_JSON_SCHEMA } },
   };
 }
@@ -655,7 +653,7 @@ export function buildPreferencesRequest(model: string, input: LearnInput): OpenA
   return {
     model,
     messages: [
-      { role: "system", content: PREFERENCES_SYSTEM },
+      { role: "system", content: withTurnsDial(PREFERENCES_SYSTEM, input) },
       { role: "user", content: JSON.stringify(input) },
     ],
     response_format: { type: "json_schema", json_schema: { name: "learned_preferences", strict: true, schema: PREFERENCES_JSON_SCHEMA } },

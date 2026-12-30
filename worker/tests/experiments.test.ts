@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_AI_PREFERENCES } from "@barista/shared/aiPreferences";
 import { experimentLines, experimentResults, type ResultRun } from "@barista/shared/experiments";
-import { beans, brewers, brewLogs, experimentOptions, experiments, llmAnalyses, users, workspaceMembers, workspaces } from "@barista/shared/schema";
+import { beans, brewers, brewLogs, experimentOptions, experiments, grinders, llmAnalyses, users, workspaceMembers, workspaces } from "@barista/shared/schema";
 import { db } from "../src/db.js";
 import { loadBrewContext } from "../src/context.js";
 import { learnPreferences } from "../src/learnPreferences.js";
@@ -88,6 +88,17 @@ describe("experiments in the AI's input", () => {
     const hidden = new Set(["experiments"] as const);
     expect((await loadBrewContext(cupId, { profile: hidden }))!.experiments).toBeNull();
     expect(toLlmInput(context, hidden)).not.toHaveProperty("experiment");
+  });
+
+  it("GRIND-DIAL-24, 28: the base grind on a dial with turns has its unit, and an old one is left out", async () => {
+    const grinderId = randomUUID();
+    await db.insert(grinders).values({ id: grinderId, workspaceId, name: "K6", dialStyle: "turns", clicksPerTurn: 60 });
+    const held = async (baseGrindSetting: number) => {
+      await db.update(experiments).set({ grinderId, baseGrindSetting }).where(eq(experiments.id, experimentId));
+      return (await loadBrewContext(cupId))!.experiment!.heldSteady;
+    };
+    expect(await held(162)).toEqual({ ratio: 16, grindSetting: 162, settingUnit: "clicks from zero" });
+    expect(await held(2.75)).toEqual({ ratio: 16 });
   });
 
   it("learning gets a finished run, even with nothing else new; not when experiments is hidden", async () => {

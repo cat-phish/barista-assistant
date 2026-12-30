@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { aiChatMessages, aiChats, beans, brewers, brewLogs, grinders, recipes, recipeSteps, users, workspaces, type ChatProposal } from "@barista/shared/schema";
 import type { ChatStreamEvent } from "@barista/shared/jobs";
+import { PLAIN_DIAL, type Dial } from "@barista/shared/grindDial";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiClient } from "../src/ai/client.js";
@@ -56,7 +57,7 @@ describe("checkProposal", () => {
         bean: { id: "bean1", label: "Onyx Guji" },
         recipe: { id: "rec1", label: "House V60" },
         brewer: { id: "v60", label: "V60", kind: "filter" },
-        grinder: { id: "g1", label: "C40", min: 0, max: 40 },
+        grinder: { id: "g1", label: "C40", min: 0, max: 40, dialStyle: "plain" },
       },
     ],
     ["a2", { kind: "recipe", id: "rec2", label: "Espresso", recipe: { id: "rec2", label: "Espresso" }, brewer: { id: "lm", label: "Linea", kind: "espresso" } }],
@@ -262,6 +263,30 @@ describe("refTable and processChatReply", () => {
     ]);
   });
 
+  const oneFiner = block({ kind: "brew", title: "One finer", why: "Sour.", from: "a1", grindSetting: 33.6 });
+  const savedCards = async () => (await db.select().from(aiChatMessages).where(eq(aiChatMessages.id, replyId)))[0]!.proposals;
+  const turns = { dialStyle: "turns" as const, clicksPerTurn: 60 };
+
+  it("GRIND-DIAL-30: a card's setting on a dial with turns is a whole click", async () => {
+    await db.update(grinders).set(turns).where(eq(grinders.id, ids.grinder));
+    stream.mockImplementation(async (_ai, _request, onText) => {
+      onText(oneFiner);
+      return { refusal: null, usage: null };
+    });
+    await processChatReply({ messageId: replyId, photos: [] }, publisher);
+    expect(await savedCards()).toMatchObject([{ grinderId: ids.grinder, grindSetting: 34 }]);
+  });
+
+  it("GRIND-DIAL-23: a card has no setting when the dial changed while the reply was written", async () => {
+    stream.mockImplementation(async (_ai, _request, onText) => {
+      await db.update(grinders).set(turns).where(eq(grinders.id, ids.grinder));
+      onText(oneFiner);
+      return { refusal: null, usage: null };
+    });
+    await processChatReply({ messageId: replyId, photos: [] }, publisher);
+    expect(await savedCards()).toMatchObject([{ title: "One finer", beanId: ids.bean, grinderId: null, grinderLabel: null, grindSetting: null }]);
+  });
+
   it("saves a reply with no proposals as before", async () => {
     stream.mockImplementation(async (_ai, _request, onText) => {
       onText("Hi");
@@ -274,6 +299,16 @@ describe("refTable and processChatReply", () => {
 });
 
 describe("chatTurns with proposals", () => {
+  it("GRIND-DIAL-24, 28: an earlier card's setting has its unit on a dial with turns, and an old one is left out", () => {
+    const card = (grindSetting: number): ChatProposal => ({ kind: "brew", title: "T", why: "W", state: "open", beanId: null, beanLabel: null, recipeId: null, recipeLabel: null, grinderId: "g1", grinderLabel: "K6", grindSetting, tempC: null, ratio: null });
+    const said = (grindSetting: number, dial: Dial) =>
+      chatTurns([{ position: 1, role: "user", status: "done", content: "Hi" }, { position: 2, role: "assistant", status: "done", content: "Try", proposals: [card(grindSetting)] }], 3, [], 0, new Map([["g1", dial]]))[1]!.content;
+    const k6: Dial = { ...PLAIN_DIAL, dialStyle: "turns", clicksPerTurn: 60 };
+    expect(said(162, k6)).toContain('"grindSetting":162,"tempC":null,"ratio":null,"settingUnit":"clicks from zero"');
+    expect(said(2.75, k6)).toContain('"grindSetting":null');
+    expect(said(2.75, PLAIN_DIAL)).toContain('"grindSetting":2.75,"tempC":null,"ratio":null,"dismissed":false');
+  });
+
   it("tells the AI what an earlier reply proposed and whether it was dismissed", () => {
     const proposals: ChatProposal[] = [{ kind: "newRecipe", title: "Iced", why: "Hot day.", state: "dismissed", brewerId: null, brewerLabel: null, recipe: { name: "Iced", targetDoseGrams: 20 } }];
     const turns = chatTurns(

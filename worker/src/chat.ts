@@ -2,14 +2,16 @@
 // publishes the reply to a Redis stream as it's written, for the backend to
 // pass on (docs/api/chat.md §12), then saves it on the message.
 import { CHAT_EVENT_FIELD, chatReplyKey, type ChatJobData, type ChatJobPhoto, type ChatStreamEvent } from "@barista/shared/jobs";
-import { aiChatMessages, aiChats, beans, brewLogs, DEFAULT_WORKSPACE_SETTINGS, recipes, userPreferences, users, withDefaults, workspaces, type ChatAttachment, type ChatProposal } from "@barista/shared/schema";
+import { aiChatMessages, aiChats, beans, brewLogs, DEFAULT_WORKSPACE_SETTINGS, grinders, recipes, userPreferences, users, withDefaults, workspaces, type ChatAttachment, type ChatProposal } from "@barista/shared/schema";
+import type { Dial } from "@barista/shared/grindDial";
 import { UnrecoverableError } from "bullmq";
 import { and, asc, eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { loadBean, loadBrewContext, loadRecipe } from "./context.js";
 import { periodInput, type PeriodOwner } from "./chatPeriodInput.js";
-import { checkProposals, proposalFilter, refOf, refTable, splitProposals } from "./chatProposals.js";
+import { checkProposals, proposalFilter, refOf, refTable, splitProposals, withoutChangedDials } from "./chatProposals.js";
 import { db } from "./db.js";
+import { dialColumns, unitOf, usableSetting } from "./equipment.js";
 import { experimentResultLines } from "./experiments.js";
 import { resolveAi } from "./ai/resolve.js";
 import { buildChatRequest, streamReply, type ChatTurn } from "./llm.js";
@@ -35,6 +37,13 @@ export function redisPublisher(redis: Redis): ChatPublisher {
   };
 }
 
+// The workspace's grinders' dials, by id.
+type Dials = ReadonlyMap<string, Dial>;
+export async function dialsIn(workspaceId: string): Promise<Dials> {
+  const rows = await db.select({ id: grinders.id, dial: dialColumns }).from(grinders).where(eq(grinders.workspaceId, workspaceId));
+  return new Map(rows.map((g) => [g.id, g.dial]));
+}
+
 // What the AI is sent: the finished messages before this reply, starting on
 // one of the person's.
 interface StoredTurn {
@@ -53,9 +62,9 @@ function recentTurns<T extends StoredTurn>(messages: readonly T[], before: numbe
   const first = recent.findIndex((m) => m.role === "user");
   return first < 0 ? [] : recent.slice(first);
 }
-export function chatTurns(messages: readonly StoredTurn[], before: number, photos: readonly ChatJobPhoto[] = [], after = 0): ChatTurn[] {
+export function chatTurns(messages: readonly StoredTurn[], before: number, photos: readonly ChatJobPhoto[] = [], after = 0, dials: Dials = new Map()): ChatTurn[] {
   return recentTurns(messages, before, after).map(({ id, role, content, proposals }): ChatTurn => {
-    if (role === "assistant") return { role, content: withProposals(content, proposals) };
+    if (role === "assistant") return { role, content: withProposals(content, proposals, dials) };
     const images = photos.filter((p) => p.messageId === id);
     if (!images.length) return { role, content };
     return {
@@ -65,10 +74,14 @@ export function chatTurns(messages: readonly StoredTurn[], before: number, photo
   });
 }
 // A reply's proposals were taken out of its text, so the AI is told what it
-// proposed and whether the person dismissed it.
-export function withProposals(content: string, proposals: readonly ChatProposal[] | null | undefined): string {
+// proposed and whether the person dismissed it. dials: the grinders' now, for
+// the setting's unit; an old setting is left out (GRIND-DIAL-24).
+export function withProposals(content: string, proposals: readonly ChatProposal[] | null | undefined, dials: Dials): string {
   if (!proposals?.length) return content;
-  const shown = proposals.map(({ state, ...p }) => ({ ...p, dismissed: state === "dismissed" }));
+  const shown = proposals.map(({ state, ...p }) => {
+    const dial = p.kind === "brew" && p.grinderId ? dials.get(p.grinderId) : null;
+    return { ...p, ...(p.kind === "brew" ? { grindSetting: usableSetting(dial, p.grindSetting) } : {}), ...unitOf(dial), dismissed: state === "dismissed" };
+  });
   return `${content}\n\n[Shown as proposal cards with this reply: ${JSON.stringify(shown)}]`;
 }
 
@@ -162,6 +175,8 @@ export async function processChatReply({ messageId, photos }: ChatJobData, publi
   let written = "";
   let result: ChatResult = { status: "saved" };
   try {
+    // Read before anything with a setting in it: a dial that changes after this counts as changed.
+    const dials = await dialsIn(row.chat.workspaceId);
     const messages = await db.select().from(aiChatMessages).where(eq(aiChatMessages.chatId, row.chat.id)).orderBy(asc(aiChatMessages.position));
     const ai = await resolveAi(row.chat.workspaceId, "chat");
     const custom = await promptFor(row.chat.userId, null);
@@ -173,7 +188,7 @@ export async function processChatReply({ messageId, photos }: ChatJobData, publi
     // Their finished experiments' results (docs/api/llm-contract.md §9e), unless kept from the AI.
     const experiments = settings.experimentsHidden ? null : await experimentResultLines(row.chat.userId, row.chat.workspaceId);
     const attached = await loadAttachments(attachments, row.chat.workspaceId, await periodOwner(row.chat.userId));
-    const turns = chatTurns(messages, row.message.position, photos, row.chat.summary ? (row.chat.summaryThrough ?? 0) : 0);
+    const turns = chatTurns(messages, row.message.position, photos, row.chat.summary ? (row.chat.summaryThrough ?? 0) : 0, dials);
     const model = turns.some((t) => typeof t.content !== "string") ? ai.models.vision : ai.models.main;
     const request = buildChatRequest(model, turns, custom, attached, row.chat.summary, experiments);
     const shown = proposalFilter((text) => pieces.add(text));
@@ -187,10 +202,13 @@ export async function processChatReply({ messageId, photos }: ChatJobData, publi
     const { text, blocks } = splitProposals(written);
     const proposals = checkProposals(blocks, blocks.length ? await refTable(attachments, row.chat.workspaceId) : new Map());
     if (!text && !proposals.length) throw new Error("The AI returned an empty reply");
-    await db
-      .update(aiChatMessages)
-      .set({ content: text, proposals: proposals.length ? proposals : null, status: "done", model, promptTokens: reply.usage?.promptTokens ?? null, completionTokens: reply.usage?.completionTokens ?? null })
-      .where(eq(aiChatMessages.id, messageId));
+    await db.transaction(async (tx) => {
+      const saved = await withoutChangedDials(tx, proposals, dials);
+      await tx
+        .update(aiChatMessages)
+        .set({ content: text, proposals: saved.length ? saved : null, status: "done", model, promptTokens: reply.usage?.promptTokens ?? null, completionTokens: reply.usage?.completionTokens ?? null })
+        .where(eq(aiChatMessages.id, messageId));
+    });
     await clearAiCharge(messageId);
   } catch (err) {
     console.error(`Chat reply ${messageId} failed: ${err instanceof Error ? err.message : String(err)}`);

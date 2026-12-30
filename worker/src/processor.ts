@@ -9,6 +9,7 @@ import { loadBeanReviewContext } from "./beanReview.js";
 import { loadBrewContext } from "./context.js";
 import { clearAiCharge, markAiChargeStarted, refundDeletedAiCharge } from "./producer.js";
 import { db } from "./db.js";
+import { changedDials } from "./equipment.js";
 import { resolveAi } from "./ai/resolve.js";
 import { analysisSent, analyzeWithLlm, beanReviewSent, PROMPT_VERSION, requestBeanReview, requestSuggestion, suggestionSent } from "./llm.js";
 import type { PromptCustom } from "./prompt.js";
@@ -156,19 +157,24 @@ export async function processParameterSuggestion({ suggestionId }: ParameterSugg
   if (current.status !== "pending") return { status: "skipped", reason: `already ${current.status}` };
   if (!context || !custom || !ai) return { status: "skipped", reason: "bean no longer exists" };
   const { suggestion } = await requestSuggestion(ai, context, hidden, custom);
-  await db
-    .update(parameterSuggestions)
-    .set({
-      ...suggestion,
-      status: "done",
-      brewCount: context.brews.length,
-      matches: matchCounts(context),
-      model: ai.models.main,
-      promptVersion: versionFor(custom),
-      request: { ...suggestionSent(context, hidden, custom), redactionVersion: AI_REQUEST_REDACTION_VERSION },
-      completedAt: new Date(),
-    })
-    .where(eq(parameterSuggestions.id, suggestionId));
+  const { grinderId } = row.suggestion;
+  await db.transaction(async (tx) => {
+    const changed = await changedDials(tx, new Map(grinderId && context.grinder ? [[grinderId, context.grinder]] : []));
+    await tx
+      .update(parameterSuggestions)
+      .set({
+        ...suggestion,
+        ...(changed.size ? { grindSetting: null, routes: suggestion.routes.map((r) => ({ ...r, grindSetting: null })) } : {}),
+        status: "done",
+        brewCount: context.brews.length,
+        matches: matchCounts(context),
+        model: ai.models.main,
+        promptVersion: versionFor(custom),
+        request: { ...suggestionSent(context, hidden, custom), redactionVersion: AI_REQUEST_REDACTION_VERSION },
+        completedAt: new Date(),
+      })
+      .where(eq(parameterSuggestions.id, suggestionId));
+  });
   await clearAiCharge(suggestionId);
   return { status: "saved", id: suggestionId };
 }

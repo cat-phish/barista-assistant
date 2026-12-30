@@ -3,10 +3,12 @@
 // the person's items, the workspace's lines and, for suggestions, their
 // latest likes and dislikes, so a dislike counts before the list catches up.
 import { and, desc, eq, gt, isNotNull } from "drizzle-orm";
-import { beans, userPreferences, DEFAULT_WORKSPACE_SETTINGS, parameterSuggestions, users, withDefaults, workspaceMembers, workspaces, type SuggestedRoute, type SuggestionFeedback } from "@barista/shared/schema";
+import { beans, userPreferences, DEFAULT_WORKSPACE_SETTINGS, grinders, parameterSuggestions, users, withDefaults, workspaceMembers, workspaces, type SuggestedRoute, type SuggestionFeedback } from "@barista/shared/schema";
 import type { AiDetail } from "@barista/shared/aiDetails";
 import { preferenceLine, withPreferenceDefaults } from "@barista/shared/aiPreferences";
+import type { Dial } from "@barista/shared/grindDial";
 import { db } from "./db.js";
+import { dialColumns, unitOf, usableSetting } from "./equipment.js";
 
 export const RECENT_VOTES = 5;
 
@@ -23,9 +25,11 @@ export interface PreferencesInput {
   recentVotes?: Omit<VoteSignal, "at">[];
 }
 
-const routeChanges = (r: Pick<SuggestedRoute, "grindSetting" | "grindRpm" | "tempC" | "ratio">, hidden: ReadonlySet<AiDetail>): string | null => {
+const routeChanges = (r: Pick<SuggestedRoute, "grindSetting" | "grindRpm" | "tempC" | "ratio">, hidden: ReadonlySet<AiDetail>, dial: Dial | null): string | null => {
+  const grindSetting = usableSetting(dial, r.grindSetting);
+  const { settingUnit } = unitOf(dial);
   const parts = [
-    r.grindSetting !== null && `grind ${r.grindSetting}`,
+    grindSetting !== null && `grind ${grindSetting}${settingUnit ? ` ${settingUnit}` : ""}`,
     r.grindRpm !== null && !hidden.has("rpm") && `${r.grindRpm} rpm`,
     r.tempC !== null && !hidden.has("temp") && `${r.tempC} °C`,
     r.ratio !== null && `1:${r.ratio}`,
@@ -46,9 +50,11 @@ export async function votesFor(personId: string, workspaceId: string, hidden: Re
       grindRpm: parameterSuggestions.grindRpm,
       tempC: parameterSuggestions.tempC,
       ratio: parameterSuggestions.ratio,
+      dial: dialColumns,
     })
     .from(parameterSuggestions)
     .innerJoin(beans, eq(parameterSuggestions.beanId, beans.id))
+    .leftJoin(grinders, eq(parameterSuggestions.grinderId, grinders.id))
     .where(
       and(
         eq(beans.workspaceId, workspaceId),
@@ -69,7 +75,7 @@ export async function votesFor(personId: string, workspaceId: string, hidden: Re
     if (fb.suggestion) out.push({ at, vote: fb.suggestion.vote, on: `the whole suggestion: ${s.nextStep ?? ""}`.trim(), changes: null, reason: fb.suggestion.reason });
     fb.routes.forEach((v, i) => {
       const route = routes[i];
-      if (v && route) out.push({ at, vote: v.vote, on: route.label, changes: routeChanges(route, hidden), reason: v.reason });
+      if (v && route) out.push({ at, vote: v.vote, on: route.label, changes: routeChanges(route, hidden, s.dial), reason: v.reason });
     });
     return out;
   }).slice(0, limit);

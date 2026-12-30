@@ -284,6 +284,18 @@ describe("a recipe with no saved starting grind (llm-contract.md §9b)", () => {
     expect(await starts({ grinderId: id.ode })).toEqual([]); // never brewed on it
   });
 
+  it("GRIND-DIAL-24: on a dial with turns, never an old setting: not as the best brew's, a saved one or the history's", async () => {
+    await db.update(grinders).set({ dialStyle: "turns", clicksPerTurn: 60 }).where(eq(grinders.id, id.c40));
+    await db.update(brewLogs).set({ actualGrindSetting: 2.75, rating: 5 }).where(eq(brewLogs.id, log.day2!));
+    expect(await starts()).toEqual([]);
+    const { history } = (await loadSuggestContext(request("bean")))!;
+    expect(history.recipes.find((r) => r.name === "Strong V60")!.best).toMatchObject({ grindSetting: null, grinder: "C40" });
+    // A lower rated brew with a setting that can be read is used instead of it, or of a saved old one.
+    await db.update(brewLogs).set({ recipeId: id.strong, actualGrindSetting: 162 }).where(eq(brewLogs.id, log.day1!));
+    await db.insert(recipeGrindSettings).values({ id: randomUUID(), recipeId: id.strong, grinderId: id.c40, setting: 2.75 });
+    expect(await starts()).toEqual([{ grinderName: "C40", setting: 162, settingUnit: "clicks from zero" }]);
+  });
+
   it("keeps the saved one", async () => {
     await db.insert(recipeGrindSettings).values({ id: randomUUID(), recipeId: id.strong, grinderId: id.c40, setting: 15 });
     expect(await starts()).toEqual([{ grinderName: "C40", setting: 15 }]);
@@ -355,6 +367,16 @@ describe("processParameterSuggestion", () => {
     expect(await processParameterSuggestion({ suggestionId })).toEqual({ status: "saved", id: suggestionId });
     expect(llm.mock.calls[0]![1].brews.map((b) => b.tastingNotes)).toEqual(["day5", "day1"]);
     expect(await row(suggestionId)).toMatchObject({ ...RESULT, status: "done", brewCount: 2, matches: null, model: "test-model", error: null, completedAt: expect.any(Date) });
+  });
+
+  it("GRIND-DIAL-23: leaves the settings out when the grinder's dial changed while the AI was writing", async () => {
+    const suggestionId = await pending();
+    llm.mockImplementation(async () => {
+      await db.update(grinders).set({ dialStyle: "turns", clicksPerTurn: 60 }).where(eq(grinders.id, id.c40));
+      return { suggestion: RESULT, usage: null };
+    });
+    expect(await processParameterSuggestion({ suggestionId })).toEqual({ status: "saved", id: suggestionId });
+    expect(await row(suggestionId)).toMatchObject({ status: "done", grindSetting: null, tempC: 94, ratio: 16, routes: [{ label: "A touch finer", grindSetting: null, tempC: 94 }] });
   });
 
   it("best match: saves how many brews came from each tier", async () => {

@@ -13,6 +13,7 @@ import { resolveAi } from "./ai/resolve.js";
 import { loadBean, selectBrews, withJoins } from "./context.js";
 import { loadBrewProfile } from "./brewProfile.js";
 import { db } from "./db.js";
+import { unitOf, usableSetting, type SettingUnit } from "./equipment.js";
 import { localBrewDate } from "./localDate.js";
 import { workspaceZone } from "./zone.js";
 import { requestLearnedPreferences } from "./llm.js";
@@ -25,7 +26,7 @@ import { loadFinishedRuns } from "@barista/shared/experimentRuns";
 export const LEARN_MAX_SIGNALS = 10;
 const FIRST_LOOKBACK_MS = 30 * 24 * 3600_000;
 
-export interface LearnBrew {
+export interface LearnBrew extends SettingUnit {
   day: string; // YYYY-MM-DD
   rating: number;
   method: string | null;
@@ -130,7 +131,8 @@ async function brewsSince(userId: string, workspaceId: string, since: Date, hidd
       recipe: b.recipeName,
       doseGrams: b.actualDoseGrams,
       waterGrams: b.actualWaterGrams,
-      grindSetting: b.actualGrindSetting,
+      grindSetting: usableSetting(b.grinder, b.actualGrindSetting),
+      ...unitOf(b.grinder),
       timeSec: b.actualTimeSec,
       tastingNotes: b.tastingNotes?.slice(0, 500) ?? null,
       route: b.suggestionId && b.suggestionRoute !== null ? (routes.get(b.suggestionId)?.[b.suggestionRoute]?.label ?? null) : null,

@@ -19,10 +19,12 @@ import {
   type ChatProposalStep,
 } from "@barista/shared/schema";
 import { movePourTemp } from "@barista/shared/brew";
+import type { Dial, DialStyle } from "@barista/shared/grindDial";
 import { recipeStepWarnings, type CheckedRecipe } from "@barista/shared/recipeChecks";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./db.js";
+import { changedDials, settingFromAi } from "./equipment.js";
 import { RATIO_RANGE } from "./llm.js";
 
 export const PROPOSAL_FENCE = "```proposal";
@@ -87,7 +89,7 @@ export interface RefTarget {
   // current: the recipe as saved, for checking a change to it (recipeStepWarnings).
   recipe?: { id: string; label: string; current?: CheckedRecipe } | null;
   brewer?: { id: string; label: string; kind: MethodKind } | null;
-  grinder?: { id: string; label: string; min: number | null; max: number | null } | null;
+  grinder?: { id: string; label: string; min: number | null; max: number | null; dialStyle: DialStyle } | null;
 }
 export type RefTable = Map<string, RefTarget>;
 
@@ -116,6 +118,7 @@ export async function refTable(attachments: readonly ChatAttachment[], workspace
             grinderName: grinders.name,
             min: grinders.settingMin,
             max: grinders.settingMax,
+            dialStyle: grinders.dialStyle,
           })
           .from(brewLogs)
           .leftJoin(beans, eq(brewLogs.beanId, beans.id))
@@ -147,7 +150,7 @@ export async function refTable(attachments: readonly ChatAttachment[], workspace
         bean: r.beanId ? { id: r.beanId, label: beanLabel(r.roaster, r.beanName) } : null,
         recipe: r.recipeId && r.recipeName ? { id: r.recipeId, label: r.recipeName } : null,
         brewer: r.brewerId && r.brewerName && r.brewerKind ? { id: r.brewerId, label: r.brewerName, kind: r.brewerKind } : null,
-        grinder: r.grinderId && r.grinderName ? { id: r.grinderId, label: r.grinderName, min: r.min, max: r.max } : null,
+        grinder: r.grinderId && r.grinderName && r.dialStyle ? { id: r.grinderId, label: r.grinderName, min: r.min, max: r.max, dialStyle: r.dialStyle } : null,
       });
     } else if (a.kind === "recipe") {
       const r = recipeRows.find((x) => x.id === a.id);
@@ -312,8 +315,7 @@ export function checkProposal(raw: unknown, refs: RefTable): ChatProposal | null
     const brewer = recipeRef?.brewer ?? from?.brewer ?? null;
     const grinder = from?.grinder ?? null;
     // What doesn't apply is left out, as Suggest parameters does (§9b).
-    const onDial = (g: number) => !grinder || ((grinder.min === null || g >= grinder.min) && (grinder.max === null || g <= grinder.max));
-    const grindSetting = grinder && p.grindSetting != null && onDial(p.grindSetting) ? round(p.grindSetting, 2) : null;
+    const grindSetting = grinder && roundOr(settingFromAi({ dialStyle: grinder.dialStyle, settingMin: grinder.min, settingMax: grinder.max }, p.grindSetting ?? null), 2);
     const [lo, hi] = brewer?.kind === "espresso" ? RATIO_RANGE.espresso : RATIO_RANGE.filter;
     const ratio = p.ratio != null && p.ratio >= lo && p.ratio <= hi ? round(p.ratio, 2) : null;
     const tempC = roundOr(p.tempC, 1);
@@ -363,3 +365,12 @@ export const checkProposals = (blocks: readonly unknown[], refs: RefTable): Chat
     .map((b) => checkProposal(b, refs))
     .filter((p): p is ChatProposal => p !== null)
     .slice(0, CHAT_PROPOSALS_MAX);
+
+// The cards without a setting on a grinder whose dial changed while the reply
+// was written. dials: the ones it was written with. Call it in the
+// transaction that saves the reply (changedDials).
+export async function withoutChangedDials(tx: Parameters<typeof changedDials>[0], proposals: ChatProposal[], dials: ReadonlyMap<string, Dial>): Promise<ChatProposal[]> {
+  const used = new Set(proposals.flatMap((p) => (p.kind === "brew" && p.grinderId ? [p.grinderId] : [])));
+  const changed = await changedDials(tx, new Map([...dials].filter(([id]) => used.has(id))));
+  return proposals.map((p) => (p.kind === "brew" && p.grinderId && changed.has(p.grinderId) ? { ...p, grinderId: null, grinderLabel: null, grindSetting: null } : p));
+}

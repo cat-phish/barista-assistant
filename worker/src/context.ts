@@ -31,7 +31,6 @@ import {
   type RoastType,
   type BrewLog,
   type CoffeeSpecies,
-  type Grinder,
   type Brewer,
   type MarkKind,
   type RecipeStyle,
@@ -55,15 +54,9 @@ import { loadPreferences, type PreferencesInput } from "./preferences.js";
 import { loadBrewProfile } from "./brewProfile.js";
 import { experimentCup, experimentResultLines, type ExperimentCupInfo } from "./experiments.js";
 import { brewStepTemps, type AiStep } from "./stepTemps.js";
+import { dialColumns, grinderColumns, unitOf, usableSetting, type GrinderInfo, type SettingUnit } from "./equipment.js";
+export type { GrinderInfo } from "./equipment.js";
 
-// The grinder a grind setting refers to, with whatever details are recorded
-// (range and step size let the LLM talk in clicks, the usual adjustment sizes
-// its grind moves; speed is for variable-speed grinders).
-// docs/api/llm-contract.md §9.
-export type GrinderInfo = Pick<
-  Grinder,
-  "name" | "adjustment" | "settingMin" | "settingMax" | "stepSize" | "usualAdjustment" | "burrType" | "burrSizeMm" | "power" | "variableSpeed" | "rpmMin" | "rpmMax"
->;
 // The water a brew was made with: its name and whatever figures are recorded
 // (mg/L; GH and KH as CaCO3). docs/api/water-profiles.md §3c.
 export type WaterInfo = Pick<
@@ -118,7 +111,7 @@ export interface BrewSummary {
   // How far this brew moved the step temps that follow its water temp
   // (docs/api/recipes.md §5); null = none, or no difference.
   stepTempShiftC: number | null;
-  actualGrindSetting: number | null; // the number on the grinder's dial
+  actualGrindSetting: number | null; // the number on the grinder's dial, or its total clicks (equipment.ts)
   grindRpm: number | null; // grinder speed, variable-speed grinders only
   steeping: boolean; // a long cold brew started and not finished: no result yet
   // Beans weighed before grinding and grounds out; retention = in − out
@@ -189,6 +182,9 @@ export function scaledAmount(value: number | null, unit: string | null, factor: 
   return unit ? `${n} ${unit}` : String(n);
 }
 
+// A recipe's setting for a grinder, with its unit on a dial with turns.
+type StartingPoint = { grinderName: string; setting: number } & SettingUnit;
+
 export interface BrewContext {
   // roastLevel: one of ROAST_LEVELS (light … dark), or null if unknown.
   // detailedRoastLevel (cinnamon … french), roastType (filter, espresso,
@@ -218,7 +214,7 @@ export interface BrewContext {
   // points (per grinder; the brew's grinder is in grinderName) are always
   // the live recipe's. For an analysis the steps, step temps and finish
   // window are already the brew's (scaledToBrew, brewStepTemps).
-  recipe: (Omit<RecipeCopy, "steps" | "stepTempsFollowBrew"> & { steps: AiStep[]; grindStartingPoints: Array<{ grinderName: string; setting: number }> }) | null;
+  recipe: (Omit<RecipeCopy, "steps" | "stepTempsFollowBrew"> & { steps: AiStep[]; grindStartingPoints: StartingPoint[] }) | null;
   // Only this brew, no earlier ones (docs/api/llm-contract.md §9).
   brew: BrewSummary;
   drink: DrinkInfo | null; // the brew's drink, if any
@@ -506,20 +502,7 @@ export function selectBrews() {
       recipeName: recipes.name,
       recipeStyle: { name: recipeStyles.name, brewsLike: recipeStyles.brewsLike },
       methodKind: brewers.kind,
-      grinder: {
-        name: grinders.name,
-        adjustment: grinders.adjustment,
-        settingMin: grinders.settingMin,
-        settingMax: grinders.settingMax,
-        stepSize: grinders.stepSize,
-        usualAdjustment: grinders.usualAdjustment,
-        burrType: grinders.burrType,
-        burrSizeMm: grinders.burrSizeMm,
-        power: grinders.power,
-        variableSpeed: grinders.variableSpeed,
-        rpmMin: grinders.rpmMin,
-        rpmMax: grinders.rpmMax,
-      },
+      grinder: grinderColumns,
       water: {
         name: waterProfiles.name,
         tdsPpm: waterProfiles.tdsPpm,
@@ -695,13 +678,15 @@ async function recipeAsBrewed(brew: BrewLog): Promise<BrewContext["recipe"]> {
   return { ...copy, steps: brewStepTemps(brew.recipeCopy, brew.stepTempShiftC), grindStartingPoints: brew.recipeId ? await grindStartingPointsOf(brew.recipeId) : [] };
 }
 
-function grindStartingPointsOf(recipeId: string): Promise<Array<{ grinderName: string; setting: number }>> {
-  return db
-    .select({ grinderName: grinders.name, setting: recipeGrindSettings.setting })
+// Without old settings its grinder's dial can't read (GRIND-DIAL-24).
+async function grindStartingPointsOf(recipeId: string): Promise<StartingPoint[]> {
+  const rows = await db
+    .select({ grinderName: grinders.name, setting: recipeGrindSettings.setting, dial: dialColumns })
     .from(recipeGrindSettings)
     .innerJoin(grinders, eq(recipeGrindSettings.grinderId, grinders.id))
     .where(eq(recipeGrindSettings.recipeId, recipeId))
     .orderBy(asc(grinders.name));
+  return rows.flatMap(({ dial, ...p }) => (usableSetting(dial, p.setting) === null ? [] : [{ ...p, ...unitOf(dial) }]));
 }
 
 // Its step temps are the ones at its target (STEP-TEMPS-21).
