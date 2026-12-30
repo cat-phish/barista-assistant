@@ -88,12 +88,14 @@ Changing the dial of a grinder with history
 - GRIND-DIAL-24: When the old dial is a plain number, a setting that can't be read, such as 2.75 on a dial with 60 clicks per turn,
   is listed in the dialog with its brew or recipe and left alone. Afterwards it shows as "2.75
   (old setting)" and isn't used for charts, last settings, suggestions or the AI. Editing the
-  brew or recipe fixes it.
+  brew or recipe fixes it. A whole number that can't be read, such as 200 (it would be 200
+  turns), refuses the change as in GRIND-DIAL-39: left alone, it would look like a normal 3.20.
 - GRIND-DIAL-39: When the old dial already has turns, "Read old settings" is refused if any setting
   can't exist on the new dial. Example: 2.45 when going from 60 to 40 clicks per turn. Nothing
   changes, and the dialog lists the brews, recipes or starting points to fix first. Leaving them
   alone would be wrong here: 2.45 is stored as 165, which looks like a normal setting on the new
-  dial.
+  dial. Such a setting on a saved suggestion or a chat's proposal card is emptied instead, since
+  nobody can edit those, and the dialog says how many.
 - GRIND-DIAL-25: A typed Usual adjustment can't be converted, since it is a distance and not
   a setting. The dialog shows the old value and asks for it in clicks. It can be left empty.
 - GRIND-DIAL-26: A choice that rewrites settings follows Recalibrate's permission rule
@@ -223,6 +225,9 @@ Settled 2026-12-29: rewriting old settings needs the red button and "I understan
 Settled while planning the cycle, 2026-12-29: a change between two dials with turns is refused
 while a setting can't exist on the new one (GRIND-DIAL-39), and chat proposal cards are converted
 too (GRIND-DIAL-23).
+Amended while building PR 7, 2026-12-30, for the user to confirm: a whole old number that can't be
+read refuses the change (GRIND-DIAL-24), and one on a suggestion or chat card is emptied
+(GRIND-DIAL-39).
 
 Decided while drafting; say so if one is wrong:
 

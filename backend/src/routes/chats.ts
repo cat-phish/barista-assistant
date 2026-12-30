@@ -679,8 +679,8 @@ const finished = async (workspaceId: string, chatId: string, messageId: string):
 
 // The reply as server-sent events: see "The reply stream" in chat.md §12.
 // Each stream blocks on Redis, so each has a connection of its own.
-// Dismissing a proposal card, or bringing it back (docs/api/chat.md §12,
-// "Proposals"). Changes nothing else, so any member can on their own chat.
+// Dismissing a proposal card, or bringing it back (docs/api/chat.md §12, "Proposals"): any member,
+// on their own chat. Writes only the state, so a dial change converting the card's setting isn't undone.
 chatsRouter.put("/:chatId/messages/:messageId/proposals/:index", async (req: Request<StreamParams & { index: string }>, res: Response<{ proposals: ShownProposal[] }>) => {
   const userId = authedUserId(req);
   const { workspaceId, chatId, messageId } = req.params;
@@ -696,7 +696,7 @@ chatsRouter.put("/:chatId/messages/:messageId/proposals/:index", async (req: Req
     return;
   }
   const next = proposals.map((p, i) => (i === index ? { ...p, state: body.state } : p));
-  await db.update(aiChatMessages).set({ proposals: next }).where(eq(aiChatMessages.id, messageId));
+  await db.update(aiChatMessages).set({ proposals: sql`JSON_SET(${aiChatMessages.proposals}, ${`$[${index}].state`}, ${body.state})` }).where(eq(aiChatMessages.id, messageId));
   res.json((await withDials(workspaceId, [{ proposals: next }]))[0]!);
 });
 

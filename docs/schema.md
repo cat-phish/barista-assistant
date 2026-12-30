@@ -556,7 +556,9 @@ export const grinders = mysqlTable(
     // Optional details (docs/api/grinders.md §3b). The range and step let the AI
     // talk in clicks/steps; the rest is reference.
     adjustment: varchar("adjustment", { length: 20 }).$type<GrinderAdjustment>(), // GRINDER_ADJUSTMENTS
-    // How the dial writes a setting (grindDial.ts). With turns, every setting is total clicks from zero.
+    // How the dial writes a setting (grindDial.ts). With turns, every setting is total clicks from zero,
+    // except an old one that couldn't be read when the dial changed: that one isn't a whole number
+    // (docs/api/grinders.md §3b, "Changing the dial").
     dialStyle: varchar("dial_style", { length: 10 }).$type<DialStyle>().default("plain").notNull(), // DIAL_STYLES
     clicksPerTurn: int("clicks_per_turn"), // for numbers: numbersPerTurn × clicksPerNumber
     numbersPerTurn: int("numbers_per_turn"),

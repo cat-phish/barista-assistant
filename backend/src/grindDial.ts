@@ -3,7 +3,7 @@
 // settings, and which settings a dial takes.
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
-import { DIAL_STYLES, hasTurns, MAX_CLICKS, type Dial } from "@barista/shared/grindDial";
+import { DIAL_STYLES, hasTurns, isOldSetting, MAX_CLICKS, type Dial } from "@barista/shared/grindDial";
 import { brewLogs, experiments, grinders, recipeGrindSettings, type Grinder } from "@barista/shared/schema";
 import type { db } from "./db.js";
 
@@ -65,7 +65,7 @@ export async function hasGrindHistory(tx: Tx, grinder: Pick<Grinder, "id" | "set
 
 // What's wrong with a setting on this dial, beyond grindSettingSchema, or null.
 export function settingError(dial: Dial, setting: number | null | undefined): string | null {
-  return hasTurns(dial) && setting != null && !Number.isInteger(setting) ? `must be whole clicks from 0 to ${MAX_CLICKS} on a dial with turns` : null;
+  return setting != null && isOldSetting(dial, setting) ? `must be whole clicks from 0 to ${MAX_CLICKS} on a dial with turns` : null;
 }
 
 // Why a recipe's starting points (each grinder once) can't be saved, or null:

@@ -21,6 +21,10 @@ export const MAX_CLICKS = 9999;
 
 export const hasTurns = (dial: Dial): dial is TurnsDial => dial.dialStyle !== "plain";
 
+// A setting from before the dial counted in turns that couldn't be read
+// (GRIND-DIAL-24). Shown as it is, and used for nothing.
+export const isOldSetting = (dial: Pick<Dial, "dialStyle">, setting: number): boolean => dial.dialStyle !== "plain" && !Number.isInteger(setting);
+
 // What's wrong with a dial's fields, starting with the field's name, or null.
 export function dialError(dial: Dial): string | null {
   const { dialStyle, clicksPerTurn, numbersPerTurn, clicksPerNumber } = dial;

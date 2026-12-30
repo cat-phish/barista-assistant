@@ -5,7 +5,7 @@
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL } from "drizzle-orm";
 import type { MySql2Database } from "drizzle-orm/mysql2";
 import { zoneOffsetMinutes } from "./localDate.js";
-import type { Dial } from "./grindDial.js";
+import { isOldSetting, type Dial } from "./grindDial.js";
 import { settingsZone } from "./zone.js";
 import * as schema from "./schema.js";
 import {
@@ -82,7 +82,7 @@ export interface StatsBrew {
   timeSec: number;
   expectedFinishMinSec: number | null;
   expectedFinishMaxSec: number | null;
-  grindSetting: number | null;
+  grindSetting: number | null; // null too for one its dial can't read (GRIND-DIAL-24)
   beanWeightInGrams: number | null;
   groundWeightOutGrams: number | null;
   tempC: number | null;
@@ -222,6 +222,7 @@ async function loadBrews(db: Database, workspaceId: string, callerId: string, q:
       expectedFinishMinSec: brewLogs.expectedFinishMinSec,
       expectedFinishMaxSec: brewLogs.expectedFinishMaxSec,
       grindSetting: brewLogs.actualGrindSetting,
+      dialStyle: grinders.dialStyle,
       beanWeightInGrams: brewLogs.beanWeightInGrams,
       groundWeightOutGrams: brewLogs.groundWeightOutGrams,
       tempC: brewLogs.actualTempC,
@@ -236,6 +237,7 @@ async function loadBrews(db: Database, workspaceId: string, callerId: string, q:
     .leftJoin(recipes, eq(brewLogs.recipeId, recipes.id))
     .leftJoin(recipeStyles, eq(brewLogs.styleId, recipeStyles.id))
     .leftJoin(drinks, eq(brewLogs.drinkId, drinks.id))
+    .leftJoin(grinders, eq(brewLogs.grinderId, grinders.id))
     .where(and(...conditions))
     .orderBy(asc(brewLogs.timestamp), asc(brewLogs.id));
   // A brew logged without its own offset (older ones) gets the workspace
@@ -249,7 +251,7 @@ async function loadBrews(db: Database, workspaceId: string, callerId: string, q:
   });
   // The same test as countsAsBrew, on rows already loaded.
   const experimentCups = inDates.flatMap((r) => (r.experimentOption && !r.experimentCountsAsBrew ? [{ id: r.id, timestamp: r.timestamp, utcOffsetMinutes: r.utcOffsetMinutes, userId: r.userId, experimentId: r.experimentId }] : []));
-  const inRange = inDates.filter((r) => !r.experimentOption || r.experimentCountsAsBrew).map(({ experimentCountsAsBrew: _counts, ...r }) => r);
+  const inRange = inDates.filter((r) => !r.experimentOption || r.experimentCountsAsBrew).map(({ experimentCountsAsBrew: _counts, dialStyle, ...r }) => (dialStyle && r.grindSetting !== null && isOldSetting({ dialStyle }, r.grindSetting) ? { ...r, grindSetting: null } : r));
   const ids = inRange.map((r) => r.id);
   const [tools, problems, guestIds, servings, flavors] = await Promise.all([toolIdsFor(db, ids), problemIdsFor(db, ids), guestIdsFor(db, ids), servingsFor(db, ids), flavorsFor(db, ids)]);
   const brews = inRange.map((r) => ({
