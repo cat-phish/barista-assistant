@@ -83,10 +83,53 @@ stored as 162.
   starting point's `setting` must be whole numbers (0–9999), else `400`.
 - A grinder **has history** when a brew, a recipe, a starting point, its range
   or an experiment's baseline holds a setting for it. A change that would give
-  those settings another meaning is refused with `409` and
+  those settings another meaning needs a choice, `oldSettings` ("Changing the
+  dial" below). Without it the answer is `409` and
   `"code": "dial_needs_choice"`, and nothing in that `PATCH` is saved. Switching
   between `turns` and `numbers` with the same `clicksPerTurn` only changes how
   settings are written, so it saves.
+
+**Changing the dial** of a grinder with history. `oldSettings` says what the
+saved numbers are:
+
+- `totals`: they're already total clicks. The numbers stay: 162 is now written
+  as 2.42. This is the only choice when going back to `plain` (`read` is a
+  `400`).
+- `read`: each is taken as the old dial wrote it and read again on the new one.
+  2.42 on a plain K6 becomes 162.
+
+`read` rewrites, all together or not at all:
+
+- the grind setting of the grinder's brews;
+- its recipe settings;
+- experiments' base settings;
+- its starting points and range;
+- the settings on saved suggestions, with their routes;
+- the settings on AI chats' proposal cards.
+
+Text the AI wrote keeps its old numbers. An owner can always do it. A barista
+can only when every brew and experiment with a setting for the grinder is their
+own, else `403`.
+
+- **An old "2.4".** It was stored as the same number as 2.40. On a new dial
+  with more than 10 clicks per turn (`numbers`: more than 10 numbers per turn)
+  it can mean 40 clicks or 4. `oneDecimal` says which: `tens` (40, the default)
+  or `units` (4), for all of them.
+- **A setting that can't be read, not a whole number,** such as 2.75 with 60
+  clicks per turn: it's left as it is. It's then an **old setting**
+  (`isOldSetting` in `grindDial.ts`), which isn't used for `last-setting` or
+  the stats (§11). Editing the brew or recipe fixes it.
+- **A whole number that can't be read:** nothing changes, and the answer is
+  `409` with `"code": "dial_unreadable"` and the list in `unreadable`. Left
+  alone it would look like a normal setting. Examples: 165 (2.45) when going
+  from 60 to 40 clicks per turn, or 200 on a plain K6, which would be 200
+  turns. On a saved suggestion or a chat card, which nobody can edit, such a
+  setting is emptied instead.
+- **Settings sent in the same `PATCH`** (range, starting points) are already on
+  the new dial. They replace the old ones and aren't converted, so don't send
+  the ones that didn't change.
+- **From `plain` with `read`**, `usualAdjustment` and `stepSize` are cleared
+  unless they're sent: they're distances on the old dial, not clicks.
 
 **Starting points.** What a recipe's grind for this grinder starts at
 (clients only; the server stores them). When a grinder is added to a
@@ -132,11 +175,59 @@ the brews made with it (see `DELETE` below).
   otherwise). Brews keep the RPM they recorded.
   The dial's fields are checked together with the stored ones. A new
   `dialStyle` clears the fields it has no use for, and sending one of those
-  is a `400`.
+  is a `400`. A dial change on a grinder with history also needs
+  `"oldSettings": "read" | "totals"`, and `read` takes
+  `"oneDecimal": "tens" | "units"` ("Changing the dial" above). Both are
+  ignored when no saved setting changes its meaning.
 - **Success (`200 OK`):** `{ "grinder": { ...grinder } }`
-- **Errors:** `400`; `403` viewer; `404` not in this workspace; `409` name
-  taken, or with `"code": "dial_needs_choice"` a dial change on a grinder with
-  history ("Dial style" above).
+- **Errors:** `400`; `403` viewer, or a barista who may not rewrite the
+  settings; `404` not in this workspace; `409` name taken, or with a `code`:
+  - `dial_needs_choice`: a dial change on a grinder with history, without
+    `oldSettings`.
+  - `dial_unreadable`: some settings can't exist on the new dial. `unreadable`
+    lists them, as in the preview below.
+
+## `POST /api/workspaces/:workspaceId/grinders/:grinderId/dial-preview`
+
+What a dial change would do to the saved settings. It changes nothing.
+
+- **Auth Required:** `true` (role `owner` or `barista`)
+- **Body:** the new dial's fields, `oldSettings` (required) and `oneDecimal`,
+  as for `PATCH`. No other fields.
+- **Success (`200 OK`):**
+
+```json
+{
+  "counts": { "brews": 12, "recipes": 2, "startingPoints": 1, "experiments": 0 },
+  "examples": [{ "before": 2.42, "after": 162 }],
+  "unreadable": [
+    { "kind": "brew", "id": "uuid", "name": "Onyx Southern Weather", "timestamp": "2026-10-12T08:00:00.000Z", "setting": 2.75, "blocks": false }
+  ],
+  "emptied": 0,
+  "oneDecimal": { "setting": 2.4, "tens": 160, "units": 124 },
+  "mayApply": true
+}
+```
+
+  - `counts`: how many hold a setting for this grinder. `startingPoints`
+    includes the general one.
+  - `examples`: up to five different settings, the newest brews' first, as
+    stored before and after. Write `before` with the old dial and `after` with
+    the new one.
+  - `unreadable`: `kind` is `brew`, `recipe`, `experiment`, `startingSetting`,
+    `startingPoint`, `settingMin` or `settingMax`. `id` is the brew's, recipe's
+    or experiment's, else `null`. `name` is the brew's coffee, the recipe's or
+    experiment's name, or a starting point's method and style
+    (`"filter cold_brew"`). `timestamp` is the brew's. `blocks: true` is a
+    whole number, which refuses the change; the others are left alone.
+  - `emptied`: how many settings on suggestions and chat cards would be
+    emptied. Only the number, since chats are private.
+  - `oneDecimal`: set when the saved settings include an old "2.4" (above),
+    with one as the example and what it would become. `null` for a reading its
+    dial doesn't have, and when there's nothing to ask.
+  - `mayApply`: whether the caller may save this choice.
+- **Errors:** `400` a wrong dial, or `read` for a `plain` one; `403` viewer;
+  `404` not in this workspace.
 
 ## `GET /api/workspaces/:workspaceId/grinders/:grinderId/usage`
 
@@ -167,6 +258,7 @@ recipe. The brew flow uses it to pre-fill the grind when both are chosen.
   `{ "lastSetting": { "grindSetting": 20, "grindRpm": 900, "timestamp": "…", "brewLogId": "uuid" } | null }`
   (`grindRpm` is that brew's speed, or `null`).
   It's the newest such brew that has a grind setting (brews without one are
-  skipped), or `null` if there's none.
+  skipped, and so are old settings the dial can't read), or `null` if there's
+  none.
 - **Errors:** `400` missing/invalid `recipeId`; `404` grinder not in this
   workspace.

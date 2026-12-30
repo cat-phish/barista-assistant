@@ -11,7 +11,8 @@ import { BURR_TYPES, brewLogs, GRINDER_ADJUSTMENTS, GRINDER_POWER, grinders, typ
 import { decimalSchema, grindSettingSchema, optionalText, updateSchema } from "../validation.js";
 import { emptyAsNull, startingPointsSchema, unavailableMethodsSchema } from "../grinderStart.js";
 import { countsAsBrew } from "@barista/shared/statsRows";
-import { dialError, PLAIN_DIAL, type Dial } from "@barista/shared/grindDial";
+import { dialError, hasTurns, PLAIN_DIAL, type Dial } from "@barista/shared/grindDial";
+import { choiceError, choiceFields, convertSettings, previewDial, type DialPreview } from "../dialConvert.js";
 import { changesSettings, dialColumns, dialFields, hasGrindHistory, nextDial, settingError } from "../grindDial.js";
 
 // docs/api/grinders.md §3b
@@ -101,7 +102,8 @@ const createSchema = z
   .superRefine(rangeIssue)
   .refine((b) => (b.rpmMin ?? null) === null || b.variableSpeed === true, { path: ["rpmMin"], message: "an RPM range is only for a variable-speed grinder" })
   .transform(clearRangeTogether);
-const updateGrinderSchema = updateSchema({ ...grinderFields, archived: z.boolean() }).superRefine(rangeIssue).transform(clearRangeTogether);
+const updateGrinderSchema = updateSchema({ ...grinderFields, archived: z.boolean(), ...choiceFields }).superRefine(rangeIssue).transform(clearRangeTogether);
+const previewSchema = z.object({ ...dialFields, ...choiceFields }).strict();
 const lastSettingQuery = z.object({ recipeId: z.uuid() });
 
 const summary = {
@@ -175,13 +177,15 @@ grindersRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<{ g
 });
 
 grindersRouter.patch("/:grinderId", async (req: Request<GrinderParams>, res: Response<{ grinder: GrinderSummary }>) => {
-  if (!(await requireMembership(res, authedUserId(req), req.params.workspaceId, WRITE_ROLES))) return;
+  const userId = authedUserId(req);
+  const role = await requireMembership(res, userId, req.params.workspaceId, WRITE_ROLES);
+  if (!role) return;
   const body = parseBody(updateGrinderSchema, req, res);
   if (!body) return;
-  const { archived, ...fields } = body;
+  const { archived, oldSettings, oneDecimal, ...fields } = body;
 
   try {
-    const refused = await db.transaction(async (tx): Promise<[status: number, message: string, extra?: Record<string, string>] | null> => {
+    const refused = await db.transaction(async (tx): Promise<[status: number, message: string, extra?: Record<string, unknown>] | null> => {
       // Locked, so no brew or recipe gets a setting for it between the history check and the change.
       const [current] = await tx.select().from(grinders).where(inWorkspace(req.params)).for("update");
       if (!current) return [404, "Grinder not found"];
@@ -192,14 +196,29 @@ grindersRouter.patch("/:grinderId", async (req: Request<GrinderParams>, res: Res
       const dial = nextDial(current, fields);
       const wrong = dialIssue(dial, fields);
       if (wrong) return [400, wrong];
-      if (changesSettings(current, dial) && (await hasGrindHistory(tx, current))) {
-        return [409, "This grinder has saved settings, and they would mean something else on the new dial", { code: "dial_needs_choice" }];
+      let converted: Partial<Grinder> = {};
+      if (changesSettings(current, dial)) {
+        if (oldSettings) {
+          const choice = { oldSettings, oneDecimal };
+          const wrongChoice = choiceError(current, dial, choice);
+          if (wrongChoice) return [400, wrongChoice];
+          const result = await convertSettings(tx, current, dial, choice, { userId, role }, fields);
+          if (!result.ok) {
+            return result.forbidden
+              ? [403, "Only an owner can change these settings: some of the brews or experiments are someone else's"]
+              : [409, "Some saved settings don't exist on the new dial. Fix them first", { code: "dial_unreadable", unreadable: result.unreadable }];
+          }
+          converted = result.own;
+        } else if (await hasGrindHistory(tx, current)) {
+          return [409, "This grinder has saved settings, and they would mean something else on the new dial", { code: "dial_needs_choice" }];
+        }
       }
       await tx
         .update(grinders)
         .set({
           ...fields,
           ...dial,
+          ...converted,
           // Keep the original archive date if it's already archived.
           ...(archived === true ? { archivedAt: sql`COALESCE(${grinders.archivedAt}, NOW())` } : {}),
           ...(archived === false ? { archivedAt: null } : {}),
@@ -226,6 +245,29 @@ grindersRouter.patch("/:grinderId", async (req: Request<GrinderParams>, res: Res
   res.json({ grinder });
 });
 
+// What a dial change would do to the saved settings (GRIND-DIAL-21). Writes nothing.
+grindersRouter.post("/:grinderId/dial-preview", async (req: Request<GrinderParams>, res: Response<DialPreview>) => {
+  const userId = authedUserId(req);
+  const role = await requireMembership(res, userId, req.params.workspaceId, WRITE_ROLES);
+  if (!role) return;
+  const body = parseBody(previewSchema, req, res);
+  if (!body) return;
+  const { oldSettings, oneDecimal, ...fields } = body;
+  const choice = { oldSettings, oneDecimal };
+  const result = await db.transaction(async (tx): Promise<DialPreview | [status: number, message: string]> => {
+    const [current] = await tx.select().from(grinders).where(inWorkspace(req.params)).for("update");
+    if (!current) return [404, "Grinder not found"];
+    const dial = nextDial(current, fields);
+    const wrong = dialError(dial) ?? choiceError(current, dial, choice);
+    return wrong ? [400, wrong] : previewDial(tx, current, dial, choice, { userId, role });
+  });
+  if (Array.isArray(result)) {
+    sendError(res, ...result);
+    return;
+  }
+  res.json(result);
+});
+
 // Deleting unlinks what used it; GET /usage says what, for the warning
 // (docs/api/README.md, "Deleting"). Brews keep their record with the grinder unlinked; recipes lose their grind setting for it.
 grindersRouter.delete("/:grinderId", async (req: Request<GrinderParams>, res: Response) => {
@@ -246,7 +288,7 @@ grindersRouter.get(
     const query = parseQuery(lastSettingQuery, req, res);
     if (!query) return;
 
-    const [grinder] = await db.select({ id: grinders.id }).from(grinders).where(inWorkspace(req.params));
+    const [grinder] = await db.select(dialColumns).from(grinders).where(inWorkspace(req.params));
     if (!grinder) {
       sendError(res, 404, "Grinder not found");
       return;
@@ -260,6 +302,7 @@ grindersRouter.get(
           eq(brewLogs.grinderId, grinderId),
           eq(brewLogs.recipeId, query.recipeId),
           isNotNull(brewLogs.actualGrindSetting),
+          hasTurns(grinder) ? sql`MOD(${brewLogs.actualGrindSetting}, 1) = 0` : undefined, // not an old setting (isOldSetting)
           countsAsBrew // an experiment's step finer or coarser isn't where to start next (docs/api/experiments.md §6d)
         )
       )

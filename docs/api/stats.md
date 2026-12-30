@@ -115,7 +115,8 @@ out to keep the reply small.
     needs `brewsLike`.
   - `grindSetting`: the stored number, so the total clicks on a dial with
     turns. `lookups.grinders` carries each grinder's dial fields
-    (`grinders.md` §3b, "Dial style"), so a client can write it.
+    (`grinders.md` §3b, "Dial style"), so a client can write it. An old
+    setting the dial can't read ("Changing the dial") is `null`.
   - `drinkServingSize` and `drinkServingUnit`: the drink's default size
     (§5c), used when the brew didn't record its own.
   - `forMe`, `guestIds` and `unnamedGuests`: who it was for (§6, "Who

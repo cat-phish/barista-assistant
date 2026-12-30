@@ -9,7 +9,7 @@ export function sendError(
   res: Response,
   status: number,
   message: string,
-  extra?: Record<string, string | number>
+  extra?: Record<string, unknown>
 ): void {
   res.status(status).json({ ...extra, error: message } satisfies ErrorResponse);
 }
