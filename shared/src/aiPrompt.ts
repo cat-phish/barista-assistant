@@ -236,6 +236,17 @@ export const PROMPT_SECTION_TEXTS: readonly PromptSectionText[] = [
       "when given.",
   },
   {
+    key: "quickTastes",
+    label: "Quick tastes",
+    prompts: ["analysis", "suggest", "review"],
+    locked: false,
+    text:
+      "quickTastes are the barista's one-tap verdicts on a brew: what was off for them (\"too sour / acidic\", \"too " +
+      "weak\"), or \"just right\". Read them with the rating and tasting notes as the same tasting. They say which way " +
+      "to move the cup, not how far, and a taste they don't name wasn't necessarily fine. \"just right\" means that brew " +
+      "needs no change. When the brew's drink has ingredients they describe the finished drink, like drinkRating.",
+  },
+  {
     key: "servings",
     label: "Cold brew servings",
     prompts: ["analysis", "suggest"],

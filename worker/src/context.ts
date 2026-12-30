@@ -49,6 +49,7 @@ import { config } from "./config.js";
 import { localBrewDate } from "./localDate.js";
 import { effectiveRoastAge, type FreezePeriodLike } from "@barista/shared/roastAge";
 import type { AiDetail } from "@barista/shared/aiDetails";
+import { quickTasteWords } from "@barista/shared/quickTastes";
 import type { BrewProfile } from "@barista/shared/brewProfile";
 import { loadPreferences, type PreferencesInput } from "./preferences.js";
 import { loadBrewProfile } from "./brewProfile.js";
@@ -95,6 +96,9 @@ export interface BrewSummary {
   // The coffee's flavors picked on the wheel, in wheel order, each with its
   // place: "Blueberry (Fruity › Berry)" (docs/api/llm-contract.md §9).
   flavors: string[];
+  // One-tap verdicts in words: "too sour / acidic" (docs/api/llm-contract.md
+  // §9). Empty means none were picked.
+  quickTastes: string[];
   actualDoseGrams: number;
   actualWaterGrams: number | null; // null for espresso
   actualIceGrams: number | null; // flash chilled: ice in the server the hot water was brewed onto
@@ -295,6 +299,7 @@ export function summarize(
     prepTools: tools.get(brew.id) ?? [],
     problems: problems.get(brew.id) ?? [],
     flavors: flavors.get(brew.id) ?? [],
+    quickTastes: quickTasteWords(brew.quickTastes),
     actualDoseGrams: brew.actualDoseGrams,
     actualWaterGrams: brew.actualWaterGrams,
     actualIceGrams: brew.actualIceGrams,

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AiDetail } from "@barista/shared/aiDetails";
 import { scaledToBrew, type BrewContext, type BrewSummary } from "../src/context.js";
 import { analysisSent, buildCompletionRequest, buildSuggestRequest, onlySuggestionsThatApply, onlyWhatApplies, parseAnalysisMessage, parseSuggestionMessage, PRIVATE_SHOWN, suggestionSent } from "../src/llm.js";
+import { AI_DETAILS } from "@barista/shared/aiDetails";
 import { EMPTY_AI_PROMPT, INSTRUCTIONS_INTRO, NOTE_INTRO, PROMPT_SECTION_TEXTS, PROMPT_TEXT } from "@barista/shared/aiPrompt";
 import { PLAIN_DIAL } from "@barista/shared/grindDial";
 import { RESEARCH_FINDINGS, RESEARCH_VERSION, researchVersionNumber } from "@barista/shared/research";
@@ -69,6 +70,7 @@ const summary = (over: Partial<BrewSummary> = {}): BrewSummary => ({
   prepTools: [],
   problems: [],
   flavors: [],
+  quickTastes: [],
   actualDoseGrams: 15,
   actualWaterGrams: 250,
   actualIceGrams: null,
@@ -388,6 +390,16 @@ describe("what the workspace keeps from the AI (Settings → AI)", () => {
     expect((input.brew as Record<string, unknown>).flavors).toEqual(["Lemon (Fruity › Citrus)", "Papery (Off flavors › Stale)"]);
     expect(promptSections(input)).toContain("flavors");
     expect(promptSections(toLlmInput(context()))).not.toContain("flavors"); // none picked
+  });
+
+  it("EASY-MODE-43: sends quick tastes and explains them, whatever is hidden", () => {
+    const quickTastes = ["too sour / acidic", "too weak"];
+    const ctx = context({ brew: { quickTastes } });
+    const input = toLlmInput(ctx, new Set(AI_DETAILS));
+    expect((input.brew as Record<string, unknown>).quickTastes).toEqual(quickTastes);
+    expect(promptSections(input)).toContain("quickTastes");
+    expect(promptSections(input, BEAN_REVIEW_SECTIONS)).toContain("quickTastes");
+    expect(promptSections(toLlmInput(context()))).not.toContain("quickTastes"); // none picked
   });
 
   it("sizes grind moves by the grinder's usual adjustment, under Grinder details", () => {
@@ -849,10 +861,10 @@ it("a changed prompt text comes with a new version", () => {
     recap: [RECAP_PROMPT_VERSION, hash(RECAP_SYSTEM)],
     preferences: [PREFERENCES_PROMPT_VERSION, hash(PREFERENCES_SYSTEM)],
   }).toEqual({
-    analysis: ["2026-12-h", "df1ae0129887"],
-    chat: ["2026-12-f", "a5011967f91b"],
+    analysis: ["2026-12-i", "f5799b6bb8ee"],
+    chat: ["2026-12-g", "a5011967f91b"],
     chatSummary: ["2026-11-a", "0433f8942a84"],
-    recap: ["2026-12-a", "cc1817e70671"],
-    preferences: ["2026-12-a", "e909c1635ea4"],
+    recap: ["2026-12-b", "cc1817e70671"],
+    preferences: ["2026-12-b", "56b9a1a2b469"],
   });
 });

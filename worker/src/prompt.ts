@@ -21,15 +21,15 @@ import type { BrewerInfo, SuggestContext } from "./suggestContext.js";
 // compared across changes (npm run eval). Bump it whenever the input, the
 // prompt or the schema changes.
 // It carries the research version (@barista/shared/research) after the dot.
-export const PROMPT_VERSION = `2026-12-h.${RESEARCH_VERSION}`;
+export const PROMPT_VERSION = `2026-12-i.${RESEARCH_VERSION}`;
 // The chat's own prompt (CHAT_SYSTEM, CHAT_PROPOSALS, CHAT_GRIND): replies don't store
 // it, the eval's propose runs do (docs/api/llm-contract.md §9e).
-export const CHAT_PROMPT_VERSION = "2026-12-f";
+export const CHAT_PROMPT_VERSION = "2026-12-g";
 // A recap's summary (RECAP_SYSTEM, toPeriodInput, the schema), stored on the
 // recaps row (docs/api/llm-contract.md §9f).
-export const RECAP_PROMPT_VERSION = "2026-12-a";
+export const RECAP_PROMPT_VERSION = "2026-12-b";
 // Learning preferences (docs/api/llm-contract.md §9g).
-export const PREFERENCES_PROMPT_VERSION = "2026-12-a";
+export const PREFERENCES_PROMPT_VERSION = "2026-12-b";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type LlmInput = { [key: string]: Json };
@@ -462,6 +462,7 @@ export const PROMPT_SECTIONS: PromptSection[] = [
     when: (i) => anyBrew(i, "flavors"),
     text: PROMPT_TEXT.flavors,
   },
+  { key: "quickTastes", when: (i) => anyBrew(i, "quickTastes"), text: PROMPT_TEXT.quickTastes },
   {
     key: "servings",
     when: (i) => anyBrew(i, "servings"),
@@ -577,13 +578,11 @@ export const SUGGEST_SECTIONS: PromptSection[] = [
   PROMPT_SECTIONS.find((s) => s.key === "end")!,
 ];
 
-// A bean review: its own sections, and how drinks read.
+// A bean review: its own sections, and how drinks and quick tastes read.
 export const BEAN_REVIEW_SECTIONS: PromptSection[] = [
   { key: "reviewCore", when: () => true, text: PROMPT_TEXT.reviewCore },
   { key: "reviewOutput", when: () => true, text: PROMPT_TEXT.reviewOutput },
-  PROMPT_SECTIONS.find((s) => s.key === "drink")!,
-  PROMPT_SECTIONS.find((s) => s.key === "turnsDial")!,
-  PROMPT_SECTIONS.find((s) => s.key === "end")!,
+  ...PROMPT_SECTIONS.filter((s) => ["drink", "quickTastes", "turnsDial", "end"].includes(s.key)),
 ];
 
 // What the barista adds (docs/api/auth.md §1c): their own text for unlocked
@@ -724,7 +723,7 @@ export const PREFERENCES_SYSTEM =
   "current (mine: their list with ids, basis = brews or votes behind a line, source person = they wrote it; " +
   "proposals: changes already waiting for them; workspace: the household's own lines), what they did since you " +
   "last looked (votes: likes and dislikes on suggested routes, with what the route changed and their reason; " +
-  "analysisVotes: likes and dislikes on analyses' advice, with their reason; brews: rated brews, with tasting notes, " +
+  "analysisVotes: likes and dislikes on analyses' advice, with their reason; brews: rated brews, with tasting notes, quickTastes (one-tap verdicts on the cup), " +
   "the route they came from and the analysis given; experiments: experiments they finished, each comparing options " +
   "on one variable with what every cup held steady, the option they preferred (null: none), their note, the bean's " +
   "roast level and process, and each option's cups, mean rating and taste attributes 1-5), and profile: figures " +

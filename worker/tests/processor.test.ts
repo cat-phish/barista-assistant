@@ -521,6 +521,15 @@ describe("processBrewAnalysis", () => {
     expect((await brewOf("day7")).flavors).toEqual([]);
   });
 
+  it("EASY-MODE-43: tells the LLM a brew's quick tastes in words", async () => {
+    llm.mockResolvedValue(ANALYSIS);
+    await db.update(brewLogs).set({ quickTastes: ["too_sour", "too_weak"] }).where(eq(brewLogs.id, logIds.day8!));
+    await processBrewAnalysis({ brewLogId: logIds.day8! });
+    const context = llm.mock.calls[0]![1] as BrewContext;
+    expect(context.brew.quickTastes).toEqual(["too sour / acidic", "too weak"]);
+    expect((await brewOf("day7")).quickTastes).toEqual([]);
+  });
+
   it("reads flavors from the workspace's own wheel, saved labels and places for ones it doesn't have", async () => {
     llm.mockResolvedValue(ANALYSIS);
     await db.insert(flavorLexicons).values({

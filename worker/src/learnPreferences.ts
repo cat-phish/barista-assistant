@@ -8,6 +8,7 @@ import { and, desc, eq, gt, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { mergeLearned, withPreferenceDefaults, type AiPreferences, type LearnedChange } from "@barista/shared/aiPreferences";
 import type { AiDetail } from "@barista/shared/aiDetails";
 import type { PreferencesJobData } from "@barista/shared/jobs";
+import { quickTasteWords } from "@barista/shared/quickTastes";
 import { brewers, brewLogs, userPreferences, DEFAULT_WORKSPACE_SETTINGS, llmAnalyses, parameterSuggestions, users, withDefaults, workspaces } from "@barista/shared/schema";
 import { resolveAi } from "./ai/resolve.js";
 import { loadBean, selectBrews, withJoins } from "./context.js";
@@ -37,6 +38,7 @@ export interface LearnBrew extends SettingUnit {
   grindSetting: number | null;
   timeSec: number;
   tastingNotes: string | null;
+  quickTastes: string[]; // in words, as in the analysis
   route: string | null; // the suggested route it was brewed from
   analysis: string | null; // the latest analysis's next step
 }
@@ -135,6 +137,7 @@ async function brewsSince(userId: string, workspaceId: string, since: Date, hidd
       ...unitOf(b.grinder),
       timeSec: b.actualTimeSec,
       tastingNotes: b.tastingNotes?.slice(0, 500) ?? null,
+      quickTastes: quickTasteWords(b.quickTastes),
       route: b.suggestionId && b.suggestionRoute !== null ? (routes.get(b.suggestionId)?.[b.suggestionRoute]?.label ?? null) : null,
       analysis: analysis.get(b.id) ?? null,
     };
