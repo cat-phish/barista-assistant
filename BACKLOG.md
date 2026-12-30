@@ -113,7 +113,7 @@ the history of what was built and why; this file is what's next.
 
 - B-005 [idea] (2026-10-23, from backlog) Grind settings for multi-ring grinders
   - **Area:** Brewing & logging
-  - **Status:** idea
+  - **Status:** planned (grilled 2026-12-29)
   - **Why:** grind settings are numbers on the grinder's dial now (roadmap:
     numeric grind settings), which suits most grinders. Some grinders count in
     rings instead: a 1Zpresso says "2.1.0" (rotation, number, click), which
@@ -138,7 +138,7 @@ the history of what was built and why; this file is what's next.
 
 - B-006 [idea] (2026-11-08, from backlog) Usual grind adjustment: per method, or learned
   - **Area:** Brewing & logging
-  - **Status:** idea
+  - **Status:** planned (grilled 2026-12-29)
   - **Why:** each grinder now has one typed **Usual adjustment** (roadmap:
     usual grind adjustment per grinder) that the AI sizes its grind moves by.
     One number may not fit every brew: cold brew or espresso on the same
@@ -513,8 +513,8 @@ the history of what was built and why; this file is what's next.
       be used with, beside or instead of whole methods. The prep tools'
       "offered for" (methods plus brewers, `OfferedFor.vue`) is a pattern to
       follow. Which order wins: brewer, style, method, general?
-    - Left out for now: typical starting points for well-known grinders
-      (pairs with 4), and offering to update recipes still on an old
+    - Typical settings for well-known grinders are now B-116. Left out for
+      now: offering to update recipes still on an old
       filled-in value when a grinder's starting point changes.
   - **Size:** S–M
   - **Depends on:** nothing.
@@ -1247,6 +1247,29 @@ the history of what was built and why; this file is what's next.
   - **Depends on:** B-009.
   - **Open questions:** where the curve is stored, whether backups include it
     (rule 8) and whether the AI sees it (rule 9).
+
+- B-115 [idea] [medium] (2026-12-29, from grill) Easy mode for people who don't want to log data
+  - **Area:** Brewing & logging
+  - **Status:** planned (grilled 2026-12-29)
+  - **Why:** some members only want to follow a recipe. The log form after a
+    brew gets in their way.
+  - **Approach:** a personal setting. The Brew page shows only the main choices,
+    Finish saves the brew by itself, and a short page asks for stars and quick
+    tastes. Recipes, suggestions and scaling keep working.
+  - **Size:** L
+  - **Depends on:** nothing.
+
+- B-116 [idea] [medium] (2026-12-29, from grill) Typical grinder settings from the web, and recalibrating a grinder
+  - **Area:** AI suggestions
+  - **Status:** planned (grilled 2026-12-29)
+  - **Why:** with no brews or starting point for a recipe on a grinder, a
+    suggestion has to leave the grind blank.
+  - **Approach:** a button looks up the grinder's specs and typical range per
+    method, editable or typed by hand. An offset learned from well-rated brews
+    allows for calibration differences. Recalibrate shifts saved settings after
+    the zero point was moved.
+  - **Size:** L
+  - **Depends on:** B-005, since published settings are often in turns.
 
 ## Issues
 
