@@ -3,6 +3,9 @@
 export const GRINDER_ADJUSTMENTS = ["stepped", "stepless"] as const;
 export const BURR_TYPES = ["conical", "flat"] as const;
 export const GRINDER_POWER = ["manual", "electric"] as const;
+// How a grinder's typical settings are shifted to fit it (docs/api/grinders.md §3b, "Calibration offset").
+export const OFFSET_MODES = ["learned", "typed", "off"] as const;
+export type OffsetMode = (typeof OFFSET_MODES)[number];
 // Machine capabilities: who controls pre-infusion, flow and pressure.
 export const PREINFUSION_MODES = ["none", "automatic", "manual"] as const;
 export const PROFILE_CONTROLS = ["none", "manual", "programmable"] as const;

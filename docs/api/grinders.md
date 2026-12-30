@@ -38,6 +38,8 @@ grinder. Recipes are grinder-neutral.
   "typicalSettings": [
     { "method": "filter", "style": null, "from": 22, "to": 28, "url": "https://example.com/c40" }
   ],
+  "offsetMode": "learned",
+  "offsetValue": null,
   "unavailableMethods": ["stovetop"],
   "archivedAt": null,
   "createdAt": "2026-10-18T09:00:00.000Z"
@@ -65,6 +67,8 @@ Everything after `name` is optional (`null` when unknown):
 | `startingSetting` | the general starting point, on the dial like a grind setting (0 ≤ n < 10000, ≤ 2 decimals) |
 | `startingPoints` | up to 20 `{ method, style, setting }`: `method` one of `METHOD_KINDS`, `style` `null` (every style of the method) or one of that method's styles (`STYLES_BY_KIND`, not `other`), `setting` like `startingSetting`; each (method, style) once. `[]` is stored as `null` |
 | `typicalSettings` | up to 20 `{ method, style, from, to, url }`: `method` and `style` as in `startingPoints`, each (method, style) once; `from` and `to` like `startingSetting`, `from` < `to`; `url` the page they came from, an http(s) address of ≤ 1000 chars, or `null`. Every key is required. `[]` is stored as `null`. See "Typical settings" below |
+| `offsetMode` | `learned` (default), `typed` or `off` (`OFFSET_MODES`). Never `null`. See "Calibration offset" below |
+| `offsetValue` | a number with `typed`, otherwise `null`: −9999 to 9999, ≤ 2 decimals, whole clicks on a dial with turns. Positive is coarser |
 | `unavailableMethods` | the methods it can't grind for, each of `METHOD_KINDS` once; `[]` is stored as `null` |
 
 The range and step size are sent to the AI analysis so its reasoning can talk
@@ -136,12 +140,16 @@ own, else `403`.
   the ones that didn't change.
 - **From `plain` with `read`**, `usualAdjustment` and `stepSize` are cleared
   unless they're sent: they're distances on the old dial, not clicks.
+- **From `plain` to a dial with turns**, with `read` or `totals` or without
+  history, a typed calibration offset goes back to `learned` unless the body
+  sends an offset. It is a distance on the old dial too.
 
 In the app, the grinder form asks for this in a dialog
 (`DialChangeDialog.vue`). It opens when a preview has any `examples` or
 `unreadable`, so when something holds a setting. The form then sends only the
 range, starting points and typical settings the person changed, and `usualAdjustment` as typed in
-the dialog when the old dial was a plain number.
+the dialog when the old dial was a plain number. The dialog says when a typed
+calibration offset isn't kept.
 
 **Starting points.** What a recipe's grind for this grinder starts at
 (clients only; the server stores them). When a grinder is added to a
@@ -168,6 +176,26 @@ and aren't the person's own settings: those are starting points.
 - After a dial change, one end can be an old setting next to a converted one,
   so `from` may then be higher than `to`. A backup keeps such a row. Saving the
   form asks to fix it.
+
+**Calibration offset.** Two grinders of the same model can differ, because
+their zero points do. The offset is how far this grinder's settings sit from
+its typical settings. Positive is coarser. Example: well-rated filter brews at
+78, 81 and 84 clicks against a typical 60–90 (middle 75) give 81 − 75 = 6.
+
+- `offsetMode` says which offset is used:
+  - `learned`: worked out from the brews each time, and never stored (`GET
+    …/offset` below).
+  - `typed`: `offsetValue`, for every typical setting.
+  - `off`: none.
+- Sending another `offsetMode` clears `offsetValue`. Sending `typed` without a
+  value, or a value without `typed`, is a `400`.
+- `offsetFor` in `shared/src/calibrationOffset.ts` gives the offset for one
+  typical setting: the typed one, else the row's own learned one, else the
+  middle of the other rows'. Nothing uses it yet: suggestions will (B-116).
+- Recalibrate leaves a typed offset as it is, and its dialog says so. A learned
+  one follows the shifted brews.
+- The app shows the controls only when the workspace has a model, since only
+  suggestions use the offset. What was learned always shows.
 
 `createdAt` (read-only) is when the grinder was added; lists sort by it.
 
@@ -200,6 +228,7 @@ the brews made with it (see `DELETE` below).
   the same way. Setting `variableSpeed: false` clears the RPM range, and a
   range sent alone needs the grinder to already be variable speed (`400`
   otherwise). Brews keep the RPM they recorded.
+  `offsetMode` and `offsetValue` are checked together with the stored ones too.
   The dial's fields are checked together with the stored ones. A new
   `dialStyle` clears the fields it has no use for, and sending one of those
   is a `400`. A dial change on a grinder with history also needs
@@ -274,7 +303,7 @@ was moved (`docs/specs/features/F-GRINDER-DATA.md`). With −3, an old 20 become
   - `includeRecipes`: also shift the recipe settings, the starting points and
     the base settings of open experiments: all of them, whatever the dates.
   - `dryRun`: `true` changes nothing.
-- **Not shifted:** the dial's range and typical settings, old settings the dial can't read, finished
+- **Not shifted:** the dial's range, typical settings and a typed calibration offset, old settings the dial can't read, finished
   experiments, and settings the AI gave (suggestions and chat cards).
 - **Success (`200 OK`)**, the same for a dry run and the change:
 
@@ -317,7 +346,7 @@ own, so brews, charts and suggestions never mix settings from both.
   `rpmMax` and `unavailableMethods`.
 - **Stays with the old entry:** its brews and recipe settings,
   `startingSetting`, `startingPoints`, `typicalSettings`, `usualAdjustment` and `notes`. They are
-  `null` on the new one.
+  `null` on the new one. The calibration offset stays too; the new one's is `learned`.
 - **Success (`201 Created`):** `{ "grinder": { ...grinder } }`, the new entry.
 - **Errors:** `400` invalid body; `403` viewer; `404` not in this workspace;
   `409` name taken, by an archived grinder too. Nothing is added or archived
@@ -353,6 +382,30 @@ it under **Usual adjustment**, and an analysis or suggestion uses it when no
 - **Errors:** `404` not in this workspace.
 
 The calculation is `usualMoves` in `shared/src/usualMoves.ts`.
+
+## `GET /api/workspaces/:workspaceId/grinders/:grinderId/offset`
+
+The learned calibration offset, whatever `offsetMode` is
+(`docs/specs/features/F-GRINDER-DATA.md`). The grinder's page shows it in
+words. Nothing is stored.
+
+- **Auth Required:** `true` (any member)
+- **Success (`200 OK`):**
+  `{ "offset": 6, "brews": 3, "rows": [ { "method": "filter", "style": null, "offset": 6, "brews": 3 } ] }`
+  - `rows`: the typical settings with at least 3 well-rated brews, in the
+    grinder's order. `offset` is the median of those brews' settings minus the
+    middle of the row's range: whole clicks on a dial with turns, else rounded
+    to 0.01. Positive is coarser.
+  - `offset`: the median of the rows', or `null` when there are none.
+  - `brews`: how many brews the rows have together.
+- **Which brews count:** every member's, with a `rating` of 4 or more, or a
+  `drinkRating` of 4 or more when there is no `rating`. A brew counts for the
+  row its style or method uses ("Typical settings" above). Left out: brews
+  without a grind setting or a brewer, brews still steeping, experiment cups
+  kept apart, and old settings.
+- **Errors:** `404` not in this workspace.
+
+The calculation is `learnedOffset` in `shared/src/calibrationOffset.ts`.
 
 ## `DELETE /api/workspaces/:workspaceId/grinders/:grinderId`
 

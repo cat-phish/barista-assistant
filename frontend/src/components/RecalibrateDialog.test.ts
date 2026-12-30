@@ -192,3 +192,13 @@ it('opens empty again after a cancel', async () => {
   expect(page.find('.examples').exists()).toBe(false);
   expect(blocked()).toBe(true);
 });
+
+it('GRINDER-DATA-34: a typed offset stays, and the dialog says so', async () => {
+  const { page } = await open();
+  expect(page.text()).not.toContain('typed offset');
+  const grinder = page.props('grinder');
+  await page.setProps({ grinder: { ...grinder, offsetMode: 'typed', offsetValue: 6 } });
+  expect(page.text()).toContain("Your typed offset stays at +6. Check that it's still right.");
+  await page.setProps({ grinder: { ...grinder, offsetMode: 'typed', offsetValue: -2 } });
+  expect(page.text()).toContain('stays at −2.');
+});

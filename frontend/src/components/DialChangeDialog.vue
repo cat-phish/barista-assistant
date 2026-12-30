@@ -8,7 +8,7 @@ import type { DialChoice, DialPreview } from '../api/grinders';
 import type { Grinder } from '../api/types';
 import { coveredText } from '../lib/dialChange';
 import { DIAL_STYLE_LABELS, dialReading } from '../lib/dialForm';
-import { formatGrams, formatGrind, parseDecimal } from '../lib/format';
+import { formatGrams, formatGrind, formatSigned, parseDecimal } from '../lib/format';
 import { grindCell } from '../lib/grindChart';
 import { type Dial, hasTurns, writeDial } from '../lib/grindDial';
 import ConfirmDialog from './ConfirmDialog.vue';
@@ -20,6 +20,7 @@ const props = defineProps<{
   grinder: Grinder; // as saved, with its old dial
   dial: Dial; // the new one
   askUsual: boolean; // its usual adjustment is a distance on the old dial
+  dropsOffset: boolean; // so is its typed calibration offset, which isn't kept
   load: (choice: DialChoice) => Promise<DialPreview>;
   save: (answer: DialAnswer) => Promise<unknown>;
 }>();
@@ -148,6 +149,7 @@ async function confirm(): Promise<void> {
         <span v-if="parsedUsual?.ok === false" id="dial-usual-hint" class="field-error">{{ parsedUsual.error }}</span>
         <span v-else id="dial-usual-hint" class="hint">It was {{ formatGrams(grinder.usualAdjustment ?? 0) }} on the old dial, which can't be converted. Left empty, it's cleared.</span>
       </div>
+      <p v-if="dropsOffset">Its typed calibration offset of {{ formatSigned(grinder.offsetValue ?? 0) }} is from the old dial, so it goes back to the learned one.</p>
       <p v-if="!preview.mayApply" class="form-error" role="alert">Some of these brews or experiments are someone else's, so an owner has to do this.</p>
       <template v-else-if="reads && !blocking.length">
         <p>This rewrites all of them, and its settings on AI suggestions and chat cards. It can't be undone.</p>

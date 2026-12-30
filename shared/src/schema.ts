@@ -16,7 +16,7 @@ import {
   type AnyMySqlColumn,
 } from "drizzle-orm/mysql-core";
 import type {
-  BurrType, DilutionWith, GrinderAdjustment, GrinderPower, GrinderStartingPoint, GrinderTypicalSetting, MethodKind, Preinfusion, ProfileControl, RecipeStyle, StartTrigger, SteepTemp,
+  BurrType, DilutionWith, GrinderAdjustment, GrinderPower, GrinderStartingPoint, GrinderTypicalSetting, MethodKind, OffsetMode, Preinfusion, ProfileControl, RecipeStyle, StartTrigger, SteepTemp,
 } from "./equipment.js";
 import type { DialStyle } from "./grindDial.js";
 import { jsonValue } from "./jsonColumn.js";
@@ -941,6 +941,8 @@ export const grinders = mysqlTable(
     startingSetting: decimal("starting_setting", { precision: 6, scale: 2, mode: "number" }),
     startingPoints: jsonValue<GrinderStartingPoint[] | null>("starting_points"),
     typicalSettings: jsonValue<GrinderTypicalSetting[] | null>("typical_settings"), // the model's usual ranges, not the person's own
+    offsetMode: varchar("offset_mode", { length: 10 }).$type<OffsetMode>().default("learned").notNull(), // OFFSET_MODES: how far this grinder is from them
+    offsetValue: decimal("offset_value", { precision: 6, scale: 2, mode: "number" }), // only with typed; positive = coarser
     unavailableMethods: jsonValue<MethodKind[] | null>("unavailable_methods"), // can't grind for: hidden from those methods' grinder pickers
     archivedAt: timestamp("archived_at"), // null = active
     createdAt: timestamp("created_at").defaultNow().notNull(),

@@ -436,6 +436,9 @@ export type StartTrigger = (typeof START_TRIGGERS)[number];
 export type GrinderAdjustment = (typeof GRINDER_ADJUSTMENTS)[number];
 export type BurrType = (typeof BURR_TYPES)[number];
 export type GrinderPower = (typeof GRINDER_POWER)[number];
+// How a grinder's typical settings are shifted to fit it (docs/api/grinders.md §3b, "Calibration offset").
+export const OFFSET_MODES = ["learned", "typed", "off"] as const;
+export type OffsetMode = (typeof OFFSET_MODES)[number];
 // A grinder's starting point for a method (style null = all its styles) or
 // one of that method's styles (never "other").
 export interface GrinderStartingPoint {
@@ -594,6 +597,8 @@ export const grinders = mysqlTable(
     startingSetting: decimal("starting_setting", { precision: 6, scale: 2, mode: "number" }),
     startingPoints: jsonValue<GrinderStartingPoint[] | null>("starting_points"),
     typicalSettings: jsonValue<GrinderTypicalSetting[] | null>("typical_settings"), // the model's usual ranges, not the person's own
+    offsetMode: varchar("offset_mode", { length: 10 }).$type<OffsetMode>().default("learned").notNull(), // OFFSET_MODES: how far this grinder is from them
+    offsetValue: decimal("offset_value", { precision: 6, scale: 2, mode: "number" }), // only with typed; positive = coarser
     unavailableMethods: jsonValue<MethodKind[] | null>("unavailable_methods"), // can't grind for: hidden from those methods' grinder pickers
     archivedAt: timestamp("archived_at"), // null = active
     createdAt: timestamp("created_at").defaultNow().notNull(),

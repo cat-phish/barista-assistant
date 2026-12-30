@@ -27,7 +27,7 @@ async function populated() {
 
   const yeast = (await post("bean-processes", { name: "Yeast inoculated" })).process.id as string;
   await post("brewer-methods", { name: "Siphon", behaviour: "filter" });
-  const c40 = (await post("grinders", { name: "C40", startingSetting: 22, startingPoints: [{ method: "filter", style: "cold_brew", setting: 30 }], typicalSettings: [{ method: "filter", style: null, from: 22, to: 28, url: "https://example.com/c40" }], unavailableMethods: ["espresso"] })).grinder.id as string;
+  const c40 = (await post("grinders", { name: "C40", startingSetting: 22, startingPoints: [{ method: "filter", style: "cold_brew", setting: 30 }], typicalSettings: [{ method: "filter", style: null, from: 22, to: 28, url: "https://example.com/c40" }], offsetMode: "typed", offsetValue: -2.5, unavailableMethods: ["espresso"] })).grinder.id as string;
   const nano = (await post("roasting-machines", { name: "Nano 7", capacityGrams: 120 })).machine.id as string;
   const guji = (await post("green-coffees", { name: "Guji", processId: yeast, varieties: ["74110"], species: ["arabica"], originArea: "africa", weightBoughtGrams: 1000 })).greenCoffee.id as string;
   await post("roasts", { greenCoffeeId: guji, machineId: nano, greenGrams: 120, roastedGrams: 103, roastType: "filter", detailedRoastLevel: "city", firstCrackSec: 420, totalSec: 540 });
@@ -508,8 +508,8 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
       return (await owner.agent.get(`/api/workspaces/${restored.body.workspaceId}/grinders`)).body.grinders.find((g: { name: string }) => g.name === "JX");
     };
     expect(await restoredJx(backup)).toMatchObject({ ...dial, startingSetting: 34 });
-    const grinders = backup.tables.grinders.map((g: Record<string, unknown>) => Object.fromEntries(Object.entries(g).filter(([key]) => !(key in dial))));
-    expect(await restoredJx({ ...backup, tables: { ...backup.tables, grinders } })).toMatchObject({ dialStyle: "plain", clicksPerTurn: null, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false });
+    const grinders = backup.tables.grinders.map((g: Record<string, unknown>) => Object.fromEntries(Object.entries(g).filter(([key]) => !(key in dial) && !key.startsWith("offset"))));
+    expect(await restoredJx({ ...backup, tables: { ...backup.tables, grinders } })).toMatchObject({ offsetMode: "learned", offsetValue: null, dialStyle: "plain", clicksPerTurn: null, numbersPerTurn: null, clicksPerNumber: null, numbersBackwards: false });
   });
 
   it("test_GRINDER_DATA_16_keeps_typical_settings_also_with_an_end_the_new_dial_couldnt_read", async () => {
@@ -703,6 +703,8 @@ describe("workspace backup and restore (docs/api/backup.md §2b)", () => {
       [changed("grinders", { colour: "red" }), /tables\.grinders\[0\]\.colour/],
       [changed("grinders", { dialStyle: "rings" }), /tables\.grinders\[0\]\.dialStyle: must be one of/],
       [changed("grinders", { typicalSettings: [{ method: "filter", style: null, from: 22, to: 28, url: "javascript:alert(1)" }] }), /tables\.grinders\[0\]\.typicalSettings/],
+      [changed("grinders", { offsetMode: "guess" }), /tables\.grinders\[0\]\.offsetMode: must be one of/],
+      [changed("grinders", { offsetMode: "off" }), /tables\.grinders\[0\]\.offsetValue: only for a typed offset/],
       [changed("grinders", { dialStyle: "turns" }), /tables\.grinders\[0\]\.clicksPerTurn: must be a whole number/],
       [changed("brewers", { kind: "teapot" }), /tables\.brewers\[0\]\.kind: must be one of/],
       [changed("brewers", { startTrigger: "drop" }), /tables\.brewers\[0\]\.startTrigger: must be one of/],

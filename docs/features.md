@@ -191,6 +191,12 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   brew method or style on that grinder model, such as 22–28 for filter on a C40.
   You type it yourself; it's kept apart from Starting points, which are your own
   settings. Changing the dial converts the ranges, and Recalibrate leaves them.
+  **Calibration offset** says how far your grinder sits from those typical
+  settings: "Your grinder runs about 6 clicks coarser than typical, from 3
+  well-rated brews by everyone in this workspace." It is learned once 3 brews
+  rated 4 or more fit one typical setting, and follows the brews when they
+  change. With an AI model set up you can type your own or turn it off, for
+  everyone in the workspace.
   **Recalibrate** on a grinder's page shifts its saved settings after you moved
   its zero point: with − and 3, an old 20 becomes 17. It covers all brews or
   those between two days, and, unless you untick it, the recipes, starting
@@ -202,7 +208,7 @@ Adding and editing a brewer, grinder, ingredient or prep item happen on their ow
   **New burrs** on a grinder's page adds the grinder again with other burrs, such
   as "DF64 (SSP MP)", so settings from the two never mix. The new one gets the
   dial, range, step size, power, speed and the methods it can't grind for. Brews,
-  recipe settings, starting points, typical settings, the usual adjustment and notes stay with the
+  recipe settings, starting points, typical settings, the calibration offset, the usual adjustment and notes stay with the
   old one, which is archived unless you untick that.
   The AI works with the total clicks on a grinder whose dial has turns: its text
   talks in changes ("4 clicks finer"), and a setting it suggests is shown the

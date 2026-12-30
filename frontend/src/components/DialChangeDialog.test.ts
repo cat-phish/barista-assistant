@@ -7,7 +7,7 @@ import { type Dial, PLAIN_DIAL } from '../lib/grindDial';
 import DialChangeDialog from './DialChangeDialog.vue';
 
 const K6: Dial = { ...PLAIN_DIAL, dialStyle: 'turns', clicksPerTurn: 60 };
-const grinder = (dial: Dial) => ({ id: 'g', name: 'K6', ...dial, usualAdjustment: 0.03 }) as unknown as Grinder;
+const grinder = (dial: Dial) => ({ id: 'g', name: 'K6', ...dial, usualAdjustment: 0.03, offsetValue: 0.05 }) as unknown as Grinder;
 const preview = (change: Partial<DialPreview> = {}): DialPreview => ({
   counts: { brews: 12, recipes: 1, startingPoints: 0, experiments: 0 }, examples: [{ before: 2.42, after: 162 }], unreadable: [], emptied: 0, oneDecimal: null, mayApply: true, ...change,
 });
@@ -19,9 +19,9 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
 
-async function open(load: (choice: DialChoice) => Promise<DialPreview>, { from = PLAIN_DIAL, to = K6, askUsual = false }: { from?: Dial; to?: Dial; askUsual?: boolean } = {}) {
+async function open(load: (choice: DialChoice) => Promise<DialPreview>, { from = PLAIN_DIAL, to = K6, askUsual = false, dropsOffset = false }: { from?: Dial; to?: Dial; askUsual?: boolean; dropsOffset?: boolean } = {}) {
   const save = vi.fn().mockResolvedValue(undefined);
-  const page = mount(DialChangeDialog, { props: { open: false, grinder: grinder(from), dial: to, askUsual, load, save }, global: { stubs: { RouterLink: RouterLinkStub } } });
+  const page = mount(DialChangeDialog, { props: { open: false, grinder: grinder(from), dial: to, askUsual, dropsOffset, load, save }, global: { stubs: { RouterLink: RouterLinkStub } } });
   await page.setProps({ open: true });
   await flushPromises();
   const button = () => page.find('.actions button');
@@ -113,6 +113,12 @@ it('GRIND-DIAL-25: asks for the usual adjustment in whole clicks, or clears it',
   await page.find('#dial-usual').setValue('');
   await button().trigger('click');
   expect(save).toHaveBeenLastCalledWith({ oldSettings: 'totals', usualAdjustment: null });
+});
+
+it('GRINDER-DATA-28: says that a typed offset from a plain number is not kept', async () => {
+  expect((await open(async () => preview())).page.text()).not.toContain('calibration offset');
+  const { page } = await open(async () => preview(), { dropsOffset: true });
+  expect(page.text()).toContain('typed calibration offset of +0.05 is from the old dial, so it goes back to the learned one');
 });
 
 it('GRIND-DIAL-26: a barista who may not rewrite the settings is told an owner has to', async () => {

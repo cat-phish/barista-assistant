@@ -8,7 +8,7 @@ const c40WithStart: Grinder = {
   id: 'g', name: 'C40', notes: null, adjustment: 'stepped', settingMin: 0, settingMax: 40, stepSize: 1, usualAdjustment: null,
   burrType: 'conical', burrSizeMm: 39, power: 'manual', variableSpeed: false, rpmMin: null, rpmMax: null,
   startingSetting: 22, startingPoints: [{ method: 'espresso', style: null, setting: 8 }, { method: 'filter', style: 'cold_brew', setting: 30.5 }],
-  typicalSettings: [{ method: 'filter', style: null, from: 22, to: 28, url: 'https://example.com/c40' }], unavailableMethods: ['stovetop'],
+  typicalSettings: [{ method: 'filter', style: null, from: 22, to: 28, url: 'https://example.com/c40' }], offsetMode: 'typed', offsetValue: -2.5, unavailableMethods: ['stovetop'],
   archivedAt: null, createdAt: '2026-10-20T00:00:00.000Z',
 };
 
@@ -87,7 +87,7 @@ describe('summaries', () => {
 
 describe('a grinder with a dial that counts in turns (F-GRIND-DIAL)', () => {
   const JX: Dial = { dialStyle: 'numbers', clicksPerTurn: 30, numbersPerTurn: 10, clicksPerNumber: 3, numbersBackwards: true };
-  const jx: Grinder = { ...c40, ...JX, name: 'JX', settingMin: 30, settingMax: 63, stepSize: null, usualAdjustment: 3, startingSetting: 34, startingPoints: [{ method: 'espresso', style: null, setting: 36 }], typicalSettings: [{ method: 'filter', style: null, from: 60, to: 90, url: null }], unavailableMethods: null };
+  const jx: Grinder = { ...c40, ...JX, name: 'JX', settingMin: 30, settingMax: 63, stepSize: null, usualAdjustment: 3, offsetValue: 4, startingSetting: 34, startingPoints: [{ method: 'espresso', style: null, setting: 36 }], typicalSettings: [{ method: 'filter', style: null, from: 60, to: 90, url: null }], unavailableMethods: null };
 
   it('GRIND-DIAL-1: a new grinder and a plain one send a plain dial', () => {
     expect(grinderForm().dialStyle).toBe('plain');

@@ -10,6 +10,7 @@ export interface ParsedGrinder {
   errors: GrinderFormErrors;
   values: (Partial<GrinderDetails> & { name: string }) | null;
   askUsual: boolean; // the dialog asks for the usual adjustment in clicks (GRIND-DIAL-25)
+  dropsOffset: boolean; // a typed calibration offset isn't in clicks either: back to the learned one
 }
 const MIXED = "Write all of these the new dial's way, or save the new dial first";
 
@@ -19,13 +20,15 @@ const MIXED = "Write all of these the new dial's way, or save the new dial first
 // sent as the new dial reads it, so it can't be mixed with old ones.
 export function parseDialChange(form: GrinderForm, saved: Grinder): ParsedGrinder {
   const was = grinderForm(saved);
-  const same = (key: 'settingMin' | 'settingMax' | 'startingSetting' | 'usualAdjustment') => form[key] === was[key];
+  const same = (key: 'settingMin' | 'settingMax' | 'startingSetting' | 'usualAdjustment' | 'offsetValue') => form[key] === was[key];
   const oldRow = (row: GrinderForm['startRows'][number]) => was.startRows.some((r) => r.target === row.target && r.setting === row.setting);
   const keptRange = same('settingMin') && same('settingMax');
   const keptRows = form.startRows.length === was.startRows.length && form.startRows.every(oldRow);
   const wasTypical = (row: GrinderForm['typicalRows'][number]) => was.typicalRows.find((r) => r.target === row.target);
   const keptTypical = form.typicalRows.length === was.typicalRows.length && form.typicalRows.every((row) => row.from === wasTypical(row)?.from && row.to === wasTypical(row)?.to);
-  const askUsual = saved.dialStyle === 'plain' && form.dialStyle !== 'plain' && saved.usualAdjustment !== null && same('usualAdjustment');
+  const toTurns = saved.dialStyle === 'plain' && form.dialStyle !== 'plain';
+  const askUsual = toTurns && saved.usualAdjustment !== null && same('usualAdjustment');
+  const dropsOffset = toTurns && saved.offsetMode === 'typed' && same('offsetValue');
 
   const { errors, values } = parseGrinderForm({
     ...form,
@@ -34,6 +37,7 @@ export function parseDialChange(form: GrinderForm, saved: Grinder): ParsedGrinde
     ...(keptRows ? { startRows: [] } : {}),
     ...(keptTypical ? { typicalRows: [] } : {}),
     ...(askUsual ? { usualAdjustment: '' } : {}),
+    ...(dropsOffset ? { offsetMode: 'learned' } : {}),
   });
   if (!keptRange && form.settingMin.trim() && form.settingMax.trim() && (same('settingMin') || same('settingMax'))) errors.range = MIXED;
   if (!keptRows) {
@@ -46,7 +50,7 @@ export function parseDialChange(form: GrinderForm, saved: Grinder): ParsedGrinde
       if (row.from === wasTypical(row)?.from || row.to === wasTypical(row)?.to) errors.typicalRows = { ...errors.typicalRows, [i]: MIXED };
     });
   }
-  if (!values || Object.keys(errors).length) return { errors, values: null, askUsual };
+  if (!values || Object.keys(errors).length) return { errors, values: null, askUsual, dropsOffset };
   const sent: ParsedGrinder['values'] = { ...values };
   if (keptRange) {
     delete sent.settingMin;
@@ -55,7 +59,7 @@ export function parseDialChange(form: GrinderForm, saved: Grinder): ParsedGrinde
   if (same('startingSetting')) delete sent.startingSetting;
   if (keptRows) delete sent.startingPoints;
   if (keptTypical) delete sent.typicalSettings;
-  return { errors, values: sent, askUsual };
+  return { errors, values: sent, askUsual, dropsOffset };
 }
 
 // "12 brews, 2 recipes, 1 starting point"

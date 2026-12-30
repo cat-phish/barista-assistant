@@ -24,10 +24,12 @@ const found: DialPreview = { counts: { brews: 1, recipes: 0, startingPoints: 2, 
 const update = vi.spyOn(grindersApi, 'update');
 const preview = vi.spyOn(grindersApi, 'dialPreview');
 const usualMoves = vi.spyOn(grindersApi, 'usualMoves');
+const offset = vi.spyOn(grindersApi, 'offset');
 beforeEach(() => {
   saved = JX;
   preview.mockReset().mockResolvedValue(found);
   usualMoves.mockReset().mockResolvedValue({ usualMoves: [] });
+  offset.mockReset().mockResolvedValue({ offset: null, brews: 0, rows: [] });
   setActivePinia(createPinia());
   const workspaces = useWorkspaceStore();
   workspaces.workspaces = [{ id: 'w1', name: 'Home', slug: 'home', isPublicMenuEnabled: false, role: 'owner', settings: DEFAULT_WORKSPACE_SETTINGS, createdAt: '' }];
@@ -256,4 +258,39 @@ it('GRIND-DIAL-19, 23: typical settings follow a dial change like starting point
   // One end typed the new dial's way can't go with the other the old way.
   await page.find('.typical-row input').setValue('1.39');
   expect(page.find('.typical-row').text()).toContain('save the new dial first');
+});
+
+it('GRINDER-DATA-26, 28: the learned offset shows, and a typed one is saved with the grinder', async () => {
+  offset.mockResolvedValue({ offset: 6, brews: 3, rows: [] });
+  const { page, set, save } = await edit();
+  const card = page.find('.offset');
+  expect(offset).toHaveBeenCalledWith('w1', 'g');
+  expect(card.text()).toContain('about 6 clicks coarser than typical, from 3 well-rated brews');
+  await set('offset', '-2.5');
+  await save();
+  expect(update).not.toHaveBeenCalled();
+  expect(card.text()).toContain('Use a whole number');
+  await set('offset', '-2');
+  await save();
+  expect(update.mock.calls[0]?.[2]).toMatchObject({ offsetMode: 'typed', offsetValue: -2 });
+  // It was learned on the saved dial.
+  await set('clicks-per-turn', '40');
+  expect(card.text()).not.toContain('coarser than typical');
+});
+
+it('GRINDER-DATA-28: a plain number\'s typed offset isn\'t sent as clicks', async () => {
+  saved = { ...JX, dialStyle: 'plain', clicksPerTurn: null, offsetMode: 'typed', offsetValue: 0.05 };
+  const { page, set, save } = await edit();
+  await set('dial-style', 'turns');
+  await set('clicks-per-turn', '60');
+  await save();
+  const dialog = page.findComponent(DialChangeDialog);
+  expect(dialog.props()).toMatchObject({ open: true, dropsOffset: true });
+  await dialog.props('save')({ oldSettings: 'read' });
+  expect(update.mock.calls[0]?.[2]).toMatchObject({ offsetMode: 'learned', offsetValue: null });
+  // Typed again, it's in clicks.
+  await set('offset', '3');
+  expect(dialog.props('dropsOffset')).toBe(false);
+  await dialog.props('save')({ oldSettings: 'read' });
+  expect(update.mock.calls[1]?.[2]).toMatchObject({ offsetMode: 'typed', offsetValue: 3 });
 });
