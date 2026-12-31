@@ -2,7 +2,7 @@
 // The brew flow: set up (bean, recipe, AI starting point) -> timer -> log -> saved
 // (+ optional AI suggestion for next time). docs/api/README.md §6/§8,
 // docs/timer_architecture.md.
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { beansApi } from '../api/beans';
 import { brewLogsApi, type BrewLogInput } from '../api/brews';
@@ -57,6 +57,7 @@ import { grinderCanDo, grinderChoices } from '../lib/grinderStart';
 import { convertSize, defaultSize, formatSize, SERVING_UNITS, sizeFactor, type Size } from '../lib/servings';
 import AppHeader from '../components/AppHeader.vue';
 import BrewMoreOptions from '../components/BrewMoreOptions.vue';
+import EasyRating from '../components/EasyRating.vue';
 import BrewSaved, { type SteepStarted } from '../components/BrewSaved.vue';
 import BrewSetupBatch from '../components/BrewSetupBatch.vue';
 import BrewSetupDetails from '../components/BrewSetupDetails.vue';
@@ -875,7 +876,7 @@ function brewInput(beanUsed: Bean, values: BrewValues, firstDropSec: number | nu
     ],
   };
 }
-function showSaved(brewLog: BrewLog, unrated: boolean): void {
+function showSaved(brewLog: BrewLog, unrated = brewLog.rating === null && brewLog.drinkRating === null): void {
   savedLogId.value = brewLog.id;
   savedUnrated.value = unrated;
   savedDueAt.value = brewLog.analysisDueAt;
@@ -910,9 +911,11 @@ async function save(): Promise<void> {
 // Easy mode: Finish saves the brew by itself (useEasySave.ts). If something it
 // can't be saved without is wrong after all, the log form asks for it.
 const unsavedValues = ref<UnsavedValue[]>([]);
+const toRate = shallowRef<BrewLog | null>(null); // just saved, on the rating page
 const easySave = useEasySave((brewLog, input) => {
   rememberBrew({ ...input, actualYieldGrams: null }); // no vessel was chosen
-  showSaved(brewLog, true);
+  toRate.value = brewLog;
+  stage.value = 'rating';
 });
 const easyBrew = (from: BrewDraft) =>
   parseEasyBrew(from, {
@@ -948,12 +951,17 @@ function undoFinishOffset(): void {
   finishTap.value = null;
 }
 
-function brewAgain(): void {
+// Also the rating page's Undo: setup as it was, with what the brew repeated.
+function backToSetup(): void {
   undoScaleFill();
   easySave.reset();
   unsavedValues.value = [];
+  toRate.value = null;
   finishTap.value = null;
   stage.value = 'setup';
+}
+function brewAgain(): void {
+  backToSetup();
   savedLogId.value = null;
   savedDueAt.value = null;
   reminder.value = null;
@@ -1538,6 +1546,9 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       </template>
       <h1 v-else role="status">Saving…</h1>
     </section>
+
+    <!-- 3c. Its rating page. -->
+    <EasyRating v-else-if="stage === 'rating' && toRate" :log="toRate" :guests="guests" :unsaved="unsavedValues" @done="(log) => showSaved(log)" @undone="backToSetup" />
 
     <!-- 4. Saved -->
     <template v-else>

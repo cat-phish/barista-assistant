@@ -139,7 +139,10 @@
     notifications land, `docs/api/notifications.md` §1b), sent in
     `saveRating()`, and shown in the journal entry's details card —
     respecting Settings → Fields (`useFieldVisibility`) the same way as
-    `BrewFields.vue`.
+    `BrewFields.vue`. Exception: the quick taste buttons
+    (`QuickTastes.vue`) are only on easy mode's rating form
+    (`EasyRating.vue`, `docs/specs/features/F-EASY-MODE.md`); the details
+    card still shows what was picked.
 18. **Local plans live in `.plans/`:** store working plans that aren't
     product-level `BACKLOG.md` items (e.g. cleanup/refactoring
     sprints, multi-PR execution playbooks, temporary migration checklists)

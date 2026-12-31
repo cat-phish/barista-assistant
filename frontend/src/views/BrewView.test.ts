@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, type RouterLink, RouterView } from 'vue-router';
 import type { ChatProposal } from '../api/chats';
 import type { Brewer, BrewLog, Grinder, Guest, Recipe, RecipeStep, User } from '../api/types';
+import BrewSaved from '../components/BrewSaved.vue';
 import { DEFAULT_PREFERENCES, DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
 import { fakeBluetooth, fakeScale, weighing } from '../lib/btScale/fakeScale.testing';
 import { type Dial, PLAIN_DIAL } from '../lib/grindDial';
@@ -35,6 +36,8 @@ const recipe = (kind: 'filter' | 'espresso') =>
     expectedFinishMinSec: null, expectedFinishMaxSec: null, dilutionRatio: null, flowUnit: 'g_s', startTrigger: recipeTrigger, ...recipeExtra,
   }) as unknown as Recipe;
 
+// A brew as the server gives it back.
+const SAVED = { id: 'log1', analysisDueAt: null, drink: null, rating: null, drinkRating: null, quickTastes: null, forMe: true, guests: [], unnamedGuests: 0 };
 const scale = fakeScale();
 let saved: Record<string, unknown> | null;
 let saves: Record<string, unknown>[]; // every brew sent
@@ -99,7 +102,7 @@ async function start(kind: 'filter' | 'espresso', withRecipe = true, repeated: P
     }
     if (reply) return Response.json(reply[1]);
     if (method !== 'POST') return Response.json(url.endsWith('/brew-logs/old') ? { brewLog: repeated } : lists);
-    return Response.json({ brewLog: { id: 'log1', analysisDueAt: null } });
+    return Response.json({ brewLog: SAVED });
   }));
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', name: 'brew', component: BrewView }] });
   await router.push(path);
@@ -1108,7 +1111,7 @@ it('EASY-MODE-17, 19: a V60 without a scale is saved at Finish, with no yield an
     beanId: 'b1', recipeId: 'r1', actualDoseGrams: 15, actualWaterGrams: 250, actualTempC: 93, actualTimeSec: 170, actualYieldGrams: null, rating: null,
     targetDoseGrams: 15, targetWaterGrams: 250, forMe: true, guestIds: [], unnamedGuests: 0, waterProfileId: 'tap', id: expect.any(String), timestamp: expect.any(String),
   });
-  expect(heading(page)).toBe('Brew saved ✓');
+  expect(heading(page)).toBe('How did it taste?');
   expect(page.find('.unsaved').exists()).toBe(false);
 });
 
@@ -1144,17 +1147,18 @@ it('EASY-MODE-17: the finish offset comes off the time, and marks and prep weigh
   expect(saved).toMatchObject({ actualTimeSec: 56, beanWeightInGrams: 18.3, groundWeightOutGrams: 17.9, actualDoseGrams: 17.9, marks: [{ kind: 'step_end', stepOrder: 3, atSec: 20 }] });
 });
 
+const REPEATED = {
+  id: 'old', brewedBy: { id: 'u1' }, beanId: 'b1', recipeId: 'r1', brewerId: 'filter', drinkId: null, grinderId: null, waterProfileId: null, vesselId: null, servingSize: null, actualDoseGrams: 18, actualWaterGrams: 250,
+  actualIceGrams: null, targetDoseGrams: null, actualTempC: 94, stepTempShiftC: null, actualGrindSetting: null, dilutionRatio: null, expectedFinishMinSec: null, beanWeightInGrams: null,
+  groundWeightOutGrams: null, tools: [], guests: [{ id: 'sam', name: 'Sam' }], forMe: false, unnamedGuests: 0,
+} as unknown as BrewLog;
 it('EASY-MODE-20: guests are saved only from a repeated brew, and not with the next one', async () => {
   signIn({ easyMode: true });
   guests = [{ id: 'sam', name: 'Sam', archivedAt: null } as Guest];
-  const old = {
-    id: 'old', brewedBy: { id: 'u1' }, beanId: 'b1', recipeId: 'r1', brewerId: 'filter', drinkId: null, grinderId: null, waterProfileId: null, vesselId: null, servingSize: null, actualDoseGrams: 18, actualWaterGrams: 250,
-    actualIceGrams: null, targetDoseGrams: null, actualTempC: 94, stepTempShiftC: null, actualGrindSetting: null, dilutionRatio: null, expectedFinishMinSec: null, beanWeightInGrams: null,
-    groundWeightOutGrams: null, tools: [], guests: [{ id: 'sam', name: 'Sam' }], forMe: false, unnamedGuests: 0,
-  } as unknown as BrewLog;
-  const { press } = await start('filter', true, old);
+  const { press } = await start('filter', true, REPEATED);
   await timed(press, 60);
   expect(saved).toMatchObject({ forMe: false, guestIds: ['sam'] });
+  await press('Not now');
   await press('Brew again');
   await timed(press, 60);
   expect(saves).toHaveLength(2);
@@ -1180,7 +1184,7 @@ it('EASY-MODE-21, 22: a failed save keeps the brew, asks before leaving, and Try
   expect(heading(page)).toBe('Not saved yet');
   onSave = null;
   await press('Try again');
-  expect(heading(page)).toBe('Brew saved ✓');
+  expect(heading(page)).toBe('How did it taste?');
   expect(saves).toHaveLength(3);
   expect(saves[1]).toEqual(saves[0]);
   expect(saves[2]).toEqual(saves[0]);
@@ -1195,7 +1199,7 @@ it('EASY-MODE-21: a brew saved while leaving was being asked about goes on witho
   useBrewSessionStore().requestRestart();
   await flushPromises();
   expect(page.get<HTMLDialogElement>('dialog.confirm').element.open).toBe(true);
-  answer(Response.json({ brewLog: { id: 'log1', analysisDueAt: null } }));
+  answer(Response.json({ brewLog: SAVED }));
   await flushPromises();
   expect(page.get<HTMLDialogElement>('dialog.confirm').element.open).toBe(false);
   expect(heading(page)).toBe('New brew');
@@ -1210,6 +1214,7 @@ it('EASY-MODE-5: a brew finishes in the mode it started in', async () => {
   await flushPromises();
   await press('Finish');
   expect(saves).toHaveLength(1);
+  await press('Not now');
   await press('Brew again');
   await press('Open');
   await press('Start');
@@ -1259,4 +1264,60 @@ it('EASY-MODE-52, 53: a cold brew starts steeping without a mistyped value too',
   await press('Start steeping');
   expect(saved).toMatchObject({ steeping: true, actualTempC: null, actualTimeSec: 0 });
   expect(page.get('.unsaved').text()).toContain('Water temp “cold” wasn\'t saved');
+});
+
+// The rating page after it (EASY-MODE-23 to 29).
+it('EASY-MODE-23, 26: Done and Not now both go on to Brew saved, rated or not', async () => {
+  signIn({ easyMode: true });
+  const { page, press } = await start('filter');
+  const savedPage = () => page.getComponent(BrewSaved).props();
+  await timed(press, 60);
+  useBrewSessionStore().requestRestart(); // saved: Brew in the header doesn't ask
+  await flushPromises();
+  expect(heading(page)).toBe('New brew');
+  await timed(press, 60);
+  await press('Not now');
+  expect(heading(page)).toBe('Brew saved ✓');
+  expect(savedPage()).toMatchObject({ logId: 'log1', unrated: true, dueAt: null });
+  await press('Brew again');
+  await timed(press, 60);
+  replies = { 'PATCH /brew-logs/log1': { brewLog: { ...SAVED, rating: 4, analysisDueAt: '2026-12-30T12:00:00.000Z' } } };
+  await page.get('input[type="radio"][value="4"]').trigger('click');
+  await press('Done');
+  expect(sent.at(-1)).toMatchObject({ body: { rating: 4, quickTastes: [] } });
+  expect(heading(page)).toBe('Brew saved ✓');
+  expect(savedPage()).toMatchObject({ unrated: false, dueAt: '2026-12-30T12:00:00.000Z' });
+});
+
+it('EASY-MODE-28: Undo goes back to setup with the same choices, and the next Finish saves a new brew', async () => {
+  signIn({ easyMode: true });
+  grinders = [grinder('Plain', PLAIN_DIAL)];
+  const { page, press, value, brew } = await start('filter');
+  await page.get('#grinder').setValue('Plain');
+  await flushPromises();
+  await page.get('#setup-temp').setValue('91');
+  await page.get('#setup-grind').setValue('2o');
+  await brew(251.2);
+  expect(saved).toMatchObject({ actualWaterGrams: 251, actualTempC: 91 });
+  await press('Undo');
+  expect(heading(page)).toBe('New brew');
+  expect([value('#bean'), value('#grinder'), value('#setup-temp'), value('#setup-grind')]).toEqual(['b1', 'Plain', '91', '2o']);
+  await page.get('#setup-grind').setValue('20');
+  useScaleStore().setSwitch(false);
+  await timed(press, 60);
+  expect(saves).toHaveLength(2);
+  expect(saved).toMatchObject({ actualWaterGrams: 250, actualTempC: 91, actualGrindSetting: 20 }); // the plan's water, not the undone brew's
+  expect(saves[1]!.id).not.toBe(saves[0]!.id);
+  expect(page.find('.unsaved').exists()).toBe(false);
+});
+
+it('EASY-MODE-28: Undo keeps the brew it repeats, with its guests', async () => {
+  signIn({ easyMode: true });
+  guests = [{ id: 'sam', name: 'Sam', archivedAt: null } as Guest];
+  const { press } = await start('filter', true, REPEATED);
+  await timed(press, 60);
+  await press('Undo');
+  await timed(press, 60);
+  expect(saves).toHaveLength(2);
+  expect(saved).toMatchObject({ forMe: false, guestIds: ['sam'] });
 });

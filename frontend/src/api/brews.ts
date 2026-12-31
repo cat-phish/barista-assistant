@@ -45,6 +45,7 @@ export interface BrewLogInput {
   tastingNotes: string | null;
   drinkRating?: number | null; // the finished drink: only with a drinkId
   drinkTastingNotes?: string | null;
+  quickTastes?: BrewLog['quickTastes']; // easy mode's one-tap verdicts
   // The Suggest parameters route whose values it used: both or neither (docs/api/brew-logs.md §6).
   suggestionId?: string | null;
   suggestionRoute?: number | null;

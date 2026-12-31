@@ -7,11 +7,13 @@ import { useBrewSessionStore } from '../stores/brewSession';
 
 // 'steep': starting a long cold brew (a checklist, then it's saved steeping).
 // 'saving': easy mode's Finish, until the brew is saved (useEasySave.ts).
-export type BrewStage = 'setup' | 'timing' | 'log' | 'steep' | 'saving' | 'saved';
+// 'rating': its page after that (EasyRating.vue). The brew is saved by then.
+export type BrewStage = 'setup' | 'timing' | 'log' | 'steep' | 'saving' | 'rating' | 'saved';
 
 export function useAbandonGuard(stage: Readonly<Ref<BrewStage>>, brewAgain: () => void) {
   const brewSession = useBrewSessionStore();
-  const inProgress = computed(() => stage.value !== 'setup' && stage.value !== 'saved');
+  const isSaved = computed(() => stage.value === 'rating' || stage.value === 'saved');
+  const inProgress = computed(() => stage.value !== 'setup' && !isSaved.value);
   watch(inProgress, (v) => (brewSession.inProgress = v), { immediate: true });
   const abandonOpen = ref(false);
   let abandonAnswer: ((abandon: boolean) => void) | null = null;
@@ -35,7 +37,7 @@ export function useAbandonGuard(stage: Readonly<Ref<BrewStage>>, brewAgain: () =
     async () => {
       if (inProgress.value) {
         if (await askAbandon()) brewAgain();
-      } else if (stage.value === 'saved') brewAgain();
+      } else if (isSaved.value) brewAgain();
     },
   );
   function warnOnUnload(event: BeforeUnloadEvent): void {
