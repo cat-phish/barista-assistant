@@ -2,7 +2,7 @@
 // and 53): Finish saves the brew by itself, without the timer Done does, and Try
 // again never saves it twice.
 import { ref } from 'vue';
-import { type BrewLogInput, brewLogsApi } from '../api/brews';
+import { type BrewLogInput, brewLogsApi, type Reminder } from '../api/brews';
 import { ApiError, errorMessage } from '../api/client';
 import type { BrewLog, MethodKind, TemperatureUnit } from '../api/types';
 import { type BrewDraft, type DraftGrinder, forWhoError, noAttributes, parseBrewDraft } from '../lib/brewDraft';
@@ -85,7 +85,8 @@ function changedKeys({ first, now, patched }: Pending): (keyof BrewLogInput)[] {
   return [...keys];
 }
 
-export function useEasySave(onSaved: (log: BrewLog, input: BrewLogInput) => void) {
+// reminder: what became of the one asked for with remindToRate.
+export function useEasySave(onSaved: (log: BrewLog, input: BrewLogInput, reminder?: Reminder) => void) {
   let pending: Pending | null = null;
   let attempt = 0;
   const saving = ref(false);
@@ -102,12 +103,13 @@ export function useEasySave(onSaved: (log: BrewLog, input: BrewLogInput) => void
     void send();
   }
   // Stops, with null, once it no longer counts (live).
-  async function deliver(brew: Pending, live: () => boolean): Promise<BrewLog | null> {
+  async function deliver(brew: Pending, live: () => boolean): Promise<{ brewLog: BrewLog; reminder?: Reminder } | null> {
     const { ws, now } = brew;
-    const { brewLog } = await brewLogsApi.create(ws, brew.first);
+    const created = await brewLogsApi.create(ws, brew.first);
+    const { brewLog } = created;
     if (!live()) return null;
     const keys = changedKeys(brew);
-    if (!keys.length) return brewLog;
+    if (!keys.length) return created;
     if (keys.some((k) => POST_ONLY.includes(k))) {
       await brewLogsApi.remove(ws, brewLog.id).catch((err: unknown) => {
         if (!(err instanceof ApiError && err.status === 404)) throw err; // 404: gone already
@@ -115,10 +117,10 @@ export function useEasySave(onSaved: (log: BrewLog, input: BrewLogInput) => void
       if (!live()) return null;
       brew.first = now;
       brew.patched.clear();
-      return (await brewLogsApi.create(ws, now)).brewLog;
+      return brewLogsApi.create(ws, now);
     }
     for (const k of keys) brew.patched.add(k);
-    return (await brewLogsApi.update(ws, brewLog.id, Object.fromEntries(keys.map((k) => [k, now[k] ?? null])))).brewLog;
+    return brewLogsApi.update(ws, brewLog.id, Object.fromEntries(keys.map((k) => [k, now[k] ?? null])));
   }
   async function send(): Promise<void> {
     const brew = pending;
@@ -136,10 +138,10 @@ export function useEasySave(onSaved: (log: BrewLog, input: BrewLogInput) => void
     error.value = '';
     const timeout = setTimeout(() => failed("The server didn't answer. Check your connection and try again."), NO_ANSWER_MS);
     try {
-      const brewLog = await deliver(brew, live);
-      if (!brewLog || !live()) return;
+      const done = await deliver(brew, live);
+      if (!done || !live()) return;
       reset();
-      onSaved(brewLog, brew.now);
+      onSaved(done.brewLog, brew.now, done.reminder);
     } catch (err) {
       failed(errorMessage(err));
     } finally {

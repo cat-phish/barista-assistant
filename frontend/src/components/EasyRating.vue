@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Easy mode's rating page (docs/specs/features/F-EASY-MODE.md, EASY-MODE-23 to
 // 29, 48 and 53): the brew is already saved; stars, quick tastes and who it's
-// for can be added to it, or Undo deletes it.
+// for can be added to it, or Undo deletes it. later: on the brew's journal
+// entry in place of QuickRating.vue, with Done only (EASY-MODE-31).
 import { computed, reactive, ref } from 'vue';
 import { brewLogsApi } from '../api/brews';
 import { ApiError, errorMessage } from '../api/client';
@@ -12,7 +13,7 @@ import { useWorkspaceStore } from '../stores/workspace';
 import EasyPicks from './EasyPicks.vue';
 import UnsavedValues from './UnsavedValues.vue';
 
-const props = defineProps<{ log: BrewLog; guests: Guest[]; unsaved: UnsavedValue[] }>();
+const props = defineProps<{ log: BrewLog; guests: Guest[]; unsaved?: UnsavedValue[]; later?: boolean }>();
 const emit = defineEmits<{ done: [log: BrewLog]; undone: [] }>(); // done: rated, or as it was with Not now
 const workspaces = useWorkspaceStore();
 
@@ -26,6 +27,7 @@ const changed = computed(
 const busy = ref<'done' | 'undo' | null>(null);
 const error = ref('');
 const submitted = ref(false);
+const rated = ref(false); // Done worked; without stars, later's form stays
 async function save(): Promise<void> {
   submitted.value = true;
   const ws = workspaces.current?.id;
@@ -34,6 +36,8 @@ async function save(): Promise<void> {
   error.value = '';
   try {
     const { brewLog } = await brewLogsApi.update(ws, props.log.id, ratingValues(picks, drinkTasting.value));
+    rated.value = true;
+    submitted.value = false;
     emit('done', brewLog);
   } catch (err) {
     error.value = errorMessage(err);
@@ -61,20 +65,27 @@ async function undo(): Promise<void> {
 
 <template>
   <section class="card stack">
-    <h1>How did it taste?</h1>
-    <p class="muted" role="status">Your brew is saved.</p>
-    <UnsavedValues :log-id="log.id" :values="unsaved" />
+    <component :is="later ? 'h2' : 'h1'">How did it taste?</component>
+    <p v-if="!later" class="muted" role="status">Your brew is saved.</p>
+    <UnsavedValues v-if="unsaved" :log-id="log.id" :values="unsaved" />
     <EasyPicks v-model="picks" :drink-tasting="drinkTasting" :guests="guests" :saved="log.guests" :show-errors="submitted" />
+    <p v-if="later && rated && !changed" class="muted" role="status">Saved. You can still rate this brew.</p>
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
     <button class="btn btn-primary btn-block" type="button" :disabled="!!busy || !changed" @click="save">{{ busy === 'done' ? 'Saving…' : 'Done' }}</button>
-    <button class="btn btn-secondary btn-block" type="button" :disabled="!!busy" @click="emit('done', log)">Not now</button>
-    <button class="btn-link undo" type="button" :disabled="!!busy" @click="undo">{{ busy === 'undo' ? 'Undoing…' : 'Undo' }}</button>
+    <template v-if="!later">
+      <button class="btn btn-secondary btn-block" type="button" :disabled="!!busy" @click="emit('done', log)">Not now</button>
+      <button class="btn-link undo" type="button" :disabled="!!busy" @click="undo">{{ busy === 'undo' ? 'Undoing…' : 'Undo' }}</button>
+    </template>
   </section>
 </template>
 
 <style scoped>
 h1 {
   font-size: 1.5rem;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 0;
 }
 p {
   margin: 0;

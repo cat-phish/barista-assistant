@@ -915,9 +915,10 @@ async function save(): Promise<void> {
 // can't be saved without is wrong after all, the log form asks for it.
 const unsavedValues = ref<UnsavedValue[]>([]);
 const toRate = shallowRef<BrewLog | null>(null); // just saved, on the rating page
-const easySave = useEasySave((brewLog, input) => {
+const easySave = useEasySave((brewLog, input, outcome) => {
   rememberBrew({ ...input, actualYieldGrams: null }); // no vessel was chosen
   if (untimed.value) return showSaved(brewLog); // rated already
+  reminder.value = input.remindToRate ? (outcome ?? 'unavailable') : null;
   toRate.value = brewLog;
   stage.value = 'rating';
 });
@@ -940,10 +941,14 @@ function saveEasy({ values, firstDropSec, unsaved }: ReturnType<typeof easyBrew>
     return;
   }
   unsavedValues.value = unsaved;
-  easySave.start(ws, { ...brewInput(bean.value, values, firstDropSec), ...rated }, !!rated);
+  easySave.start(ws, { ...brewInput(bean.value, values, firstDropSec), ...(rated ?? (userPrefs.value.rateLaterDefault && deliverable.value ? { remindToRate: true } : {})) }, !!rated);
   if (!rated) stage.value = 'saving';
 }
 const saveAtFinish = () => saveEasy(easyBrew(draft));
+function doneRating(log: BrewLog): void {
+  if (log.rating !== null || log.drinkRating !== null || log.quickTastes?.length) reminder.value = null; // the worker skips it
+  showSaved(log);
+}
 
 // Easy mode without the timer (EASY-MODE-45 to 47): the rating page first, and
 // Done saves the brew. What's picked there outlasts Back to setup, and so does
@@ -987,6 +992,7 @@ function backToSetup(): void {
   dropUntimed();
   unsavedValues.value = [];
   toRate.value = null;
+  reminder.value = null;
   finishTap.value = null;
   stage.value = 'setup';
 }
@@ -994,7 +1000,6 @@ function brewAgain(): void {
   backToSetup();
   savedLogId.value = null;
   savedDueAt.value = null;
-  reminder.value = null;
   steepStarted.value = null;
   draft.rating = null;
   draft.notes = '';
@@ -1591,7 +1596,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
     />
 
     <!-- 3d. The rating page after Finish. -->
-    <EasyRating v-else-if="stage === 'rating' && toRate" :log="toRate" :guests="guests" :unsaved="unsavedValues" @done="(log) => showSaved(log)" @undone="backToSetup" />
+    <EasyRating v-else-if="stage === 'rating' && toRate" :log="toRate" :guests="guests" :unsaved="unsavedValues" @done="doneRating" @undone="backToSetup" />
 
     <!-- 4. Saved -->
     <template v-else>

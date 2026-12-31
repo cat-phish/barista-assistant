@@ -1288,6 +1288,42 @@ it('EASY-MODE-23, 26: Done and Not now both go on to Brew saved, rated or not', 
   expect(savedPage()).toMatchObject({ unrated: false, dueAt: '2026-12-30T12:00:00.000Z' });
 });
 
+it('EASY-MODE-30: Finish asks for a reminder only with Rate later on and a working service', async () => {
+  const on = [{ enabled: true }];
+  for (const { rateLaterDefault, rateReminders, channels } of [
+    { rateLaterDefault: false, rateReminders: true, channels: on },
+    { rateLaterDefault: true, rateReminders: false, channels: on },
+    { rateLaterDefault: true, rateReminders: true, channels: [{ enabled: false }] },
+  ]) {
+    signIn({ easyMode: true, rateLaterDefault, rateReminders });
+    more = { channels };
+    const { page, press } = await start('filter');
+    await timed(press, 60);
+    expect(saved).not.toHaveProperty('remindToRate');
+    await press('Not now');
+    expect(page.getComponent(BrewSaved).props('reminder')).toBeNull();
+    page.unmount();
+  }
+  signIn({ easyMode: true, rateLaterDefault: true });
+  more = { channels: on };
+  const { page, press } = await start('filter');
+  const reminder = () => page.getComponent(BrewSaved).props('reminder');
+  onSave = async () => Response.json({ brewLog: SAVED, reminder: 'queued' });
+  await timed(press, 60);
+  expect(saved).toMatchObject({ remindToRate: true });
+  await press('Not now');
+  expect(reminder()).toBe('queued');
+  // Stars or a quick taste: the worker skips it, so the page doesn't promise it.
+  for (const rated of [{ rating: 4 }, { quickTastes: ['too_weak'] }]) {
+    await press('Brew again');
+    await timed(press, 60);
+    replies = { 'PATCH /brew-logs/log1': { brewLog: { ...SAVED, ...rated } } };
+    await press('Too weak');
+    await press('Done');
+    expect(reminder()).toBeNull();
+  }
+});
+
 it('EASY-MODE-28: Undo goes back to setup with the same choices, and the next Finish saves a new brew', async () => {
   signIn({ easyMode: true });
   grinders = [grinder('Plain', PLAIN_DIAL)];

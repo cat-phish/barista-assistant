@@ -66,6 +66,15 @@ describe("processRateReminder", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("EASY-MODE-30: skips a brew with a quick taste, and not one without", async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    await db.update(brewLogs).set({ quickTastes: ["too_weak"] }).where(eq(brewLogs.id, brewLogId));
+    expect(await processRateReminder({ brewLogId, userId }, send)).toEqual({ status: "skipped", reason: "already rated" });
+    expect(send).not.toHaveBeenCalled();
+    await db.update(brewLogs).set({ quickTastes: null }).where(eq(brewLogs.id, brewLogId));
+    expect(await processRateReminder({ brewLogId, userId }, send)).toMatchObject({ status: "sent" });
+  });
+
   it("one channel failing doesn't stop the others; all failing is retried", async () => {
     const send = vi.fn(async (kind: string) => {
       if (kind === "ntfy") throw new NotificationError("answered 500");
