@@ -941,7 +941,9 @@ function saveEasy({ values, firstDropSec, unsaved }: ReturnType<typeof easyBrew>
     return;
   }
   unsavedValues.value = unsaved;
-  easySave.start(ws, { ...brewInput(bean.value, values, firstDropSec), ...(rated ?? (userPrefs.value.rateLaterDefault && deliverable.value ? { remindToRate: true } : {})) }, !!rated);
+  const forGuests = !values.forMe || !!values.guestIds?.length || !!values.unnamedGuests; // no reminder, as on the log form
+  const remind = userPrefs.value.rateLaterDefault && deliverable.value && !forGuests;
+  easySave.start(ws, { ...brewInput(bean.value, values, firstDropSec), ...(rated ?? (remind ? { remindToRate: true } : {})) }, !!rated);
   if (!rated) stage.value = 'saving';
 }
 const saveAtFinish = () => saveEasy(easyBrew(draft));

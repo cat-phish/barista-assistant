@@ -87,7 +87,8 @@ Finish
   one, else the target from setup. The yield is left blank unless the scale
   measured it. It is never filled with an estimate.
 - EASY-MODE-20: The brew is saved as made for the person themselves, unless it repeats a brew
-  that was for guests, which copies them as today. It gets the water profile a new brew
+  that was for guests, which copies them as today (Settings → Brew setup, off by default
+  since 2026-12-30). It gets the water profile a new brew
   starts on.
 - EASY-MODE-21: If saving fails or gets no answer within 15 seconds, the page says
   "Not saved yet" with the reason and **Try again**. The brew and anything already
@@ -148,7 +149,8 @@ The rating page
 Rating later
 - EASY-MODE-30: At Finish, a rating reminder is queued if the person's **Rate later**
   default is on and they have a working notification service. It is skipped if the
-  brew has stars or a quick taste by then.
+  brew has stars or a quick taste by then. A brew saved for a guest asks for none, as
+  on the log form. (Amended 2026-12-30.)
 - EASY-MODE-31: Opening an unrated brew of your own from the reminder or the Journal
   shows this rating form in place of "Rate this brew", with Done only.
 - EASY-MODE-32: A brew with quick tastes but no stars still counts as unrated in the

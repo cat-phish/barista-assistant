@@ -1224,6 +1224,19 @@ the history of what was built and why; this file is what's next.
     and AI suggestions get no note.
   - **Size:** S
 
+- B-135 [idea] [medium] (2026-12-30, from user) Remove **Who it's for** as something a repeated brew can copy
+  - **Area:** Brewing & logging
+  - **Status:** idea. Off by default since 2026-12-30.
+  - **Why:** nothing says a repeat will be for a guest when you pick the brew.
+    **Pick a brew…** doesn't show who a brew was for (`BrewLogRow.vue`), so the
+    guest is copied without you noticing.
+  - **Approach:** take `forWho` out of `REPEAT_KEEPS` and `REPEAT_OPTIONS`, with
+    a migration that drops it from saved choices (as 0073 did for `prepTools`),
+    and out of the easy mode code and spec that copy a repeat's guests.
+  - **Size:** S
+  - **Open questions:** remove it, or keep it and show who each brew was for in
+    the picker and on setup?
+
 ## Issues
 
 - B-132 [bug] [low] (2026-12-30, from PR 28 of B-115) Quick fix: Start steeping does nothing when a value on setup is mistyped, in normal mode

@@ -254,8 +254,8 @@ Sends "Test from Barista-Assistant" to the device, enabled or not.
     its field), which can be changed and saved without a rating. The brew
     then stays unrated, so the reminder is still sent.
   - **Easy mode** (`docs/specs/features/F-EASY-MODE.md`) has no box: Finish
-    on the timer sends `remindToRate` when `rateLaterDefault` is on and the
-    person has an enabled channel. The link opens easy mode's short form
+    on the timer sends `remindToRate` when `rateLaterDefault` is on, the
+    person has an enabled channel and the brew isn't for a guest. The link opens easy mode's short form
     (stars, quick tastes, who it's for) on your own unrated brew. A brew
     with quick tastes but no stars gets no reminder, but still counts as
     unrated everywhere else.

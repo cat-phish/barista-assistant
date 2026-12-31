@@ -515,13 +515,14 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
     ticked. Turning reminders off hides the box; with no service on it's
     greyed out.
   - In Easy mode there is no box: Finish on the timer asks for the reminder
-    if the box is set to start ticked. A quick taste also stops it. Your own
+    if the box is set to start ticked, unless the brew is for a guest. A quick taste also stops it. Your own
     unrated brew then has Easy mode's short form in place of **Rate this
     brew**.
 - **For a guest:** the log form's **For a guest** box opens who it's for:
   **Me** (on by default) plus named guests and a count of unnamed ones. The
   journal entry and card say "For Me and Sam". Ticking it unticks Rate
-  later. A brew field (Settings → Fields) and a repeat option. **Quick entry**
+  later. A brew field (Settings → Fields) and a repeat option, off by default:
+  a repeat is just for you. **Quick entry**
   can ask it too, once **Who it's for** is ticked in its list.
 - **Abandoning a brew:** during the timer or before the log is saved,
   leaving the page, reloading, or tapping **Brew** again asks "Abandon this
