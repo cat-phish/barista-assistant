@@ -645,7 +645,7 @@ to try on the test server.
 
 ## 2026-12-30: `443b08d`
 
-- [ ] With Easy mode on, brew a filter recipe with the timer and tap Finish: "Brew saved" shows right away, with no log form. The journal entry has the dose, water, temperature, grind, prep and time, and no yield. (443b08d, 2026-12-30)
+- [ ] With Easy mode on, brew a filter recipe with the timer and tap Finish: the rating page shows right away, with no log form. The journal entry has the dose, water, temperature, grind, prep and time, and no yield. (443b08d, 2026-12-30)
 - [ ] The same with an espresso and a connected scale: the shot weight is what the scale read. Without a scale it is the target from setup. (443b08d, 2026-12-30)
 - [ ] Turn off Wi-Fi and mobile data on the phone during a brew, then tap Finish: the page says "Not saved yet" with the reason. Tap **Brew** in the header: it asks before leaving. Turn the connection on and tap **Try again**: the brew is saved, and the Journal has it once, at the time of Finish. (443b08d, 2026-12-30)
 - [ ] Type "2o" as the grind and "930" as the water temp on setup: both show an error and the timer still opens. After Finish, the page names both and what you typed. **Edit entry** opens the brew's edit form. (443b08d, 2026-12-30)

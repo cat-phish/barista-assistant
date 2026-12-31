@@ -8,7 +8,7 @@ import { brewLogsApi } from '../api/brews';
 import { errorMessage } from '../api/client';
 import type { BrewLog, Guest } from '../api/types';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
-import { forWhoDraft, forWhoError, forWhoValues, type ForWhoDraft } from '../lib/brewDraft';
+import { forWhoDraft, forWhoError, forWhoValues, sameForWho } from '../lib/brewDraft';
 import { useWorkspaceStore } from '../stores/workspace';
 import BrewForWho from './BrewForWho.vue';
 import FlavorWheel from './FlavorWheel.vue';
@@ -32,11 +32,7 @@ const quick = reactive({
 });
 // Who it's for can be saved without a rating; the brew then stays unrated.
 const forWho = reactive(forWhoDraft(props.log));
-const sent = (d: ForWhoDraft) => {
-  const v = forWhoValues(d);
-  return JSON.stringify({ ...v, guestIds: v.guestIds.sort() });
-};
-const forWhoChanged = computed(() => sent(forWho) !== sent(forWhoDraft(props.log)));
+const forWhoChanged = computed(() => !sameForWho(forWho, forWhoDraft(props.log)));
 const rated = computed(() => quick.rating !== null || quick.drinkRating !== null);
 // The wheel and taste attributes start from anything already recorded
 // (Settings → Fields can hide them; experiment cups always show attributes).

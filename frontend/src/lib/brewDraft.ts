@@ -59,6 +59,13 @@ export const forWhoValues = (d: ForWhoDraft) => ({
   guestIds: d.forGuests ? [...d.guestIds] : [],
   unnamedGuests: d.forGuests ? d.unnamedGuests : 0,
 });
+export function sameForWho(a: ForWhoDraft, b: ForWhoDraft): boolean {
+  const key = (d: ForWhoDraft) => {
+    const v = forWhoValues(d);
+    return JSON.stringify({ ...v, guestIds: v.guestIds.sort() });
+  };
+  return key(a) === key(b);
+}
 export function forWhoError(d: ForWhoDraft): string | undefined {
   const v = forWhoValues(d);
   return v.forMe || v.guestIds.length + v.unnamedGuests > 0 ? undefined : 'Pick who it was for';

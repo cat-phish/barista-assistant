@@ -423,7 +423,7 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
   - A brew can't start until the dose and the water (espresso: the shot) are
     amounts that can be saved. Without a recipe, setup asks for the dose and
     the water; normal mode asks for them on the log form.
-  - **Finish** saves the brew at once and opens the "Brew saved" page; there
+  - **Finish** saves the brew at once and opens a short rating page; there
     is no log form. The shot weight and the filter water come from a connected
     scale, else from setup. A filter brew's yield stays blank.
   - If saving fails, or the server doesn't answer within 15 seconds, the page
@@ -432,6 +432,18 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
   - A mistyped water temp, grind, RPM, beans in or grounds out shows an error
     on setup but doesn't stop the brew. If it isn't fixed, the brew is saved
     without it, and the page after says so, with **Edit entry**.
+  - **The rating page** has stars, quick tastes and who it's for. For a drink
+    with ingredients, such as a latte, the stars rate the finished drink; for
+    plain coffee they rate the brew.
+    - The quick tastes are **Just right** and four pairs, such as **Too
+      strong** and **Too weak**. One side of each pair can be picked. Just
+      right clears them all.
+    - Who it's for is one folded line ("For you"), hidden when Settings →
+      Fields hides it.
+    - **Done** saves what was picked, and **Not now** skips it. Both go on to
+      the "Brew saved" page, with the AI suggestion when there is a model.
+    - **Undo** deletes the brew without asking, puts its beans back in stock
+      and returns to setup with the same choices.
   - A cup for an experiment uses the normal setup.
 - **Start delay:** Settings → Brew setup → Timer start offers no delay,
   3 seconds or 5 seconds for each brew type (Filter, Espresso, Stovetop,

@@ -1238,6 +1238,13 @@ the history of what was built and why; this file is what's next.
   - **Why:** Finish sends the brew's `timestamp` from the device, and the server
     refuses one more than 5 minutes ahead. The page says "Not saved yet" until
     that time has passed. The log form sends no `timestamp`, so it isn't affected.
+- B-134 [bug] [low] (2026-12-30, from PR 29 of B-115) Quick fix: a brew logged without the timer can start with the last shot's first drop
+  - **Area:** Brewing & logging
+  - **Status:** idea
+  - **Why:** the timer fills `draft.firstDrop` in `frontend/src/views/BrewView.vue`,
+    and neither **Brew again** nor **Log a brew without the timer** clears it.
+    The next espresso's log form then shows the last shot's First drop. Easy
+    mode's Undo leaves it behind too.
 - B-111 [bug] [low] (2026-12-28, from B-110) Report to Chromium: Vanadium connects to the scale but often passes no packets on
   - **Area:** Brewing & logging
   - **Status:** not urgent. The app works around it by connecting again

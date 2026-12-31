@@ -318,7 +318,7 @@ own. Check `.loc-baseline.json` before adding to either.
 - [ ] Cold brew (EASY-MODE-33, 34).
 - [ ] Insights (EASY-MODE-35, 36), with a test that the saved layout isn't written.
 - [ ] Turning it off and the conversion (EASY-MODE-37 to 41).
-- [ ] In the PR that adds the rating form: an exception in AGENTS.md rule 17, saying the
+- [x] In the PR that adds the rating form: an exception in AGENTS.md rule 17, saying the
   quick taste buttons are only on easy mode's rating form.
 - [ ] In the PR that adds the conversion: "Major action" in `docs/glossary.md`.
 - [ ] In the PR that changes each part: the API files named above, `docs/schema.md`,
