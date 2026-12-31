@@ -688,3 +688,11 @@ to try on the test server.
 
 - [ ] In Easy mode, with the Rate later box set to start ticked, tap Finish, open "For you", add a guest and tap Done without stars: "Brew saved" doesn't mention a reminder, and none arrives. (2ef1430, 2026-12-30)
 - [ ] With Easy mode off, save a brew for yourself with **Rate later** ticked, then add a guest on its journal entry without rating it: no reminder arrives. (2ef1430, 2026-12-30)
+
+## 2026-12-30: `7638aad`
+
+- [ ] With Easy mode on, start a cold brew with **Start steep**: the page says to open it in the journal and tap It's ready. On its journal entry, **It's ready** is in place of Finish. (7638aad, 2026-12-30)
+- [ ] Tap **It's ready** some time later: "How did it taste?" opens without asking for a yield. Tap **Done** with four stars: the entry shows the stars and the time since the start as its time, and no longer says it's steeping. (7638aad, 2026-12-30)
+- [ ] Do the same with another cold brew, but tap **Undo**: the entry says "Steeping since" again, **It's ready** is back, and the bean's stock hasn't changed. (7638aad, 2026-12-30)
+- [ ] Turn off the connection and tap **It's ready**: the page says the brew is still steeping. Turn it on and tap again: it works. (7638aad, 2026-12-30)
+- [ ] With Easy mode off, a steeping brew has **Finish**, which opens the edit form with the steep time filled in, as before. (7638aad, 2026-12-30)
