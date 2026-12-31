@@ -1618,6 +1618,18 @@ the history of what was built and why; this file is what's next.
 
 - B-129 [debt] [low] (2026-12-30, from slop-audit) Quick fix: On a plain dial, a setting between 9999 and 10000 can be shifted down by Recalibrate but not back up (`backend/src/recalibrate.ts:49`).
 
+- B-136 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Reset Preferences checkboxes in the DOM when saving fails (`frontend/src/views/SettingsPreferencesView.vue:41`, `frontend/src/views/SettingsPreferencesView.vue:105`, `frontend/src/views/SettingsPreferencesView.vue:142`, `frontend/src/views/SettingsPreferencesView.vue:174`, `frontend/src/views/SettingsPreferencesView.vue:184`).
+
+- B-137 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Flag reversed converted ranges on forward dials in `dialConvert` instead of swapping them (`backend/src/dialConvert.ts:77`, `backend/src/dialConvert.ts:122`).
+
+- B-138 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Keep a pinned `brews.tastes` card visible or unpinnable on Insights Overview in normal mode when the period has no quick tastes (`frontend/src/views/stats/StatsBrewsView.vue:144`, `frontend/src/views/stats/StatsOverviewView.vue:34`).
+
+- B-139 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Move `newUuid` out of `insightCharts.ts` and include `remindToRate` in `useEasySave`'s `POST_ONLY` list (`frontend/src/lib/insightCharts.ts:28`, `frontend/src/composables/useEasySave.ts:10`, `frontend/src/composables/useEasySave.ts:69`).
+
+- B-140 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Handle duplicate primary-key errors on client-supplied brew log `id`s when concurrent requests lock different beans (`backend/src/routes/brewLogs.ts:923`, `backend/src/routes/brewLogs.ts:962`).
+
+- B-141 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Add a `Quick tastes` column to the journal CSV export (`backend/src/csv.ts:58`, `docs/api/backup.md:439`).
+
 ## Questions
 
 - B-003 [question] (2026-11-01, from backlog) Review which settings belong to the workspace and which to the person
