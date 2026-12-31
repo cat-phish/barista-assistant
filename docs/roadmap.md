@@ -3319,3 +3319,16 @@ Backlog item 60 (branch `green-received-date`, 2026-12-02).
 - **New burrs** are a grinder of their own, since the same setting then grinds
   differently.
 - See [F-GRINDER-DATA](specs/features/F-GRINDER-DATA.md).
+
+## Easy mode (B-115)
+
+- Easy mode is a person's own setting, not a role: an owner can't set it for
+  someone else. It hides choices on brew setup but still saves their values.
+- Finish saves the brew at once. The app makes up the brew's `id`, so a retried
+  save never makes a second one.
+- **Quick tastes** are stored apart from the 1–5 taste scores, because they say
+  whether something was too much, not how much of it there was. A brew with
+  only quick tastes still counts as unrated.
+- Turning it off can fill blank taste scores from the quick tastes. Nothing
+  marks those scores as estimates, so it has to be ticked and confirmed.
+- See [F-EASY-MODE](specs/features/F-EASY-MODE.md).

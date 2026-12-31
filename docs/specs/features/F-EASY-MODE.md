@@ -1,6 +1,6 @@
 # F-EASY-MODE: Easy mode
 
-Status: Approved
+Status: Implemented
 Milestone: none
 
 Backlog: B-115.
@@ -312,19 +312,19 @@ Decided while drafting; say so if one is wrong:
 `BrewView.vue` and `JournalEntryView.vue` are large, so new parts go in files of their
 own. Check `.loc-baseline.json` before adding to either.
 
-- [ ] `quickTastes`: migration, API, backup, journal details, AI context and prompt
+- [x] `quickTastes`: migration, API, backup, journal details, AI context and prompt
   (EASY-MODE-24, 25, 42, 43).
-- [ ] The preferences and the simpler setup (EASY-MODE-1 to 16).
-- [ ] Finish, the rating page, Undo, the reminder and brews without the timer (EASY-MODE-17 to 32,
+- [x] The preferences and the simpler setup (EASY-MODE-1 to 16).
+- [x] Finish, the rating page, Undo, the reminder and brews without the timer (EASY-MODE-17 to 32,
   45 to 48), with tests for a failed save and a retry after a lost answer.
 - [x] Who it's for on normal mode's quick rating and in Quick entry (EASY-MODE-49 to 51). It doesn't
   need easy mode, so it can go first.
 - [x] Cold brew (EASY-MODE-33, 34).
 - [x] Insights (EASY-MODE-35, 36), with a test that the saved layout isn't written.
-- [ ] Turning it off and the conversion (EASY-MODE-37 to 41).
+- [x] Turning it off and the conversion (EASY-MODE-37 to 41).
 - [x] In the PR that adds the rating form: an exception in AGENTS.md rule 17, saying the
   quick taste buttons are only on easy mode's rating form.
-- [ ] In the PR that adds the conversion: "Major action" in `docs/glossary.md`.
-- [ ] In the PR that changes each part: the API files named above, `docs/schema.md`,
+- [x] In the PR that adds the conversion: "Major action" in `docs/glossary.md`.
+- [x] In the PR that changes each part: the API files named above, `docs/schema.md`,
   `docs/timer_architecture.md` §3, `docs/features.md`, and `docs/testing-checklist.md` when
   it goes to `testing`.

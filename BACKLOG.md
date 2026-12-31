@@ -1201,18 +1201,6 @@ the history of what was built and why; this file is what's next.
   - **Open questions:** where the curve is stored, whether backups include it
     (rule 8) and whether the AI sees it (rule 9).
 
-- B-115 [idea] [medium] (2026-12-29, from grill) Easy mode for people who don't want to log data
-  - **Area:** Brewing & logging
-  - **Status:** planned (grilled 2026-12-29). Approved spec:
-    [F-EASY-MODE](docs/specs/features/F-EASY-MODE.md).
-  - **Why:** some members only want to follow a recipe. The log form after a
-    brew gets in their way.
-  - **Approach:** a personal setting. The Brew page shows only the main choices,
-    Finish saves the brew by itself, and a short page asks for stars and quick
-    tastes. Recipes, suggestions and scaling keep working.
-  - **Size:** L
-  - **Depends on:** nothing.
-
 - B-130 [idea] [medium] (2026-12-30, from cycle audit) A note on an AI chat card when its grinder was recalibrated after the message
   - **Area:** AI suggestions
   - **Status:** planned (decided 2026-12-30), as its own small PR.
@@ -1712,6 +1700,14 @@ the history of what was built and why; this file is what's next.
   - **Size:** S to decide; the steps then go in `docs/testing-checklist.md`.
 
 ## Done
+
+- B-115 [idea] (2026-12-29, from grill) Easy mode for people who don't want to log data
+  - **Area:** Brewing & logging
+  - **Status:** done (2026-12-30): a personal setting. The Brew page shows only
+    the main choices, Finish saves the brew by itself, and a short page asks
+    for stars and quick tastes. Insights has fewer tabs. Turning it off can
+    convert the quick tastes to taste scores. See
+    [F-EASY-MODE](docs/specs/features/F-EASY-MODE.md).
 
 - B-116 [idea] (2026-12-29, from grill) Typical grinder settings from the web, and recalibrating a grinder
   - **Area:** AI suggestions

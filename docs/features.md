@@ -455,6 +455,12 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
     charts and totals they put on the Overview, and so is **Finish time
     against the window**. Your added charts and layout are kept, and come back
     when Easy mode is off.
+  - **Turning it off** changes no brews by itself. If you have brews with quick
+    tastes, a dialog offers to turn those into taste scores, such as **Too
+    strong** into body 4 of 5, and says how many brews would change. It fills
+    only blank scores on your own brews, in every workspace where you can still
+    log, and keeps the quick tastes. The scores are estimates and can't be told
+    apart later from ones you typed, so it needs **I understand**.
 - **Start delay:** Settings → Brew setup → Timer start offers no delay,
   3 seconds or 5 seconds for each brew type (Filter, Espresso, Stovetop,
   Other), per person. Custom methods follow their underlying type. The timer

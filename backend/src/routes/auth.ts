@@ -30,6 +30,7 @@ import { sendMail } from "../mail.js";
 import { sendVerification } from "./emailVerification.js";
 import { summarize, type ChannelSummary } from "../notificationChannels.js";
 import { applyAccountFile, buildAccountFile, checkAccountFile, importBodySchema, type AccountFile } from "../accountSettings.js";
+import { convertQuickTastes, countQuickTastes, easyModeOffSchema, type QuickTasteCounts, type Tx } from "../easyModeOff.js";
 import { heavyImportLimiter } from "../limits.js";
 import { localBrewDate } from "@barista/shared/localDate";
 
@@ -258,26 +259,48 @@ authRouter.patch("/me", requireAuth, async (req: Request, res: Response<UserResp
   res.json({ user: toPublicUser(user) });
 });
 
-// The caller's display preferences; the body's keys are merged into what's
-// stored (docs/api/auth.md §1).
-authRouter.patch("/me/preferences", requireAuth, async (req: Request, res: Response<PreferencesResponse>) => {
-  const body = parseBody(preferencesSchema, req, res);
-  if (!body) return;
+// Merges changes into someone's stored preferences; null if they're gone.
+async function savePreferences(tx: Tx, userId: string, changes: Partial<UserPreferences>): Promise<Partial<UserPreferences> | null> {
+  const [row] = await tx.select({ preferences: users.preferences }).from(users).where(eq(users.id, userId)).for("update");
+  if (!row) return null;
+  const merged = { ...migratePreferences(row.preferences ?? null), ...changes }; // old recap keys go
+  await tx.update(users).set({ preferences: merged }).where(eq(users.id, userId));
+  return merged;
+}
 
-  const userId = authedUserId(req);
-  const preferences = await db.transaction(async (tx) => {
-    const [row] = await tx.select({ preferences: users.preferences }).from(users).where(eq(users.id, userId)).for("update");
-    if (!row) return null;
-    const merged = { ...migratePreferences(row.preferences ?? null), ...body }; // old recap keys go
-    await tx.update(users).set({ preferences: merged }).where(eq(users.id, userId));
-    return merged;
-  });
+function sendPreferences(res: Response<PreferencesResponse>, preferences: Partial<UserPreferences> | null): void {
   if (!preferences) {
     clearSessionCookie(res);
     sendError(res, 401, "Not authenticated");
     return;
   }
   res.json({ preferences: userPreferences(preferences) });
+}
+
+// The caller's display preferences; the body's keys are merged into what's
+// stored (docs/api/auth.md §1).
+authRouter.patch("/me/preferences", requireAuth, async (req: Request, res: Response<PreferencesResponse>) => {
+  const body = parseBody(preferencesSchema, req, res);
+  if (!body) return;
+  sendPreferences(res, await db.transaction((tx) => savePreferences(tx, authedUserId(req), body)));
+});
+
+// Turning Easy mode off, with scores from quick tastes if asked
+// (docs/api/auth.md §1 "Turning Easy mode off"): both or neither (EASY-MODE-41).
+authRouter.get("/me/quick-tastes", requireAuth, async (req: Request, res: Response<QuickTasteCounts>) => {
+  res.json(await countQuickTastes(authedUserId(req)));
+});
+
+authRouter.post("/me/easy-mode/off", requireAuth, async (req: Request, res: Response<PreferencesResponse>) => {
+  const body = parseBody(easyModeOffSchema, req, res);
+  if (!body) return;
+  const userId = authedUserId(req);
+  const preferences = await db.transaction(async (tx) => {
+    const saved = await savePreferences(tx, userId, { easyMode: false });
+    if (saved && body.convert) await convertQuickTastes(tx, userId);
+    return saved;
+  });
+  sendPreferences(res, preferences);
 });
 
 // Account settings export and import (docs/api/auth.md §1 "Account
