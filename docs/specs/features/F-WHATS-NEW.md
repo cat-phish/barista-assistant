@@ -18,8 +18,8 @@ a person has seen an entry is stored per person on the server, so it
 syncs across devices.
 
 Terms:
-- **Release** = a merge of `testing` into `main`, tagged with its version.
-  A plain `testing` push is not a release.
+- **Release** = a merge of `testing` into `main`, tagged with the version in
+  the root `package.json` at that commit.
 - **Version** = a semver label such as `0.1.0`. It is also the entry id.
 - **Notes file** = `shared/src/whatsNew.ts`, entries newest first.
 - **Marker** = the person's `whatsNewSeen` preference: the version of the
@@ -30,14 +30,24 @@ Terms:
 ## Behavior
 
 Versions and releases
-- WHATS-NEW-1: Releases use semver tags `vMAJOR.MINOR.PATCH`, starting at
-  `v0.1.0`. `0.x` while only the owner uses the app; `1.0.0` when others
-  start. A release that adds features bumps the minor version; fixes only
-  bumps the patch.
+- WHATS-NEW-1: Versions use semver (`MAJOR.MINOR.PATCH`), starting at
+  `0.1.0`. `0.x` while only the owner uses the app; `1.0.0` when others
+  start. A `testing` push that adds user-visible features bumps the minor
+  version; a fixes-only push worth announcing bumps the patch. Small
+  follow-up fixes to something already on `testing` may skip a version bump.
+  (Amended 2026-12-31: versions and notes now advance on `testing` pushes so
+  the test server gets the What's new card right away and nothing is lost
+  across multiple `testing` pushes before a `main` merge.)
 - WHATS-NEW-2: The version lives in the root `package.json` `version`,
-  bumped at release. The old `2026.12.01` tag stays as history.
-- WHATS-NEW-3: Each release gets exactly one notes entry. A `testing` push
-  gets none.
+  bumped on `dev` before the `testing` push. When `testing` merges into
+  `main`, the merge commit is tagged `vMAJOR.MINOR.PATCH` using the
+  `package.json` version already on that commit (so `main` may skip
+  intermediate version numbers when several `testing` pushes merge together,
+  and all intermediate entries stay visible in What's new). The old
+  `2026.12.01` tag stays as history.
+- WHATS-NEW-3: Each versioned `testing` push gets one notes entry, kept
+  forever so merging `testing` into `main` (in full or part by part) never
+  loses earlier changes. (Amended 2026-12-31.)
 
 Notes file
 - WHATS-NEW-4: `shared/src/whatsNew.ts` exports a list of entries, newest
@@ -95,13 +105,15 @@ Settings page
 - WHATS-NEW-19: Opening the Settings page doesn't change the marker.
 
 Release process (this repo)
-- WHATS-NEW-20: After the `main` merge and tag, the entry is committed on
-  `dev`. The next `testing` push carries it to users (the test server is
-  the live one), which also tests the feature.
+- WHATS-NEW-20: Before a `testing` push with user-visible changes, the
+  version in `package.json` is bumped and the matching entry is committed
+  on `dev`, so the `testing` push carries it to the test server right away
+  (and `main` inherits it cleanly when `testing` merges later). (Amended
+  2026-12-31.)
 - WHATS-NEW-21: The entry's text is drafted from the
-  `docs/testing-checklist.md` items the merge carries, before those items
-  are deleted, and the user edits and approves it before it's committed.
-  Agents don't write release notes unasked.
+  `docs/testing-checklist.md` items since the previous versioned entry, and
+  the user edits and approves it before it's committed. Agents don't write
+  or commit release notes without the user's approval. (Amended 2026-12-31.)
 - WHATS-NEW-22: Docs that mention date tags change with this feature:
   CLAUDE.md rule 11 ("tag it with the date"), the merge steps in
   `docs/testing-checklist.md` (`git tag -a 2026.12.01`), and the "Release"
@@ -161,7 +173,7 @@ Five unseen entries: the card shows the newest 3 and **See all**.
 
 ## Non-goals
 
-- Notes for `testing` pushes.
+- Removing or consolidating earlier entries when `testing` merges to `main`.
 - Links, "Try it" buttons, images.
 - Per-workspace filtering of entries.
 - Notes for one platform only (Android vs web).

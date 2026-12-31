@@ -90,9 +90,10 @@
     push `testing` only once every suite passes. If a local suite fails,
     fix it on a branch off `dev` before pushing. Each push that changes app
     code adds a section to `docs/testing-checklist.md` in that `dev`
-    commit (`.githooks/pre-push` checks this). Merging into `main`,
-    tagging and the What's new entry follow that file's steps. Never write
-    release notes unasked; a `testing` push gets none.
+    commit (`.githooks/pre-push` checks this). Bumping `package.json`,
+    adding a What's new entry (`shared/src/whatsNew.ts`), and merging/tagging
+    `main` follow that file's steps. Never write or commit What's new notes
+    without the user's approval.
 12. **Every table column sorts**, in its header and the Sort by dropdown:
     `useTableColumns` (`frontend/src/lib/tableColumns.ts`) won't compile without.
 13. **"Only mine" stays out of the filters and starts on:** a list or page

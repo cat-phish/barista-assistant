@@ -10,3 +10,10 @@ check_overview = true
 
 [ratchet]
 max_lines = 600
+
+[release]
+manual_test_target = "testing-branch"
+versioning = "semver"
+version_file = "package.json"
+release_notes = "shared/src/whatsNew.ts"
+bump_on_testing = true

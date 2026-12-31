@@ -11,6 +11,21 @@ export interface WhatsNewEntry {
 // (WHATS-NEW-6); each is approved by hand before it's committed (WHATS-NEW-21).
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: "0.2.0",
+    items: [
+      "Connect a Bluetooth scale for live weight, battery and Tare on the Brew page, timer, Quick entry and Do inventory, with Use weight and a guided Weigh button for filter yields.",
+      "The timer can start on your first pour or when you lift the brewer off the scale, fill in the final weight at Finish, and show live pour rate alongside a larger readout.",
+      "Prep steps can record Beans in and Grounds out weights during the timer, and Insights now tracks grinder retention.",
+      "Recipe steps can use a temperature offset from the target water temperature so every step moves when you change the water temp.",
+      "Grinders support turns-and-clicks and turns-numbers-clicks dials, with a guided conversion when switching an existing grinder's dial.",
+      "A grinder's page can look up specs and typical grind ranges on the web, learn a calibration offset from well-rated brews, recalibrate saved settings after moving zero, and record new burrs.",
+      "Suggest parameters can use a grinder's typical range and calibration offset for new recipes, and follows how much you usually adjust that grinder.",
+      "Settings → Preferences adds Easy mode: a simpler brew setup with optional espresso by volume, saving right at Finish, a short rating page with one-tap quick tastes, It's ready for cold brews, and simpler Insights with a How your coffee tasted chart.",
+      "Turning Easy mode off can optionally convert quick tastes into 1–5 taste scores, and the AI sees quick tastes when analyzing a brew.",
+      "Who it's for is now on Rate this brew and available in Quick entry, and repeating a brew starts as just for you without carrying over the last brew's weights or tasting results.",
+    ],
+  },
+  {
     version: "0.1.0",
     items: [
       "After you create a workspace, a short setup adds your brewers, your grinder and a starter recipe for each brewer, with optional named recipes, water profiles and drink categories.",

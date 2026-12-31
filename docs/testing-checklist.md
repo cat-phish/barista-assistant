@@ -12,6 +12,14 @@ goes to `main` (CLAUDE.md rule 11).
   Each item ends with its commit and date, `(<sha>, YYYY-MM-DD)`, or
   `(<first>..<last>, YYYY-MM-DD)` when it took several; the date is its
   last commit's. Items go oldest first, by their first commit.
+  - **Version and What's new (when pushing user-visible changes):** bump the
+    root `package.json` `version` (minor for features, patch for fixes worth
+    announcing; small follow-up fixes to something already on `testing` can
+    skip a bump) and draft a matching entry at the top of
+    `shared/src/whatsNew.ts` (one plain sentence per user-visible change,
+    newest entry first). The user edits and approves the entry before it is
+    committed on `dev` and pushed to `testing`. Entries are kept forever so
+    earlier pushes are never lost when `testing` later merges into `main`.
 - **While testing:** tick an item (`- [x]`) once it works. If it doesn't,
   leave it unticked with a note under it; the fix's own push adds a
   "retest" item.
@@ -23,17 +31,15 @@ goes to `main` (CLAUDE.md rule 11).
   point falls inside a ticked item's range, move it back to just before
   that item's first commit too, so no feature goes half merged. Branch
   there (`git branch release <sha>`), push it and open the PR to `main`
-  from it. After the merge, tag the merge commit on `main` with its semver
-  version (`git tag -a v0.1.0 <merge sha> -m "..."`; bump the minor
-  version for a release with features, the patch version for fixes only)
-  and push the tag. The root `package.json` `version` is bumped to match.
-  Before deleting the items, draft the release's What's new entry
-  (`shared/src/whatsNew.ts`, one plain sentence per user-visible change,
-  newest entry first) from them; the user edits and approves it, then it's
-  committed on `dev` and the next `testing` push carries it. Then delete
-  the items it carried, and any section left empty (git history keeps
-  them). The old date tag (`2026.12.01`) stays as history. Never pick
-  features out of the middle with cherry-pick.
+  from it. After the merge, tag the merge commit on `main` with the semver
+  version already in `package.json` at that commit
+  (`git tag -a v<version> <merge sha> -m "..."`) and push the tag (`main`
+  may skip intermediate version numbers when multiple `testing` pushes merge
+  together, and `main` users automatically see all intermediate entries in
+  What's new). Then delete the checklist items the merge carried, and any
+  section left empty (git history keeps them). The old date tag
+  (`2026.12.01`) stays as history. Never pick features out of the middle
+  with cherry-pick.
 
 <!-- Sections go below, oldest first. -->
 
@@ -712,12 +718,12 @@ to try on the test server.
 - [ ] With a person who has no brews with quick tastes, turn Easy mode off: no dialog opens. (7327a7b, 2026-12-30)
 - [ ] On a phone, the dialog fits the screen with both boxes ticked. (7327a7b, 2026-12-30)
 
-## 2026-12-31: `81297cc..f959b86`
+## 2026-12-31: `81297cc..9a8b1ab`
 
 - [ ] With an AI model, analyze a brew that has the quick taste **Too weak**, after opening **Preview what's sent**: the preview lists "too weak" under the brew's quick tastes, and the advice moves toward a stronger cup. (81297cc, 2026-12-30)
 - [ ] With Easy mode off, log a brew with beans in, grounds out, a yield, TDS, a first drop (espresso), taste scores and a guest, then tap **Brew again**: setup keeps the bean, recipe, brewer and amounts. On the log form those boxes and scores are empty and the brew is just for you. (5e5492e..4be6233, 2026-12-30)
 - [ ] With Easy mode on, enter **Beans in** and **Grounds out** under More options, brew, then tap **Brew again** and open More options: both are empty. Save that brew without filling them in: its journal entry shows neither. (5e5492e..4be6233, 2026-12-30)
 - [ ] On "Brew saved", type a note for the AI, tap **Brew again** and save another brew: the note box is empty. (5e5492e, 2026-12-30)
 - [ ] In Quick entry's **Who it's for** step, tick **For a guest**: Me is unticked and Other guests is 1. Tick a guest's name: Other guests goes to 0. Tick **Me** too and save: the journal entry says "For" you and that guest. The log form, **Rate this brew** and Easy mode's rating page start the same way. (f959b86, 2026-12-31)
-- [ ] With Easy mode on and **Measure espresso by: Volume** selected, open a filter recipe timer: step targets show in `g`, not `ml`. Open **More options** on setup: **Also suggest** is not shown. (2026-12-31)
-- [ ] On a grinder with no AI model configured and a learned offset, change its dial style or clicks per turn: the **Calibration offset** card hides once its learned sentence is gone. After using a turns-based typical setting from Web lookup, switching the dial to **Plain number** removes the row so the form still saves. (2026-12-31)
+- [ ] With Easy mode on and **Measure espresso by: Volume** selected, open a filter recipe timer: step targets show in `g`, not `ml`. Open **More options** on setup: **Also suggest** is not shown. (9a8b1ab, 2026-12-31)
+- [ ] On a grinder with no AI model configured and a learned offset, change its dial style or clicks per turn: the **Calibration offset** card hides once its learned sentence is gone. After using a turns-based typical setting from Web lookup, switching the dial to **Plain number** removes the row so the form still saves. (9a8b1ab, 2026-12-31)
