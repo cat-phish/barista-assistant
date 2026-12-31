@@ -22,6 +22,8 @@ describe('stepGrind', () => {
     const k6 = { ...PLAIN_DIAL, dialStyle: 'turns' as const, clicksPerTurn: 60, stepSize: null };
     expect(stepGrind('2.58', 1, { ...k6, usualAdjustment: 3 })).toBe('3.01');
     expect(stepGrind('2.00', -1, { ...k6, usualAdjustment: null })).toBe('1.59');
+    expect(stepGrind('166.38', 1, { ...k6, usualAdjustment: 5 })).toBe('166.39'); // capped at 9999 clicks
+    expect(stepGrind('9999', 1, { ...PLAIN_DIAL, usualAdjustment: 5, stepSize: 1 })).toBe('9999.99');
   });
 });
 

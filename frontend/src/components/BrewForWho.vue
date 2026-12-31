@@ -1,10 +1,16 @@
+<script lang="ts">
+import type { ForWhoDraft } from '../lib/brewDraft';
+
+// Survives closing and reopening Easy mode's folded "For …" panel for the same draft.
+const startedOnOne = new WeakSet<ForWhoDraft>();
+</script>
+
 <script setup lang="ts">
 // Who a brew is for (docs/api/brew-logs.md §6, "Who it's for"; backlog 67):
 // off, it's yours alone; on, you and/or the workspace's guests (Settings →
 // Guests, §2d) and unnamed ones. Its volume and caffeine split among them.
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import type { Guest } from '../api/types';
-import type { ForWhoDraft } from '../lib/brewDraft';
 
 const draft = defineModel<ForWhoDraft>({ required: true });
 const props = defineProps<{
@@ -18,7 +24,6 @@ const options = computed(() => props.guests.filter((g) => !g.archivedAt || draft
 
 // Ticking the box starts on one unnamed guest, without you. Naming a guest
 // then replaces that one, unless the number was typed.
-const startedOnOne = ref(false);
 const forGuests = computed({
   get: () => draft.value.forGuests,
   set: (on: boolean) => {
@@ -27,22 +32,22 @@ const forGuests = computed({
     if (!on || !d.forMe || d.guestIds.length || d.unnamedGuests) return; // keeps what was picked
     d.forMe = false;
     d.unnamedGuests = 1;
-    startedOnOne.value = true;
+    startedOnOne.add(d);
   },
 });
 const guestIds = computed({
   get: () => draft.value.guestIds,
   set: (ids: string[]) => {
     draft.value.guestIds = ids;
-    if (startedOnOne.value) draft.value.unnamedGuests = 0;
-    startedOnOne.value = false;
+    if (startedOnOne.has(draft.value)) draft.value.unnamedGuests = 0;
+    startedOnOne.delete(draft.value);
   },
 });
 
 const unnamed = computed({
   get: () => String(draft.value.unnamedGuests),
   set: (v: string) => {
-    startedOnOne.value = false;
+    startedOnOne.delete(draft.value);
     const n = Math.trunc(Number(v));
     draft.value.unnamedGuests = Number.isFinite(n) ? Math.min(50, Math.max(0, n)) : 0;
   },

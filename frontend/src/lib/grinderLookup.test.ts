@@ -101,3 +101,16 @@ it('a used range follows the dial, so 22 clicks never turn into 22 turns', () =>
   followDial(f, used);
   expect([f.settingMax, f.typicalRows[0]!.from, f.typicalRows[0]!.to]).toEqual(['3.00', '22', '75']);
 });
+
+it('removes a used typical setting row when the dial can no longer read it', () => {
+  const f = form({ dialStyle: 'turns', clicksPerTurn: 60 });
+  const used: UsedRanges = new Map();
+  const result = filter({ turns: 1 }, { turns: 2 });
+  useOffer(f, lookupOffers(f, result)[0]!, used);
+  expect(f.typicalRows).toEqual([{ target: 'filter', from: '1.00', to: '2.00', url }]);
+  f.dialStyle = 'plain';
+  followDial(f, used);
+  expect(f.typicalRows).toEqual([]);
+  expect(parseGrinderForm(f).values).not.toBeNull();
+  expect(lookupOffers(f, result)).toHaveLength(1);
+});

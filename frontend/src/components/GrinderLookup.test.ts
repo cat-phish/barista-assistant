@@ -67,7 +67,8 @@ it('GRINDER-DATA-7, 10: Use fills in the form, and a range gets it once the clic
   expect(form.typicalRows[0]).toMatchObject({ from: '1.30', to: '2.00' });
   form.dialStyle = 'plain';
   await nextTick();
-  expect(form.typicalRows[0]).toMatchObject({ from: '', to: '' });
+  expect(form.typicalRows).toEqual([]);
+  expect(page.text()).toContain('Set the clicks per turn first.');
 });
 
 it('GRINDER-DATA-14: nothing found says so, with the pages it looked at', async () => {

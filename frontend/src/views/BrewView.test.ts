@@ -900,7 +900,8 @@ it('EASY-MODE-7, 8, 9, 13, 14: easy mode shows the main choices, and folds the r
   await press('More options');
   expect(expanded(page)).toBe('true');
   expect(shown(page, FOLDED)).toEqual(FOLDED);
-  for (const text of ['WDT', 'Another recipe', "Preview what's sent"]) expect(page.text()).toContain(text);
+  for (const text of ['WDT', "Preview what's sent"]) expect(page.text()).toContain(text);
+  expect(page.text()).not.toContain('Another recipe');
   expect(page.findAll('#batch-ratio')).toHaveLength(1);
   await press('Open'); // closed again each time setup opens
   await press('← Cancel brew');
@@ -989,6 +990,9 @@ it('EASY-MODE-12: Suggest shows its main pick only, and asks the same as in norm
   expect(card.text()).toContain('More extraction');
   for (const text of ['Hotter', 'main pick', 'Or try', 'Sweet']) expect(card.text()).not.toContain(text);
   expect(page.findAll('button').filter((b) => b.text() === 'Use these values')).toHaveLength(1);
+  // Alternatives aren't shown in easy mode, so More options doesn't offer "Also suggest".
+  await press('More options');
+  expect(page.find('.suggest-alts').exists()).toBe(false);
   await press('Use these values');
   expect(value('#setup-temp')).toBe('96');
 });

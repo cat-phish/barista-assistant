@@ -113,12 +113,14 @@ watch(
   { flush: 'sync' },
 );
 // The base grind: the last one brewed with this grinder and recipe (experiment cups aside).
+let lastSettingSeq = 0;
 watch([() => baseline.value.grinderId, recipeId], async ([grinderId, recipe]) => {
+  const seq = ++lastSettingSeq;
   const ws = workspaces.current?.id;
   if (filling || !ws || !grinderId || !recipe) return;
   try {
     const last = (await grindersApi.lastSetting(ws, grinderId, recipe)).lastSetting;
-    if (last && baseline.value.grinderId === grinderId) baseline.value.grind = formatGrind(last.grindSetting, grinder.value);
+    if (seq === lastSettingSeq && last && baseline.value.grinderId === grinderId && recipeId.value === recipe) baseline.value.grind = formatGrind(last.grindSetting, grinder.value);
   } catch {
     // a convenience; the grind can be typed
   }

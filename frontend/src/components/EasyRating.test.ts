@@ -67,7 +67,7 @@ it('EASY-MODE-25: a drink with ingredients gets the stars as its drinkRating, on
 });
 
 it('EASY-MODE-26: Done is off while nothing has changed; any one of the three is enough', async () => {
-  const { page, press, stars, canSave, box } = open();
+  const { page, button, press, stars, canSave, box } = open();
   await stars(4);
   expect(canSave()).toBe(true);
   await stars(4); // cleared again
@@ -79,7 +79,10 @@ it('EASY-MODE-26: Done is off while nothing has changed; any one of the three is
   await press('For you');
   await box('For a guest').setValue(true);
   expect(canSave()).toBe(true); // for one guest
+  await press('For 1 guest'); // collapse and reopen: naming a guest still replaces the default unnamed one
+  await press('For 1 guest');
   await box('Sam').setValue(true);
+  expect(button('For Sam').exists()).toBe(true);
   expect(canSave()).toBe(true);
   await press('Not now');
   expect(sent).toEqual([]);

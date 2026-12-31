@@ -113,16 +113,22 @@ export function useOffer(form: GrinderForm, { key, url, fill, published }: Looku
 }
 
 // After the form's dial changed: a used range nobody touched since is written
-// the new dial's way, or emptied while that can't be done. Else 22 clicks
-// would be read as 22 turns.
+// the new dial's way, or emptied (or removed, for a typical setting) while that
+// can't be done. Else 22 clicks would be read as 22 turns.
 export function followDial(form: GrinderForm, used: UsedRanges): void {
   const { dial } = parseDial(form);
   if (!dial) return;
   for (const [key, was] of used) {
     const now = readEnds(form, key);
-    if (now?.from !== was.from || now.to !== was.to) continue;
-    const ends = onDial(dial, was.published) ?? BLANK;
-    writeEnds(form, key, ends);
-    used.set(key, { ...ends, published: was.published });
+    if (!now || now.from !== was.from || now.to !== was.to) continue;
+    const ends = onDial(dial, was.published);
+    if (!ends && key !== RANGE) {
+      form.typicalRows = form.typicalRows.filter((r) => r.target !== key);
+      used.delete(key);
+      continue;
+    }
+    const next = ends ?? BLANK;
+    writeEnds(form, key, next);
+    used.set(key, { ...next, published: was.published });
   }
 }

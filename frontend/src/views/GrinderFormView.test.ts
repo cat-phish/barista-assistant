@@ -27,8 +27,11 @@ const update = vi.spyOn(grindersApi, 'update');
 const preview = vi.spyOn(grindersApi, 'dialPreview');
 const usualMoves = vi.spyOn(grindersApi, 'usualMoves');
 const offset = vi.spyOn(grindersApi, 'offset');
+const aiConfig = vi.spyOn(workspacesApi, 'aiConfig');
 beforeEach(() => {
   saved = JX;
+  clearAiAvailableCache();
+  aiConfig.mockReset().mockResolvedValue({ available: true } as AiConfig);
   preview.mockReset().mockResolvedValue(found);
   usualMoves.mockReset().mockResolvedValue({ usualMoves: [] });
   offset.mockReset().mockResolvedValue({ offset: null, brews: 0, rows: [] });
@@ -293,6 +296,17 @@ it('GRINDER-DATA-26, 28: the learned offset shows, and a typed one is saved with
   expect(card.text()).not.toContain('coarser than typical');
 });
 
+it('hides the Calibration offset card when there is no AI model and no learned offset to show', async () => {
+  allowLookups(false);
+  offset.mockResolvedValue({ offset: 6, brews: 3, rows: [] });
+  const { page, set } = await edit();
+  expect(page.find('.offset').exists()).toBe(true);
+  expect(page.find('.offset').text()).toContain('about 6 clicks coarser than typical');
+  // Changing the dial drops the learned sentence, leaving nothing to show without a model.
+  await set('clicks-per-turn', '40');
+  expect(page.find('.offset').exists()).toBe(false);
+});
+
 it('GRINDER-DATA-28: a plain number\'s typed offset isn\'t sent as clicks', async () => {
   saved = { ...JX, dialStyle: 'plain', clicksPerTurn: null, offsetMode: 'typed', offsetValue: 0.05 };
   const { page, set, save } = await edit();
@@ -333,7 +347,7 @@ const lookupResult = {
 };
 const allowLookups = (available = true) => {
   clearAiAvailableCache();
-  vi.spyOn(workspacesApi, 'aiConfig').mockResolvedValue({ available } as AiConfig);
+  aiConfig.mockResolvedValue({ available } as AiConfig);
   useWorkspaceStore().workspaces[0]!.settings = { ...DEFAULT_WORKSPACE_SETTINGS, labelWebLookup: true };
 };
 

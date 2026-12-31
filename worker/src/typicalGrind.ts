@@ -1,6 +1,7 @@
 // The usual grind range for a recipe never brewed on its grinder
 // (docs/api/llm-contract.md §9b, docs/api/grinders.md §3b "Typical settings").
 import { learnedOffset, offsetFor } from "@barista/shared/calibrationOffset";
+import { hasTurns, MAX_CLICKS } from "@barista/shared/grindDial";
 import { grinders, type MethodKind, type RecipeStyle } from "@barista/shared/schema";
 import { typicalSettingFor } from "@barista/shared/typicalSettings";
 import { eq } from "drizzle-orm";
@@ -22,6 +23,6 @@ export async function typicalGrindFor(grinderId: string, method: MethodKind, sty
   const { settingMin, settingMax } = usableRange(grinder);
   const shifted = (setting: number) => Math.round((setting + offset) * 100) / 100;
   const from = Math.max(shifted(row.from), settingMin ?? 0);
-  const to = Math.min(shifted(row.to), settingMax ?? Infinity);
+  const to = Math.min(shifted(row.to), settingMax ?? (hasTurns(grinder) ? MAX_CLICKS : Infinity));
   return from <= to ? { from, to } : null;
 }

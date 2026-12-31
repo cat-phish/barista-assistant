@@ -1499,7 +1499,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :machine="machine"
         :water-temp-c="timerWaterTemp"
         :planned-shot-grams="espresso ? expectedYield : null"
-        :shot-unit="shotIn"
+        :shot-unit="espresso ? shotIn : 'g'"
         :finish-offset-sec="finishOffset"
         :start-trigger="startTriggerFor(recipe, timerBrewer, btScale.firstPour)"
         @prep-weight="(records, text) => (records === 'beans_in' ? (draft.beanIn = text) : setupGroundOut(text))"

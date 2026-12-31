@@ -220,7 +220,7 @@ async function saveFeedback(parts: FeedbackPart[]): Promise<void> {
   <section v-if="aiAvailable" class="card stack" :aria-labelledby="part === 'more' ? 'suggest-options' : 'ai-suggestion'">
     <h2 v-if="part === 'more'" id="suggest-options">What to ask the AI with</h2>
     <h2 v-else id="ai-suggestion">AI suggestion</h2>
-    <fieldset v-if="part !== 'main'" class="suggest-alts" :disabled="!!suggestBlocked">
+    <fieldset v-if="!part" class="suggest-alts" :disabled="!!suggestBlocked">
       <legend class="muted small">Also suggest</legend>
       <div class="suggest-alts-options">
         <label v-for="k in SUGGEST_ALTERNATIVES" :key="k" class="checkbox small">

@@ -159,7 +159,7 @@ async function save(): Promise<void> {
       <section class="card stack typical">
         <TypicalSettings v-model="form.typicalRows" :dial="formDial" :errors="parsed.errors.typicalRows ?? {}" :show-errors="submitted" />
       </section>
-      <section v-if="saved" class="card stack offset">
+      <section v-if="saved && (aiAvailable || (!newDial && learnedOffset))" class="card stack offset">
         <CalibrationOffset v-model="form" :learned="newDial ? null : learnedOffset" :turns="form.dialStyle !== 'plain'" :error="parsed.errors.offset" :show-errors="submitted" />
       </section>
       <p v-if="newDial" class="muted small">If this grinder has saved settings, saving asks what they mean on the new dial.<template v-if="parsed.dropsOffset"> Its typed calibration offset goes back to the learned one, unless you type a new one.</template></p>

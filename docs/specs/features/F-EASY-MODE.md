@@ -50,7 +50,9 @@ Brew setup
 - EASY-MODE-9: Everything else on setup is folded under **More options**, closed
   each time setup opens: ratio, prep, the finish window, the steep window and
   place, RPM, Beans in / Grounds out, and Suggest's extra controls (Compare with,
-  "Up to" and the other options to consider, the note, and Preview what's sent).
+  "Up to", the note, and Preview what's sent). (Amended 2026-12-31: **Also
+  suggest** is left out because easy mode doesn't show alternatives, see
+  EASY-MODE-12.)
 - EASY-MODE-10: Folded values still count. A recipe's default prep is ticked and
   saved with the brew although the list is closed.
 - EASY-MODE-11: If a value under More options stops the brew from starting, for

@@ -336,7 +336,7 @@ onUnmounted(() => {
               <span class="count" :class="{ text: !/^\d/.test(countdown.big) }" aria-live="off">{{ countdown.big }}</span>
             </div>
             <div class="sub-row">
-              <TimerWeight :whole="!espresso" :target="phase.step.targetWaterGrams ?? plannedShotGrams" :target-unit="shotUnit" :lifts="lifts"><span>{{ currentLine?.small }}</span></TimerWeight>
+              <TimerWeight :whole="!espresso" :target="phase.step.targetWaterGrams ?? plannedShotGrams" :target-unit="espresso ? shotUnit : 'g'" :lifts="lifts"><span>{{ currentLine?.small }}</span></TimerWeight>
               <span>{{ countdown.small }}</span>
             </div>
           </template>

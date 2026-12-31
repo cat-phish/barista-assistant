@@ -3,7 +3,7 @@
 // results within one run. Unit-tested in experiments.test.ts.
 import type { ExperimentBrew, ExperimentEvidence, ExperimentMode, ExperimentOption, ExperimentVariable, Grinder, TasteAttribute, TemperatureUnit } from '../api/types';
 import { formatGrams, formatGrind, parseDecimal, parseGrind, type Parsed } from './format';
-import { type Dial, hasTurns } from './grindDial';
+import { type Dial, hasTurns, MAX_CLICKS } from './grindDial';
 import { formatTemp, parseTemp, tempText } from './units';
 
 export const VARIABLE_LABELS: Record<ExperimentVariable, string> = {
@@ -52,8 +52,10 @@ export function stepGrind(base: string, steps: number, grinder: (Pick<Grinder, '
   const parsed = parseGrind(base, grinder);
   if (!parsed.ok) return null;
   const step = grinder?.usualAdjustment ?? grinder?.stepSize ?? 1;
-  const per = grinder && hasTurns(grinder) ? 1 : 100;
-  return formatGrind(Math.max(0, Math.round((parsed.value + steps * step) * per) / per), grinder);
+  const turns = !!grinder && hasTurns(grinder);
+  const per = turns ? 1 : 100;
+  const max = turns ? MAX_CLICKS : 9999.99;
+  return formatGrind(Math.min(max, Math.max(0, Math.round((parsed.value + steps * step) * per) / per)), grinder);
 }
 
 // A blind tasting's order: shuffled, but the same every time for the same

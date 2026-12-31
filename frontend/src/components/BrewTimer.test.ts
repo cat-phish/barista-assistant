@@ -69,6 +69,11 @@ describe('the weight on the timer (F-BT-SCALE)', () => {
     await weigh(30.1, 1.2);
     expect(timer.get('.timer-weight').text()).toBe('30.1 g / 36 ml · 1.2 g/s');
   });
+  it('EASY-MODE-15: by volume leaves non-espresso water targets in grams', async () => {
+    const timer = open({ espresso: false, methodKind: 'stovetop', steps: [step({ targetWaterGrams: 150 })], shotUnit: 'ml' });
+    await weigh(142);
+    expect(timer.get('.current .timer-weight').text()).toBe('142.0 / 150 g · 4.5 g/s');
+  });
   it('BT-SCALE-21: takes the place of the step name, which goes in the label', async () => {
     const timer = open({ steps: [step({ label: 'Main pour', targetWaterGrams: 150 })] });
     expect(timer.get('.current .label').text()).toBe('Step 1 of 1 · Main pour');

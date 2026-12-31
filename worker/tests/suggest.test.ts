@@ -346,6 +346,11 @@ describe("the typical grind range (docs/specs/features/F-GRINDER-DATA.md)", () =
     expect(await typical()).toBeNull();
     await ode({ offsetValue: -40, settingMin: null, settingMax: null });
     expect(await typical()).toBeNull();
+    // On a dial with turns and no settingMax, the range stops at 9999 clicks.
+    await ode({ dialStyle: "turns", clicksPerTurn: 60, offsetValue: 20, settingMin: null, settingMax: null, typicalSettings: [{ ...filter, from: 9970, to: 9990 }] });
+    expect(await typical()).toEqual({ from: 9990, to: 9999 });
+    await ode({ offsetValue: 40 });
+    expect(await typical()).toBeNull();
   });
 
   it("test_GRINDER_DATA_22_27_a_learned_offset_from_other_recipes_brews", async () => {
