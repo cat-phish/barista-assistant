@@ -62,7 +62,7 @@ function total(r: Record<FinishFit, number>): number {
       <StatsChart kind="bar" horizontal label="Average rating by recipe" :labels="rating.labels" :series="rating.series" :y-min="0" :y-max="5" :format="(n) => n.toFixed(1)" :height="barsHeight(rating.labels.length)" />
     </ChartCard>
 
-    <ChartCard chart-id="recipes.finish" title="Finish time against the window" note="Brews of recipes with a target finish" :empty="finish.labels.length === 0" empty-text="No brews of recipes with a finish window yet." :table="finish.table">
+    <ChartCard v-if="!stats.easy.value" chart-id="recipes.finish" title="Finish time against the window" note="Brews of recipes with a target finish" :empty="finish.labels.length === 0" empty-text="No brews of recipes with a finish window yet." :table="finish.table">
       <StatsChart kind="bar" horizontal stacked label="Finish time against the window, by recipe" :labels="finish.labels" :series="finish.series" :height="barsHeight(finish.labels.length) + 30" />
     </ChartCard>
     <PinnedCharts tab="recipes" />

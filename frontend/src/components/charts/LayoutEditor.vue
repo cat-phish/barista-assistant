@@ -33,7 +33,7 @@ const reset = () => stats.setLayout(withoutTab(stats.layout.value, props.tab));
         Tiles below the charts
       </label>
       <h3>Charts</h3>
-      <LayoutList :tab="tab" group="charts" empty-text="No charts added yet: use the pin on any chart, or “Add to a tab…” on Explore." />
+      <LayoutList :tab="tab" group="charts" :empty-text="`No charts added yet: use the pin on any chart${stats.easy.value ? '' : ', or “Add to a tab…” on Explore'}.`" />
     </template>
     <LayoutList v-else :tab="tab" group="charts" empty-text="No charts here yet." />
     <div class="foot">

@@ -57,7 +57,7 @@ export function useOverviewTiles(): ComputedRef<Tile[]> {
     const top = countBy(brews, (b) => b.beanId)[0];
     const topBean = top ? stats.bean(top.key) : undefined;
 
-    return [
+    const tiles: Tile[] = [
       { key: 'brews', label: 'Brews', value: String(brews.length), sub: rated.length ? `${rated.length} rated` : undefined },
       { key: 'coffee', label: 'Coffee used', value: formatWeight(dose), sub: brews.length ? `${formatWeight(dose / brews.length)} a brew` : undefined },
       { key: 'volume', label: 'Volume drunk', value: `${estimated ? '≈ ' : ''}${stats.formatVolume(ml)}`, sub: estimated ? `${Math.round((estimated / drunk.length) * 100)}% estimated` : undefined },
@@ -90,5 +90,7 @@ export function useOverviewTiles(): ComputedRef<Tile[]> {
       { key: 'streak', label: 'Longest streak', value: plural(longestStreak(brews.map(localDay)), 'day'), sub: 'brewing every day' },
       { key: 'topBean', label: 'Most brewed bean', value: topBean ? beanLabel(topBean) : '–', sub: top ? plural(top.n, 'brew') : undefined },
     ];
+    // Easy mode has no Grinders or Prep tab, so not their totals either.
+    return stats.easy.value ? tiles.filter((t) => t.key !== 'grinders' && t.key !== 'tools') : tiles;
   });
 }

@@ -696,3 +696,10 @@ to try on the test server.
 - [ ] Do the same with another cold brew, but tap **Undo**: the entry says "Steeping since" again, **It's ready** is back, and the bean's stock hasn't changed. (7638aad, 2026-12-30)
 - [ ] Turn off the connection and tap **It's ready**: the page says the brew is still steeping. Turn it on and tap again: it works. (7638aad, 2026-12-30)
 - [ ] With Easy mode off, a steeping brew has **Finish**, which opens the edit form with the steep time filled in, as before. (7638aad, 2026-12-30)
+
+## 2026-12-30: `7243eea`
+
+- [ ] With Easy mode off, add a Grinders chart, a Prep chart, **Finish time against the window** and an Explore chart to the Overview, and change its layout. Turn Easy mode on: Insights has the tabs Overview, Brews, Beans, Methods, Recipes, Recap and Chat, and the Overview has none of those charts and no **Grinders used** or **Prep tools used** tile. Turn it off: everything is back in the same places. (7243eea, 2026-12-30)
+- [ ] With Easy mode on, open `/insights/grinders` and `/insights/explore` from the address bar: the Overview opens. Recap still offers Your Year in Coffee when there is one. (7243eea, 2026-12-30)
+- [ ] Insights → Brews has **How your coffee tasted**, with the number of brews for each quick taste. Change the period, a filter and **Only mine**: the numbers follow. (7243eea, 2026-12-30)
+- [ ] With Easy mode off, choose a period without quick tastes: that chart is gone. With Easy mode on it says "No quick tastes in this period." (7243eea, 2026-12-30)

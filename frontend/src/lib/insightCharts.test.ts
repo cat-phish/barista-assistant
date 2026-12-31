@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { INSIGHT_TABS, type InsightChart } from '../api/types';
-import { canAdd, explorePins, INSIGHT_TAB_INFO, layoutOrder, newUuid, onOverview, overviewCharts, tabOfRoute, toggleOverview, visibleTabs, withHidden, withOrder, withoutPin, withoutTab, withTilesBelow } from './insightCharts';
+import { canAdd, easyCharts, explorePins, INSIGHT_TAB_INFO, layoutOrder, newUuid, onOverview, overviewCharts, tabOfRoute, toggleOverview, visibleTabs, withHidden, withOrder, withoutPin, withoutTab, withTilesBelow } from './insightCharts';
 
 // The shared list, read as text: the frontend doesn't import @barista/shared.
 const shared = Object.values(import.meta.glob('../../../shared/src/schema.ts', { query: '?raw', import: 'default', eager: true }))[0] as string;
@@ -18,6 +18,7 @@ describe('added Insights charts (docs/api/stats.md §11b)', () => {
   it('leave out tabs the workspace hides', () => {
     expect(visibleTabs(new Set(['brew.grinder'])).map((t) => t.tab)).not.toContain('grinders');
     expect(visibleTabs(new Set()).map((t) => t.tab)).toContain('tools');
+    expect(visibleTabs(new Set(), true).map((t) => t.tab)).toEqual(['overview', 'brews', 'beans', 'methods', 'recipes']); // EASY-MODE-35
   });
   it('put a built-in chart on the Overview and take it off again', () => {
     const on = toggleOverview([explore('brews')], 'brews.rating', newId);
@@ -32,6 +33,13 @@ describe('added Insights charts (docs/api/stats.md §11b)', () => {
     expect(overviewCharts(list)).toEqual(new Map([['brews', new Set(['brews.rating', 'brews.total'])], ['beans', new Set(['beans.spend'])]]));
     expect(explorePins(list, 'brews').map((c) => c.id)).toEqual(['a']);
     expect(explorePins(list, 'overview').map((c) => c.id)).toEqual(['b']);
+  });
+  it('EASY-MODE-35: easy mode leaves out what its hidden tabs add to the Overview, and the list itself alone', () => {
+    const chart = (id: string): InsightChart => ({ id, kind: 'chart', tab: 'overview', chart: id });
+    const list = [chart('brews.rating'), chart('tools.share'), chart('grinders.share'), chart('recipes.finish'), chart('recipes.rating'), explore('overview', 'a'), explore('brews', 'b')];
+    const before = structuredClone(list);
+    expect(easyCharts(list).map((c) => c.id)).toEqual(['brews.rating', 'recipes.rating', 'b']);
+    expect(list).toEqual(before);
   });
   it('get UUIDs the API accepts', () => {
     expect(newUuid()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);

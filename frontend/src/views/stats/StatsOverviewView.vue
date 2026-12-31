@@ -24,14 +24,14 @@ const TAB_VIEWS: Partial<Record<InsightTab, Component>> = {
   grinders: defineAsyncComponent(() => import('./StatsGrindersView.vue')),
 };
 const pinnedTabs = computed(() => {
-  const byTab = overviewCharts(stats.pinned.value);
+  const byTab = overviewCharts(stats.shownPins.value);
   return visibleTabs(stats.hidden.value).flatMap((t) => {
     const ids = byTab.get(t.tab);
     const view = TAB_VIEWS[t.tab];
     return ids && view ? [{ tab: t.tab, ids, view }] : [];
   });
 });
-const anyPinned = computed(() => pinnedTabs.value.length > 0 || explorePins(stats.pinned.value, 'overview').length > 0);
+const anyPinned = computed(() => pinnedTabs.value.length > 0 || explorePins(stats.shownPins.value, 'overview').length > 0);
 
 const tiles = useOverviewTiles();
 
@@ -65,7 +65,7 @@ const tilesBelow = computed(() => !!stats.layout.value.overview?.tilesBelow);
       <div class="charts">
         <PinnedCharts tab="overview" />
       </div>
-      <p v-if="!anyPinned" class="muted hint">Add charts here with the pin on any chart, or “Add to a tab…” on Explore.</p>
+      <p v-if="!anyPinned" class="muted hint">Add charts here with the pin on any chart{{ stats.easy.value ? '' : ', or “Add to a tab…” on Explore' }}.</p>
     </section>
   </div>
 </template>

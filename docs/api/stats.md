@@ -228,6 +228,17 @@ Recorded here because the numbers aren't stored anywhere:
   bean counts on its `purchaseDate`, else on the date it was added.
 - **Country:** a blend's list ("Colombia, Ethiopia") counts toward each
   country.
+- **How your coffee tasted** (the Brews tab, `brews.tastes`): how many of the
+  page's brews have each quick taste (`quickTastes`), most first. A brew with
+  two counts once under each. In normal mode the chart is left out while the
+  period has no quick tastes.
+- **Easy mode** (`preferences.easyMode`, auth.md §1): Insights has no Explore,
+  Experiments, Prep or Grinders tab, and a link to one opens the Overview. The
+  Overview leaves out the charts added from those tabs (Explore charts
+  included) and the **Grinders used** and **Prep tools used** tiles. The chart
+  **Finish time against the window** is left out everywhere. The chat's chart
+  picker offers the same charts. This is only what the client draws: the saved
+  charts and layout (§11b) stay as they are, so normal mode looks as before.
 - **Weeks:** charts grouped by week start on the person's `weekStartsOn`
   (Settings → Recaps, auth.md §1; Monday by default), the same weeks as a
   recap (recaps.md §11c).

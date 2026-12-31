@@ -33,7 +33,7 @@ const TAB_VIEWS: Partial<Record<InsightTab, Component>> = {
   tools: defineAsyncComponent(() => import('../views/stats/StatsToolsView.vue')),
   grinders: defineAsyncComponent(() => import('../views/stats/StatsGrindersView.vue')),
 };
-const tabs = computed(() => visibleTabs(stats.hidden.value).flatMap((t) => (TAB_VIEWS[t.tab] ? [{ tab: t.tab, view: TAB_VIEWS[t.tab]! }] : [])));
+const tabs = computed(() => visibleTabs(stats.hidden.value, stats.easy.value).flatMap((t) => (TAB_VIEWS[t.tab] ? [{ tab: t.tab, view: TAB_VIEWS[t.tab]! }] : [])));
 
 // What the drawn cards handed over, in the order they set up.
 const collected = reactive(new Map<string, { tab: string; chart: HarvestedChart; rank: number }>());

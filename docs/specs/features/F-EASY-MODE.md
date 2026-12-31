@@ -320,7 +320,7 @@ own. Check `.loc-baseline.json` before adding to either.
 - [x] Who it's for on normal mode's quick rating and in Quick entry (EASY-MODE-49 to 51). It doesn't
   need easy mode, so it can go first.
 - [x] Cold brew (EASY-MODE-33, 34).
-- [ ] Insights (EASY-MODE-35, 36), with a test that the saved layout isn't written.
+- [x] Insights (EASY-MODE-35, 36), with a test that the saved layout isn't written.
 - [ ] Turning it off and the conversion (EASY-MODE-37 to 41).
 - [x] In the PR that adds the rating form: an exception in AGENTS.md rule 17, saying the
   quick taste buttons are only on easy mode's rating form.

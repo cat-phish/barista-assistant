@@ -11,7 +11,7 @@ import ExploreChart from './ExploreChart.vue';
 const props = defineProps<{ tab: InsightTab }>();
 const stats = useStats();
 const only = inject(ONLY_CHARTS, null);
-const pins = computed(() => (only ? [] : explorePins(stats.pinned.value, props.tab)));
+const pins = computed(() => (only ? [] : explorePins(stats.shownPins.value, props.tab)));
 </script>
 
 <template>
