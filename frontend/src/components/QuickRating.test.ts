@@ -68,15 +68,18 @@ it("EASY-MODE-49: shows who it's for as saved, and saves a change to it without 
 });
 
 it('EASY-MODE-49: For a guest with only Me ticked is no change', async () => {
-  const { box, button } = open();
+  const { form, box, button } = open();
   await box('For a guest')!.setValue(true);
+  expect(button().element.disabled).toBe(false); // for one guest
+  await box('Me')!.setValue(true);
+  await form.get('#quick-unnamed-guests').setValue('0');
   expect(button().element.disabled).toBe(true);
 });
 
 it("EASY-MODE-51: choosing nobody shows the log form's error and doesn't save", async () => {
   const { form, box, save } = open();
   await box('For a guest')!.setValue(true);
-  await box('Me')!.setValue(false);
+  await form.get('#quick-unnamed-guests').setValue('0');
   await save();
   expect(form.get('[role="alert"]').text()).toBe('Pick who it was for');
   expect(sent).toBeNull();

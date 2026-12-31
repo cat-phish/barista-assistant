@@ -2,7 +2,7 @@
 // Who a brew is for (docs/api/brew-logs.md §6, "Who it's for"; backlog 67):
 // off, it's yours alone; on, you and/or the workspace's guests (Settings →
 // Guests, §2d) and unnamed ones. Its volume and caffeine split among them.
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { Guest } from '../api/types';
 import type { ForWhoDraft } from '../lib/brewDraft';
 
@@ -16,9 +16,33 @@ const props = defineProps<{
 // Active guests, plus archived ones this brew already names.
 const options = computed(() => props.guests.filter((g) => !g.archivedAt || draft.value.guestIds.includes(g.id)));
 
+// Ticking the box starts on one unnamed guest, without you. Naming a guest
+// then replaces that one, unless the number was typed.
+const startedOnOne = ref(false);
+const forGuests = computed({
+  get: () => draft.value.forGuests,
+  set: (on: boolean) => {
+    const d = draft.value;
+    d.forGuests = on;
+    if (!on || !d.forMe || d.guestIds.length || d.unnamedGuests) return; // keeps what was picked
+    d.forMe = false;
+    d.unnamedGuests = 1;
+    startedOnOne.value = true;
+  },
+});
+const guestIds = computed({
+  get: () => draft.value.guestIds,
+  set: (ids: string[]) => {
+    draft.value.guestIds = ids;
+    if (startedOnOne.value) draft.value.unnamedGuests = 0;
+    startedOnOne.value = false;
+  },
+});
+
 const unnamed = computed({
   get: () => String(draft.value.unnamedGuests),
   set: (v: string) => {
+    startedOnOne.value = false;
     const n = Math.trunc(Number(v));
     draft.value.unnamedGuests = Number.isFinite(n) ? Math.min(50, Math.max(0, n)) : 0;
   },
@@ -28,7 +52,7 @@ const unnamed = computed({
 <template>
   <div class="stack for-who">
     <label class="checkbox">
-      <input v-model="draft.forGuests" type="checkbox" />
+      <input v-model="forGuests" type="checkbox" />
       For a guest
     </label>
     <fieldset v-if="draft.forGuests" class="who">
@@ -39,7 +63,7 @@ const unnamed = computed({
           Me
         </label>
         <label v-for="g in options" :key="g.id" class="checkbox">
-          <input v-model="draft.guestIds" type="checkbox" :value="g.id" />
+          <input v-model="guestIds" type="checkbox" :value="g.id" />
           {{ g.name }}{{ g.archivedAt ? ' (archived)' : '' }}
         </label>
       </div>

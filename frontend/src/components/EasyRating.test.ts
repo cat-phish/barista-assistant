@@ -78,7 +78,7 @@ it('EASY-MODE-26: Done is off while nothing has changed; any one of the three is
   expect(canSave()).toBe(false);
   await press('For you');
   await box('For a guest').setValue(true);
-  expect(canSave()).toBe(false); // still only you
+  expect(canSave()).toBe(true); // for one guest
   await box('Sam').setValue(true);
   expect(canSave()).toBe(true);
   await press('Not now');

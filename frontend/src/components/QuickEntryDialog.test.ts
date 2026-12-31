@@ -55,8 +55,10 @@ it("EASY-MODE-50, 51: who it's for starts on you, takes guests, and says when it
   expect(dialog.get('h2').text()).toBe('Who it’s for');
   expect(box('For a guest').element.checked).toBe(false); // yours alone
   await box('For a guest').setValue(true);
-  expect(box('Me').element.checked).toBe(true);
-  await box('Me').setValue(false);
+  // One guest, not you.
+  expect(box('Me').element.checked).toBe(false);
+  expect(draft).toMatchObject({ forGuests: true, forMe: false, guestIds: [], unnamedGuests: 1 });
+  await dialog.get('#quick-unnamed-guests').setValue('0');
   expect(dialog.get('[role="alert"]').text()).toBe('Pick who it was for');
   await box('Sam').setValue(true);
   expect(dialog.find('[role="alert"]').exists()).toBe(false);
@@ -68,4 +70,31 @@ it("EASY-MODE-50, 51: who it's for starts on you, takes guests, and says when it
   expect(dialog.get('h2').text()).toBe('Who it’s for');
   await box('Sam').trigger('keydown', { key: 'Enter' });
   expect(dialog.get('h2').text()).toBe('Tasting notes');
+});
+
+it('naming a guest replaces the one guest it starts with, but not a number you typed', async () => {
+  const sam = { id: 'sam', name: 'Sam', archivedAt: null } as Guest;
+  const start = async () => {
+    const draft = reactive(emptyDraft());
+    const dialog = mount(QuickEntryDialog, {
+      props: { modelValue: draft, open: false, steps: ['forWho'], espresso: false, vessels: [], recipeStyle: null, guests: [sam] },
+      global: { stubs: { RouterLink: true } },
+    });
+    const tick = (label: string, on = true) => dialog.findAll('label.checkbox').find((l) => l.text() === label)!.get('input').setValue(on);
+    await tick('For a guest');
+    return { draft, dialog, tick };
+  };
+  const named = await start();
+  await named.tick('Me');
+  await named.tick('Sam');
+  expect(named.draft).toMatchObject({ forMe: true, guestIds: ['sam'], unnamedGuests: 0 });
+  // Unticking the box and ticking it again keeps what was picked.
+  await named.tick('For a guest', false);
+  await named.tick('For a guest');
+  expect(named.draft).toMatchObject({ forMe: true, guestIds: ['sam'], unnamedGuests: 0 });
+
+  const typed = await start();
+  await typed.dialog.get('#quick-unnamed-guests').setValue('2');
+  await typed.tick('Sam');
+  expect(typed.draft).toMatchObject({ forMe: false, guestIds: ['sam'], unnamedGuests: 2 });
 });

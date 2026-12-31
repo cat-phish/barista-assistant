@@ -162,7 +162,8 @@ Who it's for, in normal mode
   rating. The brew then still counts as unrated.
 - EASY-MODE-50: **Who it's for** can be added to Quick entry's list of fields (Settings → Brew
   setup → Quick entry), and to a brewer's or recipe's own list. It is off until someone adds it.
-  Its step starts on "me", or on who a repeat copied.
+  Its step starts on "me", or on who a repeat copied. Ticking **For a guest** there, or on any
+  other form, starts on one unnamed guest without "me".
 - EASY-MODE-51: Both are hidden when Settings → Fields hides Who it's for. Choosing nobody shows
   the log form's error and doesn't save.
 

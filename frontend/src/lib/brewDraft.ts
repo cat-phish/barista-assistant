@@ -25,7 +25,7 @@ export interface BrewDraft {
   problemIds: string[]; // what went wrong (§6b); unticked to start
   // Who it's for (§6): forGuests is the "For a guest" box; off, it's yours alone.
   forGuests: boolean;
-  forMe: boolean; // with forGuests: you drank some too (on to start)
+  forMe: boolean; // with forGuests: you drank some too (ticking the box turns it off, BrewForWho.vue)
   guestIds: string[]; // named guests (§2d)
   unnamedGuests: number; // 0-50
   flavors: string[]; // the coffee's flavors: keys from the wheel (§6), in wheel order
