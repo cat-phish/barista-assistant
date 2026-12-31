@@ -16,7 +16,11 @@ export const INSIGHT_TAB_INFO: ReadonlyArray<{ tab: InsightTab; route: string; l
   { tab: 'grinders', route: 'stats-grinders', label: 'Grinders', field: 'brew.grinder' },
 ];
 
-export const visibleTabs = (hidden: ReadonlySet<string>) => INSIGHT_TAB_INFO.filter((t) => !t.field || !hidden.has(t.field));
+// Easy mode leaves these tabs out (docs/api/stats.md §11, "Easy mode"), by route name.
+export const NOT_IN_EASY_MODE: ReadonlySet<unknown> = new Set(['stats-tools', 'stats-grinders', 'stats-explore', 'stats-experiments']);
+
+export const visibleTabs = (hidden: ReadonlySet<string>, easy = false) =>
+  INSIGHT_TAB_INFO.filter((t) => (!t.field || !hidden.has(t.field)) && !(easy && NOT_IN_EASY_MODE.has(t.route)));
 
 export const tabOfChart = (chartId: string) => chartId.split('.')[0] as InsightTab;
 
@@ -35,6 +39,14 @@ export const canAdd = (list: readonly InsightChart[]) => list.length < MAX_INSIG
 export const explorePins = (list: readonly InsightChart[], tab: InsightTab): ExplorePin[] => list.filter((c): c is ExplorePin => c.kind === 'explore' && c.tab === tab);
 
 export const onOverview = (list: readonly InsightChart[], chartId: string): ChartPin | undefined => list.find((c): c is ChartPin => c.kind === 'chart' && c.chart === chartId);
+
+// The added charts easy mode shows: not the ones its hidden tabs put on the
+// Overview (Explore's own included), nor the finish window. For showing only:
+// the saved list keeps them all.
+export function easyCharts(list: readonly InsightChart[]): InsightChart[] {
+  const tabs = new Set(visibleTabs(new Set(), true).map((t) => t.tab));
+  return list.filter((c) => (c.kind === 'explore' ? c.tab !== 'overview' : tabs.has(tabOfChart(c.chart)) && c.chart !== 'recipes.finish'));
+}
 
 // A built-in chart on or off the Overview.
 export function toggleOverview(list: readonly InsightChart[], chartId: string, newId: () => string): InsightChart[] {

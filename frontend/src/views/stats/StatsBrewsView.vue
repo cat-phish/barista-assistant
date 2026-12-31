@@ -12,6 +12,7 @@ import { useChartKind } from '../../lib/chartKind';
 import { brewEY, countBy, cumulative, localHour, localWeekday, meanByBucket, sumByBucket } from '../../lib/stats';
 import type { RecipeStyle, StatsBrew } from '../../api/types';
 import { brewCaffeineMg, formatCaffeine } from '../../lib/caffeine';
+import { QUICK_TASTE_LABELS, type QuickTaste } from '../../lib/quickTastes';
 import { drinkerTotals, forOthers, ME, myShare, UNNAMED } from '../../lib/shares';
 
 const stats = useStats();
@@ -85,6 +86,8 @@ const eyRatingNote = computed(() => {
 
 const showProblems = computed(() => !stats.hidden.value.has('brew.problems'));
 const problems = computed(() => countBy(brews.value, (b) => b.problemIds).map((c) => ({ name: stats.name(c.key) ?? 'Removed problem', n: c.n })));
+// Easy mode's one-tap verdicts; normal mode shows the chart only when there are some.
+const tastes = computed(() => countBy(brews.value, (b) => b.quickTastes).map((c) => ({ name: QUICK_TASTE_LABELS[c.key as QuickTaste], n: c.n })));
 // Who drank it (backlog 67): each drinker's share of the volume and caffeine.
 const showForWho = computed(() => !stats.hidden.value.has('brew.forWho') || brews.value.some(forOthers));
 const drinkers = computed(() => {
@@ -135,6 +138,24 @@ const pct = (n: number) => `${Math.round((n / Math.max(1, brews.value.length)) *
     >
       <template #period><ChartPeriod :view="ratingView" label="Average rating" /></template>
       <StatsChart kind="line" label="Average rating over time" :labels="ratingView.labels.value" :series="[{ label: 'Rating', data: rating }]" :y-min="0.5" :y-max="5" />
+    </ChartCard>
+
+    <ChartCard chart-id="brews.tastes"
+      v-if="stats.easy.value || tastes.length"
+      title="How your coffee tasted"
+      note="Brews with each quick taste"
+      :empty="tastes.length === 0"
+      empty-text="No quick tastes in this period."
+      :table="{ head: ['Quick taste', 'Brews'], rows: tastes.map((t) => [t.name, t.n]) }"
+    >
+      <StatsChart
+        kind="bar"
+        horizontal
+        label="Brews by quick taste"
+        :labels="tastes.map((t) => t.name)"
+        :series="[{ label: 'Brews', data: tastes.map((t) => t.n) }]"
+        :height="Math.max(120, tastes.length * 32 + 40)"
+      />
     </ChartCard>
 
     <ChartCard chart-id="brews.forWho"

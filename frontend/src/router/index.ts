@@ -1,6 +1,7 @@
 import { createMemoryHistory, createRouter, createWebHistory, type RouteLocationRaw } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useWorkspaceStore } from '../stores/workspace';
+import { NOT_IN_EASY_MODE } from '../lib/insightCharts';
 import { lastMode, lastPage, rememberPage } from '../lib/mode';
 
 declare module 'vue-router' {
@@ -203,6 +204,8 @@ router.beforeEach(async (to): Promise<RouteLocationRaw | true> => {
     return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } };
   }
   if (to.meta.requiresAdmin && !auth.user?.isAdmin) return { name: 'settings-account' };
+  // Easy mode has no such tab: an old link or the last page opens the Overview.
+  if (auth.user?.preferences.easyMode && NOT_IN_EASY_MODE.has(to.name)) return { name: 'stats-overview', query: to.query };
   if (to.meta.requiresWorkspace) {
     const workspaces = useWorkspaceStore();
     await workspaces.ensureLoaded();

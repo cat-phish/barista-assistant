@@ -7,7 +7,7 @@ import { statsApi, type StatsQuery } from '../api/stats';
 import type { InsightChart, InsightLayout, InsightTab, StatsBean, StatsBrew, StatsData, VolumeUnit } from '../api/types';
 import { formatDay, localDateInput } from '../lib/format';
 import { brewerRetentions, bucketRange, brewVolumeMl, localDay, pickGranularity, type Granularity, type VolumeSource } from '../lib/stats';
-import { canAdd, isTileId, layoutOrder, newUuid, pinLayoutId, toggleOverview, withoutPin, type LaidOutChart } from '../lib/insightCharts';
+import { canAdd, easyCharts, isTileId, layoutOrder, newUuid, pinLayoutId, toggleOverview, withoutPin, type LaidOutChart } from '../lib/insightCharts';
 import { CHART_PERIOD_PREFIX, formatChartPeriod, inRange, parseChartPeriod, RANGES, resolveRange, widestRange, type DayRange, type Period, type RangeKey } from '../lib/statsRange';
 import { GRAMS_PER_FL_OZ } from '../lib/scale';
 import { formatVolumeIn, VOLUME_LABELS } from '../lib/units';
@@ -75,6 +75,8 @@ export interface StatsContext {
   words: (period?: Period | null) => string;
   // The person's added charts (docs/api/stats.md §11b); changes show at once.
   pinned: Ref<InsightChart[]>;
+  easy: ComputedRef<boolean>; // easy mode: fewer tabs and charts (lib/insightCharts.ts)
+  shownPins: ComputedRef<InsightChart[]>; // the added charts to draw; `pinned` is what's saved
   pinError: Ref<string>;
   addChart: (c: InsightChart) => Promise<boolean>;
   removeChart: (id: string) => void;
@@ -193,6 +195,8 @@ export function provideStats(local?: Ref<LocationQuery>): StatsContext {
   const brews = computed(() => within(range.value));
 
   const pinned = ref<InsightChart[]>([]);
+  const easy = computed(() => prefs.value.easyMode);
+  const shownPins = computed(() => (easy.value ? easyCharts(pinned.value) : pinned.value));
   const pinError = ref('');
   const layout = ref<InsightLayout>({});
   let savedLayout: InsightLayout = {};
@@ -388,6 +392,8 @@ export function provideStats(local?: Ref<LocationQuery>): StatsContext {
     chart,
     words,
     pinned,
+    easy,
+    shownPins,
     pinError,
     addChart,
     removeChart: (id) => {

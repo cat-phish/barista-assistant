@@ -450,6 +450,11 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
     setup** keeps the choices. After a failed save you can still change
     something; the brew is then saved with the change.
   - A cup for an experiment uses the normal setup.
+  - **Insights** has fewer tabs: Overview, Brews, Beans, Methods, Recipes, Recap
+    and Chat. Explore, Experiments, Prep and Grinders are hidden, with the
+    charts and totals they put on the Overview, and so is **Finish time
+    against the window**. Your added charts and layout are kept, and come back
+    when Easy mode is off.
 - **Start delay:** Settings → Brew setup → Timer start offers no delay,
   3 seconds or 5 seconds for each brew type (Filter, Espresso, Stovetop,
   Other), per person. Custom methods follow their underlying type. The timer
@@ -620,6 +625,9 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
   against retention** plots it for the three most used grinders, and Explore
   has it as a number. Only brews with both weights count. Hidden with Beans in
   / grounds out (Settings → Fields).
+- **How your coffee tasted (Insights):** the Brews tab counts the brews with
+  each quick taste, for the page's filters and Only mine. Without Easy mode it
+  shows only when the period has some.
 - **Who drank it (Insights):** a brew's volume and caffeine are split
   among who it was for, equally, or by the concentrate poured when a cold
   brew batch has logged servings (only logged servings count). Volume
