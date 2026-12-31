@@ -79,7 +79,7 @@ import { useBrewBatch } from '../composables/useBrewBatch';
 import { useBrewWindow } from '../composables/useBrewWindow';
 import { useEasyMode } from '../composables/useEasyMode';
 import { type BrewStage, useAbandonGuard } from '../composables/useAbandonGuard';
-import { emptyDraft, parseBrewDraft, setVessel } from '../lib/brewDraft';
+import { amountsValid, emptyDraft, parseBrewDraft, setVessel } from '../lib/brewDraft';
 import { firstActiveVessel } from '../lib/vessels';
 import { hoursText, steepWindowText } from '../lib/coldBrew';
 import { notificationsApi } from '../api/notifications';
@@ -96,7 +96,7 @@ import { useWorkspaceStore } from '../stores/workspace';
 import { useChatProposalStore } from '../stores/chatProposal';
 import type { ChatBrewProposal } from '../api/chats';
 import { followsTarget, ratioText as formatRatio, ratioWater, scaleSteps, scaleStepTimes, resolveStepTemps, waterShare } from '../lib/scale';
-import { parseTemp, tempText } from '../lib/units';
+import { parseTemp, shotUnit, tempText } from '../lib/units';
 import { DEFAULT_PREFERENCES, usePreferences } from '../composables/usePreferences';
 
 const workspaces = useWorkspaceStore();
@@ -420,6 +420,7 @@ const setupMissingText = computed(() =>
     noRecipes: !!brewerId.value && !recipeChoices.value.length,
     sizeMissing: !!baseSize.value && !madeSize.value,
     batchInvalid: !!recipe.value && (espresso.value ? !shot.value : !batch.value),
+    badAmounts: easy.value && !amountsValid(draft, recipe.value?.brewer.kind ?? null, shot.value?.yield ?? null) ? (espresso.value ? 'shot' : 'water') : null,
     finishError: !longStyle.value && !!windowError.value.finish,
     steepError: longStyle.value && !!windowError.value.steep,
   }),
@@ -990,6 +991,7 @@ async function applyExperiment(e: Experiment, o: ExperimentOption): Promise<void
 // options, which opens when what stops the brew is folded in there. A batch
 // that makes no sense with a good amount typed last has a bad ratio.
 const easy = useEasyMode(experimentCup);
+const shotIn = computed(() => shotUnit(easy.value, prefs.value.easyEspressoBy));
 const foldedError = computed(
   () => !!(longStyle.value ? windowError.value.steep : windowError.value.finish) || (ratio.value !== null && amount(lead.value.text) > 0 && !(espresso.value ? shot.value : batch.value)),
 );
@@ -1348,6 +1350,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :repeated="repeatFrom?.log ?? null"
         :grind-error="parsed.errors.grind"
         :step-temp-shift="stepTempShift"
+        :shot-unit="shotIn"
         :easy="easy"
       />
 
@@ -1389,7 +1392,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       <BrewTimer
         :recipe-name="recipe?.name ?? 'Brew'"
         :bean-name="beanLabel"
-        :amounts-line="timerAmounts(plannedBatch())"
+        :amounts-line="timerAmounts(plannedBatch(), shotIn)"
         :steps="timerSteps"
         :pour-targets="pourTargets(recipeSteps.brew, timerSteps)"
         :prep-steps="recipeSteps.prep"
@@ -1403,6 +1406,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :machine="machine"
         :water-temp-c="timerWaterTemp"
         :planned-shot-grams="espresso ? expectedYield : null"
+        :shot-unit="shotIn"
         :finish-offset-sec="finishOffset"
         :start-trigger="startTriggerFor(recipe, timerBrewer, btScale.firstPour)"
         @prep-weight="(records, text) => (records === 'beans_in' ? (draft.beanIn = text) : setupGroundOut(text))"

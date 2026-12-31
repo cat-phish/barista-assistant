@@ -1,6 +1,7 @@
 // Pure parsing/formatting helpers shared by the forms. Unit-tested in format.test.ts.
 import { type Dial, hasTurns, isOldSetting, readDial, writeDial } from './grindDial';
 import { ratioWater } from './scale';
+import type { ShotUnit } from './units';
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -164,23 +165,23 @@ export function formatWhen(iso: string): string {
 // "15 g : 250 g (1:16.7)"; flash chilled counts the ice (docs/api/recipes.md
 // §5): "15 g : 250 g (150 g water + 100 g ice · 1:16.7)"; espresso has no
 // water, so dose → shot weight: "18 g → 36 g (1:2)".
-export function formatDoseLine(dose: number, water: number | null, out: number | null, ice: number | null): string {
+export function formatDoseLine(dose: number, water: number | null, out: number | null, ice: number | null, shotUnit: ShotUnit = 'g'): string {
   if (water !== null && ice !== null) {
     const total = ratioWater(water, ice);
     return `${formatGrams(dose)} g : ${formatGrams(total)} g (${formatGrams(water)} g water + ${formatGrams(ice)} g ice · ${formatRatio(dose, total)})`;
   }
   if (water !== null) return `${formatGrams(dose)} g : ${formatGrams(water)} g (${formatRatio(dose, water)})`;
-  if (out !== null) return `${formatGrams(dose)} g → ${formatGrams(out)} g (${formatRatio(dose, out)})`;
+  if (out !== null) return `${formatGrams(dose)} g → ${formatGrams(out)} ${shotUnit} (${formatRatio(dose, out)})`;
   return `${formatGrams(dose)} g`;
 }
 
 // The timer header's line (docs/timer_architecture.md §3): "15 g → 250 g · 1:16.7",
 // "15 g → 150 g + 100 g ice · 1:16.7", "18 g → 36 g · 1:2". What isn't there is
 // left out, and the ratio with it.
-export function timerAmounts(b: { doseGrams: number | null; waterGrams: number | null; iceGrams: number | null; yieldGrams: number | null }): string {
+export function timerAmounts(b: { doseGrams: number | null; waterGrams: number | null; iceGrams: number | null; yieldGrams: number | null }, shotUnit: ShotUnit = 'g'): string {
   const out = b.waterGrams || b.yieldGrams;
   const ice = b.waterGrams ? b.iceGrams : null;
-  const parts = [b.doseGrams ? `${formatGrams(b.doseGrams)} g` : '', out ? `${formatGrams(out)} g${ice ? ` + ${formatGrams(ice)} g ice` : ''}` : ''];
+  const parts = [b.doseGrams ? `${formatGrams(b.doseGrams)} g` : '', out ? `${formatGrams(out)} ${b.waterGrams ? 'g' : shotUnit}${ice ? ` + ${formatGrams(ice)} g ice` : ''}` : ''];
   const ratio = b.doseGrams && out ? ` · ${formatRatio(b.doseGrams, ratioWater(out, ice))}` : '';
   return parts.filter(Boolean).join(' → ') + ratio;
 }

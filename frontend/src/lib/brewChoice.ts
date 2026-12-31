@@ -147,6 +147,7 @@ export interface SetupState {
   noRecipes: boolean; // a brewer chosen that has no recipes
   sizeMissing: boolean; // a sized drink without a size
   batchInvalid: boolean; // the recipe's batch or shot doesn't make sense
+  badAmounts: 'water' | 'shot' | null; // easy mode: the dose or this can't be saved (brewDraft.ts amountsValid)
   finishError: boolean; // rapid cold: the target finish
   steepError: boolean; // long cold styles: the steep window
 }
@@ -156,6 +157,7 @@ export function setupMissing(s: SetupState): string {
   if (s.noRecipes) return 'Add a recipe for this brewer first.';
   if (s.sizeMissing) return 'Enter a size.';
   if (s.batchInvalid) return 'Enter positive amounts for the batch.';
+  if (s.badAmounts) return `Enter a valid dose and ${s.badAmounts}.`;
   if (s.finishError) return 'Fix the target finish.';
   if (s.steepError) return 'Fix the steep window.';
   return '';

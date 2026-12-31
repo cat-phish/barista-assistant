@@ -180,7 +180,7 @@ describe('brew setup: method or drink category → (drink) → brewer → recipe
 });
 
 describe('setupMissing', () => {
-  const ready = { bean: true, emptyCategory: false, noRecipes: false, sizeMissing: false, batchInvalid: false, finishError: false, steepError: false };
+  const ready = { bean: true, emptyCategory: false, noRecipes: false, sizeMissing: false, batchInvalid: false, badAmounts: null, finishError: false, steepError: false };
   it('is empty when setup is ready', () => {
     expect(setupMissing(ready)).toBe('');
   });
@@ -190,6 +190,9 @@ describe('setupMissing', () => {
     expect(setupMissing({ ...ready, noRecipes: true })).toBe('Add a recipe for this brewer first.');
     expect(setupMissing({ ...ready, sizeMissing: true, batchInvalid: true })).toBe('Enter a size.');
     expect(setupMissing({ ...ready, batchInvalid: true })).toBe('Enter positive amounts for the batch.');
+    expect(setupMissing({ ...ready, batchInvalid: true, badAmounts: 'water' })).toBe('Enter positive amounts for the batch.');
+    expect(setupMissing({ ...ready, badAmounts: 'water' })).toBe('Enter a valid dose and water.');
+    expect(setupMissing({ ...ready, badAmounts: 'shot' })).toBe('Enter a valid dose and shot.');
     expect(setupMissing({ ...ready, finishError: true })).toBe('Fix the target finish.');
     expect(setupMissing({ ...ready, steepError: true })).toBe('Fix the steep window.');
   });

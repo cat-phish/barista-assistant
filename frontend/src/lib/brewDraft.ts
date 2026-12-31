@@ -254,3 +254,10 @@ export function parseBrewDraft(
     },
   };
 }
+
+// Whether setup's amounts can be saved: the dose, and the water (espresso: the
+// planned shot). Easy mode saves at Finish, so it checks them before the start.
+export function amountsValid(d: BrewDraft, kind: MethodKind | null, shotGrams: number | null): boolean {
+  const { errors } = parseBrewDraft({ ...d, vesselId: '', yieldGrams: shotGrams === null ? '' : formatGrams(shotGrams) }, kind);
+  return !errors.dose && !errors.water && !errors.ice && !errors.yieldGrams;
+}

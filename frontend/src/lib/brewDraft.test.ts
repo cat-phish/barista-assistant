@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrewLog } from '../api/types';
-import { draftFromLog, emptyDraft, netYield, parseBrewDraft, setVessel } from './brewDraft';
+import { amountsValid, draftFromLog, emptyDraft, netYield, parseBrewDraft, setVessel } from './brewDraft';
 import { type Dial, PLAIN_DIAL } from './grindDial';
 
 describe('parseBrewDraft', () => {
@@ -33,6 +33,29 @@ describe('parseBrewDraft', () => {
     for (const tds of ['0', '30.01', '1.385', 'high']) {
       expect(parseBrewDraft({ ...base, tds }).errors.tds, tds).toBeTruthy();
     }
+  });
+});
+
+describe('amountsValid (EASY-MODE-16)', () => {
+  const draft = (dose: string, water: string, ice = '') => ({ ...emptyDraft(), dose, water, ice });
+  it.each([
+    ['15', '250', '', true],
+    ['', '250', '', false],
+    ['0', '250', '', false],
+    ['1000', '250', '', false], // the most the API takes is under 1000
+    ['15', '', '', false],
+    ['15', 'lots', '', false],
+    ['15', '10000', '', false],
+    ['15', '150', '100', true],
+    ['15', '150', 'x', false],
+  ])('filter: dose %s, water %s, ice %s: %s', (dose, water, ice, ok) => {
+    expect(amountsValid(draft(dose, water, ice), 'filter', null)).toBe(ok);
+  });
+  it('espresso needs the dose and the shot, not water', () => {
+    expect(amountsValid(draft('18', ''), 'espresso', 36)).toBe(true);
+    expect(amountsValid(draft('18', ''), 'espresso', null)).toBe(false);
+    expect(amountsValid(draft('18', ''), 'espresso', 10000)).toBe(false);
+    expect(amountsValid(draft('', ''), 'espresso', 36)).toBe(false);
   });
 });
 

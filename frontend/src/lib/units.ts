@@ -3,7 +3,7 @@
 // in whole metres, weights in grams. Forms show and take the chosen unit and
 // convert at the edges; their text keeps enough precision that saving an
 // untouched value gives back exactly what was stored.
-import type { AltitudeUnit, TemperatureUnit, VolumeUnit } from '../api/types';
+import type { AltitudeUnit, TemperatureUnit, UserPreferences, VolumeUnit } from '../api/types';
 import { formatGrams, parseDecimal, type Parsed } from './format';
 import { GRAMS_PER_FL_OZ } from './scale';
 
@@ -74,6 +74,13 @@ export function volumeUnits(unit: VolumeUnit, showBoth: boolean): VolumeUnit[] {
 // Brewed coffee is close enough to 1 g/ml for a mug-fill estimate.
 export function gramsToVolume(grams: number, unit: VolumeUnit): number {
   return unit === 'ml' ? Math.round(grams) : round1(grams / GRAMS_PER_FL_OZ);
+}
+
+// What an espresso's shot is shown and typed in (F-EASY-MODE, EASY-MODE-15).
+// 1 ml counts as 1 g, so the number is the same and is stored as grams.
+export type ShotUnit = 'g' | 'ml';
+export function shotUnit(easy: boolean, by: UserPreferences['easyEspressoBy']): ShotUnit {
+  return easy && by === 'volume' ? 'ml' : 'g';
 }
 
 // A total volume for Insights and recaps: ml up to 1 L, then litres; fl oz up

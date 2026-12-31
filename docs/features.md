@@ -416,6 +416,13 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
     stops the brew from starting, it opens and shows what's wrong.
   - **Suggest parameters** shows only its main pick. **Only mine** stays
     beside it.
+  - **Measure espresso by** (Settings → Preferences, under Easy mode): weight
+    or volume. By volume, the shot is typed in ml on setup and is the timer's
+    target in ml, for people without a scale. Measure it without the crema.
+    1 ml counts as 1 g.
+  - A brew can't start until the dose and the water (espresso: the shot) are
+    amounts that can be saved. Without a recipe, setup asks for the dose and
+    the water; normal mode asks for them on the log form.
   - A cup for an experiment uses the normal setup.
 - **Start delay:** Settings → Brew setup → Timer start offers no delay,
   3 seconds or 5 seconds for each brew type (Filter, Espresso, Stovetop,

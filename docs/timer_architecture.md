@@ -172,7 +172,7 @@ export default defineConfig({
     *   **Hold** (`auto` and `auto_log` steps with a duration, while running): for a pour or a drawdown running slow. The step's countdown stops at what was left and the small line says "Held · +0:12"; the brew clock keeps running, and so does the target finish window, so a held brew can finish late. **Resume** carries on with the time left; **Next** ends the step now. A step can be held more than once ("left · held 0:12" after); later steps move by the time held, and the progress bar leaves it out. Recorded as `step_hold` / `step_resume` marks (and a `step_end` for Next), so the schedule stays a function of the steps, the time and the marks. No pause for the whole brew: the coffee is still brewing. The Previous card adds "held 0:12", the log form "Pour held 0:12", and the journal "Step 2 held".
     *   The schedule is a pure function, `brewSchedule(steps, t, marks)` in `lib/steps.ts`, unit-tested.
 *   **Layout, top to bottom:** header, the step cards, the buttons (Start / Finish & Save / First drop), then the clock. Steps come first because they say what to do; before the start the cards preview step 1, or show the prep steps; with no steps it's the buttons and the clock.
-*   **Header** (before Start): the recipe, the bean and the amounts, one line each; a long name is cut off with "…". The amounts (`timerAmounts` in `lib/format.ts`) are "15 g → 250 g · 1:16.7", flash chilled "15 g → 150 g + 100 g ice · 1:16.7" (the ratio counts the ice), espresso "18 g → 36 g · 1:2". An amount the brew doesn't have is left out, with the ratio. They change when a prep step's Grounds out sets the dose. The three lines are as tall as the two they replaced (55 px at 390×844), so keep them that small.
+*   **Header** (before Start): the recipe, the bean and the amounts, one line each; a long name is cut off with "…". The amounts (`timerAmounts` in `lib/format.ts`) are "15 g → 250 g · 1:16.7", flash chilled "15 g → 150 g + 100 g ice · 1:16.7" (the ratio counts the ice), espresso "18 g → 36 g · 1:2". An amount the brew doesn't have is left out, with the ratio. In easy mode with espresso measured by volume the shot is in ml: "18 g → 36 ml · 1:2". They change when a prep step's Grounds out sets the dose. The three lines are as tall as the two they replaced (55 px at 390×844), so keep them that small.
 *   **Cards:** **Previous** → **Current** → **Up next**, the same structure for every step so the layout doesn't jump. Current shows a label line ("Step 2 of 4 · Pour", with the step's temperature when the big line doesn't say it), a big line, a small line and a progress bar:
     *   Big, left: the instruction ("Pour to 150 g (+100) at 93 °C", "9 bar", "9 → 6 bar", "4 → 2 g/s", "Pump off"); a step with a kettle setting (`kettleSetC`) and nothing else to do, "Set kettle to 92 °C"; or the step's name when it has neither. The name goes on the small line under it.
     *   A filter brew with a scale connected has a bigger readout instead, from its first pour on (§4): the live weight and pour rate are the big lines, and the instruction is a line under them.
@@ -464,7 +464,10 @@ nothing saved with a brew. `lib/scale.ts` is unrelated (batch size).
     With no step card (no steps, or the start countdown) it's a line of its own.
     The weight turns `--warning` from 10 g or 10% below the target, whichever is
     smaller, and `--danger` above it (`nearTarget` in `lib/btScale/steady.ts`).
-    The weight never moves a step on.
+    The weight never moves a step on. In easy mode with espresso measured by
+    volume (`easyEspressoBy`, `docs/api/auth.md` §1) the target is in ml and the
+    live weight stays in grams: "30.1 g / 36 ml · 1.2 g/s". The colours compare
+    them at 1 g per ml.
 *   **Precision on the timer:** the live weight shows tenths, like the scale bar.
     Targets and the weight's colours are in whole grams and rates in steps of
     0.5 g/s (`whole`), except for espresso and the prep cards, which use tenths

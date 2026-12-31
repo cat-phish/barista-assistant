@@ -50,6 +50,7 @@ export const ACCOUNT_BACKED_UP = {
   "preferences.learnAboutMe": "account",
   "preferences.chatName": "account",
   "preferences.easyMode": "account",
+  "preferences.easyEspressoBy": "account",
   "preferences.whatsNewSeen": "account",
 } as const satisfies Partial<Record<AccountSettingKey, BackedUpIn>>;
 
