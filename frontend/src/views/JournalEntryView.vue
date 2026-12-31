@@ -24,6 +24,7 @@ import { servingsApi } from '../api/servings';
 import EasyRating from '../components/EasyRating.vue';
 import QuickRating from '../components/QuickRating.vue';
 import RatingStars from '../components/RatingStars.vue';
+import SteepReady from '../components/SteepReady.vue';
 import { useAnalysis } from '../composables/useAnalysis';
 import { formatClock } from '../lib/analysisStatus';
 import { draftFromLog, emptyDraft, parseBrewDraft } from '../lib/brewDraft';
@@ -33,9 +34,9 @@ import { brewCaffeineMg, formatCaffeine } from '../lib/caffeine';
 import { extractionYield } from '../lib/extraction';
 import { grinderRetention } from '../lib/grinderRetention';
 import { batchSuffix } from '../lib/beans';
-import { formatDoseLine, formatGrams, formatGrind, formatTime, formatWhen, MAX_BREW_SEC } from '../lib/format';
+import { formatDoseLine, formatGrams, formatGrind, formatTime, formatWhen } from '../lib/format';
 import { formatFinishWindow } from '../lib/steps';
-import { dilutionText, isColdStyle, isLongStyle, STEEP_TEMPS, steepWindowText } from '../lib/coldBrew';
+import { dilutionText, isColdStyle, isLongStyle, STEEP_TEMPS, steepSoFarSec, steepWindowText } from '../lib/coldBrew';
 import { batchYield } from '../lib/batch';
 import { brewersApi } from '../api/brewers';
 import { loadBrewerMeasured } from '../lib/brewerRetention';
@@ -142,6 +143,7 @@ async function load(): Promise<void> {
   editing.value = false;
   finishing.value = false;
   justRated.value = false;
+  steepBefore.value = null;
   resetAnalysis();
   try {
     const [{ brewLog }, g, w, t, bp, v, gu] = await Promise.all([
@@ -225,7 +227,7 @@ const finishing = ref(false);
 function startFinish(): void {
   if (!log.value) return;
   startEdit();
-  draft.time = formatTime(Math.min(MAX_BREW_SEC, Math.max(0, Math.round((Date.now() - new Date(log.value.timestamp).getTime()) / 1000))));
+  draft.time = formatTime(steepSoFarSec(log.value.timestamp));
   finishing.value = true;
 }
 function startEdit(): void {
@@ -270,7 +272,19 @@ const unrated = computed(() => !!log.value && !log.value.steeping && log.value.r
 const easyRating = computed(() => prefs.value.easyMode && log.value?.brewedBy?.id === auth.user?.id && !log.value?.experimentOption);
 const edits = ref(0); // the form starts over from what an edit saved
 const justRated = ref(false);
+// Easy mode's It's ready opens the rating page in place of the entry; this is
+// the brew as it was while steeping, for its Undo (EASY-MODE-33, 34).
+const steepBefore = ref<BrewLog | null>(null);
+function onReady(saved: BrewLog): void {
+  steepBefore.value = log.value;
+  log.value = saved;
+}
+function onSteepUndone(saved?: BrewLog): void {
+  if (saved) log.value = saved;
+  steepBefore.value = null;
+}
 function onRated(saved: BrewLog): void {
+  steepBefore.value = null;
   log.value = saved;
   justRated.value = !unrated.value; // who it's for can be saved on its own
 }
@@ -370,6 +384,8 @@ const markRows = computed(() => {
     <p v-if="loading" class="muted" aria-live="polite">Loading…</p>
     <p v-else-if="loadError" class="form-error" role="alert">{{ loadError }}</p>
 
+    <EasyRating v-else-if="log && steepBefore" :log="log" :guests="guests" :steep="steepBefore" @done="onRated" @undone="onSteepUndone" />
+
     <template v-else-if="log">
       <div class="page-header">
         <div>
@@ -391,7 +407,7 @@ const markRows = computed(() => {
           </div>
           <p v-if="log.steeping" class="steeping-note">
             Steeping since {{ formatWhen(log.timestamp) }}<template v-if="log.steepTemp"> ({{ STEEP_TEMPS[log.steepTemp].toLowerCase() }})</template>.
-            <template v-if="steepWindow"> Steep for {{ steepWindow }}.</template> Tap Finish when it's done.
+            <template v-if="steepWindow"> Steep for {{ steepWindow }}.</template> Tap {{ easyRating ? "It's ready" : 'Finish' }} when it's done.
           </p>
         </div>
       </div>
@@ -444,12 +460,13 @@ const markRows = computed(() => {
           <h2>The drink</h2>
           <p>{{ log.drinkTastingNotes }}</p>
         </div>
-        <p v-if="batchUnweighed && canModify" class="batch-note">
+        <p v-if="batchUnweighed && canModify && !easyRating" class="batch-note">
           Not weighed: weigh the concentrate after straining, so its servings and what's left are right.
           <button class="btn-link" type="button" @click="startEdit">Add yield</button>
         </p>
+        <SteepReady v-if="log.steeping && canModify && easyRating" :log="log" @ready="onReady" />
         <div v-if="workspaces.canEdit" class="actions">
-          <button v-if="log.steeping && canModify" class="btn btn-primary" type="button" @click="startFinish">Finish</button>
+          <button v-if="log.steeping && canModify && !easyRating" class="btn btn-primary" type="button" @click="startFinish">Finish</button>
           <!-- Only your own brews: Repeat a brew never offers anyone else's. -->
           <RouterLink v-if="log.brewedBy?.id === auth.user?.id" class="btn-link" :to="{ name: 'brew', query: { repeat: log.id } }">Brew again</RouterLink>
           <template v-if="canModify">

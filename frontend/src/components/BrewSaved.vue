@@ -79,7 +79,8 @@ async function loadPreview() {
       <p v-else-if="steepStarted.reminder" class="muted small">
         No reminder{{ steepStarted.reminder === 'off' ? ': steep reminders or every notification service are off (Settings → Notifications)' : ": it couldn't be set" }}.
       </p>
-      <p class="muted">When it's done, open it in the journal and tap Finish to add the steep time, yield and how it tasted.</p>
+      <p v-if="prefs.easyMode && !experiment" class="muted">When it's done, open it in the journal and tap It's ready.</p>
+      <p v-else class="muted">When it's done, open it in the journal and tap Finish to add the steep time, yield and how it tasted.</p>
     </template>
     <!-- Rate later: the AI waits for the rating, offered with it on the entry. -->
     <template v-else-if="reminder">

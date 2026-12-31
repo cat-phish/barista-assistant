@@ -538,6 +538,12 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
     reminder comes when the brew's window opens (Settings → Notifications →
     Cold brew). **Finish** on the entry adds the steep time, yield, TDS,
     dilution served and the rating.
+  - In Easy mode your own steeping brew has **It's ready** in place of
+    Finish. It saves the time since the start as the steep time (at most 7
+    days) and opens the rating page, without asking for the yield. **Undo**
+    there sets the brew back to steeping. If saving fails, the brew stays
+    steeping and the page says so. An experiment's cup and someone else's
+    brew keep Finish.
   - **Rapid cold brew** (e.g. an OXO Rapid Brewer) uses the normal timer.
     Its target finish can be changed on setup for this brew, and the brew
     keeps it.

@@ -2,7 +2,8 @@
 // Easy mode's rating page (docs/specs/features/F-EASY-MODE.md, EASY-MODE-23 to
 // 29, 48 and 53): the brew is already saved; stars, quick tastes and who it's
 // for can be added to it, or Undo deletes it. later: on the brew's journal
-// entry in place of QuickRating.vue, with Done only (EASY-MODE-31).
+// entry in place of QuickRating.vue, with Done only (EASY-MODE-31). steep: the
+// cold brew as it was before It's ready, which Undo goes back to (34).
 import { computed, reactive, ref } from 'vue';
 import { brewLogsApi } from '../api/brews';
 import { ApiError, errorMessage } from '../api/client';
@@ -13,8 +14,8 @@ import { useWorkspaceStore } from '../stores/workspace';
 import EasyPicks from './EasyPicks.vue';
 import UnsavedValues from './UnsavedValues.vue';
 
-const props = defineProps<{ log: BrewLog; guests: Guest[]; unsaved?: UnsavedValue[]; later?: boolean }>();
-const emit = defineEmits<{ done: [log: BrewLog]; undone: [] }>(); // done: rated, or as it was with Not now
+const props = defineProps<{ log: BrewLog; guests: Guest[]; unsaved?: UnsavedValue[]; later?: boolean; steep?: BrewLog }>();
+const emit = defineEmits<{ done: [log: BrewLog]; undone: [log?: BrewLog] }>(); // done: rated, or as it was with Not now
 const workspaces = useWorkspaceStore();
 
 const drinkTasting = computed(() => !!props.log.drink?.hasIngredients);
@@ -51,12 +52,15 @@ async function undo(): Promise<void> {
   busy.value = 'undo';
   error.value = '';
   try {
-    await brewLogsApi.remove(ws, props.log.id);
-    emit('undone');
+    if (props.steep) emit('undone', (await brewLogsApi.update(ws, props.log.id, { steeping: true, actualTimeSec: props.steep.actualTimeSec })).brewLog);
+    else {
+      await brewLogsApi.remove(ws, props.log.id);
+      emit('undone');
+    }
   } catch (err) {
     // Gone already: an earlier Undo worked, and only its answer was lost.
-    if (err instanceof ApiError && err.status === 404) emit('undone');
-    else error.value = `Couldn't undo, so the brew is still saved: ${errorMessage(err)}`;
+    if (!props.steep && err instanceof ApiError && err.status === 404) emit('undone');
+    else error.value = `Couldn't undo, so the brew is still ${props.steep ? 'finished' : 'saved'}: ${errorMessage(err)}`;
   } finally {
     busy.value = null;
   }

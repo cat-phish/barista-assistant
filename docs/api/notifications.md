@@ -213,7 +213,8 @@ Sends "Test from Barista-Assistant" to the device, enabled or not.
   false`), or steep reminders were turned off. Otherwise:
   - title "Your cold brew is ready to filter";
   - message "Cold brew · Onyx Guji · started 20:15";
-  - a link to the entry, where **Finish** completes it.
+  - a link to the entry, where **Finish** (in Easy mode **It's ready**)
+    completes it.
 
 ## Rate-later reminders
 

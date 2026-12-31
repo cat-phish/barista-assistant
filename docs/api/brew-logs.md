@@ -406,6 +406,12 @@ SQL, so only the picked brews are sent.
       a finished batch without one, since a batch's servings and stock are
       worked out from it (backlog item 14). Unweighed, clients estimate it
       (`frontend/src/lib/batch.ts`) and show it with "≈".
+      Easy mode's **It's ready** sends only `steeping: false` and the time
+      since `timestamp` as `actualTimeSec`, at most 7 days, and doesn't ask
+      for the yield.
+    - A finished brew can be set back with `steeping: true`; easy mode's
+      Undo does so, with the `actualTimeSec` from before. Its steep reminder
+      is still sent if it wasn't due yet, and no new one is queued.
     - A steeping brew can't be analyzed (§8 `409`), and the AI leaves it
       out of other brews' history (§9). `POST` with `steeping: true` also
       queues the **steep reminder** when the recipe has a window (§1b). The

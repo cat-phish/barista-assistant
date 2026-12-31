@@ -22,7 +22,7 @@ const guest = (id: string, name: string) => ({ id, name, archivedAt: null }) as 
 const brew = (over: Partial<BrewLog> = {}) =>
   ({ id: 'log1', drink: null, rating: null, drinkRating: null, quickTastes: null, forMe: true, guests: [], unnamedGuests: 0, ...over }) as unknown as BrewLog;
 
-function open(log = brew(), unsaved: UnsavedValue[] = [], later = false) {
+function open(log = brew(), unsaved: UnsavedValue[] = [], later = false, steep?: BrewLog) {
   const workspaces = useWorkspaceStore();
   workspaces.workspaces = [{ id: 'w1', name: 'Home', slug: 'home', isPublicMenuEnabled: false, role: 'owner', settings: { ...DEFAULT_WORKSPACE_SETTINGS, hiddenFields }, createdAt: '' }];
   workspaces.select('w1');
@@ -31,7 +31,7 @@ function open(log = brew(), unsaved: UnsavedValue[] = [], later = false) {
     sent.push({ method: init.method!, body });
     return answer() ?? (init.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({ brewLog: { ...log, ...body } }));
   }));
-  const page = mount(EasyRating, { props: { log, guests: [guest('sam', 'Sam'), guest('ana', 'Ana')], unsaved, later }, global: { stubs: { RouterLink: true } } });
+  const page = mount(EasyRating, { props: { log, guests: [guest('sam', 'Sam'), guest('ana', 'Ana')], unsaved, later, steep }, global: { stubs: { RouterLink: true } } });
   const button = (label: string) => page.findAll('button').find((b) => b.text().startsWith(label))!;
   const press = async (label: string) => {
     await button(label).trigger('click');
@@ -160,4 +160,19 @@ it('EASY-MODE-28, 31: rated later, it has Done only, and stays while the brew ha
   await stars(4);
   expect(page.find('[role="status"]').exists()).toBe(false);
   expect(canSave()).toBe(true);
+});
+
+it('EASY-MODE-34: after a cold brew, Undo sets it back to steeping instead of deleting it', async () => {
+  const { page, press } = open(brew({ steeping: false, actualTimeSec: 59_400 }), [], false, brew({ steeping: true, actualTimeSec: 0 }));
+  answer = () => Response.json({ error: 'The database is down' }, { status: 500 });
+  await press('Undo');
+  expect(page.get('[role="alert"]').text()).toBe("Couldn't undo, so the brew is still finished: The database is down");
+  answer = () => Response.json({ error: 'Brew log not found' }, { status: 404 }); // deleted elsewhere: not steeping either
+  await press('Undo');
+  expect(page.emitted('undone')).toBeUndefined();
+  answer = () => null;
+  await press('Undo');
+  expect(sent[2]).toEqual({ method: 'PATCH', body: { steeping: true, actualTimeSec: 0 } });
+  expect(sent.some((s) => s.method === 'DELETE')).toBe(false);
+  expect(page.emitted<[BrewLog]>('undone')![0]![0]).toMatchObject({ id: 'log1', steeping: true, actualTimeSec: 0 });
 });
