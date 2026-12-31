@@ -104,6 +104,7 @@ export interface UserPreferences {
   learnAboutMe: boolean;
   // What the AI chat calls itself, in the chat and its prompt (docs/api/auth.md §1); null = "AI".
   chatName: string | null;
+  easyMode: boolean; // the Brew page shows only the main choices (docs/api/auth.md §1)
   // What's new (docs/specs/features/F-WHATS-NEW.md): the version of the newest
   // release-notes entry seen, '' for none; missing until the app first saves it.
   whatsNewSeen?: string;
@@ -141,6 +142,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   yearMusic: false,
   learnAboutMe: true,
   chatName: null,
+  easyMode: false,
 };
 
 // Per workspace, owners edit (docs/api/workspaces.md §2 settings).

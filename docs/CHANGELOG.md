@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-30) **Easy mode**, a personal switch in Settings → Preferences, off by default. The Brew page then shows only the main choices: bean, drink, brewer, recipe, size, grinder, amounts, temperature and grind. Everything else is under **More options** and is still saved with the brew. **Suggest parameters** shows only its main pick. A cup for an experiment keeps the normal setup.
 - (2026-12-30) **Rate this brew** on a journal entry now also has **For a guest**, showing who the brew was saved for. You can change it and save without giving a rating; the brew then still counts as unrated. **Quick entry** can ask who a brew is for too: tick **Who it's for** in its list under Settings → Brew setup, or in a brewer's or recipe's own list. It's off until you do. Both are hidden when Settings → Fields hides Who it's for.
 - (2026-12-30) Changing the grinder on the log form after a brew no longer fills in the other grinder's last setting. A setting you typed stays if both grinders write theirs the same way. Otherwise the box is emptied, and picking the first grinder again brings its setting back.
 - (2026-12-30) The page link beside a value found on the web, for a bean or a grinder, is now always the address of the page the search visited. Before, it could differ from it in the port or in `http` instead of `https`.
