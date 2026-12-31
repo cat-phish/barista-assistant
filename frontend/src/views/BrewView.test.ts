@@ -1008,3 +1008,72 @@ it("EASY-MODE-44: an experiment's cup uses the normal setup and log form", async
   expect(page.find('#brew-dose').exists()).toBe(true);
   expect(page.text()).toContain('How was it?');
 });
+
+it('EASY-MODE-15: an espresso by volume is typed in ml and saved as grams, with the live weight in grams', async () => {
+  signIn({ easyMode: true, easyEspressoBy: 'volume' });
+  const { page, press, value, save } = await start('espresso');
+  expect(page.get('label[for="batch-yield"]').text()).toBe('Shot (ml)');
+  expect(page.text()).toContain('Measure without the crema');
+  expect(page.get('.recipe-summary').text()).toContain('18 g → 36 ml');
+  await page.get('#batch-yield').setValue('40');
+  await press('Open');
+  expect(page.get('.amounts').text()).toBe('18 g → 40 ml · 1:2.2');
+  await hold(0, 0.5);
+  await press('Start');
+  await hold(38.2);
+  expect(page.get('.timer-weight').text()).toMatch(/^38\.2 g \/ 40 ml/);
+  await press('Finish');
+  expect(value('#brew-yield')).toBe('38.2');
+  await save();
+  expect(saved).toMatchObject({ actualDoseGrams: 18, actualYieldGrams: 38.2 });
+});
+
+it('EASY-MODE-3, 15: by weight, and in normal mode, the shot is in grams', async () => {
+  for (const preferences of [{ easyMode: true }, { easyMode: false, easyEspressoBy: 'volume' as const }]) {
+    signIn(preferences);
+    const { page } = await start('espresso');
+    expect(page.get('label[for="batch-yield"]').text()).toBe('Shot (g)');
+    expect(page.text()).not.toContain('crema');
+    page.unmount();
+  }
+});
+
+it('EASY-MODE-16: an easy mode brew needs a valid dose and water (espresso: the shot) to start', async () => {
+  signIn({ easyMode: true });
+  for (const [kind, box] of [['filter', '#batch-water'], ['espresso', '#batch-yield']] as const) {
+    const { page } = await start(kind);
+    const blocked = () => [disabled(page, 'Open'), disabled(page, 'Log a brew')];
+    expect(blocked()).toEqual([false, false]);
+    for (const [field, bad, good] of [['#batch-dose', '', '18'], ['#batch-dose', '1000', '18'], [box, '0', '40'], [box, '10000', '40']] as const) {
+      await page.get(field).setValue(bad);
+      expect(blocked(), `${kind} ${field} ${bad}`).toEqual([true, true]);
+      await page.get(field).setValue(good);
+      expect(blocked(), `${kind} ${field} ${good}`).toEqual([false, false]);
+    }
+    page.unmount();
+  }
+});
+
+it('EASY-MODE-16: without a recipe, easy mode asks for the dose and water on setup', async () => {
+  signIn({ easyMode: true });
+  const { page, press, value, save } = await start('filter', false);
+  await page.get('#what').setValue('none');
+  expect(disabled(page, 'Open')).toBe(true);
+  expect(page.get('.setup-missing').text()).toBe('Enter a valid dose and water.');
+  await page.get('#batch-dose').setValue('15');
+  expect(disabled(page, 'Open')).toBe(true);
+  await page.get('#batch-water').setValue('250');
+  expect(disabled(page, 'Open')).toBe(false);
+  await press('Log a brew');
+  expect([value('#brew-dose'), value('#brew-water')]).toEqual(['15', '250']);
+  await page.get('#brew-time').setValue('3:00');
+  await save();
+  expect(saved).toMatchObject({ actualDoseGrams: 15, actualWaterGrams: 250 });
+  page.unmount();
+
+  signIn(); // normal mode asks on the log form, as before
+  const normal = await start('filter', false);
+  await normal.page.get('#what').setValue('none');
+  expect(normal.page.find('#batch-dose').exists()).toBe(false);
+  expect(disabled(normal.page, 'Open')).toBe(false);
+});

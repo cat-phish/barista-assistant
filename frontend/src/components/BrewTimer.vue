@@ -14,7 +14,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import type { FlowUnit, MachineCapabilities, Mark, MethodKind, StartTrigger, StepFields, StepRecords } from '../api/types';
 import { formatTime } from '../lib/format';
 import { formatFinishOffset } from '../lib/finishOffset';
-import { formatTemp, round1 } from '../lib/units';
+import { formatTemp, round1, type ShotUnit } from '../lib/units';
 import { usePreferences } from '../composables/usePreferences';
 import { useStartCue } from '../composables/useStartCue';
 import { useStartDelay } from '../composables/useStartDelay';
@@ -57,6 +57,7 @@ const props = defineProps<{
   machine: MachineCapabilities | null; // the espresso brewer's controls
   waterTempC: number | null; // the brew's, until a step sets one
   plannedShotGrams: number | null; // espresso: the weight to reach when a step has none
+  shotUnit?: ShotUnit; // what that is shown in (easy mode by volume: ml)
   pourTargets?: Array<number | null>; // each step's target pour rate in this brew, unrounded (lib/pourRate.ts)
   prepSteps?: StepFields[]; // done before Start, off the brew clock
   prepWeights?: PrepWeights | null; // for the ones that record a weight; null: hidden, so they're plain steps
@@ -335,7 +336,7 @@ onUnmounted(() => {
               <span class="count" :class="{ text: !/^\d/.test(countdown.big) }" aria-live="off">{{ countdown.big }}</span>
             </div>
             <div class="sub-row">
-              <TimerWeight :whole="!espresso" :target="phase.step.targetWaterGrams ?? plannedShotGrams" :lifts="lifts"><span>{{ currentLine?.small }}</span></TimerWeight>
+              <TimerWeight :whole="!espresso" :target="phase.step.targetWaterGrams ?? plannedShotGrams" :target-unit="shotUnit" :lifts="lifts"><span>{{ currentLine?.small }}</span></TimerWeight>
               <span>{{ countdown.small }}</span>
             </div>
           </template>
@@ -365,7 +366,7 @@ onUnmounted(() => {
             <span class="value">Last step ended {{ formatTime(Math.round(phase.from)) }}</span>
             <span class="value right">{{ formatFinishWindow(expectedFinishMinSec, expectedFinishMaxSec) ?? '' }}</span>
           </div>
-          <div v-if="scale.attached && readout === null" class="value"><TimerWeight :whole="!espresso" :target="plannedShotGrams" :lifts="lifts" /></div>
+          <div v-if="scale.attached && readout === null" class="value"><TimerWeight :whole="!espresso" :target="plannedShotGrams" :target-unit="shotUnit" :lifts="lifts" /></div>
         </template>
         <div class="progress" aria-hidden="true"><span :style="{ width: `${progress * 100}%` }" /></div>
       </div>
@@ -386,7 +387,7 @@ onUnmounted(() => {
       </div>
     </template>
     <!-- No step card (no steps, or the start countdown): the weight on its own. -->
-    <div v-else-if="scale.attached" class="value alone"><TimerWeight :whole="!espresso" :target="plannedShotGrams" :lifts="lifts" /></div>
+    <div v-else-if="scale.attached" class="value alone"><TimerWeight :whole="!espresso" :target="plannedShotGrams" :target-unit="shotUnit" :lifts="lifts" /></div>
     <!-- Steps first (they say what to do), then the buttons, then the clock. -->
     <div class="controls">
       <p v-if="scale.timerStuck" class="machine-note" role="status">Switch the scale to timing mode to run its timer.</p>

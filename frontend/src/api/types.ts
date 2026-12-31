@@ -48,6 +48,7 @@ export interface UserPreferences {
   learnAboutMe: boolean; // docs/api/auth.md §1d
   chatName: string | null; // what the AI chat calls itself; null = "AI"
   easyMode: boolean; // the Brew page shows only the main choices
+  easyEspressoBy: 'weight' | 'volume'; // easy mode: the shot in g, or in ml at 1 g/ml
   whatsNewSeen?: string; // newest release-notes version seen, '' for none (F-WHATS-NEW)
 }
 export type RecapSwitchKind = 'weekly' | 'monthly' | 'yearly' | 'yearInCoffee';

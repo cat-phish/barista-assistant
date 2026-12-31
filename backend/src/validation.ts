@@ -4,7 +4,7 @@ import { DEFAULT_CONTAINER_STATES, type RecapSwitches } from "@barista/shared/sc
 import { QUICK_TASTES, quickTastesError } from "@barista/shared/quickTastes";
 import { BEAN_CARRY_KEYS } from "@barista/shared/beanCarry";
 import { CHAT_PERIOD_BREWS_MAX, CHAT_PERIOD_BREWS_MIN } from "@barista/shared/chatPeriod";
-import { ALTITUDE_UNITS, AUTO_ANALYZE_DELAYS, LABEL_WEB_CONTEXTS, MAX_AUTO_ANALYZE_DAILY_CAP, MAX_CHAT_ATTACHMENTS, MAX_REST_DAYS, MAX_REVIEW_BREWS, MAX_QUICK_OVERRIDES, MAX_SUGGEST_BREWS, NUDGE_KEYS, QUICK_KEYS, REMEMBER_KEYS, REPEAT_BUTTON_GROUPS, REPEAT_KEEPS, RATING_STEPS, ROAST_LEVELS, ROAST_SCALES, ROAST_TYPES, type RoastType, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, TEMPERATURE_UNITS, THEMES, VOLUME_UNITS } from "@barista/shared/schema";
+import { ALTITUDE_UNITS, AUTO_ANALYZE_DELAYS, ESPRESSO_BY, LABEL_WEB_CONTEXTS, MAX_AUTO_ANALYZE_DAILY_CAP, MAX_CHAT_ATTACHMENTS, MAX_REST_DAYS, MAX_REVIEW_BREWS, MAX_QUICK_OVERRIDES, MAX_SUGGEST_BREWS, NUDGE_KEYS, QUICK_KEYS, REMEMBER_KEYS, REPEAT_BUTTON_GROUPS, REPEAT_KEEPS, RATING_STEPS, ROAST_LEVELS, ROAST_SCALES, ROAST_TYPES, type RoastType, SUGGEST_ALTERNATIVES, SUGGEST_SOURCES, TEMPERATURE_UNITS, THEMES, VOLUME_UNITS } from "@barista/shared/schema";
 import { AI_DETAILS } from "@barista/shared/aiDetails";
 import { MAX_CHAT_NAME } from "@barista/shared/schema";
 import { ROLES } from "./auth/roles.js";
@@ -163,6 +163,7 @@ export const preferencesObject = z
       .pipe(z.string().max(MAX_CHAT_NAME).nullable())
       .nullable(),
     easyMode: z.boolean(),
+    easyEspressoBy: z.enum(ESPRESSO_BY),
     whatsNewSeen: z.string().max(50), // F-WHATS-NEW: a release-notes version, or ''
   })
   .partial()

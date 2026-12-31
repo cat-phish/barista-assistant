@@ -71,6 +71,8 @@ describe('dates and ratios', () => {
     expect(formatDoseLine(15, 250, 220, null)).toBe('15 g : 250 g (1:16.7)');
     expect(formatDoseLine(15, 150, 225, 100)).toBe('15 g : 250 g (150 g water + 100 g ice · 1:16.7)');
     expect(formatDoseLine(18, null, 36, null)).toBe('18 g → 36 g (1:2)');
+    expect(formatDoseLine(18, null, 36, null, 'ml')).toBe('18 g → 36 ml (1:2)'); // EASY-MODE-15
+    expect(formatDoseLine(15, 250, 220, null, 'ml')).toBe('15 g : 250 g (1:16.7)');
   });
 });
 
@@ -85,6 +87,10 @@ describe('timerAmounts (PREP-WEIGH-15)', () => {
     ['no amounts', {}, ''],
   ])('%s', (_brew, amounts, line) => {
     expect(timerAmounts({ ...none, ...amounts })).toBe(line);
+  });
+  it('EASY-MODE-15: an espresso by volume has its shot in ml, and water stays in g', () => {
+    expect(timerAmounts({ ...none, doseGrams: 18, yieldGrams: 36 }, 'ml')).toBe('18 g → 36 ml · 1:2');
+    expect(timerAmounts({ ...none, doseGrams: 15, waterGrams: 250 }, 'ml')).toBe('15 g → 250 g · 1:16.7');
   });
 });
 

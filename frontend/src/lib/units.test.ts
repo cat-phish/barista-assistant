@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { altitudeText, formatAltitude, formatTemp, formatTempChange, formatVolumeIn, gramsToVolume, parseAltitude, parseTemp, tempText, volumeUnits } from './units';
+import { altitudeText, formatAltitude, formatTemp, formatTempChange, formatVolumeIn, gramsToVolume, parseAltitude, parseTemp, shotUnit, tempText, volumeUnits } from './units';
 import { GRAMS_PER_FL_OZ } from './scale';
+
+it('EASY-MODE-3, 15: a shot is in ml only in easy mode, measured by volume', () => {
+  expect(shotUnit(true, 'volume')).toBe('ml');
+  expect(shotUnit(true, 'weight')).toBe('g');
+  expect(shotUnit(false, 'volume')).toBe('g');
+});
 
 describe('temperature', () => {
   it('shows °C as stored and °F rounded', () => {

@@ -14,7 +14,7 @@ import { grinderStartingPoint, startPointLabel } from '../lib/grinderStart';
 import { repeatLabel } from '../lib/repeatBrew';
 import { factorText, ROAST_LEVELS, SCALE_SLIDER, type ScaleField, sliderDose, sliderPosition } from '../lib/scale';
 import type { GrindSource } from '../lib/suggest';
-import { formatTemp, formatTempChange, TEMPERATURE_LABELS, VOLUME_LABELS, volumeUnits } from '../lib/units';
+import { formatTemp, formatTempChange, type ShotUnit, TEMPERATURE_LABELS, VOLUME_LABELS, volumeUnits } from '../lib/units';
 import { useWorkspaceStore } from '../stores/workspace';
 import BrewSetupDetails from './BrewSetupDetails.vue';
 import BrewSetupRatio from './BrewSetupRatio.vue';
@@ -36,6 +36,7 @@ const props = defineProps<{
   repeated: BrewLog | null; // the brew being repeated
   grindError?: string;
   stepTempShift: number | null; // how far the step temps that follow this brew's move
+  shotUnit: ShotUnit;
   easy: boolean; // easy mode: the ratio and the details are under More options instead
 }>();
 const { lead, filterRecipe, shotRecipe, batch, shot, scaled, retention, retentionBrewer, recipeYieldHint, resetBatch, adoptTypedSplit, setLeadText } = props.brewBatch;
@@ -103,7 +104,7 @@ const timeShiftText = computed(() => `${shiftSec.value < 0 ? '−' : '+'}${forma
   <section class="card stack" aria-labelledby="starting-point">
     <h2 id="starting-point">Batch and starting point</h2>
     <p v-if="recipe" class="muted recipe-summary">
-      {{ formatDoseLine(recipe.targetDoseGrams, recipe.targetWaterGrams, recipe.expectedYieldGrams, recipe.targetIceGrams) }}
+      {{ formatDoseLine(recipe.targetDoseGrams, recipe.targetWaterGrams, recipe.expectedYieldGrams, recipe.targetIceGrams, shotUnit) }}
       <template v-if="recipe.targetTempC !== null"> · {{ formatTemp(recipe.targetTempC, temperatureUnit) }}</template>
       <template v-if="recipe.steps.length"> · {{ recipe.steps.length }} step{{ recipe.steps.length === 1 ? '' : 's' }}</template>
     </p>
@@ -134,8 +135,9 @@ const timeShiftText = computed(() => `${shiftSec.value < 0 ? '−' : '+'}${forma
         </div>
         <BrewSetupRatio v-if="!easy" :brew-batch="brewBatch" :espresso="espresso" />
         <div class="field">
-          <label for="batch-yield">Shot (g)</label>
-          <input id="batch-yield" inputmode="decimal" :value="batchText('yield')" @input="setLead('yield', $event)" />
+          <label for="batch-yield">Shot ({{ shotUnit }})</label>
+          <input id="batch-yield" inputmode="decimal" :value="batchText('yield')" :aria-describedby="shotUnit === 'ml' ? 'batch-yield-hint' : undefined" @input="setLead('yield', $event)" />
+          <span v-if="shotUnit === 'ml'" id="batch-yield-hint" class="hint">Measure without the crema</span>
         </div>
       </div>
       <p v-if="!shot" class="field-error">Enter positive amounts.</p>
@@ -178,6 +180,18 @@ const timeShiftText = computed(() => `${shiftSec.value < 0 ? '−' : '+'}${forma
         <RouterLink v-if="workspaces.canEdit" :to="{ name: 'recipe-edit', params: { id: recipeYieldHint.recipeId } }">Update the recipe?</RouterLink>
       </p>
       <p v-if="grindNote" class="note small">{{ grindNote }}</p>
+    </div>
+    <!-- No recipe, so no batch: easy mode has no log form to ask for these. -->
+    <div v-else-if="easy" class="batch-row two">
+      <div class="field">
+        <label for="batch-dose">Dose (g)<span class="req" aria-hidden="true">*</span></label>
+        <input id="batch-dose" v-model="draft.dose" aria-required="true" inputmode="decimal" />
+        <UseWeightButton v-if="!show('brew.grinderWeights')" field="Dose" :value="draft.dose" :round-to="0.1" @use="draft.dose = $event" />
+      </div>
+      <div class="field">
+        <label for="batch-water">Water (g)<span class="req" aria-hidden="true">*</span></label>
+        <input id="batch-water" v-model="draft.water" aria-required="true" inputmode="decimal" />
+      </div>
     </div>
     <div v-if="show('brew.temp') || show('brew.grind')" class="form-row">
       <div v-if="show('brew.temp')" class="field">

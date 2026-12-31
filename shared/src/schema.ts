@@ -105,11 +105,13 @@ export interface UserPreferences {
   // What the AI chat calls itself, in the chat and its prompt (docs/api/auth.md §1); null = "AI".
   chatName: string | null;
   easyMode: boolean; // the Brew page shows only the main choices (docs/api/auth.md §1)
+  easyEspressoBy: (typeof ESPRESSO_BY)[number]; // easy mode: the shot in g, or in ml at 1 g/ml
   // What's new (docs/specs/features/F-WHATS-NEW.md): the version of the newest
   // release-notes entry seen, '' for none; missing until the app first saves it.
   whatsNewSeen?: string;
 }
 export const MAX_CHAT_NAME = 40;
+export const ESPRESSO_BY = ["weight", "volume"] as const;
 export const DEFAULT_PREFERENCES: UserPreferences = {
   volumeUnit: "fl_oz",
   showBothVolumes: false,
@@ -143,6 +145,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   learnAboutMe: true,
   chatName: null,
   easyMode: false,
+  easyEspressoBy: "weight",
 };
 
 // Per workspace, owners edit (docs/api/workspaces.md §2 settings).

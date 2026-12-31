@@ -31,6 +31,10 @@ async function set(changes: Partial<UserPreferences>): Promise<void> {
 }
 
 const choices = {
+  easyEspressoBy: [
+    { value: 'weight', label: 'Weight' },
+    { value: 'volume', label: 'Volume' },
+  ],
   volumeUnit: [
     { value: 'fl_oz', label: 'fl oz' },
     { value: 'ml', label: 'ml' },
@@ -72,6 +76,16 @@ async function setTheme(theme: Theme): Promise<void> {
         Easy mode
       </label>
       <p class="muted small">For following a recipe without the extra details. The Brew page shows only the main choices, and the rest is under More options.</p>
+      <template v-if="prefs.easyMode">
+        <h3 id="pref-espresso-by">Measure espresso by</h3>
+        <div class="segmented" role="radiogroup" aria-labelledby="pref-espresso-by">
+          <label v-for="c in choices.easyEspressoBy" :key="c.value" :class="{ on: prefs.easyEspressoBy === c.value }">
+            <input type="radio" name="espresso-by" :value="c.value" :checked="prefs.easyEspressoBy === c.value" :disabled="saving" @change="set({ easyEspressoBy: c.value })" />
+            {{ c.label }}
+          </label>
+        </div>
+        <p class="muted small">By volume, the shot is in ml, measured without the crema. 1 ml is saved as 1 g.</p>
+      </template>
     </section>
 
     <section class="card stack" aria-labelledby="pref-theme">
@@ -150,6 +164,10 @@ async function setTheme(theme: Theme): Promise<void> {
 <style scoped>
 h2 {
   font-size: 1.15rem;
+}
+h3 {
+  margin: 0;
+  font-size: 1rem;
 }
 p {
   margin: 0;

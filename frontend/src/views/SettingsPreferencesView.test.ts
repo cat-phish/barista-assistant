@@ -23,3 +23,25 @@ it('EASY-MODE-1: the Easy mode switch is off by default and is saved with the pr
   expect(sent).toEqual([{ easyMode: true }]);
   expect(box.element.checked).toBe(true);
 });
+
+it('EASY-MODE-3: Measure espresso by shows only while Easy mode is on, starts on weight and is saved', async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    sent.push(JSON.parse(init.body as string));
+    return Response.json({ preferences: { ...DEFAULT_PREFERENCES, easyMode: true, easyEspressoBy: 'volume' } });
+  }));
+  setActivePinia(createPinia());
+  const auth = useAuthStore();
+  auth.user = { id: 'u1', preferences: DEFAULT_PREFERENCES } as User;
+  const page = mount(SettingsPreferencesView, { global: { stubs: { RouterLink: true, AppHeader: true } } });
+  expect(page.text()).not.toContain('Measure espresso by');
+  auth.user = { id: 'u1', preferences: { ...DEFAULT_PREFERENCES, easyMode: true } } as User;
+  await flushPromises();
+  expect(page.text()).toContain('Measure espresso by');
+  const checked = () => page.get<HTMLInputElement>('input[name="espresso-by"]:checked').element.value;
+  expect(checked()).toBe('weight');
+  await page.get('input[name="espresso-by"][value="volume"]').setValue(true);
+  await flushPromises();
+  expect(sent).toEqual([{ easyEspressoBy: 'volume' }]);
+  expect(checked()).toBe('volume');
+});

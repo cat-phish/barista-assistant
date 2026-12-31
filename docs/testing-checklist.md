@@ -633,3 +633,12 @@ to try on the test server.
 - [ ] With Easy mode on, brew a cup from an experiment: setup and the log form are the normal ones. (df28fd7, 2026-12-30)
 - [ ] Turn Easy mode off: setup looks as it did before. (df28fd7, 2026-12-30)
 - [ ] On a phone, setup in Easy mode fits with More options open and closed. (df28fd7, 2026-12-30)
+
+## 2026-12-30: `322e755`
+
+- [ ] In Settings → Preferences, **Measure espresso by** shows under Easy mode only while Easy mode is on, and starts on Weight. Choose Volume: it is still chosen after a reload. (322e755, 2026-12-30)
+- [ ] With Easy mode on and Volume chosen, pick an espresso recipe on Brew: the box is **Shot (ml)** with "Measure without the crema", and the recipe's line has ml. Open the shot timer: the line at the top has the target in ml. (322e755, 2026-12-30)
+- [ ] The same with a scale connected: the timer shows the live weight in g and the target in ml, such as "30.1 g / 36 ml", and it fits on a phone. (322e755, 2026-12-30)
+- [ ] Choose Weight, or turn Easy mode off: the shot is in g again. (322e755, 2026-12-30)
+- [ ] In Easy mode, empty the dose, then the water (espresso: the shot): both buttons at the bottom are off, with a line saying what to enter. (322e755, 2026-12-30)
+- [ ] In Easy mode, pick **Something else**: setup has a Dose and a Water box, and the timer opens once both are filled in. With Easy mode off, those boxes aren't there and the timer opens without them. (322e755, 2026-12-30)

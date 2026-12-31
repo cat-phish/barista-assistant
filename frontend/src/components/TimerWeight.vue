@@ -9,7 +9,7 @@ import { computed } from 'vue';
 import { formatGrams } from '../lib/format';
 import { nearTarget } from '../lib/btScale/steady';
 import { halfGrams, rateColour } from '../lib/pourRate';
-import { round1 } from '../lib/units';
+import { round1, type ShotUnit } from '../lib/units';
 import { useScaleStore } from '../stores/scale';
 
 const props = defineProps<{
@@ -18,6 +18,7 @@ const props = defineProps<{
   whole?: boolean; // target and colours in whole grams, rate in 0.5 g/s steps; else tenths (espresso, prep)
   big?: boolean;
   rateTarget?: number | null; // g/s, unrounded; big only
+  targetUnit?: ShotUnit; // the target's; the live weight is always grams. Not for big
 }>();
 const scale = useScaleStore();
 const shown = computed(() => (scale.reading ? round1(scale.reading.weightG).toFixed(1) : '–'));
@@ -51,7 +52,7 @@ const rateClass = computed(() => {
   </span>
   <span v-else-if="isLifted" class="timer-weight"><span class="live">Lifted</span></span>
   <span v-else-if="scale.attached" class="timer-weight">
-    <span class="live" :class="near">{{ shown }}</span><template v-if="goal !== null"> / {{ formatGrams(goal) }}</template> g<template v-if="rate !== null"> · {{ rate }} g/s</template>
+    <span class="live" :class="near">{{ shown }}</span><template v-if="goal !== null && targetUnit === 'ml'"> g / {{ formatGrams(goal) }} ml</template><template v-else><template v-if="goal !== null"> / {{ formatGrams(goal) }}</template> g</template><template v-if="rate !== null"> · {{ rate }} g/s</template>
   </span>
   <slot v-else />
 </template>
