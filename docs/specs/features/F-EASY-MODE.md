@@ -228,7 +228,9 @@ Quick tastes elsewhere
   sides of a pair, is a `400`. New nullable column `brew_logs.quick_tastes`.
 - **Saving once** (`docs/api/brew-logs.md` §6): creating a brew may send its `id`, a UUID the app
   made up. Sending the same brew again gives back the one already saved, and nothing happens twice
-  (EASY-MODE-22). The saved brew keeps its values: a change goes through `PATCH`. An `id` that
+  (EASY-MODE-22). The saved brew keeps its values: a change goes through `PATCH`. (Amended 2026-12-30: `PATCH`
+  doesn't take the brew's target window, so if that changed before a retry (EASY-MODE-47), the app
+  deletes the brew and saves it again under the same `id`.) An `id` that
   belongs to someone else's brew, or to a brew in another workspace, is a `409` that doesn't say
   whose it is.
 - **Quick entry** (`docs/api/auth.md` §1): a new `QUICK_KEYS` value, `forWho`, not in the default

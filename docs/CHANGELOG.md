@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-30) In Easy mode, **Log a brew without the timer** (a cold brew: **Log a finished one**) opens the short rating page instead of the log form, with one extra box for the time. **Done** saves the brew. **Back to setup** keeps the choices. If saving fails, anything changed before **Try again** is saved too.
 - (2026-12-30) In Easy mode, a short rating page follows Finish: stars, one-tap **quick tastes** (Just right, or Too sour / Not acidic enough, Too bitter / Not bitter enough, Too sweet / Not sweet enough, Too strong / Too weak) and who it's for. **Done** saves them and **Not now** skips them. **Undo** deletes the brew, puts its beans back in stock and returns to setup with the same choices.
 - (2026-12-30) In Easy mode, **Finish** on the timer saves the brew at once, without the log form. If saving fails or the server doesn't answer within 15 seconds, the page says "Not saved yet" with **Try again**, which never saves the brew twice.
 - (2026-12-30) Brew setup shows an error beside a mistyped water temp, RPM, beans in or grounds out, as it already did for the grind. In Easy mode the brew is then saved without that value, and the page after says which one, with a link to edit the entry.
