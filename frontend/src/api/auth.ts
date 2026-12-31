@@ -2,6 +2,12 @@ import { api, API_URL } from './client';
 import type { AccountFile, AccountSection } from '../lib/accountSettings';
 import type { AiPreferences, AiPreferencesSettings, AiPrompt, AiPromptSettings, MyResearch, NotificationChannel, ResearchPut, SongInfo, User, UserPreferences } from './types';
 
+// Your brews with quick tastes, and how many of them would get a score (§1 "Turning Easy mode off").
+export interface QuickTasteCounts {
+  brews: number;
+  wouldChange: number;
+}
+
 export const authApi = {
   me: () => api.get<{ user: User }>('/api/auth/me'),
   setName: (name: string | null) => api.patch<{ user: User }>('/api/auth/me', { name }),
@@ -22,6 +28,9 @@ export const authApi = {
   logout: () => api.post<void>('/api/auth/logout'),
   // Any subset; the response is the whole set, defaults filled in.
   setPreferences: (changes: Partial<UserPreferences>) => api.patch<{ preferences: UserPreferences }>('/api/auth/me/preferences', changes),
+  // Turning Easy mode off, with or without scores from your quick tastes (§1).
+  quickTasteCounts: () => api.get<QuickTasteCounts>('/api/auth/me/quick-tastes'),
+  easyModeOff: (convert: boolean) => api.post<{ preferences: UserPreferences }>('/api/auth/me/easy-mode/off', { convert }),
   // docs/api/auth.md §1: logs out the caller's other sessions; this one gets a fresh cookie.
   changePassword: (currentPassword: string, newPassword: string) => api.post<void>('/api/auth/password', { currentPassword, newPassword }),
   // 409 while the caller is the only owner of a workspace (body.workspaces lists them).

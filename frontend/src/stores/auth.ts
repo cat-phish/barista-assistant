@@ -70,6 +70,12 @@ export const useAuthStore = defineStore('auth', () => {
     if (user.value) user.value = { ...user.value, preferences };
   }
 
+  // docs/api/auth.md §1, "Turning Easy mode off".
+  async function easyModeOff(convert: boolean): Promise<void> {
+    const { preferences } = await authApi.easyModeOff(convert);
+    if (user.value) user.value = { ...user.value, preferences };
+  }
+
   async function setName(name: string | null): Promise<void> {
     user.value = (await authApi.setName(name)).user;
   }
@@ -101,5 +107,5 @@ export const useAuthStore = defineStore('auth', () => {
     clearEphemeralState();
   }
 
-  return { user, checked, fetchMe, login, register, logout, setPreferences, setName, uploadSong, removeSong, uploadChatAvatar, removeChatAvatar, sessionEnded };
+  return { user, checked, fetchMe, login, register, logout, setPreferences, easyModeOff, setName, uploadSong, removeSong, uploadChatAvatar, removeChatAvatar, sessionEnded };
 });

@@ -703,3 +703,11 @@ to try on the test server.
 - [ ] With Easy mode on, open `/insights/grinders` and `/insights/explore` from the address bar: the Overview opens. Recap still offers Your Year in Coffee when there is one. (7243eea, 2026-12-30)
 - [ ] Insights → Brews has **How your coffee tasted**, with the number of brews for each quick taste. Change the period, a filter and **Only mine**: the numbers follow. (7243eea, 2026-12-30)
 - [ ] With Easy mode off, choose a period without quick tastes: that chart is gone. With Easy mode on it says "No quick tastes in this period." (7243eea, 2026-12-30)
+
+## 2026-12-30: `7327a7b`
+
+- [ ] With Easy mode on and brews with quick tastes, untick **Easy mode** in Settings → Preferences: a dialog says how many brews have quick tastes and how many would change, and the conversion isn't ticked. Tap **Cancel**: Easy mode is still on. (7327a7b, 2026-12-30)
+- [ ] Do it again and tap **Turn off** without ticking anything: Easy mode is off, and the brews have their quick tastes and no new taste scores. (7327a7b, 2026-12-30)
+- [ ] Turn Easy mode on and off again, this time with **Convert my quick tastes to scores** ticked: the button turns red and works only after **I understand**. A brew with **Too strong** then has body 4 and still shows its quick taste. A taste score you typed yourself hasn't changed. (7327a7b, 2026-12-30)
+- [ ] With a person who has no brews with quick tastes, turn Easy mode off: no dialog opens. (7327a7b, 2026-12-30)
+- [ ] On a phone, the dialog fits the screen with both boxes ticked. (7327a7b, 2026-12-30)

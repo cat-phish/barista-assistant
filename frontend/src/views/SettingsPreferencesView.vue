@@ -3,9 +3,11 @@
 // units, and Easy mode. Saved as soon as one changes. Stored values never change: grams,
 // °C and metres; these only change what you see and type.
 import { ref } from 'vue';
+import { authApi, type QuickTasteCounts } from '../api/auth';
 import { errorMessage } from '../api/client';
 import type { Theme, UserPreferences } from '../api/types';
 import { applyTheme } from '../lib/theme';
+import EasyModeOffDialog from '../components/EasyModeOffDialog.vue';
 import SettingsLayout from '../components/SettingsLayout.vue';
 import { usePreferences } from '../composables/usePreferences';
 import { useAuthStore } from '../stores/auth';
@@ -28,6 +30,34 @@ async function set(changes: Partial<UserPreferences>): Promise<void> {
   } finally {
     saving.value = false;
   }
+}
+
+// Turning Easy mode off asks about scores from quick tastes, if there are any
+// (EASY-MODE-37). If the count fails, the dialog says so. The box stays ticked
+// until it's off.
+const turningOff = ref(false);
+const counts = ref<QuickTasteCounts | null>(null);
+const countError = ref('');
+async function switchEasyMode(box: HTMLInputElement): Promise<void> {
+  if (box.checked) return set({ easyMode: true });
+  box.checked = true;
+  saving.value = true;
+  error.value = countError.value = '';
+  saved.value = false;
+  counts.value = null;
+  try {
+    counts.value = await authApi.quickTasteCounts();
+  } catch (err) {
+    countError.value = errorMessage(err);
+  } finally {
+    saving.value = false;
+  }
+  if (counts.value?.brews === 0) return set({ easyMode: false });
+  turningOff.value = true;
+}
+function easyModeIsOff(): void {
+  turningOff.value = false;
+  saved.value = true;
 }
 
 const choices = {
@@ -72,7 +102,7 @@ async function setTheme(theme: Theme): Promise<void> {
     <section class="card stack" aria-labelledby="pref-easy">
       <h2 id="pref-easy">Easy mode</h2>
       <label class="checkbox">
-        <input type="checkbox" :checked="prefs.easyMode" :disabled="saving" @change="set({ easyMode: ($event.target as HTMLInputElement).checked })" />
+        <input type="checkbox" :checked="prefs.easyMode" :disabled="saving" @change="switchEasyMode($event.target as HTMLInputElement)" />
         Easy mode
       </label>
       <p class="muted small">For following a recipe without the extra details. The Brew page shows only the main choices, and the rest is under More options.</p>
@@ -86,6 +116,7 @@ async function setTheme(theme: Theme): Promise<void> {
         </div>
         <p class="muted small">By volume, the shot is in ml, measured without the crema. 1 ml is saved as 1 g.</p>
       </template>
+      <EasyModeOffDialog :open="turningOff" :counts="counts" :count-error="countError" :turn-off="auth.easyModeOff" @cancel="turningOff = false" @done="easyModeIsOff" />
     </section>
 
     <section class="card stack" aria-labelledby="pref-theme">

@@ -401,6 +401,50 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
 - **Success (`200 OK`):** `{ "preferences": { ...all of them } }`
 - **Errors:** `400` invalid, empty or unknown keys.
 
+## Turning Easy mode off
+
+When Easy mode is turned off under Settings → Preferences, a dialog offers to
+fill in taste scores from the person's quick tastes (F-EASY-MODE,
+EASY-MODE-37 to 41). It opens only if they have brews with quick tastes. The
+offer starts unticked; ticked, it needs **I understand**. If the count can't be
+loaded, the dialog says so and only offers to turn Easy mode off.
+
+| Quick taste | Score (1–5) |
+| --- | --- |
+| `too_sour` | `acidity` 4 |
+| `not_sour_enough` | `acidity` 2 |
+| `too_bitter` | `bitterness` 4 |
+| `not_bitter_enough` | `bitterness` 2 |
+| `too_sweet` | `sweetness` 4 |
+| `not_sweet_enough` | `sweetness` 2 |
+| `too_weak` | `body` 2 |
+| `too_strong` | `body` 4 |
+| `just_right` | none |
+
+Only blank scores are filled, and the quick tastes stay. Example: a brew with
+`too_sour` and `too_strong` and a typed body of 3 gets acidity 4 and keeps body
+3. Nothing marks a filled score as converted.
+
+Both endpoints cover only the caller's own brews, in workspaces where they are
+an owner or a barista. A brew in a workspace they left, or where they are now a
+viewer, isn't counted or changed.
+
+### `GET /api/auth/me/quick-tastes`
+
+- **Auth Required:** `true`
+- **Success (`200 OK`):** `{ "brews": 12, "wouldChange": 9 }`: the brews with
+  quick tastes, and how many of them the conversion would give a score.
+
+### `POST /api/auth/me/easy-mode/off`
+
+- **Auth Required:** `true`
+- **Body:** `{ "convert": true | false }`, required; unknown keys are `400`.
+- Sets `easyMode` to `false` and, with `convert`, fills the scores, in one
+  transaction: if either fails, neither has changed.
+- **Success (`200 OK`):** `{ "preferences": { ...all of them } }`, as for the
+  `PATCH` above, which can also turn Easy mode off and never converts.
+- **Errors:** `400` invalid body.
+
 ## Account settings
 
 A file of the signed-in person's own settings, to move them to another
