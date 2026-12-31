@@ -4,7 +4,7 @@
 // OXO Rapid Brewer) runs the timer in minutes. All of them can be served
 // diluted. The backend has the same lists (LONG_STYLES, COLD_STYLES).
 import type { DilutionWith, RecipeStyle, SteepTemp } from '../api/types';
-import { parseDecimal, type Parsed } from './format';
+import { MAX_BREW_SEC, parseDecimal, type Parsed } from './format';
 
 const LONG: readonly RecipeStyle[] = ['cold_brew', 'kyoto_drip'];
 const COLD: readonly RecipeStyle[] = ['cold_brew', 'kyoto_drip', 'rapid_cold'];
@@ -21,6 +21,9 @@ export function steepWindowText(min: number | null, max: number | null): string 
   const h = (n: number) => `${Number(n.toFixed(1))}`;
   return min === max ? `${h(min)} h` : `${h(min)}–${h(max)} h`;
 }
+
+// The steep so far, in the seconds a brew can hold: 0 to 7 days.
+export const steepSoFarSec = (startedAt: string): number => Math.min(MAX_BREW_SEC, Math.max(0, Math.round((Date.now() - new Date(startedAt).getTime()) / 1000)));
 
 // The steep window typed in hours, as the recipe form and the API take it
 // (docs/api/recipes.md §5): both ends or neither, 0.5–72 h, one decimal.

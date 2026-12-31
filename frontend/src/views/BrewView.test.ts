@@ -1264,6 +1264,7 @@ it('EASY-MODE-52, 53: a cold brew starts steeping without a mistyped value too',
   await press('Start steeping');
   expect(saved).toMatchObject({ steeping: true, actualTempC: null, actualTimeSec: 0 });
   expect(page.get('.unsaved').text()).toContain('Water temp “cold” wasn\'t saved');
+  expect(page.get('.saved').text()).toContain("open it in the journal and tap It's ready."); // EASY-MODE-33
 });
 
 // The rating page after it (EASY-MODE-23 to 29).

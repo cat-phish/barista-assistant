@@ -299,6 +299,33 @@ describe("quick tastes (docs/api/brew-logs.md §6)", () => {
   });
 });
 
+describe("finishing a cold brew (docs/api/brew-logs.md §6)", () => {
+  it("EASY-MODE-33, 34: a steeping brew is finished with its time alone, and can be set back to steeping", async () => {
+    const { owner, ws } = await setup();
+    const bean = await newBean(owner, ws.id, { inventoryWeightGrams: 250 });
+    const base = `/api/workspaces/${ws.id}/brew-logs`;
+    const stock = async () => (await owner.agent.get(`/api/workspaces/${ws.id}/beans`)).body.beans[0].inventoryWeightGrams;
+    const listed = async (status: string) => ((await owner.agent.get(`${base}?status=${status}`)).body.brewLogs as Array<{ id: string }>).map((l) => l.id);
+    const id = await newBrewLog(owner, ws.id, bean, { steeping: true, actualTimeSec: 0 });
+    expect(await stock()).toBe(235);
+
+    const finished = await owner.agent.patch(`${base}/${id}`).send({ steeping: false, actualTimeSec: 59_400 });
+    expect(finished.status).toBe(200);
+    expect(finished.body.brewLog).toMatchObject({ steeping: false, actualTimeSec: 59_400, actualYieldGrams: null });
+    expect(await listed("steeping")).toEqual([]);
+
+    const undone = await owner.agent.patch(`${base}/${id}`).send({ steeping: true, actualTimeSec: 0 });
+    expect(undone.status).toBe(200);
+    expect(undone.body.brewLog).toMatchObject({ steeping: true, actualTimeSec: 0 });
+    expect(await listed("steeping")).toEqual([id]);
+    expect(await listed("unrated")).toEqual([]);
+    expect(await stock()).toBe(235);
+
+    expect((await owner.agent.patch(`${base}/${id}`).send({ steeping: false, actualTimeSec: 7 * 24 * 3600 })).status).toBe(200);
+    expect((await owner.agent.patch(`${base}/${id}`).send({ steeping: false, actualTimeSec: 7 * 24 * 3600 + 1 })).status).toBe(400);
+  });
+});
+
 describe("suggestions and analysis", () => {
   it("analyze queues one job per brew log, and repeat requests reuse it", async () => {
     const { owner, ws } = await setup();
