@@ -683,3 +683,8 @@ to try on the test server.
 
 - [ ] In Settings → Brew setup, reset what a repeat copies to the defaults: **Who it's for** is off. Repeat a brew that was for a guest, with Easy mode on and off: the new brew is just for you. (234d5bf, 2026-12-30)
 - [ ] Turn **Who it's for** on there and repeat that brew in Easy mode, with the Rate later box set to start ticked: the rating page says "For" and the guest's name, and no reminder arrives. (234d5bf, 2026-12-30)
+
+## 2026-12-30: `2ef1430`
+
+- [ ] In Easy mode, with the Rate later box set to start ticked, tap Finish, open "For you", add a guest and tap Done without stars: "Brew saved" doesn't mention a reminder, and none arrives. (2ef1430, 2026-12-30)
+- [ ] With Easy mode off, save a brew for yourself with **Rate later** ticked, then add a guest on its journal entry without rating it: no reminder arrives. (2ef1430, 2026-12-30)
