@@ -40,9 +40,13 @@ async function hasEnabledChannel(userId: string): Promise<boolean> {
 export type ReminderOutcome = "queued" | "off" | "unavailable";
 
 // Never fails the save: Redis being down means no reminder, said in the reply.
-export async function remindToRate(userId: string, brewLogId: string): Promise<ReminderOutcome> {
+// again: the brew was already saved (brew-logs.md §6, "Saving once"), so
+// nothing is queued: the first reminder may have been sent by now.
+// shortcut: says "queued" without knowing the first try reached Redis; store the outcome if that matters.
+export async function remindToRate(userId: string, brewLogId: string, again = false): Promise<ReminderOutcome> {
   const minutes = await reminderDelayMinutes(userId);
   if (minutes === null) return "off";
+  if (again) return "queued";
   try {
     await enqueueRateReminder({ brewLogId, userId }, minutes * 60_000);
     return "queued";
@@ -55,11 +59,12 @@ export async function remindToRate(userId: string, brewLogId: string): Promise<R
 // A cold brew started with a steep window: remind when its shortest time is
 // reached, counted from when it started (docs/api/notifications.md §1b). Off
 // without a window, with steep reminders switched off, or with no enabled
-// channel.
-export async function remindWhenSteeped(userId: string, brewLogId: string, steepMinHours: number | null, startedAt: Date): Promise<ReminderOutcome | undefined> {
+// channel. again: as in remindToRate.
+export async function remindWhenSteeped(userId: string, brewLogId: string, steepMinHours: number | null, startedAt: Date, again = false): Promise<ReminderOutcome | undefined> {
   if (steepMinHours === null) return undefined; // no window, nothing to remind about
   if (!(await preferencesOf(userId))?.steepReminders) return "off";
   if (!(await hasEnabledChannel(userId))) return "off";
+  if (again) return "queued";
   const delayMs = Math.max(0, startedAt.getTime() + steepMinHours * 3_600_000 - Date.now());
   try {
     await enqueueSteepReminder({ brewLogId, userId }, delayMs);

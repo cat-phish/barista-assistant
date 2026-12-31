@@ -61,6 +61,8 @@ import { alertRoastedLow, remindToRate, remindWhenSteeped, type ReminderOutcome 
 import { autoAnalyzeOnEdited, autoAnalyzeOnSave } from "../autoAnalyze.js";
 import { cancelWaitingAnalysis } from "../queue.js";
 import { recipeCopy } from "../recipeCopy.js";
+import { earlierSave, ID_TAKEN, type EarlierSave } from "../brewSaveOnce.js";
+import { windowFields, windowPairIssue } from "../brewWindow.js";
 
 // docs/api/brew-logs.md §6: first_drop (espresso), step_end (a step's real end),
 // step_hold / step_resume (a step held on the timer).
@@ -294,32 +296,11 @@ const brewLogFields = {
     .optional(),
 };
 
-// The window the brew aims for (docs/api/brew-logs.md §6): the recipe's, or
-// changed for this brew. Set when it's created and not edited after, so the
-// steep reminder queued then stays right. Each pair is both or neither.
-const windowFields = {
-  steepMinHours: decimalSchema({ min: 0.5, max: 72, scale: 1 }).nullable().optional(),
-  steepMaxHours: decimalSchema({ min: 0.5, max: 72, scale: 1 }).nullable().optional(),
-  expectedFinishMinSec: z.number().int().min(0).max(24 * 60 * 60).nullable().optional(),
-  expectedFinishMaxSec: z.number().int().min(0).max(24 * 60 * 60).nullable().optional(),
-};
-type WindowBody = { [K in keyof typeof windowFields]?: number | null };
-function windowPairIssue(body: WindowBody, ctx: z.RefinementCtx): void {
-  for (const [min, max] of [
-    ["steepMinHours", "steepMaxHours"],
-    ["expectedFinishMinSec", "expectedFinishMaxSec"],
-  ] as const) {
-    const lo = body[min] ?? null;
-    const hi = body[max] ?? null;
-    if ((lo === null) !== (hi === null)) ctx.addIssue({ code: "custom", path: [lo === null ? min : max], message: `send both ${min} and ${max}, or neither` });
-    else if (lo !== null && hi !== null && lo > hi) ctx.addIssue({ code: "custom", path: [max], message: `must not be less than ${min}` });
-  }
-}
-
 // Strict, like PATCH: the brewer comes from the recipe, so e.g. an old
 // client's machineId is refused rather than silently dropped.
 // remindToRate: create only, not stored (docs/api/notifications.md §1b).
-const createBrewLogSchema = z.object({ ...brewLogFields, ...windowFields, remindToRate: z.boolean().optional() }).strict().superRefine(windowPairIssue);
+// id: create only, made up by the client so a retry isn't saved twice (§6, "Saving once").
+const createBrewLogSchema = z.object({ id: z.uuid().optional(), ...brewLogFields, ...windowFields, remindToRate: z.boolean().optional() }).strict().superRefine(windowPairIssue);
 const updateBrewLogSchema = updateSchema(brewLogFields);
 
 // The Journal's status filter (docs/api/brew-logs.md §6, GET list).
@@ -935,10 +916,16 @@ brewLogsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Cre
   const body = parseBody(createBrewLogSchema, req, res);
   if (!body) return;
 
-  const id = randomUUID();
+  const id = body.id ?? randomUUID();
   let roastedLow = false;
+  let earlier = "none" as EarlierSave;
   const refError = await db.transaction(async (tx) => {
-    const error = (await referencesInWorkspace(tx, workspaceId, body)) ?? (await suggestionError(tx, workspaceId, body)) ?? (await experimentError(tx, workspaceId, userId, body));
+    const badRef = await referencesInWorkspace(tx, workspaceId, body);
+    // After the bean's lock above, so a copy still being saved is waited for;
+    // before badRef counts, so a retry gets its brew back whatever was deleted since.
+    if (body.id) earlier = await earlierSave(tx, id, userId, workspaceId);
+    if (earlier !== "none") return null;
+    const error = badRef ?? (await suggestionError(tx, workspaceId, body)) ?? (await experimentError(tx, workspaceId, userId, body));
     if (error) return error;
     const { marks = [], toolIds = [], problemIds = [], guestIds = [], flavors = [], remindToRate: _remind, ...fields } = body;
     const wrongFor = forError({ forMe: fields.forMe ?? true, guestCount: guestIds.length, unnamedGuests: fields.unnamedGuests ?? 0 });
@@ -986,15 +973,20 @@ brewLogsRouter.post("/", async (req: Request<WorkspaceParams>, res: Response<Cre
     sendError(res, 400, refError);
     return;
   }
+  if (earlier === "taken") {
+    sendError(res, 409, ID_TAKEN);
+    return;
+  }
 
-  await autoAnalyzeOnSave({ id, workspaceId, rating: body.rating ?? null, drinkRating: body.drinkRating ?? null, steeping: body.steeping ?? false, analyzed: false });
+  const again = earlier === "same"; // nothing below happens a second time
+  if (!again) await autoAnalyzeOnSave({ id, workspaceId, rating: body.rating ?? null, drinkRating: body.drinkRating ?? null, steeping: body.steeping ?? false, analyzed: false });
   const [brewLog] = await loadBrewLogs(eq(brewLogs.id, id));
   if (!brewLog) {
     throw new Error(`Brew log ${id} missing after insert`);
   }
   if (roastedLow) await alertRoastedLow(userId, workspaceId);
-  const reminder = body.remindToRate ? await remindToRate(userId, id) : undefined;
-  const steepReminder = body.steeping ? await remindWhenSteeped(userId, id, brewLog.steepMinHours, brewLog.timestamp) : undefined;
+  const reminder = body.remindToRate ? await remindToRate(userId, id, again) : undefined;
+  const steepReminder = body.steeping ? await remindWhenSteeped(userId, id, brewLog.steepMinHours, brewLog.timestamp, again) : undefined;
   res.status(201).json({ brewLog, ...(reminder ? { reminder } : {}), ...(steepReminder ? { steepReminder } : {}) });
 });
 

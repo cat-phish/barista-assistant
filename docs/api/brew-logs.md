@@ -463,11 +463,26 @@ SQL, so only the picked brews are sent.
     (§1b), if they have reminders on and an enabled channel. The reply then
     adds `reminder`: `"queued"`, `"off"` or `"unavailable"`. The brew is
     saved either way.
+  - `id` (optional UUID, `POST` only): the new brew's id, made up by the
+    client. Left out, the server makes one. See **Saving once**.
+- **Saving once:** a client that got no answer can send the same request
+  again with the same `id`. If the first one was saved, the reply is the
+  same `201` with that brew, and nothing happens twice: no second brew, no
+  grams taken from the bean again, no second reminder, notice or automatic
+  analysis. This also holds for two copies sent at the same moment.
+  - The saved brew isn't changed, even if the second request has other
+    values. Use `PATCH` for that.
+  - `reminder` and `steepReminder` then say `"queued"` when the caller's
+    settings allow the reminder. The queue isn't checked again.
+  - If the brew was deleted in between, its `id` is free and the brew is
+    saved again.
 - **Success (`201 Created`):** `{ "brewLog": { ...brewLog } }` (plus
   `reminder` when `remindToRate` was sent)
 - **Errors:** `400` invalid body, or `beanId`/`recipeId`/`grinderId`/
   `waterProfileId`/`vesselId`/`toolIds`/`problemIds`/`guestIds` not in this
-  workspace, or the brew is for nobody; `403` viewer.
+  workspace, or the brew is for nobody; `403` viewer; `409` the `id` belongs
+  to a brew that isn't the caller's own in this workspace. The message is
+  always the same and doesn't say whose brew it is.
 - **Bean stock:** logging a brew takes its grams from the bean's
   `inventoryWeightGrams`: `beanWeightInGrams` when given, else
   `actualDoseGrams`, rounded to whole grams, never below 0. A `PATCH` that
@@ -481,7 +496,8 @@ SQL, so only the picked brews are sent.
 ## `PATCH /api/workspaces/:workspaceId/brew-logs/:brewLogId`
 
 - **Auth Required:** `true` (owner, or the barista who created it)
-- **Body:** any non-empty subset of the `POST` fields, with the same rules.
+- **Body:** any non-empty subset of the `POST` fields, with the same rules
+  (not the ones marked `POST` only).
   Unknown fields are rejected. `marks`, if present, replaces the whole list
   (`[]` clears it). Sending `recipeId` also sets the log's brewer to that
   recipe's. The espresso rule is checked against the log as it is after the
