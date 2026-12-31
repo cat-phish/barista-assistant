@@ -7,7 +7,7 @@ import type { Grinder, Recipe } from '../api/types';
 import type { useBrewBatch } from '../composables/useBrewBatch';
 import type { useBrewWindow } from '../composables/useBrewWindow';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
-import type { BrewDraft } from '../lib/brewDraft';
+import type { BrewDraft, setupErrors } from '../lib/brewDraft';
 import { isColdStyle, STEEP_TEMPS } from '../lib/coldBrew';
 import { num } from '../lib/format';
 import { grinderRetentionText } from '../lib/grinderRetention';
@@ -22,6 +22,7 @@ const props = defineProps<{
   recipe: Recipe | null;
   grinder: Grinder | null;
   espresso: boolean;
+  errors: ReturnType<typeof setupErrors>;
 }>();
 const { setupGroundOut } = props.brewBatch;
 const { shiftSec, longStyle, windowText, finishEdited, windowError, steepWindow, recipeSteepNote, recipeFinishNote, resetWindow } = props.brewWindow;
@@ -33,19 +34,22 @@ const coldStyle = computed(() => isColdStyle(props.recipe?.style?.brewsLike));
 <template>
   <div v-if="grinder?.variableSpeed && show('brew.rpm')" class="field">
     <label for="setup-rpm">Speed (RPM)</label>
-    <input id="setup-rpm" v-model="draft.rpm" inputmode="numeric" :placeholder="grinder.rpmMin != null && grinder.rpmMax != null ? `${grinder.rpmMin}–${grinder.rpmMax}` : 'e.g. 900'" />
+    <input id="setup-rpm" v-model="draft.rpm" inputmode="numeric" :placeholder="grinder.rpmMin != null && grinder.rpmMax != null ? `${grinder.rpmMin}–${grinder.rpmMax}` : 'e.g. 900'" :aria-invalid="!!errors.rpm" :aria-describedby="errors.rpm ? 'setup-rpm-error' : undefined" />
+    <span v-if="errors.rpm" id="setup-rpm-error" class="field-error">{{ errors.rpm }}</span>
   </div>
   <div v-if="show('brew.grinderWeights')" class="form-row">
     <div class="field">
       <label for="setup-bean-in">Beans in (g)</label>
-      <input id="setup-bean-in" v-model="draft.beanIn" inputmode="decimal" placeholder="Before grinding" />
+      <input id="setup-bean-in" v-model="draft.beanIn" inputmode="decimal" placeholder="Before grinding" :aria-invalid="!!errors.beanIn" :aria-describedby="errors.beanIn ? 'setup-bean-in-error' : undefined" />
       <UseWeightButton field="Beans in" :value="draft.beanIn" :round-to="0.1" @use="draft.beanIn = $event" />
+      <span v-if="errors.beanIn" id="setup-bean-in-error" class="field-error">{{ errors.beanIn }}</span>
     </div>
     <div class="field">
       <label for="setup-ground-out">Grounds out (g)</label>
-      <input id="setup-ground-out" :value="draft.groundOut" inputmode="decimal" placeholder="Sets the dose" @input="setupGroundOut(($event.target as HTMLInputElement).value)" />
+      <input id="setup-ground-out" :value="draft.groundOut" inputmode="decimal" placeholder="Sets the dose" :aria-invalid="!!errors.groundOut" :aria-describedby="errors.groundOut ? 'setup-ground-out-error' : undefined" @input="setupGroundOut(($event.target as HTMLInputElement).value)" />
       <UseWeightButton field="Grounds out" :value="draft.groundOut" :round-to="0.1" @use="setupGroundOut" />
-      <span v-if="setupRetention" class="hint">{{ setupRetention }}</span>
+      <span v-if="errors.groundOut" id="setup-ground-out-error" class="field-error">{{ errors.groundOut }}</span>
+      <span v-else-if="setupRetention" class="hint">{{ setupRetention }}</span>
     </div>
   </div>
   <!-- Cold styles: fridge or room, the recipe's to start with. -->

@@ -7,6 +7,7 @@ import { analysisApi, type Reminder } from '../api/brews';
 import type { Drink, Experiment } from '../api/types';
 import { useAiAvailable } from '../composables/useAiAvailable';
 import { useAnalysis } from '../composables/useAnalysis';
+import type { UnsavedValue } from '../composables/useEasySave';
 import { usePreferences } from '../composables/usePreferences';
 import { formatClock } from '../lib/analysisStatus';
 import { formatWhen } from '../lib/format';
@@ -16,6 +17,7 @@ import AiNoteField from './AiNoteField.vue';
 import AiRequestDialog from './AiRequestDialog.vue';
 import AnalysisCard from './AnalysisCard.vue';
 import FinishDrinkCard from './FinishDrinkCard.vue';
+import UnsavedValues from './UnsavedValues.vue';
 
 export interface SteepStarted {
   at: string;
@@ -36,6 +38,7 @@ const props = defineProps<{
   reminder: 'queued' | 'off' | 'unavailable' | null; // Rate later
   unrated: boolean;
   dueAt: string | null; // an automatic analysis on its way
+  unsavedValues: UnsavedValue[]; // mistyped ones easy mode saved it without
 }>();
 const emit = defineEmits<{ again: [] }>();
 const workspaces = useWorkspaceStore();
@@ -67,6 +70,7 @@ async function loadPreview() {
 <template>
   <section class="card stack saved">
     <h1>{{ steepStarted ? 'Steeping ✓' : 'Brew saved ✓' }}</h1>
+    <UnsavedValues v-if="logId" :log-id="logId" :values="unsavedValues" />
     <RouterLink v-if="experiment" class="btn btn-secondary" :to="{ name: 'experiment', params: { id: experiment.id } }">Back to {{ experiment.name }}</RouterLink>
     <!-- A long cold brew: finished and rated later, from the journal. -->
     <template v-if="steepStarted">

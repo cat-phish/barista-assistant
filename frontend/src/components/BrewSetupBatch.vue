@@ -8,7 +8,7 @@ import type { useBrewBatch } from '../composables/useBrewBatch';
 import type { useBrewWindow } from '../composables/useBrewWindow';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { usePreferences } from '../composables/usePreferences';
-import type { BrewDraft } from '../lib/brewDraft';
+import type { BrewDraft, setupErrors } from '../lib/brewDraft';
 import { formatDay, formatDoseLine, formatGrams, formatGrind, formatTime } from '../lib/format';
 import { grinderStartingPoint, startPointLabel } from '../lib/grinderStart';
 import { repeatLabel } from '../lib/repeatBrew';
@@ -34,7 +34,7 @@ const props = defineProps<{
   espresso: boolean;
   lastSetting: { grindSetting: number; timestamp: string } | null; // for this grinder and recipe
   repeated: BrewLog | null; // the brew being repeated
-  grindError?: string;
+  errors: ReturnType<typeof setupErrors>;
   stepTempShift: number | null; // how far the step temps that follow this brew's move
   shotUnit: ShotUnit;
   easy: boolean; // easy mode: the ratio and the details are under More options instead
@@ -59,8 +59,6 @@ function setScale(event: Event): void {
   if (!props.espresso) adoptTypedSplit();
   lead.value = { field: 'dose', text: formatGrams(sliderDose(Number((event.target as HTMLInputElement).value), d0)) };
 }
-// Shown while typing, except mid-number ("2.").
-const setupGrindError = computed(() => (draft.value.grind.trim().endsWith('.') ? '' : (props.grindError ?? '')));
 // The yield estimate in the person's volume unit(s) (fl oz, ml or both).
 const yieldFields = computed(() =>
   volumeUnits(prefs.value.volumeUnit, prefs.value.showBothVolumes).map((u) => ({ field: (u === 'ml' ? 'yieldMl' : 'yieldOz') as ScaleField, label: VOLUME_LABELS[u] })),
@@ -196,12 +194,13 @@ const timeShiftText = computed(() => `${shiftSec.value < 0 ? '−' : '+'}${forma
     <div v-if="show('brew.temp') || show('brew.grind')" class="form-row">
       <div v-if="show('brew.temp')" class="field">
         <label for="setup-temp">Water temp ({{ TEMPERATURE_LABELS[temperatureUnit] }})</label>
-        <input id="setup-temp" v-model="draft.temp" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? 'e.g. 201' : 'e.g. 94'" />
+        <input id="setup-temp" v-model="draft.temp" inputmode="decimal" :placeholder="temperatureUnit === 'f' ? 'e.g. 201' : 'e.g. 94'" :aria-invalid="!!errors.temp" :aria-describedby="errors.temp ? 'setup-temp-error' : undefined" />
+        <span v-if="errors.temp" id="setup-temp-error" class="field-error">{{ errors.temp }}</span>
         <span v-if="stepTempShift !== null" class="hint">Step temps {{ formatTempChange(stepTempShift, temperatureUnit) }}</span>
       </div>
       <div v-if="show('brew.grind')" class="field">
         <label for="setup-grind">Grind setting</label>
-        <GrindInput id="setup-grind" v-model="draft.grind" :dial="grinder" :error="setupGrindError" @update:model-value="grindSource = 'none'" />
+        <GrindInput id="setup-grind" v-model="draft.grind" :dial="grinder" :error="errors.grind" @update:model-value="grindSource = 'none'" />
       </div>
     </div>
     <template v-if="show('brew.grind')">
@@ -220,7 +219,7 @@ const timeShiftText = computed(() => `${shiftSec.value < 0 ? '−' : '+'}${forma
         {{ grinder?.name }}'s starting point for {{ grinderStartFor }}. Adjust to taste; next time your own setting is used.
       </p>
     </template>
-    <BrewSetupDetails v-if="!easy" :model-value="draft" :brew-batch="brewBatch" :brew-window="brewWindow" :recipe="recipe" :grinder="grinder" :espresso="espresso" />
+    <BrewSetupDetails v-if="!easy" :model-value="draft" :brew-batch="brewBatch" :brew-window="brewWindow" :recipe="recipe" :grinder="grinder" :espresso="espresso" :errors="errors" />
   </section>
 </template>
 

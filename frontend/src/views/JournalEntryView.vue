@@ -162,6 +162,7 @@ async function load(): Promise<void> {
     const { latestAnalysis, ...rest } = brewLog;
     log.value = rest;
     storedAnalysis.value = latestAnalysis;
+    if (route.query.edit === '1' && canModify.value) startEdit(); // Edit entry, from the page after a brew
   } catch (err) {
     if (mine !== loadSeq) return;
     loadError.value = err instanceof ApiError && err.status === 404 ? 'This brew no longer exists.' : errorMessage(err);

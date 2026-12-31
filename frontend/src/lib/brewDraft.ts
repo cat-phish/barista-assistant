@@ -255,6 +255,12 @@ export function parseBrewDraft(
   };
 }
 
+// The errors setup shows beside a box while it's typed in: not mid-number ("2.").
+export function setupErrors(d: BrewDraft, errors: BrewDraftErrors): Pick<BrewDraftErrors, 'temp' | 'grind' | 'rpm' | 'beanIn' | 'groundOut'> {
+  const shown = (key: 'temp' | 'grind' | 'rpm' | 'beanIn' | 'groundOut') => (/[.,]$/.test(d[key].trim()) ? undefined : errors[key]);
+  return { temp: shown('temp'), grind: shown('grind'), rpm: shown('rpm'), beanIn: shown('beanIn'), groundOut: shown('groundOut') };
+}
+
 // Whether setup's amounts can be saved: the dose, and the water (espresso: the
 // planned shot). Easy mode saves at Finish, so it checks them before the start.
 export function amountsValid(d: BrewDraft, kind: MethodKind | null, shotGrams: number | null): boolean {

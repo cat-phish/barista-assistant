@@ -78,8 +78,9 @@ import { useScaleFill } from '../composables/useScaleFill';
 import { useBrewBatch } from '../composables/useBrewBatch';
 import { useBrewWindow } from '../composables/useBrewWindow';
 import { useEasyMode } from '../composables/useEasyMode';
+import { parseEasyBrew, type UnsavedValue, useEasySave } from '../composables/useEasySave';
 import { type BrewStage, useAbandonGuard } from '../composables/useAbandonGuard';
-import { amountsValid, emptyDraft, parseBrewDraft, setVessel } from '../lib/brewDraft';
+import { amountsValid, type BrewDraft, type BrewValues, emptyDraft, parseBrewDraft, setupErrors, setVessel } from '../lib/brewDraft';
 import { firstActiveVessel } from '../lib/vessels';
 import { hoursText, steepWindowText } from '../lib/coldBrew';
 import { notificationsApi } from '../api/notifications';
@@ -96,7 +97,7 @@ import { useWorkspaceStore } from '../stores/workspace';
 import { useChatProposalStore } from '../stores/chatProposal';
 import type { ChatBrewProposal } from '../api/chats';
 import { followsTarget, ratioText as formatRatio, ratioWater, scaleSteps, scaleStepTimes, resolveStepTemps, waterShare } from '../lib/scale';
-import { parseTemp, shotUnit, tempText } from '../lib/units';
+import { parseTemp, tempText } from '../lib/units';
 import { DEFAULT_PREFERENCES, usePreferences } from '../composables/usePreferences';
 
 const workspaces = useWorkspaceStore();
@@ -719,8 +720,10 @@ async function startSteep(): Promise<void> {
   const ws = workspaces.current?.id;
   // Nothing's measured yet: time 0, no results or rating.
   const start = { ...draft, time: '0', yieldGrams: '', tds: '', rating: null, flavors: [], notes: '', drinkRating: null, drinkNotes: '' };
-  const values = parseBrewDraft(start, recipe.value?.brewer.kind ?? null, false, temperatureUnit.value, grinders.value.find((g) => g.id === draft.grinderId) ?? null).values;
+  const easyStart = easy.value ? easyBrew(start) : null;
+  const values = easyStart ? easyStart.values : parseBrewDraft(start, recipe.value?.brewer.kind ?? null, false, temperatureUnit.value, grinder.value).values;
   if (!ws || !bean.value || !values) return;
+  unsavedValues.value = easyStart?.unsaved ?? [];
   saving.value = true;
   saveError.value = '';
   try {
@@ -768,6 +771,7 @@ function onTimerComplete(tapSeconds: number, tapMarks: Mark[] = [], scaleGrams: 
   const drop = timerMarks.find((m) => m.kind === 'first_drop');
   draft.firstDrop = drop ? String(drop.atSec) : '';
   fillFromScale(scaleGrams, brewKind.value);
+  if (easy.value) return saveAtFinish();
   stage.value = 'log';
   quickOpen.value = quickEntrySteps.value.length > 0;
 }
@@ -847,49 +851,90 @@ function startingTools(): string[] {
   return defaults.length ? defaults : (rememberedTools(recall(`prepTools.${brewerId.value || 'none'}`), prepTools.value) ?? []);
 }
 
+// The brew as it's sent, from the log form or easy mode's Finish.
+function brewInput(beanUsed: Bean, values: BrewValues, firstDropSec: number | null): BrewLogInput {
+  return {
+    beanId: beanUsed.id,
+    recipeId: recipe.value?.id ?? null,
+    drinkId: drink.value?.id ?? null,
+    servingSize: drink.value ? (madeSize.value?.size ?? null) : null,
+    servingUnit: drink.value ? (madeSize.value?.unit ?? null) : null,
+    // So the AI dates the brew by this device's calendar day, like freeze dates.
+    utcOffsetMinutes: -new Date().getTimezoneOffset(),
+    ...values,
+    ...brewTargets(batch.value, shot.value, plainTarget(values)), // what it aimed for; a repeat restores it
+    stepTempShiftC: brewTempShift.value,
+    ...windowValues(),
+    ...suggestionLink(),
+    ...experimentLink(),
+    // The steps' real times, plus the first drop from the log's field. A time
+    // typed shorter than a tap drops that tap.
+    marks: [
+      ...(recipe.value ? marks.value.filter((m) => m.kind !== 'first_drop' && m.atSec <= values.actualTimeSec) : []),
+      ...(firstDropSec !== null ? [{ kind: 'first_drop' as const, stepOrder: null, atSec: firstDropSec }] : []),
+    ],
+  };
+}
+function showSaved(brewLog: BrewLog, unrated: boolean): void {
+  savedLogId.value = brewLog.id;
+  savedUnrated.value = unrated;
+  savedDueAt.value = brewLog.analysisDueAt;
+  stage.value = 'saved';
+}
+
 async function save(): Promise<void> {
   submitted.value = true;
   const ws = workspaces.current?.id;
   const values = parsed.value.values;
   if (!ws || !bean.value || !values) return;
   // Already rated after all: a normal save (no reminder, and the AI is offered).
-  const remind = rateLater.value && deliverable.value && values.rating === null && (values.drinkRating ?? null) === null;
+  const unrated = values.rating === null && (values.drinkRating ?? null) === null;
+  const remind = rateLater.value && deliverable.value && unrated;
   saving.value = true;
   saveError.value = '';
   try {
     const { brewLog, reminder: outcome } = await brewLogsApi.create(ws, {
-      beanId: bean.value.id,
-      recipeId: recipe.value?.id ?? null,
-      drinkId: drink.value?.id ?? null,
-      servingSize: drink.value ? (madeSize.value?.size ?? null) : null,
-      servingUnit: drink.value ? (madeSize.value?.unit ?? null) : null,
-      // So the AI dates the brew by this device's calendar day, like freeze dates.
-      utcOffsetMinutes: -new Date().getTimezoneOffset(),
-      ...values,
-      ...brewTargets(batch.value, shot.value, plainTarget(values)), // what it aimed for; a repeat restores it
-      stepTempShiftC: brewTempShift.value,
-      ...windowValues(),
-      ...suggestionLink(),
-      ...experimentLink(),
+      ...brewInput(bean.value, values, parsed.value.firstDropSec),
       ...(remind ? { remindToRate: true } : {}),
-      // The steps' real times, plus the first drop from the log's field. A time
-      // typed shorter than a tap drops that tap.
-      marks: [
-        ...(recipe.value ? marks.value.filter((m) => m.kind !== 'first_drop' && m.atSec <= values.actualTimeSec) : []),
-        ...(parsed.value.firstDropSec !== null ? [{ kind: 'first_drop' as const, stepOrder: null, atSec: parsed.value.firstDropSec }] : []),
-      ],
     });
     if (!experimentCup.value) rememberBrew(values);
-    savedLogId.value = brewLog.id;
-    savedUnrated.value = values.rating === null && (values.drinkRating ?? null) === null;
-    savedDueAt.value = brewLog.analysisDueAt;
     reminder.value = remind ? (outcome ?? 'unavailable') : null;
-    stage.value = 'saved';
+    showSaved(brewLog, unrated);
   } catch (err) {
     saveError.value = errorMessage(err);
   } finally {
     saving.value = false;
   }
+}
+
+// Easy mode: Finish saves the brew by itself (useEasySave.ts). If something it
+// can't be saved without is wrong after all, the log form asks for it.
+const unsavedValues = ref<UnsavedValue[]>([]);
+const easySave = useEasySave((brewLog, input) => {
+  rememberBrew({ ...input, actualYieldGrams: null }); // no vessel was chosen
+  showSaved(brewLog, true);
+});
+const easyBrew = (from: BrewDraft) =>
+  parseEasyBrew(from, {
+    kind: recipe.value?.brewer.kind ?? null,
+    shotGrams: expectedYield.value,
+    fromScale: fromScale.value === 'yieldGrams',
+    repeated: !!repeatFrom.value,
+    waterProfileId: repeatFrom.value ? draft.waterProfileId : newBrewWater(),
+    tempUnit: temperatureUnit.value,
+    grinder: grinder.value,
+  });
+function saveAtFinish(): void {
+  const ws = workspaces.current?.id;
+  const { values, firstDropSec, unsaved } = easyBrew(draft);
+  if (!ws || !bean.value || !values) {
+    submitted.value = true;
+    stage.value = 'log';
+    return;
+  }
+  unsavedValues.value = unsaved;
+  easySave.start(ws, brewInput(bean.value, values, firstDropSec));
+  stage.value = 'saving';
 }
 
 // Back to the time as tapped. The note goes once the time is changed by hand.
@@ -905,6 +950,8 @@ function undoFinishOffset(): void {
 
 function brewAgain(): void {
   undoScaleFill();
+  easySave.reset();
+  unsavedValues.value = [];
   finishTap.value = null;
   stage.value = 'setup';
   savedLogId.value = null;
@@ -988,12 +1035,16 @@ async function applyExperiment(e: Experiment, o: ExperimentOption): Promise<void
   experimentCup.value = { experiment: e, option: o, missing };
 }
 // Easy mode (docs/api/auth.md §1): setup's main choices, the rest under More
-// options, which opens when what stops the brew is folded in there. A batch
+// options, which opens when a value folded in there has an error. A batch
 // that makes no sense with a good amount typed last has a bad ratio.
-const easy = useEasyMode(experimentCup);
-const shotIn = computed(() => shotUnit(easy.value, prefs.value.easyEspressoBy));
+const { easy, shotIn } = useEasyMode(experimentCup, stage);
+const boxErrors = computed(() => setupErrors(draft, parsed.value.errors));
 const foldedError = computed(
-  () => !!(longStyle.value ? windowError.value.steep : windowError.value.finish) || (ratio.value !== null && amount(lead.value.text) > 0 && !(espresso.value ? shot.value : batch.value)),
+  () =>
+    !!(longStyle.value ? windowError.value.steep : windowError.value.finish) ||
+    (show('brew.rpm') && !!boxErrors.value.rpm) ||
+    (show('brew.grinderWeights') && !!(boxErrors.value.beanIn || boxErrors.value.groundOut)) ||
+    (ratio.value !== null && amount(lead.value.text) > 0 && !(espresso.value ? shot.value : batch.value)),
 );
 const suggestCard = computed(() => ({
   modelValue: suggestForm,
@@ -1348,7 +1399,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :espresso="espresso"
         :last-setting="lastSetting"
         :repeated="repeatFrom?.log ?? null"
-        :grind-error="parsed.errors.grind"
+        :errors="boxErrors"
         :step-temp-shift="stepTempShift"
         :shot-unit="shotIn"
         :easy="easy"
@@ -1357,7 +1408,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       <BrewMoreOptions v-if="easy" :blocked="foldedError">
         <div class="card stack folded-batch" role="group" aria-label="Batch details">
           <BrewSetupRatio v-if="filterRecipe || shotRecipe" :brew-batch="brewBatch" :espresso="espresso" />
-          <BrewSetupDetails :model-value="draft" :brew-batch="brewBatch" :brew-window="brewWindow" :recipe="recipe" :grinder="grinder" :espresso="espresso" />
+          <BrewSetupDetails :model-value="draft" :brew-batch="brewBatch" :brew-window="brewWindow" :recipe="recipe" :grinder="grinder" :espresso="espresso" :errors="boxErrors" />
         </div>
         <BrewSetupPrep :model-value="draft" :recipe="recipe" :prep-tools="prepTools" />
         <BrewSetupSuggest v-bind="suggestCard" part="more" />
@@ -1478,6 +1529,16 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       <button class="btn btn-primary btn-block" type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save brew' }}</button>
     </form>
 
+    <!-- 3b. Easy mode: saved at Finish, without the log form. -->
+    <section v-else-if="stage === 'saving'" class="card stack">
+      <template v-if="easySave.error.value">
+        <h1>Not saved yet</h1>
+        <p class="form-error" role="alert">{{ easySave.error.value }}</p>
+        <button class="btn btn-primary btn-block" type="button" @click="easySave.retry">Try again</button>
+      </template>
+      <h1 v-else role="status">Saving…</h1>
+    </section>
+
     <!-- 4. Saved -->
     <template v-else>
       <BrewSaved
@@ -1492,6 +1553,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :reminder="reminder"
         :unrated="savedUnrated"
         :due-at="savedDueAt"
+        :unsaved-values="unsavedValues"
         @again="brewAgain"
       />
     </template>

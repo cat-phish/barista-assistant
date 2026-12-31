@@ -1226,6 +1226,18 @@ the history of what was built and why; this file is what's next.
 
 ## Issues
 
+- B-132 [bug] [low] (2026-12-30, from PR 28 of B-115) Quick fix: Start steeping does nothing when a value on setup is mistyped, in normal mode
+  - **Area:** Brewing & logging
+  - **Status:** idea
+  - **Why:** `startSteep` in `frontend/src/views/BrewView.vue` returns without a
+    message when, say, the water temp is "9x". Setup shows the error beside the
+    box, but the Start the steep page doesn't. Easy mode saves without the value.
+- B-133 [bug] [low] (2026-12-30, from PR 28 of B-115) Quick fix: Easy mode can't save from a device whose clock is more than 5 minutes fast
+  - **Area:** Brewing & logging
+  - **Status:** idea
+  - **Why:** Finish sends the brew's `timestamp` from the device, and the server
+    refuses one more than 5 minutes ahead. The page says "Not saved yet" until
+    that time has passed. The log form sends no `timestamp`, so it isn't affected.
 - B-111 [bug] [low] (2026-12-28, from B-110) Report to Chromium: Vanadium connects to the scale but often passes no packets on
   - **Area:** Brewing & logging
   - **Status:** not urgent. The app works around it by connecting again

@@ -5,6 +5,8 @@ import type { AiRequest, BrewHistory, BrewLog, DilutionWith, LlmAnalysis, Mark, 
 export type Reminder = 'queued' | 'off' | 'unavailable';
 
 export interface BrewLogInput {
+  id?: string; // POST only: a UUID made up here, so a retry saves the brew once (§6, "Saving once")
+  timestamp?: string; // when it was brewed (default: now)
   beanId: string;
   recipeId: string | null;
   grinderId: string | null;
