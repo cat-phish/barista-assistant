@@ -661,3 +661,11 @@ to try on the test server.
 - [ ] Tap **Not now**: "Brew saved" shows, and the Journal lists the brew as unrated. (8906a33, 2026-12-30)
 - [ ] Tap **Undo**: setup opens with the same choices, the brew isn't in the Journal, and the bean's stock is back to what it was. (8906a33, 2026-12-30)
 - [ ] Repeat a brew that was for a guest: the page says "For" and the guest's name. Open the line, add yourself and tap Done: the journal entry has both. With **Who it's for** off in Settings → Fields, a brew for yourself doesn't show the line. (8906a33, 2026-12-30)
+
+## 2026-12-30: `c5d2ae9`
+
+- [ ] With Easy mode on, tap **Log a brew without the timer**: the rating page opens with an empty **Time** box, and no log form. Tap Done: the box shows an error. Enter 2:50 and tap Done without stars: "Brew saved" shows, and the journal entry has the values from setup and 2:50. (c5d2ae9, 2026-12-30)
+- [ ] With a cold brew recipe, tap **Log a finished one**: the box is **Steep time**. Enter 16:00:00 and tap Done: the journal entry has that time and isn't steeping. (c5d2ae9, 2026-12-30)
+- [ ] Enter a time, stars and a quick taste, then tap **Back to setup**, change the dose and open the page again: the time, stars and quick taste are still there. Tap Done: the brew has the new dose. (c5d2ae9, 2026-12-30)
+- [ ] Turn off the connection and tap Done: the page says "Not saved yet". Turn it on, change the stars and tap **Try again**: the Journal has the brew once, with the new stars. (c5d2ae9, 2026-12-30)
+- [ ] With Easy mode off, **Log a brew without the timer** opens the log form as before. (c5d2ae9, 2026-12-30)
