@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // Easy mode's More options on brew setup: the cards most brews don't need,
-// folded until asked for. Their values count either way, so one that stops
-// the brew opens it, and keeps it open until it's fixed.
+// folded until asked for. Their values count either way, so one with an error
+// opens it, and keeps it open until it's fixed.
 import { ref, useId, watch } from 'vue';
 
-const props = defineProps<{ blocked: boolean }>(); // a value in here stops the brew
+const props = defineProps<{ blocked: boolean }>(); // a value in here has an error
 const open = ref(false);
 const panelId = useId();
 watch(

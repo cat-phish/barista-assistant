@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+- (2026-12-30) In Easy mode, **Finish** on the timer saves the brew at once, without the log form. If saving fails or the server doesn't answer within 15 seconds, the page says "Not saved yet" with **Try again**, which never saves the brew twice.
+- (2026-12-30) Brew setup shows an error beside a mistyped water temp, RPM, beans in or grounds out, as it already did for the grind. In Easy mode the brew is then saved without that value, and the page after says which one, with a link to edit the entry.
 - (2026-12-30) Easy mode has **Measure espresso by** in Settings → Preferences: weight or volume. By volume, the shot is typed in ml on the Brew page and the timer's target is in ml; 1 ml counts as 1 g. In Easy mode a brew also can't start until the dose and the water (espresso: the shot) are valid, and a brew without a recipe asks for its dose and water before the start.
 - (2026-12-30) **Easy mode**, a personal switch in Settings → Preferences, off by default. The Brew page then shows only the main choices: bean, drink, brewer, recipe, size, grinder, amounts, temperature and grind. Everything else is under **More options** and is still saved with the brew. **Suggest parameters** shows only its main pick. A cup for an experiment keeps the normal setup.
 - (2026-12-30) **Rate this brew** on a journal entry now also has **For a guest**, showing who the brew was saved for. You can change it and save without giving a rating; the brew then still counts as unrated. **Quick entry** can ask who a brew is for too: tick **Who it's for** in its list under Settings → Brew setup, or in a brewer's or recipe's own list. It's off until you do. Both are hidden when Settings → Fields hides Who it's for.

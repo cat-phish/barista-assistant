@@ -6,11 +6,12 @@ import { onBeforeRouteLeave } from 'vue-router';
 import { useBrewSessionStore } from '../stores/brewSession';
 
 // 'steep': starting a long cold brew (a checklist, then it's saved steeping).
-export type BrewStage = 'setup' | 'timing' | 'log' | 'steep' | 'saved';
+// 'saving': easy mode's Finish, until the brew is saved (useEasySave.ts).
+export type BrewStage = 'setup' | 'timing' | 'log' | 'steep' | 'saving' | 'saved';
 
 export function useAbandonGuard(stage: Readonly<Ref<BrewStage>>, brewAgain: () => void) {
   const brewSession = useBrewSessionStore();
-  const inProgress = computed(() => stage.value === 'timing' || stage.value === 'log' || stage.value === 'steep');
+  const inProgress = computed(() => stage.value !== 'setup' && stage.value !== 'saved');
   watch(inProgress, (v) => (brewSession.inProgress = v), { immediate: true });
   const abandonOpen = ref(false);
   let abandonAnswer: ((abandon: boolean) => void) | null = null;
@@ -24,6 +25,10 @@ export function useAbandonGuard(stage: Readonly<Ref<BrewStage>>, brewAgain: () =
     abandonAnswer?.(abandon);
     abandonAnswer = null;
   }
+  // Saved while it asked: nothing is lost any more, so go on.
+  watch(inProgress, (v) => {
+    if (!v && abandonOpen.value) answerAbandon(true);
+  });
   onBeforeRouteLeave(() => (inProgress.value ? askAbandon() : true));
   watch(
     () => brewSession.restartRequests,

@@ -423,6 +423,15 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
   - A brew can't start until the dose and the water (espresso: the shot) are
     amounts that can be saved. Without a recipe, setup asks for the dose and
     the water; normal mode asks for them on the log form.
+  - **Finish** saves the brew at once and opens the "Brew saved" page; there
+    is no log form. The shot weight and the filter water come from a connected
+    scale, else from setup. A filter brew's yield stays blank.
+  - If saving fails, or the server doesn't answer within 15 seconds, the page
+    says "Not saved yet" with **Try again**. Trying again never saves the brew
+    twice.
+  - A mistyped water temp, grind, RPM, beans in or grounds out shows an error
+    on setup but doesn't stop the brew. If it isn't fixed, the brew is saved
+    without it, and the page after says so, with **Edit entry**.
   - A cup for an experiment uses the normal setup.
 - **Start delay:** Settings → Brew setup → Timer start offers no delay,
   3 seconds or 5 seconds for each brew type (Filter, Espresso, Stovetop,

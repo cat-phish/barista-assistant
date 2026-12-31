@@ -1,13 +1,14 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
+import { createMemoryHistory, createRouter, type RouterLink, RouterView } from 'vue-router';
 import type { ChatProposal } from '../api/chats';
 import type { Brewer, BrewLog, Grinder, Guest, Recipe, RecipeStep, User } from '../api/types';
 import { DEFAULT_PREFERENCES, DEFAULT_WORKSPACE_SETTINGS } from '../composables/usePreferences';
 import { fakeBluetooth, fakeScale, weighing } from '../lib/btScale/fakeScale.testing';
 import { type Dial, PLAIN_DIAL } from '../lib/grindDial';
 import { useAuthStore } from '../stores/auth';
+import { useBrewSessionStore } from '../stores/brewSession';
 import { useChatProposalStore } from '../stores/chatProposal';
 import { useScaleStore } from '../stores/scale';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -36,10 +37,16 @@ const recipe = (kind: 'filter' | 'espresso') =>
 
 const scale = fakeScale();
 let saved: Record<string, unknown> | null;
+let saves: Record<string, unknown>[]; // every brew sent
+let onSave: (() => Promise<Response>) | null; // answers it, instead of the server that saves
 beforeEach(async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; }; // jsdom has neither
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
   vi.useFakeTimers();
   localStorage.clear();
   saved = null;
+  saves = [];
+  onSave = null;
   brewerTrigger = recipeTrigger = null;
   recipeExtra = {};
   more = {};
@@ -85,7 +92,11 @@ async function start(kind: 'filter' | 'espresso', withRecipe = true, repeated: P
     const body = init.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : null;
     if (method !== 'GET') sent.push({ path, body });
     const reply = Object.entries(replies).find(([key]) => key.startsWith(`${method} `) && path.endsWith(key.slice(method.length + 1)));
-    if (path.endsWith('/w1/brew-logs') && method === 'POST') saved = body;
+    if (path.endsWith('/w1/brew-logs') && method === 'POST') {
+      saved = body;
+      saves.push(body!);
+      if (onSave) return onSave();
+    }
     if (reply) return Response.json(reply[1]);
     if (method !== 'POST') return Response.json(url.endsWith('/brew-logs/old') ? { brewLog: repeated } : lists);
     return Response.json({ brewLog: { id: 'log1', analysisDueAt: null } });
@@ -469,8 +480,6 @@ it("GRIND-DIAL-10: a chat proposal and a repeated brew fill in the dial's style"
 });
 
 it("EASY-MODE-50, 51: Quick entry asks who it's for, starting on who a repeat copied, and never saves a brew for nobody", async () => {
-  HTMLDialogElement.prototype.showModal = function () { this.open = true; }; // jsdom has neither
-  HTMLDialogElement.prototype.close = function () { this.open = false; };
   guests = [{ id: 'sam', name: 'Sam', archivedAt: null } as Guest];
   useAuthStore().user = { id: 'u1', preferences: { ...DEFAULT_PREFERENCES, quickEntry: { ...DEFAULT_PREFERENCES.quickEntry, fields: ['forWho'] } } } as User;
   const old = {
@@ -1011,7 +1020,7 @@ it("EASY-MODE-44: an experiment's cup uses the normal setup and log form", async
 
 it('EASY-MODE-15: an espresso by volume is typed in ml and saved as grams, with the live weight in grams', async () => {
   signIn({ easyMode: true, easyEspressoBy: 'volume' });
-  const { page, press, value, save } = await start('espresso');
+  const { page, press } = await start('espresso');
   expect(page.get('label[for="batch-yield"]').text()).toBe('Shot (ml)');
   expect(page.text()).toContain('Measure without the crema');
   expect(page.get('.recipe-summary').text()).toContain('18 g → 36 ml');
@@ -1023,8 +1032,6 @@ it('EASY-MODE-15: an espresso by volume is typed in ml and saved as grams, with 
   await hold(38.2);
   expect(page.get('.timer-weight').text()).toMatch(/^38\.2 g \/ 40 ml/);
   await press('Finish');
-  expect(value('#brew-yield')).toBe('38.2');
-  await save();
   expect(saved).toMatchObject({ actualDoseGrams: 18, actualYieldGrams: 38.2 });
 });
 
@@ -1076,4 +1083,180 @@ it('EASY-MODE-16: without a recipe, easy mode asks for the dose and water on set
   await normal.page.get('#what').setValue('none');
   expect(normal.page.find('#batch-dose').exists()).toBe(false);
   expect(disabled(normal.page, 'Open')).toBe(false);
+});
+
+// Easy mode's Finish: the brew is saved without the log form (EASY-MODE-17 to 22, 52, 53).
+const V60 = { targetDoseGrams: 15, targetTempC: 93 };
+const timed = async (press: (label: string) => Promise<void>, seconds: number) => {
+  await press('Open');
+  await press('Start');
+  await vi.advanceTimersByTimeAsync(seconds * 1000);
+  await press('Finish');
+};
+const heading = (page: VueWrapper) => page.get('main h1').text();
+
+it('EASY-MODE-17, 19: a V60 without a scale is saved at Finish, with no yield and no log form', async () => {
+  signIn({ easyMode: true });
+  useScaleStore().setSwitch(false);
+  recipeExtra = V60;
+  brewerTrigger = null;
+  more = { waterProfiles: [{ id: 'tap', name: 'Tap', isDefault: true, archivedAt: null }] };
+  const { page, press } = await start('filter');
+  await timed(press, 170);
+  expect(saves).toHaveLength(1);
+  expect(saved).toMatchObject({
+    beanId: 'b1', recipeId: 'r1', actualDoseGrams: 15, actualWaterGrams: 250, actualTempC: 93, actualTimeSec: 170, actualYieldGrams: null, rating: null,
+    targetDoseGrams: 15, targetWaterGrams: 250, forMe: true, guestIds: [], unnamedGuests: 0, waterProfileId: 'tap', id: expect.any(String), timestamp: expect.any(String),
+  });
+  expect(heading(page)).toBe('Brew saved ✓');
+  expect(page.find('.unsaved').exists()).toBe(false);
+});
+
+it('EASY-MODE-17, 18: a latte saves the weight on the scale; without a scale, the target in ml as grams', async () => {
+  signIn({ easyMode: true, easyEspressoBy: 'volume' });
+  more = { vessels: [{ id: 'v1', name: 'Cup', weightGrams: 300, archivedAt: null }] };
+  recipeExtra = { defaultVesselId: 'v1' } as Partial<Recipe>;
+  const weighed = await start('espresso');
+  await weighed.brew(37.2);
+  expect(saved).toMatchObject({ actualDoseGrams: 18, actualYieldGrams: 37.2, actualWaterGrams: null, vesselId: null });
+  weighed.page.unmount();
+  useScaleStore().setSwitch(false);
+  const { press } = await start('espresso');
+  await timed(press, 28);
+  expect(saved).toMatchObject({ actualYieldGrams: 36, actualTimeSec: 28, vesselId: null });
+});
+
+it('EASY-MODE-17: the finish offset comes off the time, and marks and prep weights are saved', async () => {
+  signIn({ easyMode: true });
+  recipeExtra = { finishOffsetSec: 4 };
+  recipeSteps = [...WEIGHED_PREP, step({ stepType: 'pour', targetWaterGrams: 250, advance: 'tap', durationSec: 30 }), step({ stepType: 'wait' })];
+  const { page, press } = await start('filter');
+  await press('Open');
+  await page.get('#prep-weight').setValue('18.3');
+  await press('Done');
+  await page.get('#prep-weight').setValue('17.9');
+  await press('Done');
+  await press('Start');
+  await vi.advanceTimersByTimeAsync(20_000);
+  await press('Next');
+  await vi.advanceTimersByTimeAsync(40_000);
+  await press('Finish');
+  expect(saved).toMatchObject({ actualTimeSec: 56, beanWeightInGrams: 18.3, groundWeightOutGrams: 17.9, actualDoseGrams: 17.9, marks: [{ kind: 'step_end', stepOrder: 3, atSec: 20 }] });
+});
+
+it('EASY-MODE-20: guests are saved only from a repeated brew, and not with the next one', async () => {
+  signIn({ easyMode: true });
+  guests = [{ id: 'sam', name: 'Sam', archivedAt: null } as Guest];
+  const old = {
+    id: 'old', brewedBy: { id: 'u1' }, beanId: 'b1', recipeId: 'r1', brewerId: 'filter', drinkId: null, grinderId: null, waterProfileId: null, vesselId: null, servingSize: null, actualDoseGrams: 18, actualWaterGrams: 250,
+    actualIceGrams: null, targetDoseGrams: null, actualTempC: 94, stepTempShiftC: null, actualGrindSetting: null, dilutionRatio: null, expectedFinishMinSec: null, beanWeightInGrams: null,
+    groundWeightOutGrams: null, tools: [], guests: [{ id: 'sam', name: 'Sam' }], forMe: false, unnamedGuests: 0,
+  } as unknown as BrewLog;
+  const { press } = await start('filter', true, old);
+  await timed(press, 60);
+  expect(saved).toMatchObject({ forMe: false, guestIds: ['sam'] });
+  await press('Brew again');
+  await timed(press, 60);
+  expect(saves).toHaveLength(2);
+  expect(saved).toMatchObject({ forMe: true, guestIds: [] });
+  expect(saves[0]!.id).not.toBe(saves[1]!.id);
+});
+
+it('EASY-MODE-21, 22: a failed save keeps the brew, asks before leaving, and Try again sends the same', async () => {
+  signIn({ easyMode: true });
+  const { page, press } = await start('filter');
+  onSave = async () => Response.json({ error: 'The database is down' }, { status: 500 });
+  await timed(press, 60);
+  expect(heading(page)).toBe('Not saved yet');
+  expect(page.get('main [role="alert"]').text()).toBe('The database is down');
+  useBrewSessionStore().requestRestart(); // Brew in the header
+  await flushPromises();
+  expect(page.get<HTMLDialogElement>('dialog.confirm').element.open).toBe(true);
+  await press('Keep brewing');
+  onSave = () => new Promise(() => {});
+  await press('Try again');
+  expect(heading(page)).toBe('Saving…');
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(heading(page)).toBe('Not saved yet');
+  onSave = null;
+  await press('Try again');
+  expect(heading(page)).toBe('Brew saved ✓');
+  expect(saves).toHaveLength(3);
+  expect(saves[1]).toEqual(saves[0]);
+  expect(saves[2]).toEqual(saves[0]);
+});
+
+it('EASY-MODE-21: a brew saved while leaving was being asked about goes on without an answer', async () => {
+  signIn({ easyMode: true });
+  const { page, press } = await start('filter');
+  let answer = (_: Response): void => {};
+  onSave = () => new Promise((resolve) => (answer = resolve));
+  await timed(press, 60);
+  useBrewSessionStore().requestRestart();
+  await flushPromises();
+  expect(page.get<HTMLDialogElement>('dialog.confirm').element.open).toBe(true);
+  answer(Response.json({ brewLog: { id: 'log1', analysisDueAt: null } }));
+  await flushPromises();
+  expect(page.get<HTMLDialogElement>('dialog.confirm').element.open).toBe(false);
+  expect(heading(page)).toBe('New brew');
+});
+
+it('EASY-MODE-5: a brew finishes in the mode it started in', async () => {
+  signIn({ easyMode: true });
+  const { page, press } = await start('filter');
+  await press('Open');
+  await press('Start');
+  signIn({ easyMode: false });
+  await flushPromises();
+  await press('Finish');
+  expect(saves).toHaveLength(1);
+  await press('Brew again');
+  await press('Open');
+  await press('Start');
+  signIn({ easyMode: true });
+  await flushPromises();
+  await press('Finish');
+  expect(saves).toHaveLength(1);
+  expect(heading(page)).toBe('How was it?');
+});
+
+it("EASY-MODE-52, 53: mistyped optional values show on setup, don't stop the brew, and are named after saving", async () => {
+  signIn({ easyMode: true });
+  grinders = [{ ...grinder('Plain', PLAIN_DIAL), variableSpeed: true }];
+  const { page, press } = await start('filter');
+  await page.get('#grinder').setValue('Plain');
+  await flushPromises();
+  await page.get('#setup-temp').setValue('930');
+  await page.get('#setup-grind').setValue('2o');
+  expect(expanded(page)).toBe('false'); // both are in view
+  await press('More options');
+  const errorBy = (box: string) => page.get(box).element.closest('.field')!.querySelector('.field-error')?.textContent;
+  for (const [box, typed, error] of [['#setup-rpm', '10', 'Must be at least 50'], ['#setup-bean-in', '18g', 'Enter a number'], ['#setup-ground-out', 'x', 'Enter a number']] as const) {
+    await page.get(box).setValue(typed);
+    expect(errorBy(box), box).toBe(error);
+    await press('More options');
+    expect(expanded(page), box).toBe('true');
+    if (box !== '#setup-ground-out') await page.get(box).setValue('');
+  }
+  await page.get('#setup-ground-out').setValue('18.'); // on the way to 18.5
+  expect(errorBy('#setup-ground-out')).toBeUndefined();
+  await page.get('#setup-ground-out').setValue('');
+  expect([errorBy('#setup-temp'), errorBy('#setup-grind')]).toEqual(['Must be at most 100', 'Enter a number']);
+  expect(disabled(page, 'Open')).toBe(false);
+  await timed(press, 60);
+  expect(saved).toMatchObject({ actualDoseGrams: 18, actualWaterGrams: 250, actualTempC: null, actualGrindSetting: null });
+  expect(page.findAll('.unsaved p').map((p) => p.text())).toEqual(["Water temp “930” wasn't saved: Must be at most 100.", "Grind setting “2o” wasn't saved: Enter a number."]);
+  expect(page.findComponent<typeof RouterLink>('.unsaved router-link-stub').props('to')).toEqual({ name: 'journal-entry', params: { id: 'log1' }, query: { edit: '1' } });
+});
+
+it('EASY-MODE-52, 53: a cold brew starts steeping without a mistyped value too', async () => {
+  signIn({ easyMode: true });
+  recipeStyle = COLD;
+  replies = { 'POST /w1/brew-logs': { brewLog: { id: 'log1', timestamp: '2026-10-25T08:00:00.000Z', steepMinHours: null, steepMaxHours: null } } };
+  const { page, press } = await start('filter');
+  await page.get('#setup-temp').setValue('cold');
+  await press('Start steep');
+  await press('Start steeping');
+  expect(saved).toMatchObject({ steeping: true, actualTempC: null, actualTimeSec: 0 });
+  expect(page.get('.unsaved').text()).toContain('Water temp “cold” wasn\'t saved');
 });
