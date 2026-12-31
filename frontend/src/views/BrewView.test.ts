@@ -484,7 +484,7 @@ it("GRIND-DIAL-10: a chat proposal and a repeated brew fill in the dial's style"
 
 it("EASY-MODE-50, 51: Quick entry asks who it's for, starting on who a repeat copied, and never saves a brew for nobody", async () => {
   guests = [{ id: 'sam', name: 'Sam', archivedAt: null } as Guest];
-  useAuthStore().user = { id: 'u1', preferences: { ...DEFAULT_PREFERENCES, quickEntry: { ...DEFAULT_PREFERENCES.quickEntry, fields: ['forWho'] } } } as User;
+  useAuthStore().user = { id: 'u1', preferences: { ...DEFAULT_PREFERENCES, repeatKeeps: KEEPS_GUESTS, quickEntry: { ...DEFAULT_PREFERENCES.quickEntry, fields: ['forWho'] } } } as User;
   const old = {
     id: 'old', brewedBy: { id: 'u1' }, beanId: 'b1', recipeId: 'r1', brewerId: 'filter', drinkId: null, grinderId: null, waterProfileId: null, vesselId: null, servingSize: null, actualDoseGrams: 18, actualWaterGrams: 250,
     actualIceGrams: null, targetDoseGrams: null, actualTempC: 94, stepTempShiftC: null, actualGrindSetting: null, dilutionRatio: null, expectedFinishMinSec: null, beanWeightInGrams: null,
@@ -514,6 +514,7 @@ const hide = (...hiddenFields: string[]) => {
 const signIn = (preferences: Partial<typeof DEFAULT_PREFERENCES> = {}) => {
   useAuthStore().user = { id: 'u1', preferences: { ...DEFAULT_PREFERENCES, ...preferences } } as User;
 };
+const KEEPS_GUESTS = [...DEFAULT_PREFERENCES.repeatKeeps, 'forWho' as const];
 const COLD = { id: 's1', name: 'Cold brew', brewsLike: 'cold_brew' } as Recipe['style'];
 const WDT = { id: 't1', name: 'WDT', archivedAt: null, methodKinds: [], brewerIds: [] };
 const RINSE = { ...WDT, id: 't2', name: 'Rinse the filter' };
@@ -1152,7 +1153,7 @@ const REPEATED = {
   groundWeightOutGrams: null, tools: [], guests: [{ id: 'sam', name: 'Sam' }], forMe: false, unnamedGuests: 0,
 } as unknown as BrewLog;
 it('EASY-MODE-20: guests are saved only from a repeated brew, and not with the next one', async () => {
-  signIn({ easyMode: true });
+  signIn({ easyMode: true, repeatKeeps: KEEPS_GUESTS });
   guests = [{ id: 'sam', name: 'Sam', archivedAt: null } as Guest];
   const { press } = await start('filter', true, REPEATED);
   await timed(press, 60);
@@ -1324,6 +1325,21 @@ it('EASY-MODE-30: Finish asks for a reminder only with Rate later on and a worki
   }
 });
 
+it('EASY-MODE-20, 30: a repeat is just for you unless Who it’s for is kept, and a brew for a guest asks for no reminder', async () => {
+  guests = [{ id: 'sam', name: 'Sam', archivedAt: null } as Guest];
+  more = { channels: [{ enabled: true }] };
+  signIn({ easyMode: true, rateLaterDefault: true });
+  const plain = await start('filter', true, REPEATED);
+  await timed(plain.press, 60);
+  expect(saved).toMatchObject({ forMe: true, guestIds: [], remindToRate: true });
+  plain.page.unmount();
+  signIn({ easyMode: true, rateLaterDefault: true, repeatKeeps: KEEPS_GUESTS });
+  const kept = await start('filter', true, REPEATED);
+  await timed(kept.press, 60);
+  expect(saved).toMatchObject({ forMe: false, guestIds: ['sam'] });
+  expect(saved).not.toHaveProperty('remindToRate');
+});
+
 it('EASY-MODE-28: Undo goes back to setup with the same choices, and the next Finish saves a new brew', async () => {
   signIn({ easyMode: true });
   grinders = [grinder('Plain', PLAIN_DIAL)];
@@ -1347,7 +1363,7 @@ it('EASY-MODE-28: Undo goes back to setup with the same choices, and the next Fi
 });
 
 it('EASY-MODE-28: Undo keeps the brew it repeats, with its guests', async () => {
-  signIn({ easyMode: true });
+  signIn({ easyMode: true, repeatKeeps: KEEPS_GUESTS });
   guests = [{ id: 'sam', name: 'Sam', archivedAt: null } as Guest];
   const { press } = await start('filter', true, REPEATED);
   await timed(press, 60);
@@ -1402,7 +1418,7 @@ it('EASY-MODE-46: a finished cold brew asks for its steep time, and is not saved
 });
 
 it('EASY-MODE-20, 45: an espresso saves its planned shot, and a repeat keeps its guests', async () => {
-  signIn({ easyMode: true });
+  signIn({ easyMode: true, repeatKeeps: KEEPS_GUESTS });
   const espresso = await start('espresso');
   await espresso.press('Log a brew without the timer');
   await espresso.page.get('#easy-time').setValue('0:28');
