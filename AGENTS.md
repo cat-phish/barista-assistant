@@ -93,10 +93,8 @@
     commit (`.githooks/pre-push` checks this). Merging into `main`,
     tagging and the What's new entry follow that file's steps. Never write
     release notes unasked; a `testing` push gets none.
-12. **Every table column sorts:** a column added to a list table (a view's
-    `TABLE`) gets a sort column in its header and the Sort by dropdown.
-    `useTableColumns` (`frontend/src/lib/tableColumns.ts`) won't compile
-    until it's there.
+12. **Every table column sorts**, in its header and the Sort by dropdown:
+    `useTableColumns` (`frontend/src/lib/tableColumns.ts`) won't compile without.
 13. **"Only mine" stays out of the filters and starts on:** a list or page
     that can show only the signed-in person's own records has an **Only
     mine** checkbox, on by default, outside any folded Filters panel

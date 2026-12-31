@@ -131,6 +131,19 @@ export function emptyDraft(): BrewDraft {
   return { dose: '', water: '', ice: '', yieldGrams: '', vesselId: '', vesselGrams: null, tds: '', temp: '', grinderId: '', waterProfileId: '', toolIds: [], problemIds: [], forGuests: false, forMe: true, guestIds: [], unnamedGuests: 0, flavors: [], attributes: noAttributes(), firstDrop: '', grind: '', rpm: '', beanIn: '', groundOut: '', steepTemp: '', dilution: '', dilutedWith: '', jarWater: '', time: '', rating: null, notes: '', drinkRating: null, drinkNotes: '' };
 }
 
+// Brew again: the next brew keeps setup's choices, and not what the last one
+// measured, how it tasted or who it was for.
+const BREW_AGAIN: Record<keyof BrewDraft, 'keep' | 'clear'> = {
+  dose: 'keep', water: 'keep', ice: 'keep', temp: 'keep', grinderId: 'keep', grind: 'keep', rpm: 'keep', waterProfileId: 'keep', toolIds: 'keep',
+  vesselId: 'keep', vesselGrams: 'keep', steepTemp: 'keep', dilution: 'keep', dilutedWith: 'keep',
+  beanIn: 'clear', groundOut: 'clear', yieldGrams: 'clear', tds: 'clear', jarWater: 'clear', time: 'clear', firstDrop: 'clear', problemIds: 'clear',
+  forGuests: 'clear', forMe: 'clear', guestIds: 'clear', unnamedGuests: 'clear',
+  flavors: 'clear', attributes: 'clear', rating: 'clear', notes: 'clear', drinkRating: 'clear', drinkNotes: 'clear',
+};
+export function clearForNextBrew(d: BrewDraft): void {
+  Object.assign(d, Object.fromEntries(Object.entries(emptyDraft()).filter(([key]) => BREW_AGAIN[key as keyof BrewDraft] === 'clear')));
+}
+
 // temp is text in the person's unit (°C stored); see lib/units.ts.
 export function draftFromLog(log: BrewLog, tempUnit: TemperatureUnit = 'c'): BrewDraft {
   const vessel = log.vesselId && log.vesselWeightGrams !== null ? { id: log.vesselId, weightGrams: log.vesselWeightGrams } : null;
