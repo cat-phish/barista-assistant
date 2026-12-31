@@ -82,7 +82,7 @@ import { useBrewWindow } from '../composables/useBrewWindow';
 import { useEasyMode } from '../composables/useEasyMode';
 import { parseEasyBrew, type UnsavedValue, useEasySave } from '../composables/useEasySave';
 import { type BrewStage, useAbandonGuard } from '../composables/useAbandonGuard';
-import { amountsValid, type BrewDraft, type BrewValues, emptyDraft, forWhoError, parseBrewDraft, type RatingPicks, ratingValues, setupErrors, setVessel } from '../lib/brewDraft';
+import { amountsValid, type BrewDraft, type BrewValues, emptyDraft, forWhoError, noAttributes, parseBrewDraft, type RatingPicks, ratingValues, setupErrors, setVessel } from '../lib/brewDraft';
 import { firstActiveVessel } from '../lib/vessels';
 import { hoursText, steepWindowText } from '../lib/coldBrew';
 import { notificationsApi } from '../api/notifications';
@@ -1010,6 +1010,8 @@ function brewAgain(): void {
   draft.flavors = [];
   draft.drinkRating = null;
   draft.drinkNotes = '';
+  Object.assign(draft, { beanIn: '', groundOut: '', yieldGrams: '', tds: '', jarWater: '', firstDrop: '', attributes: noAttributes(), forGuests: false, forMe: true, guestIds: [], unnamedGuests: 0 } satisfies Partial<BrewDraft>);
+  analyzeNote.value = '';
   submitted.value = false;
   suggester.reset();
   repeatFrom.value = null;

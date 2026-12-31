@@ -16,6 +16,8 @@ Settings → Brew setup → Bluetooth scale lets the browser connect to a Bookoo
 
 A grinder can count in turns (such as a Kingrinder K6 or a 1Zpresso). Its settings are stored as total clicks from zero and are typed and shown the way its dial writes them ("2.42", "1.9.1"). A grinder's page can also look up its specs and typical settings on the web, learn how far it sits from those typical settings and how far you usually move the dial, shift its saved settings after its zero point moved (Recalibrate), and add new burrs as a grinder of their own. See [grinders](api/grinders.md).
 
+**Easy mode** is a personal switch in Settings → Preferences, off by default. Brew setup then shows only the main choices, with the rest under **More options**, and an espresso can be measured by volume (1 ml counts as 1 g). **Finish** on the timer saves the brew at once, and **Try again** after a failed save never saves it twice. A short page then asks for stars and one-tap **quick tastes** such as "Too weak". Turning Easy mode off can convert your quick tastes to taste scores. It fills only blank scores on your own brews. See the [Easy mode spec](specs/features/F-EASY-MODE.md), [auth](api/auth.md) §1, [brew logs](api/brew-logs.md) §6 and [stats](api/stats.md).
+
 ## Architecture at a Glance
 See [architecture.md](architecture.md) and [glossary.md](glossary.md).
 
