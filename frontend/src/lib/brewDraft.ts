@@ -5,6 +5,7 @@ import type { BrewLog, DilutionWith, Grinder, Mark, MethodKind, SteepTemp, Taste
 import { formatGrams, formatGrind, formatTime, parseDecimal, parseGrind, parseTime } from './format';
 import type { Dial } from './grindDial';
 import { parseMark } from './marks';
+import type { QuickTaste } from './quickTastes';
 import { parseTemp, tempText } from './units';
 
 export const noAttributes = (): Record<TasteAttribute, number | null> => ({ sweetness: null, acidity: null, body: null, bitterness: null, clarity: null });
@@ -70,6 +71,16 @@ export function forWhoError(d: ForWhoDraft): string | undefined {
   const v = forWhoValues(d);
   return v.forMe || v.guestIds.length + v.unnamedGuests > 0 ? undefined : 'Pick who it was for';
 }
+
+// What easy mode's rating page asks (EasyPicks.vue). The stars rate the
+// finished drink if it has ingredients, else the coffee (EASY-MODE-25).
+export interface RatingPicks {
+  stars: number | null;
+  tastes: QuickTaste[];
+  forWho: ForWhoDraft;
+}
+export const starsKey = (drinkTasting: boolean): 'drinkRating' | 'rating' => (drinkTasting ? 'drinkRating' : 'rating');
+export const ratingValues = (p: RatingPicks, drinkTasting: boolean) => ({ [starsKey(drinkTasting)]: p.stars, quickTastes: [...p.tastes], ...forWhoValues(p.forWho) });
 
 // The yield typed, less the vessel: null if it isn't a weight above 0. As a
 // number, for the form's hints; parseBrewDraft checks the text.

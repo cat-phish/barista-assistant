@@ -444,6 +444,11 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
       the "Brew saved" page, with the AI suggestion when there is a model.
     - **Undo** deletes the brew without asking, puts its beans back in stock
       and returns to setup with the same choices.
+  - **Log a brew without the timer** (a cold brew: **Log a finished one**)
+    opens the rating page first, with one extra box for the time (the steep
+    time), which has to be filled in. **Done** saves the brew, and **Back to
+    setup** keeps the choices. After a failed save you can still change
+    something; the brew is then saved with the change.
   - A cup for an experiment uses the normal setup.
 - **Start delay:** Settings → Brew setup → Timer start offers no delay,
   3 seconds or 5 seconds for each brew type (Filter, Espresso, Stovetop,

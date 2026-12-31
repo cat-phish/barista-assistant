@@ -115,4 +115,91 @@ describe('useEasySave', () => {
     await flushPromises();
     expect(onSaved).not.toHaveBeenCalled();
   });
+
+  // Without the timer the values can change between two tries (EASY-MODE-47).
+  describe('a brew that can still be changed', () => {
+    const update = vi.spyOn(brewLogsApi, 'update');
+    const remove = vi.spyOn(brewLogsApi, 'remove');
+    const lost = new ApiError(0, "Can't reach the server.");
+    const first = { beanId: 'b1', actualDoseGrams: 15, actualTimeSec: 170, rating: 4, quickTastes: ['too_weak'], suggestionId: 's1', suggestionRoute: 0, expectedFinishMinSec: 160 } as unknown as BrewLogInput;
+    // Saves with the first try's answer lost, and the server there again after it.
+    async function lostFirst() {
+      const onSaved = vi.fn();
+      const easy = useEasySave(onSaved);
+      create.mockRejectedValueOnce(lost).mockResolvedValue({ brewLog: log });
+      easy.start('w1', first, true);
+      await flushPromises();
+      const save = async (input: BrewLogInput) => {
+        easy.start('w1', input, true);
+        await flushPromises();
+      };
+      return { ...easy, onSaved, save };
+    }
+    beforeEach(() => {
+      update.mockReset().mockResolvedValue({ brewLog: { ...log, rating: 2 } });
+      remove.mockReset().mockResolvedValue(undefined as never);
+    });
+
+    it('EASY-MODE-47: sends the first values again, then what differs from them; a cleared value counts', async () => {
+      const { save, onSaved } = await lostFirst();
+      const { suggestionId: _id, suggestionRoute: _route, ...rest } = first;
+      const changed = { ...rest, actualDoseGrams: 16, rating: null, quickTastes: [] } as BrewLogInput;
+      await save(changed);
+      expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+      expect(update.mock.calls).toEqual([['w1', 'log1', { actualDoseGrams: 16, rating: null, quickTastes: [], suggestionId: null, suggestionRoute: null }]]);
+      expect(onSaved).toHaveBeenCalledExactlyOnceWith({ id: 'log1', rating: 2 }, expect.objectContaining(changed));
+    });
+
+    it('EASY-MODE-47: nothing changed sends no PATCH, and another route of a suggestion goes with its id', async () => {
+      const same = await lostFirst();
+      await same.save({ ...first });
+      expect(update).not.toHaveBeenCalled();
+      expect(same.onSaved).toHaveBeenCalledTimes(1);
+      const route = await lostFirst();
+      await route.save({ ...first, suggestionRoute: 1 });
+      expect(update.mock.calls[0]![2]).toEqual({ suggestionId: 's1', suggestionRoute: 1 });
+    });
+
+    it('EASY-MODE-47: a failed PATCH is still not saved, and is sent again, also for a value changed back since', async () => {
+      const { save, onSaved, saving, error } = await lostFirst();
+      update.mockRejectedValueOnce(lost);
+      await save({ ...first, rating: 2 });
+      expect([saving.value, error.value]).toEqual([false, lost.message]);
+      expect(onSaved).not.toHaveBeenCalled();
+      await save({ ...first }); // that PATCH may have arrived too
+      expect(update.mock.calls.map((c) => c[2])).toEqual([{ rating: 2 }, { rating: 4 }]);
+      expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+
+    it("EASY-MODE-47: a changed finish window, which PATCH doesn't take, saves the brew anew under the same id", async () => {
+      const { save, onSaved, error } = await lostFirst();
+      remove.mockRejectedValueOnce(lost);
+      const changed = { ...first, expectedFinishMinSec: 200, rating: 2 };
+      await save(changed);
+      expect(error.value).toBe(lost.message);
+      remove.mockRejectedValueOnce(new ApiError(404, 'Brew log not found')); // the first DELETE did arrive
+      await save(changed);
+      const { id, timestamp } = create.mock.calls[0]![1];
+      expect(create.mock.lastCall![1]).toEqual({ ...changed, id, timestamp });
+      expect(update).not.toHaveBeenCalled();
+      expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+
+    it("EASY-MODE-47: an answer after the 15 seconds doesn't end a page that may have changed since", async () => {
+      const onSaved = vi.fn();
+      const { start, error } = useEasySave(onSaved);
+      let answer = (_: { brewLog: BrewLog }): void => {};
+      create.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve))).mockResolvedValue({ brewLog: log });
+      start('w1', first, true);
+      await vi.advanceTimersByTimeAsync(NO_ANSWER_MS);
+      answer({ brewLog: log });
+      await flushPromises();
+      expect(onSaved).not.toHaveBeenCalled();
+      expect(error.value).not.toBe('');
+      start('w1', { ...first, rating: 2 }, true);
+      await flushPromises();
+      expect(update.mock.calls[0]![2]).toEqual({ rating: 2 });
+      expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+  });
 });

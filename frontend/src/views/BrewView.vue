@@ -58,6 +58,7 @@ import { convertSize, defaultSize, formatSize, SERVING_UNITS, sizeFactor, type S
 import AppHeader from '../components/AppHeader.vue';
 import BrewMoreOptions from '../components/BrewMoreOptions.vue';
 import EasyRating from '../components/EasyRating.vue';
+import EasyUntimed from '../components/EasyUntimed.vue';
 import BrewSaved, { type SteepStarted } from '../components/BrewSaved.vue';
 import BrewSetupBatch from '../components/BrewSetupBatch.vue';
 import BrewSetupDetails from '../components/BrewSetupDetails.vue';
@@ -81,7 +82,7 @@ import { useBrewWindow } from '../composables/useBrewWindow';
 import { useEasyMode } from '../composables/useEasyMode';
 import { parseEasyBrew, type UnsavedValue, useEasySave } from '../composables/useEasySave';
 import { type BrewStage, useAbandonGuard } from '../composables/useAbandonGuard';
-import { amountsValid, type BrewDraft, type BrewValues, emptyDraft, parseBrewDraft, setupErrors, setVessel } from '../lib/brewDraft';
+import { amountsValid, type BrewDraft, type BrewValues, emptyDraft, forWhoError, parseBrewDraft, type RatingPicks, ratingValues, setupErrors, setVessel } from '../lib/brewDraft';
 import { firstActiveVessel } from '../lib/vessels';
 import { hoursText, steepWindowText } from '../lib/coldBrew';
 import { notificationsApi } from '../api/notifications';
@@ -697,6 +698,7 @@ function leaveSetup(next: BrewStage): void {
   if (draft.grinderId === NEW_GRINDER) draft.grinderId = '';
   marks.value = [];
   finishTap.value = null;
+  if (next !== 'untimed') dropUntimed(); // another brew, or another way to log it
   // Fixed here: the log form's temperature is what was measured, not this.
   brewTempShift.value = stepTempShift.value;
   stage.value = next;
@@ -759,6 +761,7 @@ async function startSteep(): Promise<void> {
 }
 
 function logWithoutTimer(): void {
+  if (easy.value) return openUntimed();
   draft.time = '';
   leaveSetup('log');
 }
@@ -914,10 +917,11 @@ const unsavedValues = ref<UnsavedValue[]>([]);
 const toRate = shallowRef<BrewLog | null>(null); // just saved, on the rating page
 const easySave = useEasySave((brewLog, input) => {
   rememberBrew({ ...input, actualYieldGrams: null }); // no vessel was chosen
+  if (untimed.value) return showSaved(brewLog); // rated already
   toRate.value = brewLog;
   stage.value = 'rating';
 });
-const easyBrew = (from: BrewDraft) =>
+const easyBrew = (from: BrewDraft, over: { fromScale?: boolean; repeated?: boolean } = {}) =>
   parseEasyBrew(from, {
     kind: recipe.value?.brewer.kind ?? null,
     shotGrams: expectedYield.value,
@@ -926,18 +930,44 @@ const easyBrew = (from: BrewDraft) =>
     waterProfileId: repeatFrom.value ? draft.waterProfileId : newBrewWater(),
     tempUnit: temperatureUnit.value,
     grinder: grinder.value,
+    ...over,
   });
-function saveAtFinish(): void {
+function saveEasy({ values, firstDropSec, unsaved }: ReturnType<typeof easyBrew>, rated?: Partial<BrewLogInput>): void {
   const ws = workspaces.current?.id;
-  const { values, firstDropSec, unsaved } = easyBrew(draft);
   if (!ws || !bean.value || !values) {
     submitted.value = true;
     stage.value = 'log';
     return;
   }
   unsavedValues.value = unsaved;
-  easySave.start(ws, brewInput(bean.value, values, firstDropSec));
-  stage.value = 'saving';
+  easySave.start(ws, { ...brewInput(bean.value, values, firstDropSec), ...rated }, !!rated);
+  if (!rated) stage.value = 'saving';
+}
+const saveAtFinish = () => saveEasy(easyBrew(draft));
+
+// Easy mode without the timer (EASY-MODE-45 to 47): the rating page first, and
+// Done saves the brew. What's picked there outlasts Back to setup, and so does
+// a failed save, so the next Done changes that brew instead of saving a second.
+const untimed = ref<(RatingPicks & { time: string }) | null>(null);
+let untimedRepeat: typeof repeatFrom.value = null; // the brew its guests were copied from
+function openUntimed(): void {
+  if (!untimed.value || untimedRepeat !== repeatFrom.value) {
+    untimedRepeat = repeatFrom.value;
+    const { forGuests, forMe, guestIds, unnamedGuests } = untimedRepeat && !forWhoError(draft) ? draft : emptyDraft();
+    untimed.value = { time: '', stars: null, tastes: [], ...untimed.value, forWho: { forGuests, forMe, guestIds: [...guestIds], unnamedGuests } };
+  }
+  leaveSetup('untimed');
+}
+function saveUntimed(): void {
+  const picks = untimed.value;
+  if (!picks) return;
+  // An earlier timer's first drop isn't this brew's.
+  const brewed = easyBrew({ ...draft, ...picks.forWho, time: picks.time, firstDrop: '' }, { fromScale: false, repeated: true });
+  saveEasy(brewed, ratingValues(picks, drinkTasting.value));
+}
+function dropUntimed(): void {
+  untimed.value = null;
+  easySave.reset();
 }
 
 // Back to the time as tapped. The note goes once the time is changed by hand.
@@ -954,7 +984,7 @@ function undoFinishOffset(): void {
 // Also the rating page's Undo: setup as it was, with what the brew repeated.
 function backToSetup(): void {
   undoScaleFill();
-  easySave.reset();
+  dropUntimed();
   unsavedValues.value = [];
   toRate.value = null;
   finishTap.value = null;
@@ -1547,7 +1577,20 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
       <h1 v-else role="status">Saving…</h1>
     </section>
 
-    <!-- 3c. Its rating page. -->
+    <!-- 3c. Easy mode without the timer: rated, then saved. -->
+    <EasyUntimed
+      v-else-if="stage === 'untimed' && untimed"
+      v-model="untimed"
+      :steep="longStyle"
+      :drink-tasting="drinkTasting"
+      :guests="guests"
+      :saving="easySave.saving.value"
+      :error="easySave.error.value"
+      @save="saveUntimed"
+      @back="stage = 'setup'"
+    />
+
+    <!-- 3d. The rating page after Finish. -->
     <EasyRating v-else-if="stage === 'rating' && toRate" :log="toRate" :guests="guests" :unsaved="unsavedValues" @done="(log) => showSaved(log)" @undone="backToSetup" />
 
     <!-- 4. Saved -->

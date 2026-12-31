@@ -940,7 +940,7 @@ it('EASY-MODE-10: folded values are saved with the brew', async () => {
   await press('More options');
   expect(shown(page, FOLDED)).toEqual([]);
   await press('Log a brew');
-  await page.get('#brew-time').setValue('3:00');
+  await page.get('#easy-time').setValue('3:00');
   await save();
   expect(saved).toMatchObject({ toolIds: ['t2'], expectedFinishMinSec: 180, expectedFinishMaxSec: 210, beanWeightInGrams: 18.4 });
 });
@@ -1066,7 +1066,7 @@ it('EASY-MODE-16: an easy mode brew needs a valid dose and water (espresso: the 
 
 it('EASY-MODE-16: without a recipe, easy mode asks for the dose and water on setup', async () => {
   signIn({ easyMode: true });
-  const { page, press, value, save } = await start('filter', false);
+  const { page, press, save } = await start('filter', false);
   await page.get('#what').setValue('none');
   expect(disabled(page, 'Open')).toBe(true);
   expect(page.get('.setup-missing').text()).toBe('Enter a valid dose and water.');
@@ -1075,8 +1075,7 @@ it('EASY-MODE-16: without a recipe, easy mode asks for the dose and water on set
   await page.get('#batch-water').setValue('250');
   expect(disabled(page, 'Open')).toBe(false);
   await press('Log a brew');
-  expect([value('#brew-dose'), value('#brew-water')]).toEqual(['15', '250']);
-  await page.get('#brew-time').setValue('3:00');
+  await page.get('#easy-time').setValue('3:00');
   await save();
   expect(saved).toMatchObject({ actualDoseGrams: 15, actualWaterGrams: 250 });
   page.unmount();
@@ -1320,4 +1319,110 @@ it('EASY-MODE-28: Undo keeps the brew it repeats, with its guests', async () => 
   await timed(press, 60);
   expect(saves).toHaveLength(2);
   expect(saved).toMatchObject({ forMe: false, guestIds: ['sam'] });
+});
+
+// Without the timer: the rating page comes first (EASY-MODE-45 to 47).
+const patches = () => sent.filter((s) => s.path.endsWith('/brew-logs/log1'));
+const lostAnswer = () => Promise.reject(new TypeError('Failed to fetch'));
+
+it('EASY-MODE-45 to 47, 53: without the timer, Done saves the setup with the time, and nothing is saved before', async () => {
+  signIn({ easyMode: true });
+  recipeExtra = V60;
+  const { page, press, save } = await start('filter');
+  await page.get('#setup-grind').setValue('2o');
+  await press('Log a brew without the timer');
+  expect(heading(page)).toBe('How did it taste?');
+  expect(page.find('#brew-dose').exists()).toBe(false);
+  await save();
+  expect(page.get('.field-error').text()).toContain('Use m:ss');
+  await page.get('#easy-time').setValue('2:50');
+  await page.get('input[type="radio"][value="4"]').trigger('click');
+  await press('Too weak');
+  expect(saves).toEqual([]);
+  replies = { 'POST /w1/brew-logs': { brewLog: { ...SAVED, rating: 4 } } };
+  await save();
+  expect(saves).toHaveLength(1);
+  expect(saved).toMatchObject({ actualDoseGrams: 15, actualWaterGrams: 250, actualTempC: 93, actualTimeSec: 170, actualYieldGrams: null, rating: 4, drinkRating: null, quickTastes: ['too_weak'], forMe: true, guestIds: [], marks: [] });
+  expect(sent.filter((s) => s.path.includes('/brew-logs'))).toHaveLength(1);
+  expect(heading(page)).toBe('Brew saved ✓');
+  expect(page.getComponent(BrewSaved).props()).toMatchObject({ logId: 'log1', unrated: false });
+  expect(page.get('.unsaved').text()).toContain("Grind setting “2o” wasn't saved");
+  await press('Brew again');
+  await press('Log a brew without the timer');
+  expect(page.get<HTMLInputElement>('#easy-time').element.value).toBe('');
+  expect(page.find('input[type="radio"]:checked').exists()).toBe(false);
+});
+
+it('EASY-MODE-46: a finished cold brew asks for its steep time, and is not saved as steeping', async () => {
+  signIn({ easyMode: true });
+  recipeStyle = COLD;
+  const { page, press, save } = await start('filter');
+  await press('Log a finished one');
+  expect(page.get('label[for="easy-time"]').text()).toBe('Steep time*');
+  await page.get('#easy-time').setValue('16:00:00');
+  await save();
+  expect(saved).toMatchObject({ actualTimeSec: 57_600 });
+  expect(saved).not.toHaveProperty('steeping');
+});
+
+it('EASY-MODE-20, 45: an espresso saves its planned shot, and a repeat keeps its guests', async () => {
+  signIn({ easyMode: true });
+  const espresso = await start('espresso');
+  await espresso.press('Log a brew without the timer');
+  await espresso.page.get('#easy-time').setValue('0:28');
+  await espresso.save();
+  expect(saved).toMatchObject({ actualYieldGrams: 36, actualWaterGrams: null, actualTimeSec: 28 });
+  espresso.page.unmount();
+  guests = [{ id: 'sam', name: 'Sam', archivedAt: null } as Guest];
+  const { page, press, save } = await start('filter', true, REPEATED);
+  await press('Log a brew without the timer');
+  expect(page.get('.who-line').text()).toContain('For Sam');
+  await page.get('#easy-time').setValue('3:00');
+  await save();
+  expect(saved).toMatchObject({ forMe: false, guestIds: ['sam'] });
+});
+
+it('EASY-MODE-47: a lost answer, then changes through Back to setup: the saved brew gets the changed values', async () => {
+  signIn({ easyMode: true });
+  const { page, press, value, save } = await start('filter');
+  await press('Log a brew without the timer');
+  await page.get('#easy-time').setValue('2:50');
+  await page.get('input[type="radio"][value="4"]').trigger('click');
+  await press('Too weak');
+  onSave = lostAnswer;
+  await save();
+  expect(page.get('main [role="alert"]').text()).toContain('Not saved yet');
+  useBrewSessionStore().requestRestart(); // leaving asks first
+  await flushPromises();
+  expect(page.get<HTMLDialogElement>('dialog.confirm').element.open).toBe(true);
+  await press('Keep brewing');
+  await press('Back to setup');
+  expect(value('#bean')).toBe('b1');
+  await page.get('#setup-temp').setValue('91');
+  await press('Log a brew without the timer');
+  expect(value('#easy-time')).toBe('2:50');
+  expect(page.get<HTMLInputElement>('input[type="radio"][value="4"]').element.checked).toBe(true);
+  await press('Too weak'); // cleared
+  onSave = null;
+  replies = { 'PATCH /brew-logs/log1': { brewLog: { ...SAVED, rating: 4 } } };
+  await save();
+  expect(saves).toHaveLength(2);
+  expect(saves[1]).toEqual(saves[0]);
+  expect(patches()).toEqual([{ path: expect.any(String), body: { actualTempC: 91, quickTastes: [] } }]);
+  expect(heading(page)).toBe('Brew saved ✓');
+});
+
+it('EASY-MODE-47: brewing with the timer after a failed save is a new brew', async () => {
+  signIn({ easyMode: true });
+  const { page, press, save } = await start('filter');
+  await press('Log a brew without the timer');
+  await page.get('#easy-time').setValue('2:50');
+  onSave = lostAnswer;
+  await save();
+  await press('Back to setup');
+  onSave = null;
+  await timed(press, 60);
+  expect(heading(page)).toBe('How did it taste?');
+  expect(saves[1]!.id).not.toBe(saves[0]!.id);
+  expect(patches()).toEqual([]);
 });

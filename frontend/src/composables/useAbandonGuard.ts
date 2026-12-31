@@ -7,8 +7,9 @@ import { useBrewSessionStore } from '../stores/brewSession';
 
 // 'steep': starting a long cold brew (a checklist, then it's saved steeping).
 // 'saving': easy mode's Finish, until the brew is saved (useEasySave.ts).
+// 'untimed': easy mode without the timer, until Done saves it (EasyUntimed.vue).
 // 'rating': its page after that (EasyRating.vue). The brew is saved by then.
-export type BrewStage = 'setup' | 'timing' | 'log' | 'steep' | 'saving' | 'rating' | 'saved';
+export type BrewStage = 'setup' | 'timing' | 'log' | 'steep' | 'saving' | 'untimed' | 'rating' | 'saved';
 
 export function useAbandonGuard(stage: Readonly<Ref<BrewStage>>, brewAgain: () => void) {
   const brewSession = useBrewSessionStore();
