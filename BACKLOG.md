@@ -1243,9 +1243,9 @@ the history of what was built and why; this file is what's next.
   - **Area:** Brewing & logging
   - **Status:** idea
   - **Why:** the timer fills `draft.firstDrop` in `frontend/src/views/BrewView.vue`,
-    and neither **Brew again** nor **Log a brew without the timer** clears it.
-    The next espresso's log form then shows the last shot's First drop. Easy
-    mode's Undo leaves it behind too.
+    and **Log a brew without the timer** doesn't clear it. After going back from
+    the log form to setup, or Easy mode's Undo, the next log form can show the
+    last shot's First drop. **Brew again** clears it since `5e5492e`.
 - B-111 [bug] [low] (2026-12-28, from B-110) Report to Chromium: Vanadium connects to the scale but often passes no packets on
   - **Area:** Brewing & logging
   - **Status:** not urgent. The app works around it by connecting again
@@ -1404,7 +1404,7 @@ the history of what was built and why; this file is what's next.
     (`frontend/src/router/index.ts:41`,
     `frontend/src/views/SettingsDataView.vue:171`).
 
-- B-131 [bug] [low] (2026-12-30, from pr-implement) Quick fix: The one-off notes for the AI on the Brew page stay filled in after Brew again, although their label says "This time only", so the next request sends them again unless you clear them (`suggestForm.note` and `analyzeNote` in `frontend/src/views/BrewView.vue`).
+- B-131 [bug] [low] (2026-12-30, from pr-implement) Quick fix: The note for the AI under Suggest parameters stays filled in after Brew again, although its label says "This time only", so the next request sends it again unless you clear it (`suggestForm.note` in `frontend/src/views/BrewView.vue`). The saved page's note is cleared since `5e5492e`.
 
 ## Tech debt
 
