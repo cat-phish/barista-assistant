@@ -652,3 +652,12 @@ to try on the test server.
 - [ ] Type "18g" in **Beans in** under More options: the error shows beside the box, and More options can't be closed until it's fixed. (443b08d, 2026-12-30)
 - [ ] Start a brew in Easy mode, turn Easy mode off on another device, then Finish: the brew is still saved without the log form. (443b08d, 2026-12-30)
 - [ ] With Easy mode off, brew with the timer: the log form (and Quick entry, if set up) opens as before. (443b08d, 2026-12-30)
+
+## 2026-12-30: `8906a33`
+
+- [ ] With Easy mode on, brew a black coffee and tap Finish: a page asks "How did it taste?" with stars, quick tastes and "For you". **Done** is off until something is picked. Pick four stars and **Too weak**, then Done: "Brew saved" shows, with the AI suggestion if there is a model. The journal entry has both. (8906a33, 2026-12-30)
+- [ ] On that page, tap **Too strong**, then **Too weak**: only Too weak stays picked. Tap **Just right**: it clears the rest. Tap it again: nothing is picked. (8906a33, 2026-12-30)
+- [ ] The same with a latte: the stars are the drink's rating in the journal, and the brew itself has no rating. (8906a33, 2026-12-30)
+- [ ] Tap **Not now**: "Brew saved" shows, and the Journal lists the brew as unrated. (8906a33, 2026-12-30)
+- [ ] Tap **Undo**: setup opens with the same choices, the brew isn't in the Journal, and the bean's stock is back to what it was. (8906a33, 2026-12-30)
+- [ ] Repeat a brew that was for a guest: the page says "For" and the guest's name. Open the line, add yourself and tap Done: the journal entry has both. With **Who it's for** off in Settings → Fields, a brew for yourself doesn't show the line. (8906a33, 2026-12-30)
