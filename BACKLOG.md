@@ -1630,6 +1630,8 @@ the history of what was built and why; this file is what's next.
 
 - B-141 [debt] [low] (2026-12-30, from slop-audit) Quick fix: Add a `Quick tastes` column to the journal CSV export (`backend/src/csv.ts:58`, `docs/api/backup.md:439`).
 
+- B-142 [debt] [medium] (2026-12-31, from morning-plan) The Biome "no cross-workspace imports" rule misses `.vue` files and `@barista/*` package imports, so either passes local builds but breaks the frontend image; add `@barista/*` to the group and cover `.vue` (`biome.json:9-17`, `biome.json:40-61`, `frontend/Dockerfile:10-18`).
+
 ## Questions
 
 - B-003 [question] (2026-11-01, from backlog) Review which settings belong to the workspace and which to the person
