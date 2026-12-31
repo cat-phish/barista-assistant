@@ -108,7 +108,9 @@ Without the timer
   are optional.
 - EASY-MODE-47: Nothing is saved until **Done**, which saves the brew with the values from setup.
   In place of Not now and Undo, the page has **Back to setup**, which keeps the choices.
-  EASY-MODE-21 and 22 apply when saving fails.
+  EASY-MODE-21 and 22 apply when saving fails. If something was changed before **Try again**,
+  also by going back to setup, the saved brew has the changed values, not those of the first
+  try. (Added 2026-12-30: a repeated save alone keeps the first values, see Interfaces.)
 
 The rating page
 - EASY-MODE-23: After saving, a short page shows the stars, the quick taste buttons, who
