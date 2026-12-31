@@ -616,7 +616,7 @@ to try on the test server.
 ## 2026-12-30: `d457a59`
 
 - [ ] Open a brew without a rating: **Rate this brew** has **For a guest**, showing who the brew was saved for. Tick a guest and press **Save** without giving a rating: it says "Saved. You can still rate this brew.", the details above show **For**, and the brew is still under the Journal's unrated filter. Then rate it: the form goes away. (d457a59, 2026-12-30)
-- [ ] On the same form, tick For a guest, untick Me and everyone else, and press Save: it says "Pick who it was for" and nothing is saved. (d457a59, 2026-12-30)
+- [ ] On the same form, tick For a guest, set Other guests to 0 with nobody ticked, and press Save: it says "Pick who it was for" and nothing is saved. (d457a59, 2026-12-30)
 - [ ] Type some notes on Rate this brew, press **Edit** and then **Cancel**: the notes are still there. Edit the brew's notes and save: the form has the new ones. (d457a59, 2026-12-30)
 - [ ] Settings → Brew setup → Quick entry has **Who it's for**, not ticked. Tick it, brew and tap Finish & Save: the step starts with For a guest unticked (only you). Repeat a brew that was for a guest: the step starts with that guest ticked. (d457a59, 2026-12-30)
 - [ ] On that step, pick nobody and save: "Pick who it was for" shows on the log form, and nothing is saved. (d457a59, 2026-12-30)
@@ -711,3 +711,11 @@ to try on the test server.
 - [ ] Turn Easy mode on and off again, this time with **Convert my quick tastes to scores** ticked: the button turns red and works only after **I understand**. A brew with **Too strong** then has body 4 and still shows its quick taste. A taste score you typed yourself hasn't changed. (7327a7b, 2026-12-30)
 - [ ] With a person who has no brews with quick tastes, turn Easy mode off: no dialog opens. (7327a7b, 2026-12-30)
 - [ ] On a phone, the dialog fits the screen with both boxes ticked. (7327a7b, 2026-12-30)
+
+## 2026-12-31: `81297cc..f959b86`
+
+- [ ] With an AI model, analyze a brew that has the quick taste **Too weak**, after opening **Preview what's sent**: the preview lists "too weak" under the brew's quick tastes, and the advice moves toward a stronger cup. (81297cc, 2026-12-30)
+- [ ] With Easy mode off, log a brew with beans in, grounds out, a yield, TDS, a first drop (espresso), taste scores and a guest, then tap **Brew again**: setup keeps the bean, recipe, brewer and amounts. On the log form those boxes and scores are empty and the brew is just for you. (5e5492e..4be6233, 2026-12-30)
+- [ ] With Easy mode on, enter **Beans in** and **Grounds out** under More options, brew, then tap **Brew again** and open More options: both are empty. Save that brew without filling them in: its journal entry shows neither. (5e5492e..4be6233, 2026-12-30)
+- [ ] On "Brew saved", type a note for the AI, tap **Brew again** and save another brew: the note box is empty. (5e5492e, 2026-12-30)
+- [ ] In Quick entry's **Who it's for** step, tick **For a guest**: Me is unticked and Other guests is 1. Tick a guest's name: Other guests goes to 0. Tick **Me** too and save: the journal entry says "For" you and that guest. The log form, **Rate this brew** and Easy mode's rating page start the same way. (f959b86, 2026-12-31)

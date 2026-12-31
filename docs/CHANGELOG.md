@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-31) Ticking **For a guest** now starts on one guest without you, on every form that has it. Tick **Me** if you had some too. Ticking a guest's name replaces that one guest, unless you typed a number.
 - (2026-12-30) **Brew again** no longer carries the last brew's own values into the next one: beans in and grounds out, yield, TDS, water added to the jar, first drop, taste scores, guests and the note for the AI start empty. In Easy mode the old weights were saved without being shown. The choices on brew setup stay.
 - (2026-12-30) Turning Easy mode off offers to convert your quick tastes to taste scores, if you have any: Too strong becomes body 4 of 5, for example. The dialog says how many brews would change. It fills only blank scores on your own brews and keeps the quick tastes. The scores are estimates and look like typed ones afterwards, so it needs **I understand**. Without the tick, only the setting changes.
 - (2026-12-30) Insights → Brews has a new chart, **How your coffee tasted**: how many brews got each quick taste. Without Easy mode it shows only when the period has quick tastes.
@@ -13,6 +14,7 @@
 - (2026-12-30) Repeating a brew no longer copies who it was for by default: the new brew is just for you. **Who it's for** under Settings → Brew setup turns it back on. If you've changed what a repeat copies before, your own choice stays as it was.
 - (2026-12-30) In Easy mode, Finish sets a rating reminder if **Rate later** is set to start ticked and a notification service is on, unless the brew is for a guest. Stars or a quick taste stop it. In both modes, adding the first guest to a saved brew cancels its reminder. Opening your own unrated brew shows the short rating form in place of **Rate this brew**.
 - (2026-12-30) In Easy mode, **Log a brew without the timer** (a cold brew: **Log a finished one**) opens the short rating page instead of the log form, with one extra box for the time. **Done** saves the brew. **Back to setup** keeps the choices. If saving fails, anything changed before **Try again** is saved too.
+- (2026-12-30) The AI reads a brew's quick tastes, in analyses, suggested parameters, bean reviews, chat, recap summaries and learned preferences.
 - (2026-12-30) In Easy mode, a short rating page follows Finish: stars, one-tap **quick tastes** (Just right, or Too sour / Not acidic enough, Too bitter / Not bitter enough, Too sweet / Not sweet enough, Too strong / Too weak) and who it's for. **Done** saves them and **Not now** skips them. **Undo** deletes the brew, puts its beans back in stock and returns to setup with the same choices.
 - (2026-12-30) In Easy mode, **Finish** on the timer saves the brew at once, without the log form. If saving fails or the server doesn't answer within 15 seconds, the page says "Not saved yet" with **Try again**, which never saves the brew twice.
 - (2026-12-30) Brew setup shows an error beside a mistyped water temp, RPM, beans in or grounds out, as it already did for the grind. In Easy mode the brew is then saved without that value, and the page after says which one, with a link to edit the entry.
