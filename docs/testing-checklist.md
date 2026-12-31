@@ -678,3 +678,8 @@ to try on the test server.
 - [ ] Brew again and pick only a quick taste on the page after Finish: no reminder arrives. (0858602, 2026-12-30)
 - [ ] With the Rate later box set to start unticked, or every service off: Finish sets no reminder. (0858602, 2026-12-30)
 - [ ] With Easy mode on, open someone else's unrated brew as the owner, and an unrated experiment cup of your own: both have the full **Rate this brew** form. (0858602, 2026-12-30)
+
+## 2026-12-30: `234d5bf`
+
+- [ ] In Settings → Brew setup, reset what a repeat copies to the defaults: **Who it's for** is off. Repeat a brew that was for a guest, with Easy mode on and off: the new brew is just for you. (234d5bf, 2026-12-30)
+- [ ] Turn **Who it's for** on there and repeat that brew in Easy mode, with the Rate later box set to start ticked: the rating page says "For" and the guest's name, and no reminder arrives. (234d5bf, 2026-12-30)
