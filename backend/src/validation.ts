@@ -162,6 +162,7 @@ export const preferencesObject = z
       .transform((s) => s.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().replace(/\s+/g, " ") || null)
       .pipe(z.string().max(MAX_CHAT_NAME).nullable())
       .nullable(),
+    easyMode: z.boolean(),
     whatsNewSeen: z.string().max(50), // F-WHATS-NEW: a release-notes version, or ''
   })
   .partial()

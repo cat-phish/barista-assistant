@@ -56,9 +56,12 @@ import { isOldSetting } from '../lib/grindDial';
 import { grinderCanDo, grinderChoices } from '../lib/grinderStart';
 import { convertSize, defaultSize, formatSize, SERVING_UNITS, sizeFactor, type Size } from '../lib/servings';
 import AppHeader from '../components/AppHeader.vue';
+import BrewMoreOptions from '../components/BrewMoreOptions.vue';
 import BrewSaved, { type SteepStarted } from '../components/BrewSaved.vue';
 import BrewSetupBatch from '../components/BrewSetupBatch.vue';
+import BrewSetupDetails from '../components/BrewSetupDetails.vue';
 import BrewSetupPrep from '../components/BrewSetupPrep.vue';
+import BrewSetupRatio from '../components/BrewSetupRatio.vue';
 import BrewSetupSuggest, { type SuggestForm } from '../components/BrewSetupSuggest.vue';
 import BrewFields from '../components/BrewFields.vue';
 import QuickEntryDialog from '../components/QuickEntryDialog.vue';
@@ -74,6 +77,7 @@ import { splitPrep, stepTitle } from '../lib/steps';
 import { useScaleFill } from '../composables/useScaleFill';
 import { useBrewBatch } from '../composables/useBrewBatch';
 import { useBrewWindow } from '../composables/useBrewWindow';
+import { useEasyMode } from '../composables/useEasyMode';
 import { type BrewStage, useAbandonGuard } from '../composables/useAbandonGuard';
 import { emptyDraft, parseBrewDraft, setVessel } from '../lib/brewDraft';
 import { firstActiveVessel } from '../lib/vessels';
@@ -982,6 +986,27 @@ async function applyExperiment(e: Experiment, o: ExperimentOption): Promise<void
   experimentCountsAsBrew.value = false;
   experimentCup.value = { experiment: e, option: o, missing };
 }
+// Easy mode (docs/api/auth.md §1): setup's main choices, the rest under More
+// options, which opens when what stops the brew is folded in there. A batch
+// that makes no sense with a good amount typed last has a bad ratio.
+const easy = useEasyMode(experimentCup);
+const foldedError = computed(
+  () => !!(longStyle.value ? windowError.value.steep : windowError.value.finish) || (ratio.value !== null && amount(lead.value.text) > 0 && !(espresso.value ? shot.value : batch.value)),
+);
+const suggestCard = computed(() => ({
+  modelValue: suggestForm,
+  suggester,
+  suggestion: suggestion.value,
+  usedRoute: usedRoute.value,
+  ratioKept: ratioKept.value,
+  bean: bean.value,
+  recipe: recipe.value,
+  brewerId: brewerId.value,
+  grinders: grinders.value,
+  grinderId: draft.grinderId === NEW_GRINDER ? '' : draft.grinderId,
+  batch: plannedBatch(),
+  canSwitchTo,
+}));
 function experimentLink(): { experimentId: string; experimentOption: string; experimentCountsAsBrew: boolean } | Record<string, never> {
   const c = experimentCup.value;
   return c ? { experimentId: c.experiment.id, experimentOption: c.option.key, experimentCountsAsBrew: experimentCountsAsBrew.value } : {};
@@ -1307,23 +1332,7 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         </div>
       </section>
 
-      <BrewSetupSuggest
-        :model-value="suggestForm"
-        :suggester="suggester"
-        :suggestion="suggestion"
-        :used-route="usedRoute"
-        :ratio-kept="ratioKept"
-        :bean="bean"
-        :recipe="recipe"
-        :brewer-id="brewerId"
-        :grinders="grinders"
-        :grinder-id="draft.grinderId === NEW_GRINDER ? '' : draft.grinderId"
-        :batch="plannedBatch()"
-        :can-switch-to="canSwitchTo"
-        @ask="suggest"
-        @use="useSuggestion"
-        @switch="switchTo"
-      />
+      <BrewSetupSuggest v-bind="suggestCard" :part="easy ? 'main' : undefined" @ask="suggest" @use="useSuggestion" @switch="switchTo" />
 
       <BrewSetupBatch
         v-model:grind-source="grindSource"
@@ -1339,9 +1348,18 @@ const beanLabel = computed(() => (bean.value ? `${bean.value.roasterName} ${bean
         :repeated="repeatFrom?.log ?? null"
         :grind-error="parsed.errors.grind"
         :step-temp-shift="stepTempShift"
+        :easy="easy"
       />
 
-      <BrewSetupPrep :model-value="draft" :recipe="recipe" :prep-tools="prepTools" />
+      <BrewMoreOptions v-if="easy" :blocked="foldedError">
+        <div class="card stack folded-batch" role="group" aria-label="Batch details">
+          <BrewSetupRatio v-if="filterRecipe || shotRecipe" :brew-batch="brewBatch" :espresso="espresso" />
+          <BrewSetupDetails :model-value="draft" :brew-batch="brewBatch" :brew-window="brewWindow" :recipe="recipe" :grinder="grinder" :espresso="espresso" />
+        </div>
+        <BrewSetupPrep :model-value="draft" :recipe="recipe" :prep-tools="prepTools" />
+        <BrewSetupSuggest v-bind="suggestCard" part="more" />
+      </BrewMoreOptions>
+      <BrewSetupPrep v-else :model-value="draft" :recipe="recipe" :prep-tools="prepTools" />
 
       <div class="stack">
         <template v-if="longStyle">
@@ -1551,6 +1569,10 @@ h2 {
 }
 p {
   margin: 0;
+}
+/* Nothing to fold in it: no recipe, and the workspace hides the rest. */
+.folded-batch:empty {
+  display: none;
 }
 .setup-missing {
   text-align: center;

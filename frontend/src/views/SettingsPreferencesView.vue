@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Settings → Preferences (docs/api/auth.md §1 preferences): your display
-// units. Saved as soon as one changes. Stored values never change: grams,
+// units, and Easy mode. Saved as soon as one changes. Stored values never change: grams,
 // °C and metres; these only change what you see and type.
 import { ref } from 'vue';
 import { errorMessage } from '../api/client';
@@ -63,6 +63,16 @@ async function setTheme(theme: Theme): Promise<void> {
 <template>
   <SettingsLayout title="Preferences">
     <p class="muted">Just for you: the look of the app and how amounts are shown and typed. Everyone in your workspaces keeps their own.</p>
+
+    <!-- docs/api/auth.md §1 easyMode -->
+    <section class="card stack" aria-labelledby="pref-easy">
+      <h2 id="pref-easy">Easy mode</h2>
+      <label class="checkbox">
+        <input type="checkbox" :checked="prefs.easyMode" :disabled="saving" @change="set({ easyMode: ($event.target as HTMLInputElement).checked })" />
+        Easy mode
+      </label>
+      <p class="muted small">For following a recipe without the extra details. The Brew page shows only the main choices, and the rest is under More options.</p>
+    </section>
 
     <section class="card stack" aria-labelledby="pref-theme">
       <h2 id="pref-theme">Theme</h2>

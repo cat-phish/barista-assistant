@@ -862,3 +862,149 @@ it("saved: an experiment's cup links back to it", async () => {
   expect(saved).toMatchObject({ experimentId: 'e1', experimentOption: 'a', experimentCountsAsBrew: false });
   expect(page.get('.saved router-link-stub').attributes('to')).toBeDefined();
 });
+
+// Easy mode (docs/specs/features/F-EASY-MODE.md): the main choices, the rest under More options.
+const FOLDED = ['#batch-ratio', '#setup-rpm', '#setup-bean-in', '#setup-ground-out', '#finish-from', '#finish-to', '#suggest-bean', '#suggest-max', '#suggest-note'];
+const shown = (page: VueWrapper, boxes: string[]) => boxes.filter((b) => page.find(b).exists());
+const expanded = (page: VueWrapper) => page.get('.more-options > button').attributes('aria-expanded');
+
+it('EASY-MODE-7, 8, 9, 13, 14: easy mode shows the main choices, and folds the rest until it is opened', async () => {
+  signIn({ easyMode: true });
+  more = { tools: [WDT] };
+  grinders = [{ ...grinder('K6', K6), variableSpeed: true }];
+  const { page, press, value } = await start('filter');
+  await page.get('#grinder').setValue('K6');
+  expect(cards(page)).toEqual(["What you're brewing", 'AI suggestion', 'Batch and starting point']);
+  expect(shown(page, ['#bean', '#what', '#brewer', '#recipe', '#grinder', '#batch-scale', '#batch-dose', '#batch-water', '#batch-yieldOz', '#setup-temp', '#setup-grind'])).toHaveLength(11);
+  expect(shown(page, FOLDED)).toEqual([]);
+  expect(page.text()).not.toContain('WDT');
+  expect(page.text()).not.toContain('Another recipe');
+  expect(page.text()).not.toContain("Preview what's sent");
+  expect(boxNamed(page, 'Only mine').element.checked).toBe(true);
+  await page.get('#batch-yieldOz').setValue('12');
+  expect(Number(value('#batch-water'))).toBeGreaterThan(300); // the yield scales the batch
+  expect(expanded(page)).toBe('false');
+  await press('More options');
+  expect(expanded(page)).toBe('true');
+  expect(shown(page, FOLDED)).toEqual(FOLDED);
+  for (const text of ['WDT', 'Another recipe', "Preview what's sent"]) expect(page.text()).toContain(text);
+  expect(page.findAll('#batch-ratio')).toHaveLength(1);
+  await press('Open'); // closed again each time setup opens
+  await press('← Cancel brew');
+  expect(expanded(page)).toBe('false');
+  page.unmount();
+
+  hide('brew.rpm', 'brew.grinderWeights', 'brew.window', 'brew.prepTools');
+  const hidden = await start('filter');
+  await hidden.page.get('#grinder').setValue('K6');
+  await hidden.press('More options');
+  expect(shown(hidden.page, FOLDED)).toEqual(['#batch-ratio', '#suggest-bean', '#suggest-max', '#suggest-note']);
+  expect(hidden.page.text()).not.toContain('WDT');
+});
+
+it('EASY-MODE-7, 9: an espresso shows its dose and shot, a cold brew folds where and how long it steeps', async () => {
+  signIn({ easyMode: true });
+  const shot = await start('espresso');
+  expect(shown(shot.page, ['#batch-dose', '#batch-yield', '#batch-ratio'])).toEqual(['#batch-dose', '#batch-yield']);
+  await shot.press('More options');
+  await shot.page.get('#batch-ratio').setValue('2.5');
+  expect(shot.value('#batch-yield')).toBe('45');
+  shot.page.unmount();
+  recipeStyle = COLD;
+  const { page, press } = await start('filter');
+  const steep = ['#steep-temp', '#steep-from', '#steep-to'];
+  expect(shown(page, steep)).toEqual([]);
+  await press('More options');
+  expect(shown(page, steep)).toEqual(steep);
+});
+
+it('EASY-MODE-10: folded values are saved with the brew', async () => {
+  signIn({ easyMode: true });
+  more = { tools: [WDT, RINSE] };
+  recipeExtra = { prepToolIds: ['t2'], expectedFinishMinSec: 180, expectedFinishMaxSec: 210 };
+  const { page, press, save } = await start('filter');
+  await press('More options');
+  await page.get('#setup-bean-in').setValue('18.4');
+  await press('More options');
+  expect(shown(page, FOLDED)).toEqual([]);
+  await press('Log a brew');
+  await page.get('#brew-time').setValue('3:00');
+  await save();
+  expect(saved).toMatchObject({ toolIds: ['t2'], expectedFinishMinSec: 180, expectedFinishMaxSec: 210, beanWeightInGrams: 18.4 });
+});
+
+it('EASY-MODE-11: a folded value that stops the brew opens More options, which stays open until it is fixed', async () => {
+  signIn({ easyMode: true });
+  recipeExtra = { expectedFinishMinSec: 210, expectedFinishMaxSec: 180 }; // ends before it begins
+  const { page, press } = await start('filter');
+  expect(expanded(page)).toBe('true');
+  expect(page.find('.window .field-error').exists()).toBe(true);
+  expect(disabled(page, 'Open')).toBe(true);
+  await press('More options');
+  expect(expanded(page)).toBe('true');
+  await page.get('#finish-to').setValue('3:45');
+  expect(expanded(page)).toBe('true'); // not taken away while typing
+  expect(disabled(page, 'Open')).toBe(false);
+  await page.get('#batch-ratio').setValue('0');
+  await press('More options');
+  expect(expanded(page)).toBe('true');
+  await page.get('#batch-ratio').setValue('15');
+  await press('More options');
+  expect(expanded(page)).toBe('false');
+  await page.get('#batch-dose').setValue('0'); // in view already
+  expect(expanded(page)).toBe('false');
+});
+
+it('EASY-MODE-12: Suggest shows its main pick only, and asks the same as in normal mode', async () => {
+  const ask = async (easyMode: boolean) => {
+    useWorkspaceStore().workspaces[0]!.settings = { ...DEFAULT_WORKSPACE_SETTINGS, suggestAlternatives: ['recipe'], suggestMaxBrews: 7 };
+    signIn({ easyMode });
+    replies = suggestReplies();
+    const flow = await start('filter');
+    await flow.press('Suggest parameters');
+    const { body } = sent.at(-1)!;
+    await answered();
+    return { ...flow, body, card: flow.page.get('section[aria-labelledby="ai-suggestion"]') };
+  };
+  const normal = await ask(false);
+  expect(normal.card.text()).toContain('Hotter');
+  normal.page.unmount();
+  localStorage.clear();
+  const { page, press, value, body, card } = await ask(true);
+  expect(body).toEqual(normal.body);
+  expect(body).toMatchObject({ alternatives: ['recipe'], maxBrews: 7, mine: true });
+  expect(card.text()).toContain('More extraction');
+  for (const text of ['Hotter', 'main pick', 'Or try', 'Sweet']) expect(card.text()).not.toContain(text);
+  expect(page.findAll('button').filter((b) => b.text() === 'Use these values')).toHaveLength(1);
+  await press('Use these values');
+  expect(value('#setup-temp')).toBe('96');
+});
+
+it("EASY-MODE-9, 12: without a model there is no Suggest, and the bean's history is under More options", async () => {
+  signIn({ easyMode: true });
+  replies = {
+    'GET /w1/ai-config': { available: false },
+    'GET /b1/suggest-history': { history: { brews: 7, firstAt: null, lastAt: null, recipes: [], brewers: [] } },
+  };
+  const { page, press } = await start('filter');
+  await flushPromises();
+  expect(cards(page)).toEqual(["What you're brewing", 'Batch and starting point']);
+  await press('More options');
+  expect(page.get('.more-options').text()).toContain('Brewed 7×');
+  expect(page.findAll('button').some((b) => b.text().startsWith('Suggest'))).toBe(false);
+  expect(shown(page, ['#suggest-max', '#suggest-note'])).toEqual([]);
+});
+
+it("EASY-MODE-44: an experiment's cup uses the normal setup and log form", async () => {
+  signIn({ easyMode: true });
+  const baseline = { tempC: null, doseGrams: null, ratio: null, waterProfile: null, grindSetting: null };
+  const experiment = { id: 'e1', userId: 'u1', name: 'Hotter?', status: 'open', bean: null, recipe: null, grinder: null, baseline, options: [{ key: 'a', tempC: 97 }] };
+  replies = { 'GET /experiments/e1': { experiment } };
+  const { page, press, value } = await start('filter', true, null, '/brew?experiment=e1&option=a');
+  expect(page.find('.more-options').exists()).toBe(false);
+  expect(shown(page, ['#batch-ratio', '#finish-from', '#suggest-max'])).toHaveLength(3);
+  expect(value('#setup-temp')).toBe('97');
+  await press('Log a brew');
+  expect(page.find('#brew-dose').exists()).toBe(true);
+  expect(page.text()).toContain('How was it?');
+});

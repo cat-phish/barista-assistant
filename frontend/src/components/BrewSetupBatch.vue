@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // "Batch and starting point" on brew setup: the batch or shot, the
-// temperature, the grind and the steep window or target finish. The batch and
-// the window outlive setup, so BrewView holds them (useBrewBatch, useBrewWindow).
+// temperature and the grind, then the ratio and the details, which easy mode
+// has under More options (BrewView). The batch and the window outlive setup, so BrewView holds them (useBrewBatch, useBrewWindow).
 import { computed } from 'vue';
 import type { Bean, BrewLog, Grinder, MethodKind, Recipe } from '../api/types';
 import type { useBrewBatch } from '../composables/useBrewBatch';
@@ -9,17 +9,16 @@ import type { useBrewWindow } from '../composables/useBrewWindow';
 import { useFieldVisibility } from '../composables/useFieldVisibility';
 import { usePreferences } from '../composables/usePreferences';
 import type { BrewDraft } from '../lib/brewDraft';
-import { isColdStyle, STEEP_TEMPS } from '../lib/coldBrew';
-import { amount, formatDay, formatDoseLine, formatGrams, formatGrind, formatTime, num } from '../lib/format';
-import { grinderRetentionText } from '../lib/grinderRetention';
+import { formatDay, formatDoseLine, formatGrams, formatGrind, formatTime } from '../lib/format';
 import { grinderStartingPoint, startPointLabel } from '../lib/grinderStart';
 import { repeatLabel } from '../lib/repeatBrew';
-import { factorText, ratioWater, ROAST_LEVELS, SCALE_SLIDER, type ScaleField, sliderDose, sliderPosition } from '../lib/scale';
+import { factorText, ROAST_LEVELS, SCALE_SLIDER, type ScaleField, sliderDose, sliderPosition } from '../lib/scale';
 import type { GrindSource } from '../lib/suggest';
 import { formatTemp, formatTempChange, TEMPERATURE_LABELS, VOLUME_LABELS, volumeUnits } from '../lib/units';
 import { useWorkspaceStore } from '../stores/workspace';
+import BrewSetupDetails from './BrewSetupDetails.vue';
+import BrewSetupRatio from './BrewSetupRatio.vue';
 import GrindInput from './GrindInput.vue';
-import TimeInput from './TimeInput.vue';
 import UseWeightButton from './UseWeightButton.vue';
 
 // Changed in place, as in BrewFields.
@@ -37,20 +36,16 @@ const props = defineProps<{
   repeated: BrewLog | null; // the brew being repeated
   grindError?: string;
   stepTempShift: number | null; // how far the step temps that follow this brew's move
+  easy: boolean; // easy mode: the ratio and the details are under More options instead
 }>();
-const { lead, ratio, filterRecipe, shotRecipe, batch, shot, scaled, retention, retentionBrewer, recipeYieldHint, resetBatch, adoptTypedSplit, setLeadText, setupGroundOut } = props.brewBatch;
-const { shiftSec, longStyle, windowText, finishEdited, windowError, steepWindow, recipeSteepNote, recipeFinishNote, resetWindow } = props.brewWindow;
+const { lead, filterRecipe, shotRecipe, batch, shot, scaled, retention, retentionBrewer, recipeYieldHint, resetBatch, adoptTypedSplit, setLeadText } = props.brewBatch;
+const { shiftSec, finishEdited } = props.brewWindow;
 const workspaces = useWorkspaceStore();
 const { prefs, temperatureUnit } = usePreferences();
 const { show } = useFieldVisibility();
 
 function setLead(field: ScaleField, event: Event): void {
   setLeadText(field, (event.target as HTMLInputElement).value);
-}
-function setRatio(event: Event): void {
-  const text = (event.target as HTMLInputElement).value;
-  if (!props.espresso) adoptTypedSplit();
-  ratio.value = { text, value: amount(text) };
 }
 // The scale slider (lib/scale.ts SCALE_SLIDER): the dose as a multiple of
 // the recipe's, at the ratio as it is (a typed dose keeps the water
@@ -65,7 +60,6 @@ function setScale(event: Event): void {
 }
 // Shown while typing, except mid-number ("2.").
 const setupGrindError = computed(() => (draft.value.grind.trim().endsWith('.') ? '' : (props.grindError ?? '')));
-const setupRetention = computed(() => grinderRetentionText(num(draft.value.beanIn), num(draft.value.groundOut)));
 // The yield estimate in the person's volume unit(s) (fl oz, ml or both).
 const yieldFields = computed(() =>
   volumeUnits(prefs.value.volumeUnit, prefs.value.showBothVolumes).map((u) => ({ field: (u === 'ml' ? 'yieldMl' : 'yieldOz') as ScaleField, label: VOLUME_LABELS[u] })),
@@ -75,13 +69,6 @@ function batchText(field: ScaleField): string {
   if (props.espresso) return shot.value && (field === 'dose' || field === 'yield') ? formatGrams(shot.value[field]) : '';
   return batch.value ? formatGrams(batch.value[field]) : '';
 }
-const ratioShown = computed(() => {
-  if (ratio.value !== null) return ratio.value.text;
-  const r = filterRecipe.value ?? shotRecipe.value;
-  if (!r) return '';
-  const out = 'targetWaterGrams' in r ? ratioWater(r.targetWaterGrams, r.targetIceGrams) : r.expectedYieldGrams;
-  return String(Math.round((out / r.targetDoseGrams) * 10) / 10);
-});
 const retentionNote = computed(() => {
   const s = retention.value.source;
   if (s.kind === 'measured') return `from ${s.count === 1 ? 'your measured brew' : `${s.count} of your measured brews`} of this bean with this recipe`;
@@ -110,7 +97,6 @@ const grinderStartFor = computed(() => {
 });
 // "+0:37", "−0:12"
 const timeShiftText = computed(() => `${shiftSec.value < 0 ? '−' : '+'}${formatTime(Math.abs(shiftSec.value))}`);
-const coldStyle = computed(() => isColdStyle(props.recipe?.style?.brewsLike));
 </script>
 
 <template>
@@ -140,19 +126,13 @@ const coldStyle = computed(() => isColdStyle(props.recipe?.style?.brewsLike));
     </div>
     <div v-if="shotRecipe" class="batch" role="group" aria-labelledby="shot-label">
       <span id="shot-label" class="batch-label">Shot</span>
-      <div class="batch-row">
+      <div class="batch-row" :class="{ two: easy }">
         <div class="field">
           <label for="batch-dose">Dose (g)</label>
           <input id="batch-dose" inputmode="decimal" :value="batchText('dose')" @input="setLead('dose', $event)" />
           <UseWeightButton v-if="!show('brew.grinderWeights')" field="Dose" :value="batchText('dose')" :round-to="0.1" @use="setLeadText('dose', $event)" />
         </div>
-        <div class="field">
-          <label for="batch-ratio">Ratio</label>
-          <div class="ratio-input">
-            <span aria-hidden="true">1 :</span>
-            <input id="batch-ratio" inputmode="decimal" :value="ratioShown" aria-label="Shot weight per gram of coffee" @input="setRatio" />
-          </div>
-        </div>
+        <BrewSetupRatio v-if="!easy" :brew-batch="brewBatch" :espresso="espresso" />
         <div class="field">
           <label for="batch-yield">Shot (g)</label>
           <input id="batch-yield" inputmode="decimal" :value="batchText('yield')" @input="setLead('yield', $event)" />
@@ -163,7 +143,7 @@ const coldStyle = computed(() => isColdStyle(props.recipe?.style?.brewsLike));
     </div>
     <div v-else-if="filterRecipe" class="batch" role="group" aria-labelledby="batch-label">
       <span id="batch-label" class="batch-label">Batch size</span>
-      <div class="batch-row">
+      <div class="batch-row" :class="{ two: easy }">
         <div class="field">
           <label for="batch-dose">Dose (g)</label>
           <input id="batch-dose" inputmode="decimal" :value="batchText('dose')" @input="setLead('dose', $event)" />
@@ -173,13 +153,7 @@ const coldStyle = computed(() => isColdStyle(props.recipe?.style?.brewsLike));
           <label for="batch-water">{{ batch?.ice != null ? 'Hot water (g)' : 'Water (g)' }}</label>
           <input id="batch-water" inputmode="decimal" :value="batchText('water')" @input="setLead('water', $event)" />
         </div>
-        <div class="field">
-          <label for="batch-ratio">Ratio</label>
-          <div class="ratio-input">
-            <span aria-hidden="true">1 :</span>
-            <input id="batch-ratio" inputmode="decimal" :value="ratioShown" aria-label="Water (and ice) per gram of coffee" @input="setRatio" />
-          </div>
-        </div>
+        <BrewSetupRatio v-if="!easy" :brew-batch="brewBatch" :espresso="espresso" />
       </div>
       <div class="batch-row" :class="{ two: yieldFields.length === 2 }">
         <div v-for="f in yieldFields" :key="f.field" class="field">
@@ -232,72 +206,7 @@ const coldStyle = computed(() => isColdStyle(props.recipe?.style?.brewsLike));
         {{ grinder?.name }}'s starting point for {{ grinderStartFor }}. Adjust to taste; next time your own setting is used.
       </p>
     </template>
-    <div v-if="grinder?.variableSpeed && show('brew.rpm')" class="field">
-      <label for="setup-rpm">Speed (RPM)</label>
-      <input id="setup-rpm" v-model="draft.rpm" inputmode="numeric" :placeholder="grinder.rpmMin != null && grinder.rpmMax != null ? `${grinder.rpmMin}–${grinder.rpmMax}` : 'e.g. 900'" />
-    </div>
-    <div v-if="show('brew.grinderWeights')" class="form-row">
-      <div class="field">
-        <label for="setup-bean-in">Beans in (g)</label>
-        <input id="setup-bean-in" v-model="draft.beanIn" inputmode="decimal" placeholder="Before grinding" />
-        <UseWeightButton field="Beans in" :value="draft.beanIn" :round-to="0.1" @use="draft.beanIn = $event" />
-      </div>
-      <div class="field">
-        <label for="setup-ground-out">Grounds out (g)</label>
-        <input id="setup-ground-out" :value="draft.groundOut" inputmode="decimal" placeholder="Sets the dose" @input="setupGroundOut(($event.target as HTMLInputElement).value)" />
-        <UseWeightButton field="Grounds out" :value="draft.groundOut" :round-to="0.1" @use="setupGroundOut" />
-        <span v-if="setupRetention" class="hint">{{ setupRetention }}</span>
-      </div>
-    </div>
-    <!-- Cold styles: fridge or room, the recipe's to start with. -->
-    <div v-if="coldStyle && show('brew.steepTemp')" class="field">
-      <label for="steep-temp">Steeping in</label>
-      <select id="steep-temp" v-model="draft.steepTemp">
-        <option value="">Not recorded</option>
-        <option v-for="(label, key) in STEEP_TEMPS" :key="key" :value="key">{{ label }}</option>
-      </select>
-    </div>
-    <!-- Long cold styles: the steep window for this brew, the recipe's to start with (the reminder comes at its start). -->
-    <fieldset v-if="longStyle && show('brew.window')" class="window">
-      <legend>Steep for</legend>
-      <div class="window-row">
-        <div class="field">
-          <label for="steep-from">From (h)</label>
-          <input id="steep-from" v-model="windowText.steepFrom" inputmode="decimal" placeholder="12" :aria-invalid="!!windowError.steep" />
-        </div>
-        <span class="dash" aria-hidden="true">–</span>
-        <div class="field">
-          <label for="steep-to">To (h)</label>
-          <input id="steep-to" v-model="windowText.steepTo" inputmode="decimal" placeholder="18" :aria-invalid="!!windowError.steep" />
-        </div>
-      </div>
-      <span v-if="windowError.steep" class="field-error">{{ windowError.steep }}</span>
-      <span v-else-if="recipeSteepNote" class="hint">
-        For this brew. The recipe's: {{ recipeSteepNote }}.
-        <button class="btn-link small" type="button" @click="resetWindow()">Use it</button>
-      </span>
-      <span v-else-if="steepWindow" class="hint">You get a reminder when it opens (Settings → Notifications).</span>
-    </fieldset>
-    <!-- Every other brew: the timer's target for this brew (espresso: the shot time), the recipe's for the batch to start with. -->
-    <fieldset v-if="!longStyle && show('brew.window')" class="window">
-      <legend>{{ espresso ? 'Target shot time' : 'Target finish' }}</legend>
-      <div class="window-row">
-        <div class="field">
-          <label for="finish-from">From</label>
-          <TimeInput id="finish-from" v-model="windowText.finishFrom" placeholder="m:ss" :aria-invalid="!!windowError.finish" @input="finishEdited = true" />
-        </div>
-        <span class="dash" aria-hidden="true">–</span>
-        <div class="field">
-          <label for="finish-to">To</label>
-          <TimeInput id="finish-to" v-model="windowText.finishTo" placeholder="m:ss" :aria-invalid="!!windowError.finish" @input="finishEdited = true" />
-        </div>
-      </div>
-      <span v-if="windowError.finish" class="field-error">{{ windowError.finish }}</span>
-      <span v-else-if="recipeFinishNote" class="hint">
-        For this brew. The recipe's{{ shiftSec ? ', for this batch' : '' }}: {{ recipeFinishNote }}.
-        <button class="btn-link small" type="button" @click="resetWindow()">Use it</button>
-      </span>
-    </fieldset>
+    <BrewSetupDetails v-if="!easy" :model-value="draft" :brew-batch="brewBatch" :brew-window="brewWindow" :recipe="recipe" :grinder="grinder" :espresso="espresso" />
   </section>
 </template>
 
@@ -370,44 +279,11 @@ p {
   width: 100%;
   min-width: 0;
 }
-.ratio-input {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-.ratio-input span {
-  color: var(--text-muted);
-  white-space: nowrap;
-}
 .note {
   color: var(--brand);
   background: var(--brand-tint);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius);
-}
-.window {
-  border: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-.window legend {
-  font-weight: 600;
-  font-size: 0.9rem;
-  padding: 0;
-  margin-bottom: var(--space-1);
-}
-.window-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: end;
-  gap: var(--space-2);
-}
-.window .dash {
-  padding-bottom: 0.6rem;
-  color: var(--text-muted);
 }
 .grind-hint {
   margin-top: calc(-1 * var(--space-2));

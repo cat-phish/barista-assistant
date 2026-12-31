@@ -96,6 +96,15 @@ describe("account settings export (SETTINGS-BACKUP-7 to -9)", () => {
 });
 
 describe("account settings import (SETTINGS-BACKUP-11 to -15)", () => {
+  it("EASY-MODE-1: Easy mode goes with the file", async () => {
+    const me = await newUser();
+    const other = await newUser();
+    await me.agent.patch("/api/auth/me/preferences").send({ easyMode: true });
+    const file = (await me.agent.get(EXPORT)).body;
+    expect(file.preferences).toEqual({ easyMode: true });
+    expect((await other.agent.post(IMPORT).send({ file, sections: ["preferences"] })).body.preferences.easyMode).toBe(true);
+  });
+
   it("SETTINGS-BACKUP-11: a ticked section replaces the current one; an unticked one stays", async () => {
     const me = await newUser();
     await me.agent.patch("/api/auth/me/preferences").send({ volumeUnit: "ml", theme: "dark" });

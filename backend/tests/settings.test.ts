@@ -136,7 +136,7 @@ describe("roast scale", () => {
 describe("preferences", () => {
   const ON = { weekly: true, monthly: true, yearly: true, yearInCoffee: true };
   const OFF = { weekly: false, monthly: false, yearly: false, yearInCoffee: false };
-  const defaults = { volumeUnit: "fl_oz", showBothVolumes: false, altitudeUnit: "m", temperatureUnit: "c", theme: "system", rateReminders: true, rateReminderMinutes: 15, rateLaterDefault: false, repeatKeeps: ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], repeatButtonsBy: "made", rememberSetup: ["what", "brewer", "recipe", "bean", "grinder", "grind"], startDelays: {}, nudgeButtons: ["dose", "water"], quickEntry: { fields: [], nudges: ["water", "yield"], brewers: {}, recipes: {} }, steepReminders: true, restReminders: true, restReminderRepeatDays: null, restingInBrewPickerDefault: true, greenStockAlerts: true, showGreenStock: false, weekStartsOn: 1, recapBanners: ON, recapBannerDays: 3, recapPushes: ON, recapNotifyTime: "08:00", timeZone: null, recapAutoSummaries: OFF, recapSeen: {}, yearMusic: false, learnAboutMe: true, chatName: null };
+  const defaults = { volumeUnit: "fl_oz", showBothVolumes: false, altitudeUnit: "m", temperatureUnit: "c", theme: "system", rateReminders: true, rateReminderMinutes: 15, rateLaterDefault: false, repeatKeeps: ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], repeatButtonsBy: "made", rememberSetup: ["what", "brewer", "recipe", "bean", "grinder", "grind"], startDelays: {}, nudgeButtons: ["dose", "water"], quickEntry: { fields: [], nudges: ["water", "yield"], brewers: {}, recipes: {} }, steepReminders: true, restReminders: true, restReminderRepeatDays: null, restingInBrewPickerDefault: true, greenStockAlerts: true, showGreenStock: false, weekStartsOn: 1, recapBanners: ON, recapBannerDays: 3, recapPushes: ON, recapNotifyTime: "08:00", timeZone: null, recapAutoSummaries: OFF, recapSeen: {}, yearMusic: false, learnAboutMe: true, chatName: null, easyMode: false };
 
   it("come back on register and /me, defaults filled in", async () => {
     const user = await newUser();
@@ -154,13 +154,31 @@ describe("preferences", () => {
 
     expect((await a.agent.patch(path).send({ temperatureUnit: "f" })).body.preferences).toEqual({ ...defaults, temperatureUnit: "f" });
     const both = await a.agent.patch(path).send({ altitudeUnit: "ft", volumeUnit: "ml", showBothVolumes: true });
-    expect(both.body.preferences).toEqual({ volumeUnit: "ml", showBothVolumes: true, altitudeUnit: "ft", temperatureUnit: "f", theme: "system", rateReminders: true, rateReminderMinutes: 15, rateLaterDefault: false, repeatKeeps: ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], repeatButtonsBy: "made", rememberSetup: ["what", "brewer", "recipe", "bean", "grinder", "grind"], startDelays: {}, nudgeButtons: ["dose", "water"], quickEntry: { fields: [], nudges: ["water", "yield"], brewers: {}, recipes: {} }, steepReminders: true, restReminders: true, restReminderRepeatDays: null, restingInBrewPickerDefault: true, greenStockAlerts: true, showGreenStock: false, weekStartsOn: 1, recapBanners: ON, recapBannerDays: 3, recapPushes: ON, recapNotifyTime: "08:00", timeZone: null, recapAutoSummaries: OFF, recapSeen: {}, yearMusic: false, learnAboutMe: true, chatName: null });
+    expect(both.body.preferences).toEqual({ volumeUnit: "ml", showBothVolumes: true, altitudeUnit: "ft", temperatureUnit: "f", theme: "system", rateReminders: true, rateReminderMinutes: 15, rateLaterDefault: false, repeatKeeps: ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], repeatButtonsBy: "made", rememberSetup: ["what", "brewer", "recipe", "bean", "grinder", "grind"], startDelays: {}, nudgeButtons: ["dose", "water"], quickEntry: { fields: [], nudges: ["water", "yield"], brewers: {}, recipes: {} }, steepReminders: true, restReminders: true, restReminderRepeatDays: null, restingInBrewPickerDefault: true, greenStockAlerts: true, showGreenStock: false, weekStartsOn: 1, recapBanners: ON, recapBannerDays: 3, recapPushes: ON, recapNotifyTime: "08:00", timeZone: null, recapAutoSummaries: OFF, recapSeen: {}, yearMusic: false, learnAboutMe: true, chatName: null, easyMode: false });
     expect((await a.agent.patch(path).send({ theme: "dark" })).body.preferences.theme).toBe("dark");
     expect((await a.agent.patch(path).send({ theme: "sepia" })).status).toBe(400);
 
     const login = await a.agent.post("/api/auth/login").send({ email: a.email, password: a.password });
     expect(login.body.user.preferences.altitudeUnit).toBe("ft");
     expect((await b.agent.get("/api/auth/me")).body.user.preferences).toEqual(defaults);
+  });
+
+  it("EASY-MODE-1, 2: easyMode is off by default, is saved per person, and an owner can't set or see a member's", async () => {
+    const owner = await newUser();
+    const member = await newUser();
+    const path = "/api/auth/me/preferences";
+    const easyMode = async (u: typeof owner) => (await u.agent.get("/api/auth/me")).body.user.preferences.easyMode;
+    expect([await easyMode(owner), await easyMode(member)]).toEqual([false, false]);
+    expect((await member.agent.patch(path).send({ easyMode: "yes" })).status).toBe(400);
+    expect((await member.agent.patch(path).send({ easyMode: true })).body.preferences.easyMode).toBe(true);
+    expect([await easyMode(owner), await easyMode(member)]).toEqual([false, true]);
+    const ws = await newWorkspace(owner);
+    await addMember(owner, ws.id, member, "barista");
+    const members = await owner.agent.get(`/api/workspaces/${ws.id}/members`);
+    expect(members.status).toBe(200);
+    expect(members.text).not.toContain("easyMode");
+    // The workspace's own settings can't carry it either.
+    expect((await owner.agent.patch(`/api/workspaces/${ws.id}/settings`).send({ easyMode: true })).status).toBe(400);
   });
 
   it("startDelays: 0, 3 or 5 seconds per method, whole map replaced, per person (docs/api/auth.md §1)", async () => {

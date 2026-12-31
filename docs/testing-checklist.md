@@ -622,3 +622,14 @@ to try on the test server.
 - [ ] On that step, pick nobody and save: "Pick who it was for" shows on the log form, and nothing is saved. (d457a59, 2026-12-30)
 - [ ] Hide Who it's for in Settings → Fields: it's gone from Rate this brew (unless the brew already has guests) and Quick entry skips it. (d457a59, 2026-12-30)
 - [ ] On a phone, the guest checkboxes fit in the Quick entry pop-up without hiding its buttons. (d457a59, 2026-12-30)
+
+## 2026-12-30: `df28fd7`
+
+- [ ] In Settings → Preferences, turn on **Easy mode**. Open Brew: it shows the bean, what you're making, the brewer, the recipe, the grinder, the amounts, the temperature and the grind. The ratio, prep, target finish and beans in / grounds out are gone. Sign in on another device: Easy mode is on there too, and off for other members. (df28fd7, 2026-12-30)
+- [ ] Type 12 in **Yield ≈** (fl oz): the dose and water follow. Pick an espresso recipe: the card has the dose and the shot. (df28fd7, 2026-12-30)
+- [ ] Tap **More options**: the ratio, target finish, prep, this bean's history and what the AI is asked with are there. Tick a prep item, close it, then log the brew: the journal entry has the prep. Open Brew again: More options is closed. (df28fd7, 2026-12-30)
+- [ ] Under More options, set a target finish that ends before it begins: the timer button is off, the error shows, and More options can't be closed until it's fixed. (df28fd7, 2026-12-30)
+- [ ] With an AI model, tap **Suggest parameters** in Easy mode: one suggestion shows, with **Use these values**, and no other routes or "Or try". **Only mine** is beside it. Without a model there is no suggestion card. (df28fd7, 2026-12-30)
+- [ ] With Easy mode on, brew a cup from an experiment: setup and the log form are the normal ones. (df28fd7, 2026-12-30)
+- [ ] Turn Easy mode off: setup looks as it did before. (df28fd7, 2026-12-30)
+- [ ] On a phone, setup in Easy mode fits with More options open and closed. (df28fd7, 2026-12-30)

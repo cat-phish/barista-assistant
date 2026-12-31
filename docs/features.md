@@ -404,6 +404,19 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
   starting point. Start and Log stay disabled until the bean and the batch
   are set, with a line saying what's still missing ("Choose a bean.",
   "Enter a size.").
+- **Easy mode:** a personal switch in Settings → Preferences, off by
+  default, for people who only want to follow a recipe. Setup then shows the
+  bean, what you're making, the brewer, the recipe, the size and the grinder,
+  with one card for the scale slider, dose, water (espresso: the shot),
+  yield, temperature and grind.
+  - **More options** holds the rest: the ratio, prep, the target finish or
+    steep window, where it steeps, RPM, beans in / grounds out, this bean's
+    history, and what Suggest parameters asks with. It is closed each time
+    setup opens, and its values are still saved with the brew. If one of them
+    stops the brew from starting, it opens and shows what's wrong.
+  - **Suggest parameters** shows only its main pick. **Only mine** stays
+    beside it.
+  - A cup for an experiment uses the normal setup.
 - **Start delay:** Settings → Brew setup → Timer start offers no delay,
   3 seconds or 5 seconds for each brew type (Filter, Espresso, Stovetop,
   Other), per person. Custom methods follow their underlying type. The timer

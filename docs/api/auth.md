@@ -166,7 +166,7 @@ units, with defaults filled in. Storage is always grams, °C and metres;
 clients convert what they show and what's typed (roadmap: Units and defaults).
 
 ```json
-{ "volumeUnit": "fl_oz", "showBothVolumes": false, "altitudeUnit": "m", "temperatureUnit": "c", "theme": "system", "rateReminders": true, "rateReminderMinutes": 15, "rateLaterDefault": false, "repeatKeeps": ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], "repeatButtonsBy": "made", "rememberSetup": ["what", "brewer", "recipe", "bean", "grinder", "grind"], "startDelays": {}, "nudgeButtons": ["dose", "water"], "quickEntry": { "fields": [], "nudges": ["water", "yield"], "brewers": {}, "recipes": {} }, "steepReminders": true, "restReminders": true, "restReminderRepeatDays": null, "restingInBrewPickerDefault": true, "greenStockAlerts": true, "showGreenStock": false, "weekStartsOn": 1, "recapBanners": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapBannerDays": 3, "recapPushes": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapNotifyTime": "08:00", "timeZone": null, "recapAutoSummaries": { "weekly": false, "monthly": false, "yearly": false, "yearInCoffee": false }, "recapSeen": {}, "yearMusic": false, "learnAboutMe": true, "chatName": null }
+{ "volumeUnit": "fl_oz", "showBothVolumes": false, "altitudeUnit": "m", "temperatureUnit": "c", "theme": "system", "rateReminders": true, "rateReminderMinutes": 15, "rateLaterDefault": false, "repeatKeeps": ["bean", "recipe", "size", "doseWater", "temp", "grinder", "grind", "waterProfile", "dilution", "window", "forWho"], "repeatButtonsBy": "made", "rememberSetup": ["what", "brewer", "recipe", "bean", "grinder", "grind"], "startDelays": {}, "nudgeButtons": ["dose", "water"], "quickEntry": { "fields": [], "nudges": ["water", "yield"], "brewers": {}, "recipes": {} }, "steepReminders": true, "restReminders": true, "restReminderRepeatDays": null, "restingInBrewPickerDefault": true, "greenStockAlerts": true, "showGreenStock": false, "weekStartsOn": 1, "recapBanners": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapBannerDays": 3, "recapPushes": { "weekly": true, "monthly": true, "yearly": true, "yearInCoffee": true }, "recapNotifyTime": "08:00", "timeZone": null, "recapAutoSummaries": { "weekly": false, "monthly": false, "yearly": false, "yearInCoffee": false }, "recapSeen": {}, "yearMusic": false, "learnAboutMe": true, "chatName": null, "easyMode": false }
 ```
 
 - `volumeUnit`: `fl_oz` | `ml`: the brew page's yield estimate, and a new
@@ -343,6 +343,12 @@ clients convert what they show and what's typed (roadmap: Units and defaults).
   spaces made one, up to 40 characters (`MAX_CHAT_NAME`); blank is `null`,
   shown as "AI". Set under Settings → AI chats, with the picture below
   ("Chat avatar").
+- `easyMode` (default `false`): Easy mode, set under Settings →
+  Preferences (`docs/specs/features/F-EASY-MODE.md`). Brew setup shows only
+  the main choices, with the rest under **More options**, and **Suggest
+  parameters** shows only its main pick. What is folded away is still saved
+  with the brew and sent to the AI. An experiment's cup uses the normal
+  setup. Nobody can set or see it for someone else.
 - `whatsNewSeen` (no default: missing until the app saves it): the
   version of the newest release-notes entry the person has seen
   (`@barista/shared/whatsNew`, `docs/specs/features/F-WHATS-NEW.md`), or

@@ -74,6 +74,9 @@ const props = defineProps<{
   grinderId: string; // '' = none
   batch: SuggestionBatch; // as planned
   canSwitchTo: (a: SuggestedAlternative) => boolean;
+  // Easy mode shows this in two: the main pick on setup, what it asks with
+  // under More options. Left out: all in one card.
+  part?: 'main' | 'more';
 }>();
 const emit = defineEmits<{ ask: [body: SuggestionRequest]; use: [route: number]; switch: [a: SuggestedAlternative] }>();
 const workspaces = useWorkspaceStore();
@@ -89,7 +92,7 @@ watch(
   () => props.suggestion,
   async (s) => {
     const ws = workspaces.current?.id;
-    if (!ws || !s?.routes.some((r) => r.findings.some((k) => k.startsWith('own.')))) return;
+    if (!ws || props.part === 'more' || !s?.routes.some((r) => r.findings.some((k) => k.startsWith('own.')))) return;
     try {
       wsFindingTitles.value = Object.fromEntries((await workspacesApi.research(ws)).research.own.map((f) => [f.id, f.title]));
     } catch {
@@ -173,7 +176,7 @@ const feedbackError = ref('');
 const feedbackParts = computed((): FeedbackPart[] => {
   const s = props.suggester.suggestion.value;
   if (!s) return [];
-  const routes = s.routes ?? [];
+  const routes = props.part === 'main' ? [] : (s.routes ?? []); // the others aren't shown
   const whole: FeedbackPart = { key: 'all', label: routes.length > 1 ? 'The suggestion as a whole' : 'This suggestion', vote: s.feedback?.suggestion?.vote ?? null, reason: s.feedback?.suggestion?.reason ?? '' };
   if (routes.length < 2) return [whole];
   return [whole, ...routes.map((r, i): FeedbackPart => ({ key: String(i), label: r.label, vote: s.feedback?.routes[i]?.vote ?? null, reason: s.feedback?.routes[i]?.reason ?? '' }))];
@@ -207,16 +210,17 @@ async function saveFeedback(parts: FeedbackPart[]): Promise<void> {
 </script>
 
 <template>
-  <!-- Without a model, the bean's history on its own: it isn't the AI's. -->
-  <section v-if="!aiAvailable && bean && workspaces.current" class="card stack" aria-labelledby="bean-history">
+  <!-- Without a model, or folded in easy mode, the bean's history on its own: it isn't the AI's. -->
+  <section v-if="(part ? part === 'more' : !aiAvailable) && bean && workspaces.current" class="card stack" aria-labelledby="bean-history">
     <h2 id="bean-history">This bean so far</h2>
     <label class="checkbox small"><input v-model="form.onlyMine" type="checkbox" /> Only mine</label>
     <SuggestHistory :workspace-id="workspaces.current.id" :bean-id="bean.id" :recipe-id="recipe?.id ?? null" :brewer-id="historyBrewerId" :mine="form.onlyMine" />
   </section>
 
-  <section v-if="aiAvailable" class="card stack" aria-labelledby="ai-suggestion">
-    <h2 id="ai-suggestion">AI suggestion</h2>
-    <fieldset class="suggest-alts" :disabled="!!suggestBlocked">
+  <section v-if="aiAvailable" class="card stack" :aria-labelledby="part === 'more' ? 'suggest-options' : 'ai-suggestion'">
+    <h2 v-if="part === 'more'" id="suggest-options">What to ask the AI with</h2>
+    <h2 v-else id="ai-suggestion">AI suggestion</h2>
+    <fieldset v-if="part !== 'main'" class="suggest-alts" :disabled="!!suggestBlocked">
       <legend class="muted small">Also suggest</legend>
       <div class="suggest-alts-options">
         <label v-for="k in SUGGEST_ALTERNATIVES" :key="k" class="checkbox small">
@@ -225,9 +229,9 @@ async function saveFeedback(parts: FeedbackPart[]): Promise<void> {
         </label>
       </div>
     </fieldset>
-    <label class="checkbox small"><input v-model="form.onlyMine" type="checkbox" /> Only mine</label>
-    <SuggestHistory v-if="bean && workspaces.current" :workspace-id="workspaces.current.id" :bean-id="bean.id" :recipe-id="recipe?.id ?? null" :brewer-id="historyBrewerId" :mine="form.onlyMine" />
-    <FilterBar :summary="filtersSummary(form.filters)" describe="Compare with">
+    <label v-if="part !== 'more'" class="checkbox small"><input v-model="form.onlyMine" type="checkbox" /> Only mine</label>
+    <SuggestHistory v-if="!part && bean && workspaces.current" :workspace-id="workspaces.current.id" :bean-id="bean.id" :recipe-id="recipe?.id ?? null" :brewer-id="historyBrewerId" :mine="form.onlyMine" />
+    <FilterBar v-if="part !== 'main'" :summary="filtersSummary(form.filters)" describe="Compare with">
       <div class="suggest-filters">
         <div class="field">
           <label for="suggest-bean">Bean</label>
@@ -246,90 +250,92 @@ async function saveFeedback(parts: FeedbackPart[]): Promise<void> {
       <p class="muted small">No filters: best match, this bean first, then other recipes, brewers and similar beans. A filter sends only its own brews.</p>
     </FilterBar>
     <div class="suggest-pick">
-      <div class="field suggest-max">
+      <div v-if="part !== 'main'" class="field suggest-max">
         <label for="suggest-max">Up to</label>
         <select id="suggest-max" v-model.number="form.max">
           <option v-for="n in MAX_SUGGEST_BREWS" :key="n" :value="n">{{ n }} {{ n === 1 ? 'brew' : 'brews' }}</option>
         </select>
       </div>
-      <button class="btn btn-secondary" type="button" :disabled="suggester.state.value === 'waiting' || !!suggestBlocked" @click="suggest">
+      <button v-if="part !== 'more'" class="btn btn-secondary" type="button" :disabled="suggester.state.value === 'waiting' || !!suggestBlocked" @click="suggest">
         {{ suggester.state.value === 'waiting' ? 'Asking the AI…' : 'Suggest parameters' }}
       </button>
     </div>
-    <AiNoteField v-if="!suggestBlocked" id="suggest-note" v-model="form.note" />
-    <button v-if="!suggestBlocked" class="btn-link small preview-link" type="button" @click="previewing = true">Preview what's sent</button>
-    <p v-if="suggestBlocked" class="muted small">{{ suggestBlocked }}</p>
-    <template v-if="suggester.state.value === 'error'">
-      <p class="form-error" role="alert">{{ suggester.error.value }}</p>
-      <button v-if="!suggestBlocked" class="btn-link small preview-link" type="button" @click="suggest">Try again</button>
-    </template>
-    <p v-else-if="suggester.state.value === 'slow'" class="muted" aria-live="polite">Still working on it. Try again in a moment.</p>
-    <template v-else-if="suggestion">
-      <div v-if="suggestion.recap" class="recap">
-        <p class="small"><strong>Last time</strong></p>
-        <p>{{ suggestion.recap }}</p>
-      </div>
-      <p v-if="suggestion.nextStep" class="next">
-        <strong>This brew:</strong> {{ suggestion.nextStep }}
-        <span v-if="suggestion.confidence" class="badge" :class="`conf-${suggestion.confidence}`">{{ CONFIDENCE_LABELS[suggestion.confidence] }}</span>
-      </p>
-      <p class="reasoning">“{{ suggestion.reasoning }}”</p>
-      <ul class="routes">
-        <template v-for="(r, i) in suggestion.routes" :key="i">
-          <li v-if="usedRoute === null || usedRoute === i" class="route">
-            <p v-if="suggestion.routes.length > 1" class="small">
-              <strong>{{ r.label }}</strong>
-              <span v-if="i === 0" class="muted"> · main pick</span>
-            </p>
-            <p v-if="r.why" class="small">{{ r.why }}</p>
-            <p v-if="routeValues(r)" class="small">{{ routeValues(r) }}</p>
-            <p v-if="r.ratio !== null" class="small">
-              Ratio 1:{{ formatRatio(r.ratio) }}<template v-if="usedRoute === i && ratioKept">, keeping your {{ ratioKept }}</template>.
-            </p>
-            <p v-else class="muted small">Your batch and its ratio stay as they are.</p>
-            <p v-if="routeFindings(r.findings).length" class="muted small">Follows: {{ routeFindings(r.findings).join('; ') }}</p>
-            <button v-if="usedRoute === null" class="btn btn-primary" type="button" @click="emit('use', i)">Use these values</button>
-          </li>
-        </template>
-      </ul>
-      <button v-if="canFeedback" class="btn-link small suggest-vote" type="button" @click="feedbackOpen = true">
-        Feedback<template v-if="feedbackMark"> · {{ feedbackMark }}</template>
-      </button>
-      <FeedbackDialog
-        :open="feedbackOpen"
-        title="Feedback on this suggestion"
-        :parts="feedbackParts"
-        :saving="feedbackSaving"
-        :error="feedbackError"
-        @close="feedbackOpen = false"
-        @save="saveFeedback"
-      />
-      <div v-if="!suggestionUsed" class="suggest-use">
-        <button class="btn btn-secondary" type="button" @click="suggester.reset()">Dismiss</button>
-      </div>
-      <div v-if="suggestion.alternatives.length" class="alternatives">
-        <p class="small"><strong>Or try</strong></p>
-        <ul>
-          <li v-for="a in suggestion.alternatives" :key="a.kind">
-            <button v-if="canSwitchTo(a)" class="btn-link" type="button" @click="emit('switch', a)">{{ a.name }}</button>
-            <span v-else>{{ a.name }} <span class="muted small">(no longer here)</span></span>
-            <span class="muted small"> · {{ a.why }}</span>
-          </li>
+    <AiNoteField v-if="part !== 'main' && !suggestBlocked" id="suggest-note" v-model="form.note" />
+    <button v-if="part !== 'main' && !suggestBlocked" class="btn-link small preview-link" type="button" @click="previewing = true">Preview what's sent</button>
+    <template v-if="part !== 'more'">
+      <p v-if="suggestBlocked" class="muted small">{{ suggestBlocked }}</p>
+      <template v-if="suggester.state.value === 'error'">
+        <p class="form-error" role="alert">{{ suggester.error.value }}</p>
+        <button v-if="!suggestBlocked" class="btn-link small preview-link" type="button" @click="suggest">Try again</button>
+      </template>
+      <p v-else-if="suggester.state.value === 'slow'" class="muted" aria-live="polite">Still working on it. Try again in a moment.</p>
+      <template v-else-if="suggestion">
+        <div v-if="suggestion.recap" class="recap">
+          <p class="small"><strong>Last time</strong></p>
+          <p>{{ suggestion.recap }}</p>
+        </div>
+        <p v-if="suggestion.nextStep" class="next">
+          <strong>This brew:</strong> {{ suggestion.nextStep }}
+          <span v-if="suggestion.confidence" class="badge" :class="`conf-${suggestion.confidence}`">{{ CONFIDENCE_LABELS[suggestion.confidence] }}</span>
+        </p>
+        <p class="reasoning">“{{ suggestion.reasoning }}”</p>
+        <ul class="routes">
+          <template v-for="(r, i) in suggestion.routes" :key="i">
+            <li v-if="usedRoute === null ? !part || i === 0 : usedRoute === i" class="route">
+              <p v-if="suggestion.routes.length > 1" class="small">
+                <strong>{{ r.label }}</strong>
+                <span v-if="i === 0 && !part" class="muted"> · main pick</span>
+              </p>
+              <p v-if="r.why" class="small">{{ r.why }}</p>
+              <p v-if="routeValues(r)" class="small">{{ routeValues(r) }}</p>
+              <p v-if="r.ratio !== null" class="small">
+                Ratio 1:{{ formatRatio(r.ratio) }}<template v-if="usedRoute === i && ratioKept">, keeping your {{ ratioKept }}</template>.
+              </p>
+              <p v-else class="muted small">Your batch and its ratio stay as they are.</p>
+              <p v-if="routeFindings(r.findings).length" class="muted small">Follows: {{ routeFindings(r.findings).join('; ') }}</p>
+              <button v-if="usedRoute === null" class="btn btn-primary" type="button" @click="emit('use', i)">Use these values</button>
+            </li>
+          </template>
         </ul>
-        <p class="muted small">Tapping one switches to it; then ask again for its values.</p>
-      </div>
-      <p v-else-if="suggester.suggestion.value?.alternativesAsked?.length" class="muted small">Nothing else stood out to try.</p>
-      <p v-if="suggestedFor" class="note small">
-        The grind was suggested for {{ suggestedFor }}, so it {{ suggestionUsed ? "isn't" : "won't be" }} filled in for {{ grinder?.name ?? 'no grinder' }}.
-      </p>
-      <p class="muted small">
-        <template v-if="suggestion.brewCount">Based on {{ suggestion.brewCount }} earlier {{ suggestion.brewCount === 1 ? 'brew' : 'brews' }} ({{ matchesSummary(suggestion.matches) ?? SUGGEST_SOURCE_LABELS[suggestion.source].toLowerCase() }}).</template>
-        <template v-else>No earlier brews to compare yet, so it's from the recipe and the bean alone.</template>
-        <template v-if="suggestionUsed">Filled in below; change anything you like.</template>
-        <template v-else>Nothing below changes until you use these values.</template>
-      </p>
-      <button v-if="suggester.suggestion.value?.hasRequest" class="btn-link small" type="button" @click="showSent = true">What was sent to the AI</button>
-      <AiRequestDialog :open="showSent" :load="loadSent" @close="showSent = false" />
+        <button v-if="canFeedback" class="btn-link small suggest-vote" type="button" @click="feedbackOpen = true">
+          Feedback<template v-if="feedbackMark"> · {{ feedbackMark }}</template>
+        </button>
+        <FeedbackDialog
+          :open="feedbackOpen"
+          title="Feedback on this suggestion"
+          :parts="feedbackParts"
+          :saving="feedbackSaving"
+          :error="feedbackError"
+          @close="feedbackOpen = false"
+          @save="saveFeedback"
+        />
+        <div v-if="!suggestionUsed" class="suggest-use">
+          <button class="btn btn-secondary" type="button" @click="suggester.reset()">Dismiss</button>
+        </div>
+        <div v-if="!part && suggestion.alternatives.length" class="alternatives">
+          <p class="small"><strong>Or try</strong></p>
+          <ul>
+            <li v-for="a in suggestion.alternatives" :key="a.kind">
+              <button v-if="canSwitchTo(a)" class="btn-link" type="button" @click="emit('switch', a)">{{ a.name }}</button>
+              <span v-else>{{ a.name }} <span class="muted small">(no longer here)</span></span>
+              <span class="muted small"> · {{ a.why }}</span>
+            </li>
+          </ul>
+          <p class="muted small">Tapping one switches to it; then ask again for its values.</p>
+        </div>
+        <p v-else-if="!part && suggester.suggestion.value?.alternativesAsked?.length" class="muted small">Nothing else stood out to try.</p>
+        <p v-if="suggestedFor" class="note small">
+          The grind was suggested for {{ suggestedFor }}, so it {{ suggestionUsed ? "isn't" : "won't be" }} filled in for {{ grinder?.name ?? 'no grinder' }}.
+        </p>
+        <p class="muted small">
+          <template v-if="suggestion.brewCount">Based on {{ suggestion.brewCount }} earlier {{ suggestion.brewCount === 1 ? 'brew' : 'brews' }} ({{ matchesSummary(suggestion.matches) ?? SUGGEST_SOURCE_LABELS[suggestion.source].toLowerCase() }}).</template>
+          <template v-else>No earlier brews to compare yet, so it's from the recipe and the bean alone.</template>
+          <template v-if="suggestionUsed">Filled in below; change anything you like.</template>
+          <template v-else>Nothing below changes until you use these values.</template>
+        </p>
+        <button v-if="suggester.suggestion.value?.hasRequest" class="btn-link small" type="button" @click="showSent = true">What was sent to the AI</button>
+        <AiRequestDialog :open="showSent" :load="loadSent" @close="showSent = false" />
+      </template>
     </template>
   </section>
   <AiRequestDialog :open="previewing" :load="loadPreview" preview @close="previewing = false" />
