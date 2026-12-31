@@ -5,6 +5,7 @@
 
 ## Unreleased
 
+- (2026-12-30) **Brew again** no longer carries the last brew's own values into the next one: beans in and grounds out, yield, TDS, water added to the jar, first drop, taste scores, guests and the note for the AI start empty. In Easy mode the old weights were saved without being shown. The choices on brew setup stay.
 - (2026-12-30) Turning Easy mode off offers to convert your quick tastes to taste scores, if you have any: Too strong becomes body 4 of 5, for example. The dialog says how many brews would change. It fills only blank scores on your own brews and keeps the quick tastes. The scores are estimates and look like typed ones afterwards, so it needs **I understand**. Without the tick, only the setting changes.
 - (2026-12-30) Insights → Brews has a new chart, **How your coffee tasted**: how many brews got each quick taste. Without Easy mode it shows only when the period has quick tastes.
 - (2026-12-30) In Easy mode, Insights hides the Explore, Experiments, Prep and Grinders tabs, the charts and totals they put on the Overview, and **Finish time against the window**. A link to a hidden tab opens the Overview. Your added charts and layout are kept for when Easy mode is off.

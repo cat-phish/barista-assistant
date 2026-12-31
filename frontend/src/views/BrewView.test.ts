@@ -1147,6 +1147,56 @@ it('EASY-MODE-17: the finish offset comes off the time, and marks and prep weigh
   expect(saved).toMatchObject({ actualTimeSec: 56, beanWeightInGrams: 18.3, groundWeightOutGrams: 17.9, actualDoseGrams: 17.9, marks: [{ kind: 'step_end', stepOrder: 3, atSec: 20 }] });
 });
 
+it("Brew again in easy mode starts without the last brew's weights and note for the AI", async () => {
+  signIn({ easyMode: true });
+  recipeSteps = WEIGHED_PREP;
+  const { page, press, value } = await start('filter');
+  await press('Open');
+  await page.get('#prep-weight').setValue('18.3');
+  await press('Done');
+  await page.get('#prep-weight').setValue('17.9');
+  await press('Done');
+  await press('Start');
+  await vi.advanceTimersByTimeAsync(60_000);
+  await press('Finish');
+  expect(saved).toMatchObject({ beanWeightInGrams: 18.3, groundWeightOutGrams: 17.9 });
+  await press('Not now');
+  page.getComponent(BrewSaved).vm.$emit('update:note', 'papery');
+  await press('Brew again');
+  await press('More options');
+  expect(['#setup-bean-in', '#setup-ground-out'].map(value)).toEqual(['', '']);
+  await press('Log a brew without the timer');
+  await page.get('#easy-time').setValue('3:00');
+  await page.get('form').trigger('submit');
+  await flushPromises();
+  expect(saves).toHaveLength(2);
+  expect(saved).toMatchObject({ beanWeightInGrams: null, groundWeightOutGrams: null });
+  expect(page.getComponent(BrewSaved).props('note')).toBe('');
+});
+
+it("Brew again empties the log form's measurements, scores and guests", async () => {
+  signIn();
+  guests = [{ id: 'sam', name: 'Sam', archivedAt: null } as Guest];
+  const { page, press, value, save } = await start('espresso');
+  const boxes = ['#brew-yield', '#brew-tds', '#brew-first-drop', '#brew-bean-in', '#brew-ground-out'];
+  await press('Log a brew');
+  await page.get('#brew-time').setValue('0:28');
+  for (const [i, typed] of ['36.4', '9.5', '7', '18.3', '17.9'].entries()) await page.get(boxes[i]!).setValue(typed);
+  await page.get('input[name="brew-taste-body"][value="4"]').trigger('click');
+  await boxNamed(page, 'For a guest').setValue(true);
+  await boxNamed(page, 'Sam').setValue(true);
+  await save();
+  expect(saved).toMatchObject({ actualYieldGrams: 36.4, tdsPercent: 9.5, body: 4, guestIds: ['sam'], beanWeightInGrams: 18.3, marks: [{ kind: 'first_drop', atSec: 7 }] });
+  await press('Brew again');
+  await press('Log a brew');
+  expect(boxes.map(value)).toEqual(['', '', '', '', '']);
+  await page.get('#brew-time').setValue('0:30');
+  await page.get('#brew-yield').setValue('35');
+  await save();
+  expect(saves).toHaveLength(2);
+  expect(saved).toMatchObject({ actualYieldGrams: 35, tdsPercent: null, body: null, forMe: true, guestIds: [], beanWeightInGrams: null, groundWeightOutGrams: null, marks: [] });
+});
+
 const REPEATED = {
   id: 'old', brewedBy: { id: 'u1' }, beanId: 'b1', recipeId: 'r1', brewerId: 'filter', drinkId: null, grinderId: null, waterProfileId: null, vesselId: null, servingSize: null, actualDoseGrams: 18, actualWaterGrams: 250,
   actualIceGrams: null, targetDoseGrams: null, actualTempC: 94, stepTempShiftC: null, actualGrindSetting: null, dilutionRatio: null, expectedFinishMinSec: null, beanWeightInGrams: null,
