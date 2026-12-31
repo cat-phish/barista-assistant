@@ -319,7 +319,7 @@ own. Check `.loc-baseline.json` before adding to either.
   45 to 48), with tests for a failed save and a retry after a lost answer.
 - [x] Who it's for on normal mode's quick rating and in Quick entry (EASY-MODE-49 to 51). It doesn't
   need easy mode, so it can go first.
-- [ ] Cold brew (EASY-MODE-33, 34).
+- [x] Cold brew (EASY-MODE-33, 34).
 - [ ] Insights (EASY-MODE-35, 36), with a test that the saved layout isn't written.
 - [ ] Turning it off and the conversion (EASY-MODE-37 to 41).
 - [x] In the PR that adds the rating form: an exception in AGENTS.md rule 17, saying the
