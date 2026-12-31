@@ -59,7 +59,7 @@ import { decimalSchema, grindSettingSchema, optionalText, quickTastesSchema, rat
 import { ANALYSIS_COLUMNS, type AnalysisRow } from "../aiRequest.js";
 import { alertRoastedLow, remindToRate, remindWhenSteeped, type ReminderOutcome } from "../reminders.js";
 import { autoAnalyzeOnEdited, autoAnalyzeOnSave } from "../autoAnalyze.js";
-import { cancelWaitingAnalysis } from "../queue.js";
+import { cancelRateReminder, cancelWaitingAnalysis } from "../queue.js";
 import { recipeCopy } from "../recipeCopy.js";
 import { earlierSave, ID_TAKEN, type EarlierSave } from "../brewSaveOnce.js";
 import { windowFields, windowPairIssue } from "../brewWindow.js";
@@ -1107,8 +1107,11 @@ brewLogsRouter.patch(
         const wrongWeights = weightsError({ ...log, ...fields });
         if (wrongWeights) return { status: "bad_ref", error: wrongWeights } as const;
       }
+      let firstGuest = false; // for nobody else until now
       if ("forMe" in body || "unnamedGuests" in body || guestIds) {
-        const guestCount = guestIds?.length ?? (await tx.select({ n: count() }).from(brewLogGuests).where(eq(brewLogGuests.brewLogId, brewLogId)))[0]?.n ?? 0;
+        const had = (await tx.select({ n: count() }).from(brewLogGuests).where(eq(brewLogGuests.brewLogId, brewLogId)))[0]?.n ?? 0;
+        const guestCount = guestIds?.length ?? had;
+        firstGuest = had + log.unnamedGuests === 0 && guestCount + (fields.unnamedGuests ?? 0) > 0;
         const wrongFor = forError({ ...log, ...fields, guestCount });
         if (wrongFor) return { status: "bad_ref", error: wrongFor } as const;
       }
@@ -1137,7 +1140,7 @@ brewLogsRouter.patch(
         await insertFlavors(tx, brewLogId, picks);
       }
       const roastedLow = await moveBeanStock(tx, workspaceId, beanUse(log), beanUse({ ...log, ...fields }));
-      return { status: "updated", roastedLow, before: { rating: log.rating, drinkRating: log.drinkRating, steeping: log.steeping } } as const;
+      return { status: "updated", roastedLow, firstGuest, before: { rating: log.rating, drinkRating: log.drinkRating, steeping: log.steeping } } as const;
     });
 
     if (outcome.status === "not_found") {
@@ -1154,6 +1157,8 @@ brewLogsRouter.patch(
     }
 
     if (outcome.roastedLow) await alertRoastedLow(callerId, workspaceId);
+    // As on the log form, where a guest unticks Rate later (docs/api/notifications.md §1b).
+    if (outcome.firstGuest) await cancelRateReminder(brewLogId).catch((err: unknown) => console.error(`Rate reminder for ${brewLogId} not cancelled:`, err));
     const [brewLog] = await loadBrewLogs(eq(brewLogs.id, brewLogId));
     if (!brewLog) {
       sendError(res, 404, "Brew log not found");

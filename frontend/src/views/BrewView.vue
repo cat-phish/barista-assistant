@@ -948,7 +948,8 @@ function saveEasy({ values, firstDropSec, unsaved }: ReturnType<typeof easyBrew>
 }
 const saveAtFinish = () => saveEasy(easyBrew(draft));
 function doneRating(log: BrewLog): void {
-  if (log.rating !== null || log.drinkRating !== null || log.quickTastes?.length) reminder.value = null; // the worker skips it
+  // The worker skips a rated brew's, and the server cancels it for a guest's.
+  if (log.rating !== null || log.drinkRating !== null || log.quickTastes?.length || log.guests.length || log.unnamedGuests) reminder.value = null;
   showSaved(log);
 }
 

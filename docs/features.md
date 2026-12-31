@@ -521,7 +521,7 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
 - **For a guest:** the log form's **For a guest** box opens who it's for:
   **Me** (on by default) plus named guests and a count of unnamed ones. The
   journal entry and card say "For Me and Sam". Ticking it unticks Rate
-  later. A brew field (Settings → Fields) and a repeat option, off by default:
+  later, and adding a guest to a saved brew cancels its reminder. A brew field (Settings → Fields) and a repeat option, off by default:
   a repeat is just for you. **Quick entry**
   can ask it too, once **Who it's for** is ticked in its list.
 - **Abandoning a brew:** during the timer or before the log is saved,

@@ -212,6 +212,28 @@ describe("rate later (docs/api/brew-logs.md §6)", () => {
     expect((await me.agent.patch(`${url}/${queued.body.brewLog.id}`).send({ remindToRate: true })).status).toBe(400);
   });
 
+  it("adding a guest to a brew that had none cancels its reminder; one asked for with a guest stays", async () => {
+    const me = await newUser();
+    const ws = await newWorkspace(me);
+    const beanId = await newBean(me, ws.id);
+    const url = `/api/workspaces/${ws.id}/brew-logs`;
+    const guestId = (await me.agent.post(`/api/workspaces/${ws.id}/guests`).send({ name: "Sam" })).body.guest.id as string;
+    await me.agent.put(`${BASE}/ntfy`).send({ config: { topic: "coffee" } });
+    const queued = async (fields = {}) => (await me.agent.post(url).send({ beanId, ...brew, ...fields, remindToRate: true })).body.brewLog.id as string;
+    const waiting = async (id: string) => !!(await reminderQueue.getJob(rateReminderJobId(id)));
+
+    for (const guest of [{ guestIds: [guestId] }, { unnamedGuests: 1 }]) {
+      const id = await queued();
+      expect((await me.agent.patch(`${url}/${id}`).send({ forMe: true, guestIds: [], unnamedGuests: 0, tastingNotes: "Nice" })).status).toBe(200);
+      expect(await waiting(id)).toBe(true);
+      expect((await me.agent.patch(`${url}/${id}`).send(guest)).status).toBe(200);
+      expect(await waiting(id)).toBe(false);
+    }
+    const asked = await queued({ guestIds: [guestId] }); // Rate later ticked by hand
+    expect((await me.agent.patch(`${url}/${asked}`).send({ guestIds: [guestId], unnamedGuests: 1 })).status).toBe(200);
+    expect(await waiting(asked)).toBe(true);
+  });
+
   it("validates the reminder preferences", async () => {
     const me = await newUser();
     expect((await me.agent.get("/api/auth/me")).body.user.preferences).toMatchObject({ rateReminders: true, rateReminderMinutes: 15, rateLaterDefault: false });

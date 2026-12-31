@@ -1314,8 +1314,8 @@ it('EASY-MODE-30: Finish asks for a reminder only with Rate later on and a worki
   expect(saved).toMatchObject({ remindToRate: true });
   await press('Not now');
   expect(reminder()).toBe('queued');
-  // Stars or a quick taste: the worker skips it, so the page doesn't promise it.
-  for (const rated of [{ rating: 4 }, { quickTastes: ['too_weak'] }]) {
+  // Stars, a quick taste or a guest stop it, so the page doesn't promise it.
+  for (const rated of [{ rating: 4 }, { quickTastes: ['too_weak'] }, { guests: [{ id: 'sam', name: 'Sam' }] }, { unnamedGuests: 1 }]) {
     await press('Brew again');
     await timed(press, 60);
     replies = { 'PATCH /brew-logs/log1': { brewLog: { ...SAVED, ...rated } } };
