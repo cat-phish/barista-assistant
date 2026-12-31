@@ -383,6 +383,13 @@ export function checkAi(data: AiCheckJobData): Promise<AiCheckResult> {
 export function enqueueRateReminder(data: RateReminderJobData, delayMs: number): Promise<void> {
   return enqueueReminder(RATE_REMINDER_JOB, rateReminderJobId(data.brewLogId), data, delayMs);
 }
+// Only while it waits: one being sent can't be taken back.
+export function cancelRateReminder(brewLogId: string): Promise<void> {
+  return withTimeout(async () => {
+    const job = await reminderQueue.getJob(rateReminderJobId(brewLogId));
+    if (job && (await job.isDelayed())) await job.remove();
+  });
+}
 export function enqueueSteepReminder(data: SteepReminderJobData, delayMs: number): Promise<void> {
   return enqueueReminder(STEEP_REMINDER_JOB, steepReminderJobId(data.brewLogId), data, delayMs);
 }

@@ -150,7 +150,7 @@ Rating later
 - EASY-MODE-30: At Finish, a rating reminder is queued if the person's **Rate later**
   default is on and they have a working notification service. It is skipped if the
   brew has stars or a quick taste by then. A brew saved for a guest asks for none, as
-  on the log form. (Amended 2026-12-30.)
+  on the log form, and adding a guest to a saved brew cancels it. (Amended 2026-12-30.)
 - EASY-MODE-31: Opening an unrated brew of your own from the reminder or the Journal
   shows this rating form in place of "Rate this brew", with Done only.
 - EASY-MODE-32: A brew with quick tastes but no stars still counts as unrated in the

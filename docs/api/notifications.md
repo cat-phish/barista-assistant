@@ -233,6 +233,9 @@ Sends "Test from Barista-Assistant" to the device, enabled or not.
   - `"unavailable"`: the queue couldn't be reached.
 
   The brew is saved either way.
+- **Cancelling:** a `PATCH` that gives a brew its first guest, named or not,
+  removes the waiting job. One asked for on a brew that was already for a
+  guest stays. Taking the guest off again doesn't bring it back.
 - **Sending:** when the job runs, the worker skips it if the brew has been
   deleted, has a `rating`, a `drinkRating` or a quick taste
   (`quickTastes`), or the person turned reminders off.
@@ -252,11 +255,12 @@ Sends "Test from Barista-Assistant" to the device, enabled or not.
   - Clients don't offer the AI analysis until the brew is rated.
   - The quick rating also has **Who it's for** (brew-logs.md §6; hidden with
     its field), which can be changed and saved without a rating. The brew
-    then stays unrated, so the reminder is still sent.
+    then stays unrated, so the reminder is still sent, unless that added
+    its first guest (see **Cancelling**).
   - **Easy mode** (`docs/specs/features/F-EASY-MODE.md`) has no box: Finish
     on the timer sends `remindToRate` when `rateLaterDefault` is on, the
-    person has an enabled channel and the brew isn't for a guest. The link opens easy mode's short form
-    (stars, quick tastes, who it's for) on your own unrated brew. A brew
+    person has an enabled channel and the brew isn't for a guest. The link
+    opens easy mode's short form (stars, quick tastes, who it's for) on your own unrated brew. A brew
     with quick tastes but no stars gets no reminder, but still counts as
     unrated everywhere else.
 
