@@ -70,6 +70,11 @@ Brew setup
 - EASY-MODE-16: A brew can't start until the amounts that saving needs are valid:
   the dose, and the water (espresso: the shot). So Finish always has a brew it can
   save.
+  (Amended 2026-12-30: a mistyped optional value doesn't stop the start or the save,
+  see EASY-MODE-52 and 53.)
+- EASY-MODE-52: A mistyped temperature, grind, RPM, beans in or grounds out shows its
+  error beside its box on setup. It doesn't stop the brew from starting. More options
+  stays open while a box in it has an error.
 
 Finish
 - EASY-MODE-17: **Finish** on the timer saves the brew at once, without a rating. It
@@ -90,6 +95,10 @@ Finish
   abandoning a brew does.
 - EASY-MODE-22: Try again never saves the same brew twice, also when the first try
   reached the server and only its answer was lost.
+- EASY-MODE-53: If one of those values is still mistyped at Finish, the brew is saved
+  without it. The page after saving says which value wasn't saved, what was typed and
+  what was wrong with it, with an **Edit entry** link to the brew's edit form. The same
+  goes for a brew saved without the timer.
 
 Without the timer
 - EASY-MODE-45: Setup keeps its second button, **Log a brew without the timer** (for a cold brew,
@@ -240,6 +249,8 @@ Quick tastes elsewhere
 - Latte with an 18 g dose and a 36 g target. The connected scale read 37.2 g at Finish:
   the shot is saved as 37.2 g. Four stars are the `drinkRating`.
 - Espresso by volume: 36 ml typed is saved as 36 g.
+- Grind typed as "2o": the brew is saved with no grind, and the page says the grind "2o"
+  wasn't saved, with **Edit entry**.
 - Cold brew started Saturday 8:00. It's ready on Sunday 0:30 saves a steep of 16:30:00.
 - Converting a brew with Too sour and Too strong, and a typed body of 3: acidity becomes
   4, body stays 3.
