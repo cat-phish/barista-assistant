@@ -26,7 +26,8 @@ import { settingsZone } from "./zone.js";
 
 // Rate-later reminders (docs/api/notifications.md §1b): when the delay is
 // up, remind the person through each of their enabled channels, unless the
-// brew has been rated (or deleted) or they turned reminders off since.
+// brew has been rated, with stars or a quick taste (or deleted), or they
+// turned reminders off since.
 
 export type ReminderResult = { status: "sent"; channels: number; failed: string[] } | { status: "skipped"; reason: string };
 type Send = typeof sendNotification;
@@ -45,6 +46,7 @@ async function loadBrew(brewLogId: string) {
     .select({
       rating: brewLogs.rating,
       drinkRating: brewLogs.drinkRating,
+      quickTastes: brewLogs.quickTastes,
       steeping: brewLogs.steeping,
       timestamp: brewLogs.timestamp,
       utcOffsetMinutes: brewLogs.utcOffsetMinutes,
@@ -114,7 +116,7 @@ const entryUrl = (brewLogId: string) => (config.appUrl ? `${config.appUrl}/journ
 export async function processRateReminder({ brewLogId, userId }: RateReminderJobData, send: Send = sendNotification, push: Push = sendWebPush): Promise<ReminderResult> {
   const brew = await loadBrew(brewLogId);
   if (!brew) return { status: "skipped", reason: "brew deleted" };
-  if (brew.rating !== null || brew.drinkRating !== null) return { status: "skipped", reason: "already rated" };
+  if (brew.rating !== null || brew.drinkRating !== null || brew.quickTastes?.length) return { status: "skipped", reason: "already rated" };
   if (!(await isMember(userId, brew.workspaceId))) return { status: "skipped", reason: "no longer a member" };
   const prefs = await preferencesOf(userId);
   if (!prefs) return { status: "skipped", reason: "user deleted" };

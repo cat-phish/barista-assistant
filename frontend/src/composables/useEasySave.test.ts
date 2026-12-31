@@ -60,7 +60,7 @@ describe('useEasySave', () => {
   it('EASY-MODE-21, 22: a failed save says why, and Try again sends the same id and values', async () => {
     const onSaved = vi.fn();
     const { start, retry, saving, error } = useEasySave(onSaved);
-    create.mockRejectedValueOnce(new ApiError(0, "Can't reach the server.")).mockResolvedValueOnce({ brewLog: log });
+    create.mockRejectedValueOnce(new ApiError(0, "Can't reach the server.")).mockResolvedValueOnce({ brewLog: log, reminder: 'queued' });
     start('w1', input);
     expect(saving.value).toBe(true);
     await flushPromises();
@@ -71,7 +71,7 @@ describe('useEasySave', () => {
     await flushPromises();
     expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
     expect(create.mock.calls[0]).toEqual(['w1', { beanId: 'b1', id: expect.stringMatching(/^[0-9a-f-]{36}$/), timestamp: '2026-12-30T08:00:00.000Z' }]);
-    expect(onSaved).toHaveBeenCalledExactlyOnceWith(log, create.mock.calls[0]![1]);
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(log, create.mock.calls[0]![1], 'queued');
   });
 
   it('EASY-MODE-21: no answer in 15 seconds counts as not saved, and a late answer still counts once', async () => {
@@ -147,7 +147,7 @@ describe('useEasySave', () => {
       await save(changed);
       expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
       expect(update.mock.calls).toEqual([['w1', 'log1', { actualDoseGrams: 16, rating: null, quickTastes: [], suggestionId: null, suggestionRoute: null }]]);
-      expect(onSaved).toHaveBeenCalledExactlyOnceWith({ id: 'log1', rating: 2 }, expect.objectContaining(changed));
+      expect(onSaved).toHaveBeenCalledExactlyOnceWith({ id: 'log1', rating: 2 }, expect.objectContaining(changed), undefined);
     });
 
     it('EASY-MODE-47: nothing changed sends no PATCH, and another route of a suggestion goes with its id', async () => {

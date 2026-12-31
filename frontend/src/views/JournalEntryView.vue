@@ -21,6 +21,7 @@ import BrewFields from '../components/BrewFields.vue';
 import BatchServings from '../components/BatchServings.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import { servingsApi } from '../api/servings';
+import EasyRating from '../components/EasyRating.vue';
 import QuickRating from '../components/QuickRating.vue';
 import RatingStars from '../components/RatingStars.vue';
 import { useAnalysis } from '../composables/useAnalysis';
@@ -54,7 +55,7 @@ const props = defineProps<{ id: string }>();
 const workspaces = useWorkspaceStore();
 const aiAvailable = useAiAvailable();
 const auth = useAuthStore();
-const { temperatureUnit, recipeRoastLevel } = usePreferences();
+const { prefs, temperatureUnit, recipeRoastLevel } = usePreferences();
 const router = useRouter();
 const route = useRoute();
 
@@ -265,6 +266,8 @@ async function saveEdit(): Promise<void> {
 // Quick rating (QuickRating.vue): offered while the brew has no rating. The
 // AI suggestion waits for it, then is offered.
 const unrated = computed(() => !!log.value && !log.value.steeping && log.value.rating === null && log.value.drinkRating === null);
+// Easy mode's short form, for your own brew (EASY-MODE-31); an experiment's cup never has it (44).
+const easyRating = computed(() => prefs.value.easyMode && log.value?.brewedBy?.id === auth.user?.id && !log.value?.experimentOption);
 const edits = ref(0); // the form starts over from what an edit saved
 const justRated = ref(false);
 function onRated(saved: BrewLog): void {
@@ -468,7 +471,10 @@ const markRows = computed(() => {
       </form>
 
       <!-- Quick rating for a brew saved without one -->
-      <QuickRating v-if="unrated && canModify" v-show="!editing" :key="`${log.id} ${edits}`" :log="log" :guests="guests" @saved="onRated" />
+      <template v-if="unrated && canModify">
+        <EasyRating v-if="easyRating" v-show="!editing" :key="`${log.id} ${edits}`" :log="log" :guests="guests" later @done="onRated" />
+        <QuickRating v-else v-show="!editing" :key="`${log.id} ${edits}`" :log="log" :guests="guests" @saved="onRated" />
+      </template>
       <section v-else-if="justRated && !analysis && workspaces.canEdit && aiAvailable" class="card stack">
         <p v-if="log.analysisDueAt">Rated, thanks. Your AI suggestion for next time is on its way.</p>
         <template v-else>

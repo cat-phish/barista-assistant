@@ -22,7 +22,7 @@ const guest = (id: string, name: string) => ({ id, name, archivedAt: null }) as 
 const brew = (over: Partial<BrewLog> = {}) =>
   ({ id: 'log1', drink: null, rating: null, drinkRating: null, quickTastes: null, forMe: true, guests: [], unnamedGuests: 0, ...over }) as unknown as BrewLog;
 
-function open(log = brew(), unsaved: UnsavedValue[] = []) {
+function open(log = brew(), unsaved: UnsavedValue[] = [], later = false) {
   const workspaces = useWorkspaceStore();
   workspaces.workspaces = [{ id: 'w1', name: 'Home', slug: 'home', isPublicMenuEnabled: false, role: 'owner', settings: { ...DEFAULT_WORKSPACE_SETTINGS, hiddenFields }, createdAt: '' }];
   workspaces.select('w1');
@@ -31,7 +31,7 @@ function open(log = brew(), unsaved: UnsavedValue[] = []) {
     sent.push({ method: init.method!, body });
     return answer() ?? (init.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({ brewLog: { ...log, ...body } }));
   }));
-  const page = mount(EasyRating, { props: { log, guests: [guest('sam', 'Sam'), guest('ana', 'Ana')], unsaved }, global: { stubs: { RouterLink: true } } });
+  const page = mount(EasyRating, { props: { log, guests: [guest('sam', 'Sam'), guest('ana', 'Ana')], unsaved, later }, global: { stubs: { RouterLink: true } } });
   const button = (label: string) => page.findAll('button').find((b) => b.text().startsWith(label))!;
   const press = async (label: string) => {
     await button(label).trigger('click');
@@ -144,4 +144,20 @@ it('EASY-MODE-28, 29: Undo deletes the brew without asking; if it fails the page
 it("EASY-MODE-53: names the values the brew was saved without", () => {
   const { page } = open(brew(), [{ label: 'Grind setting', typed: '2o', error: 'Enter a number' }]);
   expect(page.get('.unsaved').text()).toContain("Grind setting “2o” wasn't saved: Enter a number.");
+});
+
+it('EASY-MODE-28, 31: rated later, it has Done only, and stays while the brew has no stars', async () => {
+  const { page, button, press, stars, canSave } = open(brew(), [], true);
+  expect(button('Not now')).toBeUndefined();
+  expect(button('Undo')).toBeUndefined();
+  expect(page.find('h1').exists()).toBe(false); // the entry has its own
+  expect(page.find('[role="status"]').exists()).toBe(false);
+  await press('Too weak');
+  await press('Done');
+  await page.setProps({ log: page.emitted<[BrewLog]>('done')![0]![0] });
+  expect(page.get('[role="status"]').text()).toBe('Saved. You can still rate this brew.');
+  expect(canSave()).toBe(false);
+  await stars(4);
+  expect(page.find('[role="status"]').exists()).toBe(false);
+  expect(canSave()).toBe(true);
 });

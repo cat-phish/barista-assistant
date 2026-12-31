@@ -64,6 +64,17 @@ describe("auto-analyze", () => {
     expect(await job(id)).toBeUndefined();
   });
 
+  it("EASY-MODE-32: a brew with only quick tastes still waits for its stars", async () => {
+    const { owner, ws, bean } = await setup();
+    const id = await newBrewLog(owner, ws.id, bean, { quickTastes: ["just_right"] });
+    expect(await job(id)).toBeUndefined();
+    const url = `/api/workspaces/${ws.id}/brew-logs/${id}`;
+    expect((await owner.agent.patch(url).send({ quickTastes: ["too_weak"] })).body.brewLog.analysisDueAt).toBeNull();
+    expect(await job(id)).toBeUndefined();
+    await owner.agent.patch(url).send({ rating: 3 });
+    expect((await job(id))?.data).toEqual({ brewLogId: id, auto: true });
+  });
+
   it("doesn't re-analyze a brew already analyzed when it's rated later", async () => {
     const { owner, ws, bean } = await setup();
     const id = await newBrewLog(owner, ws.id, bean);

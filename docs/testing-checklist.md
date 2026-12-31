@@ -669,3 +669,12 @@ to try on the test server.
 - [ ] Enter a time, stars and a quick taste, then tap **Back to setup**, change the dose and open the page again: the time, stars and quick taste are still there. Tap Done: the brew has the new dose. (c5d2ae9, 2026-12-30)
 - [ ] Turn off the connection and tap Done: the page says "Not saved yet". Turn it on, change the stars and tap **Try again**: the Journal has the brew once, with the new stars. (c5d2ae9, 2026-12-30)
 - [ ] With Easy mode off, **Log a brew without the timer** opens the log form as before. (c5d2ae9, 2026-12-30)
+
+## 2026-12-30: `0858602`
+
+- [ ] In Settings → Notifications, turn on a service and set the **Rate later** box to start ticked. With Easy mode on, brew with the timer, tap Finish, then **Not now**: the page says when you'll be reminded, and the reminder arrives. (0858602, 2026-12-30)
+- [ ] Tap the reminder: the brew opens with "How did it taste?" (stars, quick tastes and who it's for) and only a **Done** button, in place of **Rate this brew**. (0858602, 2026-12-30)
+- [ ] There, pick only **Too weak** and tap Done: it says "Saved. You can still rate this brew.", and the brew is still under the Journal's unrated filter. Add stars and tap Done: the form goes away. (0858602, 2026-12-30)
+- [ ] Brew again and pick only a quick taste on the page after Finish: no reminder arrives. (0858602, 2026-12-30)
+- [ ] With the Rate later box set to start unticked, or every service off: Finish sets no reminder. (0858602, 2026-12-30)
+- [ ] With Easy mode on, open someone else's unrated brew as the owner, and an unrated experiment cup of your own: both have the full **Rate this brew** form. (0858602, 2026-12-30)

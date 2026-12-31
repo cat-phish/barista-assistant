@@ -234,8 +234,8 @@ Sends "Test from Barista-Assistant" to the device, enabled or not.
 
   The brew is saved either way.
 - **Sending:** when the job runs, the worker skips it if the brew has been
-  deleted, has a `rating` or `drinkRating`, or the person turned reminders
-  off.
+  deleted, has a `rating`, a `drinkRating` or a quick taste
+  (`quickTastes`), or the person turned reminders off.
   - Otherwise it sends to each enabled channel:
     - title "How was it? Rate your brew";
     - message "V60 · Onyx Guji · 8:42" (the drink or brewer, the bean, and
@@ -253,6 +253,12 @@ Sends "Test from Barista-Assistant" to the device, enabled or not.
   - The quick rating also has **Who it's for** (brew-logs.md §6; hidden with
     its field), which can be changed and saved without a rating. The brew
     then stays unrated, so the reminder is still sent.
+  - **Easy mode** (`docs/specs/features/F-EASY-MODE.md`) has no box: Finish
+    on the timer sends `remindToRate` when `rateLaterDefault` is on and the
+    person has an enabled channel. The link opens easy mode's short form
+    (stars, quick tastes, who it's for) on your own unrated brew. A brew
+    with quick tastes but no stars gets no reminder, but still counts as
+    unrated everywhere else.
 
 ## Resting beans
 

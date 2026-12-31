@@ -514,6 +514,10 @@ One **Recipes** section with three tabs: Recipes, Drinks, Ingredients.
   - Settings → Notifications sets the delay and whether the box starts
     ticked. Turning reminders off hides the box; with no service on it's
     greyed out.
+  - In Easy mode there is no box: Finish on the timer asks for the reminder
+    if the box is set to start ticked. A quick taste also stops it. Your own
+    unrated brew then has Easy mode's short form in place of **Rate this
+    brew**.
 - **For a guest:** the log form's **For a guest** box opens who it's for:
   **Me** (on by default) plus named guests and a count of unnamed ones. The
   journal entry and card say "For Me and Sam". Ticking it unticks Rate
